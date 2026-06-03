@@ -134,7 +134,7 @@ final GoRouter routerConfig = GoRouter(
       name: OnboardingRoutes.verifySeed,
       path: '/verifySeed',
       builder: (_, state) =>
-          VerifySeedPage(wallet: state.extra as SoftwareWallet),
+          VerifySeedPage(wallet: state.extra! as SoftwareWallet),
     ),
 
     GoRoute(
@@ -154,7 +154,7 @@ final GoRouter routerConfig = GoRouter(
       name: PinRoutes.gate,
       path: '/pinGate',
       builder: (_, state) {
-        final params = state.extra as VerifyPinParams;
+        final params = state.extra! as VerifyPinParams;
         return VerifyPinPage(
           description: params.description,
           onAuthenticated: params.onAuthenticated,
@@ -224,7 +224,7 @@ final GoRouter routerConfig = GoRouter(
       name: AppRoutes.sellBitbox,
       path: '/sellBitbox',
       builder: (_, state) =>
-          SellBitboxPage(paymentInfo: state.extra as SellPaymentInfo),
+          SellBitboxPage(paymentInfo: state.extra! as SellPaymentInfo),
     ),
 
     GoRoute(
@@ -257,7 +257,7 @@ final GoRouter routerConfig = GoRouter(
       name: LegalRoutes.document,
       path: '/legalDocument',
       builder: (context, state) {
-        final params = state.extra as LegalDocumentParams;
+        final params = state.extra! as LegalDocumentParams;
         return LegalDocumentPage(
           params: params,
           remoteText: (lang) =>
@@ -457,7 +457,7 @@ final GoRouter routerConfig = GoRouter(
     GoRoute(
       name: AppRoutes.webView,
       path: '/webView',
-      builder: (_, state) => WebViewPage(state.extra as WebViewRouteParams),
+      builder: (_, state) => WebViewPage(state.extra! as WebViewRouteParams),
     ),
   ],
 );
