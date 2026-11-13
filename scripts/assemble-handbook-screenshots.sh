@@ -527,6 +527,7 @@ MAPPING=(
   "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
   "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
   "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
+  "486-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
 )
 
 missing=()
