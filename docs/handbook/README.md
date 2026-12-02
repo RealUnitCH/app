@@ -36,8 +36,9 @@ Workflow:
    regeneriert auf dem gepinnten Image `macos-15` und committet die neuen PNGs als
    `github-actions[bot]` zurück auf den Branch (siehe
    [`../visual-regression-tests.md`](../visual-regression-tests.md))
-4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline automatisch
-   (Push auf `staging` → PRD).
+4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline (manueller
+   `workflow_dispatch --ref staging` auf `handbook-deploy.yaml`; der
+   automatische Deploy bei Push auf `staging` ist pausiert).
 
 ## Selektive Läufe (Teilmenge)
 
@@ -135,11 +136,11 @@ divergieren Image-Stand und Source-of-Truth.
 
 ### Trigger
 
-Der Handbook-Deploy läuft in genau ein Environment (PRD): jeder `push` auf
-`staging` deployt `handbook.realunit.app` (Image `:latest`) — es gibt keinen
-Pfad-Filter mehr, jeder Merge nach `staging` löst den Deploy aus, unabhängig
-davon, welche Dateien er ändert. Alternativ per manuellem `workflow_dispatch`
-auf `handbook-deploy.yaml` in **diesem** Repo. Die frühere separate
+Der Handbook-Deploy läuft in genau ein Environment (PRD) und deployt
+`handbook.realunit.app` (Image `:latest`) aus `staging`. Er startet zurzeit
+nur per manuellem `workflow_dispatch` auf `handbook-deploy.yaml` in
+**diesem** Repo: Der automatische Deploy bei jedem `push` auf `staging` ist
+pausiert, bis Deploy-Ziel und Zugangsdaten ersetzt sind. Die frühere separate
 DEV-Instanz (`dev-handbook.realunit.app`, Image `:beta`) ist stillgelegt und
 wird nicht mehr bespielt; das Sicherheitsnetz für Handbook-INHALTE ist jetzt
 der PR-Check `handbook-build-check.yaml`, der bei jedem handbook-relevanten
@@ -150,17 +151,10 @@ reine Mail-Template-, i18n- oder Generator-Änderung im api-Repo löst
 **keinen** automatischen Rebuild aus — sie fliesst erst mit dem nächsten
 Handbook-Deploy hier rein.
 
-Wer eine reine Mail-Änderung sofort live haben will, hat zwei Optionen
-im realunit-app-Repo:
+Wer eine reine Mail-Änderung sofort live haben will, startet den Deploy im
+realunit-app-Repo von Hand (kein Commit nötig):
 
 ```bash
-# Variante A: No-op-Touch, dann push auf staging — es gibt keinen
-# Pfad-Filter mehr, jeder Push auf staging löst den Deploy aus.
-touch docs/handbook/.sync && git add docs/handbook/.sync \
-  && git commit -m "chore(handbook): pull latest mail templates from api" \
-  && git push origin staging
-
-# Variante B: manuell dispatchen (kein Commit nötig)
 gh workflow run handbook-deploy.yaml --ref staging
 ```
 
@@ -269,8 +263,8 @@ die PNGs unter `tests/__screenshots__/`. Die Karte wird im selben Zug ergänzt
 oder entfernt. Die Anzahl steht nicht in `handbook.yaml`. Eine reine
 Website-Änderung im web-Repo löst hier **keinen**
 automatischen Rebuild aus — sie fliesst erst mit dem nächsten Handbook-Deploy
-rein (Push auf `staging` → PRD, oder manueller `workflow_dispatch --ref staging`
-auf `handbook-deploy.yaml`).
+rein (manueller `workflow_dispatch --ref staging` auf `handbook-deploy.yaml`;
+der automatische Deploy bei Push auf `staging` ist pausiert).
 
 ### Lokal ansehen
 

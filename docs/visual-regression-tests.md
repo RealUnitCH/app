@@ -91,29 +91,20 @@ git push
 ### Fork pull requests
 
 `gh workflow run` requires write access to `RealUnitCH/app` and only
-accepts a branch in this repository. There is no comment command: code
-from a fork never runs with a write token.
+accepts a branch in this repository. There is no comment command and no
+regeneration path for code that only exists in a fork.
 
-A maintainer reads the change first. Then they push the pull request head
-to a branch in this repository and dispatch the workflow on that branch:
+A dispatch runs `golden-regenerate.yaml` from the dispatched branch, with
+`contents: write` and every repository-level secret. A branch that carries
+fork code would therefore run that code, including its own copy of the
+workflow file, with those rights. Never push an unreviewed fork head to
+this repository and dispatch on it.
 
-```bash
-git fetch https://github.com/RealUnitCH/app.git pull/N/head:golden/pr-N
-git push origin golden/pr-N
-gh workflow run golden-regenerate.yaml --ref golden/pr-N
-```
-
-The Actions token cannot push to the fork. After a green run, the
-author fast-forwards their fork branch onto the bot commit and pushes. Do
-not copy the PNGs by hand.
-
-```bash
-git fetch https://github.com/RealUnitCH/app.git golden/pr-N
-git merge --ff-only FETCH_HEAD
-git push
-```
-
-The maintainer deletes `golden/pr-N` afterwards.
+When a fork pull request needs new baselines, the fork author asks a
+maintainer. The maintainer takes the change over as their own: they review
+the whole diff, including `.github/`, `pubspec.yaml`, `pubspec.lock`,
+`tool/` and the build configuration, put it on a branch in this
+repository, and dispatch the workflow there as for any other branch.
 
 ## Day-to-day workflow
 
