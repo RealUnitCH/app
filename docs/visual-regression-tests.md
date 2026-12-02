@@ -1,6 +1,7 @@
 # Visual Regression Tests
 
-Pixel-exact baseline tests for every page in the app. 88 `lib/screens/**/*_page.dart`
+Pixel-checked baseline tests for every page in the app (exact match, except
+`home_page_loaded`, which keeps a scoped 0.5 % tolerance for its price chart). 88 `lib/screens/**/*_page.dart`
 files mapped to one Golden PNG per handbook row under `test/goldens/` (`screens/` and `widgets/`) (page renderings
 plus state variants: Buy/Sell error banners, KYC loading/failure, Dashboard
 with-balance, RestoreWallet valid/invalid, Legal-Disclaimer steps, etc.),
@@ -180,7 +181,7 @@ long-lived machine that keeps state or credentials between jobs. Every
 GitHub-hosted job starts on a fresh machine. Pinning the image label
 (instead of `macos-latest`) and the time zone keeps the render stable for
 that toolchain; GitHub still updates the image, see "Runner image changes".
-The price chart keeps its scoped 0.5 % tolerance for sub-pixel jitter
+The `home_page_loaded` golden keeps its scoped 0.5 % tolerance for the price chart's sub-pixel jitter
 (`test/goldens/screens/home/home_golden_test.dart`).
 `RealUnitCH/app` is public, so GitHub Actions minutes, including macOS
 minutes, are free.
@@ -199,7 +200,7 @@ have its own screenshot set anymore.
   breaks the handbook image before either ships. The pixel-checked
   baseline IS the documentation.
 - **Determinism.** The pinned image's headless Skia/Open Sans render is stable
-  across CI runs for that toolchain; only the price chart keeps a scoped
+  across CI runs for that toolchain; only `home_page_loaded` keeps a scoped
   0.5 % tolerance for sub-pixel jitter. The previous Maestro-driven iOS-Simulator capture
   drifted on Apple Silicon + iOS 26 driver hangs
   (mobile-dev-inc/maestro#3137).

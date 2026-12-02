@@ -64,7 +64,10 @@ jobs:
     runs-on: macos-latest
     # Pay OCP integration + coverage regularly hits ~26–30 min on
     # macos-latest; 30 cancelled the suite mid `flutter test --coverage`.
-    timeout-minutes: 45
+    # In November 2026 the job took 20–42 min on hosted macos-latest
+    # (test step 17–39 min), and 45 cancelled it in its post steps after
+    # all tests had passed, so 60 leaves room for slow hosted machines.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
