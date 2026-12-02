@@ -25,7 +25,7 @@ Es gibt keinen separaten Regeneration-Schritt: Die Handbook-Screenshots
 sind direkt die Golden-Baselines unter `test/goldens/` (gemappt in
 `scripts/assemble-handbook-screenshots.sh`). Eine UI-Änderung an einer der
 gemappten Pages produziert beim `flutter test test/goldens` einen Diff —
-diesen via `golden-regenerate.yaml` auf dem self-hosted Runner regenerieren lassen, und der
+diesen via `golden-regenerate.yaml` auf dem gepinnten Image `macos-15` regenerieren lassen, und der
 nächste Handbook-Deploy zeigt das aktualisierte Bild.
 
 Workflow:
@@ -33,7 +33,7 @@ Workflow:
 1. Page in `lib/screens/**/*_page.dart` ändern
 2. `flutter test test/goldens/screens/<feature>` läuft rot mit Diff-Artefakt
 3. `gh workflow run golden-regenerate.yaml --ref <branch>` — der Workflow
-   regeneriert auf dem self-hosted Runner und committet die neuen PNGs als
+   regeneriert auf dem gepinnten Image `macos-15` und committet die neuen PNGs als
    `github-actions[bot]` zurück auf den Branch (siehe
    [`../visual-regression-tests.md`](../visual-regression-tests.md))
 4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline automatisch
