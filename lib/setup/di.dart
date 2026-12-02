@@ -55,6 +55,7 @@ import 'package:realunit_wallet/setup/database.dart';
 import 'package:realunit_wallet/setup/error_handling/crash_reporting.dart';
 import 'package:realunit_wallet/setup/routing/capture_install_referrer.dart';
 import 'package:realunit_wallet/setup/startup/startup_exceptions.dart';
+import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -195,6 +196,13 @@ void setupServices() {
     ),
   );
   getIt.registerFactory(
+    () => WalletWipeService(
+      getIt<SecureStorage>(),
+      getIt<WalletService>(),
+      getIt<SettingsRepository>(),
+    ),
+  );
+  getIt.registerFactory(
     () => TransactionHistoryService(
       getIt<AppStore>(),
       getIt<WalletService>(),
@@ -268,6 +276,10 @@ void setupServices() {
 }
 
 Future<void> setupBlocs() async {
+  // Before HomeBloc and PinAuthCubit read the wallet and the PIN: a wipe that
+  // an earlier run did not finish must not boot as a wallet without a PIN.
+  await getIt<WalletWipeService>().finishPending();
+
   getIt.registerSingleton(
     SettingsBloc(
       getIt<SettingsRepository>(),
