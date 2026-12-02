@@ -41,6 +41,10 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both' }}
     runs-on: macos-latest
     environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -49,8 +53,8 @@ jobs:
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: '3.4'
-          # "Install gems" below installs the bundle; no cache next to
-          # store credentials.
+          # "Install gems" below installs the bundle from the lockfile
+          # (BUNDLE_FROZEN above); no cache next to store credentials.
           bundler-cache: false
           working-directory: ios
 
@@ -89,6 +93,10 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both' }}
     runs-on: ubuntu-latest
     environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -97,8 +105,8 @@ jobs:
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: '3.4'
-          # "Install gems" below installs the bundle; no cache next to
-          # store credentials.
+          # "Install gems" below installs the bundle from the lockfile
+          # (BUNDLE_FROZEN above); no cache next to store credentials.
           bundler-cache: false
           working-directory: android
 

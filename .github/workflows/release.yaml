@@ -97,6 +97,10 @@ jobs:
     if: needs.guard.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 45
 
     steps:
@@ -141,7 +145,8 @@ jobs:
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: "3.4"
-          # The "Install Gems" step below installs the bundle; no cache.
+          # The "Install Gems" step below installs the bundle from the
+          # lockfile (BUNDLE_FROZEN above); no cache.
           bundler-cache: false
           working-directory: android
 
@@ -227,6 +232,10 @@ jobs:
     if: needs.guard.outputs.proceed == 'true'
     runs-on: macos-26
     environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -264,7 +273,8 @@ jobs:
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: "3.4"
-          # The "Install Gems" step below installs the bundle; no cache.
+          # The "Install Gems" step below installs the bundle from the
+          # lockfile (BUNDLE_FROZEN above); no cache.
           bundler-cache: false
           working-directory: ios
 

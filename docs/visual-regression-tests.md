@@ -95,9 +95,9 @@ accepts a branch in this repository. There is no comment command and no
 regeneration path for code that only exists in a fork.
 
 A dispatch runs `golden-regenerate.yaml` from the dispatched branch, with
-`contents: write` and every repository-level secret. A branch that carries
-fork code would therefore run that code, including its own copy of the
-workflow file, with those rights. Never push an unreviewed fork head to
+`contents: write` and every repository and organization secret available
+to this repository. A branch that carries fork code would therefore run
+that code, including its own copy of the workflow file, with those rights. Never push an unreviewed fork head to
 this repository and dispatch on it.
 
 When a fork pull request needs new baselines, the fork author asks a

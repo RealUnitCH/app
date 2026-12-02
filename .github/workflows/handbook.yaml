@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           # Build the handbook from staging — the only branch that deploys
-          # now (passed by handbook-deploy.yaml as the dispatched branch; the
+          # now (passed by handbook-deploy.yaml as the fixed `staging` ref; the
           # former develop-triggered DEV/PRD split is retired). This ref
           # governs the deployed handbook content; the DFXswiss/api checkout
           # below is a SEPARATE, intentionally develop-pinned source for the

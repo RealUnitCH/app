@@ -17,7 +17,8 @@ name: Handbook CI/CD
 # All build/deploy/smoke logic lives in the reusable workflow
 # .github/workflows/handbook.yaml. This file only wires the PRD parameters
 # (source ref, image tag, smoke URL, deploy secrets) and gates the single
-# deploy job on staging via its `if:` guard below.
+# deploy job via its `if:` guard below (currently `if: false`, see the next
+# paragraph).
 #
 # The handbook deploy is paused while the deploy target and its credentials
 # are replaced: the `if: false` below keeps even a manual dispatch from
