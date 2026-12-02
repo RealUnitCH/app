@@ -263,9 +263,13 @@ class SecureStorage {
   Future<void> setWalletWipePending() =>
       _secureStorage.write(key: _walletWipePendingKey, value: 'true');
 
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
   Future<bool> isWalletWipePending() async =>
       await _secureStorage.read(key: _walletWipePendingKey) != null;
 
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
   Future<void> clearWalletWipePending() => _secureStorage.delete(key: _walletWipePendingKey);
 
   // Mnemonic

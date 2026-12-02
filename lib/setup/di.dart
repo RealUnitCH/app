@@ -275,10 +275,26 @@ void setupServices() {
   getIt.registerSingleton(RealUnitClientPolicyService(getIt<AppStore>()));
 }
 
+/// Creates the [PinAuthCubit] from the stored PIN. A wallet wipe that an earlier
+/// run did not finish is completed first, so the PIN state is never read for a
+/// wallet whose PIN that wipe already removed.
+@visibleForTesting
+Future<PinAuthCubit> createPinAuthCubit(
+  SecureStorage secureStorage,
+  WalletWipeService walletWipe,
+) async {
+  await walletWipe.finishPending();
+  final pinAuthCubit = PinAuthCubit(secureStorage);
+  await pinAuthCubit.initialize();
+  return pinAuthCubit;
+}
+
 Future<void> setupBlocs() async {
-  // Before HomeBloc and PinAuthCubit read the wallet and the PIN: a wipe that
-  // an earlier run did not finish must not boot as a wallet without a PIN.
-  await getIt<WalletWipeService>().finishPending();
+  // First, before HomeBloc reads the wallet.
+  final pinAuthCubit = await createPinAuthCubit(
+    getIt<SecureStorage>(),
+    getIt<WalletWipeService>(),
+  );
 
   getIt.registerSingleton(
     SettingsBloc(
@@ -313,8 +329,6 @@ Future<void> setupBlocs() async {
     ),
   );
 
-  final pinAuthCubit = PinAuthCubit(getIt<SecureStorage>());
-  await pinAuthCubit.initialize();
   getIt.registerSingleton(pinAuthCubit, dispose: (cubit) => cubit.close());
 
   final clientPolicyCubit = ClientPolicyCubit(
