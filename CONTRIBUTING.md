@@ -215,7 +215,7 @@ lib/
   - Mapping: `headlineLarge` = h1 (30/600), `headlineMedium` = h2 (26/bold), `headlineSmall` = h4 (20/bold), `bodyLarge` = base (16), `bodyMedium` = sm (14), `bodySmall` = xs (12)
   - Any changes to TextStyles should happen via `.copyWith(...)` (e.g., color, fontWeight).
 - **Loading indicators**: `CupertinoActivityIndicator` — NEVER `CircularProgressIndicator`.
-- **Linter**: Use `analysis_options.yaml` as the linter rule reference.
+- **Linter**: Use `analysis_options.yaml` as the linter rule reference. It includes `package:flutter_lints/flutter.yaml` and adds its own rules, so both sets apply. `flutter analyze` exits non-zero on info-level findings too, which fails the `Analyze` and `Analyze & Test` jobs: fix every finding, infos included. A common one is `prefer_interpolation_to_compose_strings`: build strings with interpolation (`'$a: $b'`), not with `+` between a string literal and another string.
 
 ## Localization (i18n)
 

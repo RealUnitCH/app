@@ -229,6 +229,14 @@ and 429 are transport failures — the registration field must not show
 message starts with `Cannot GET` / `Cannot POST` means the route is not
 mounted yet: treat it as unavailable and keep a stashed code for retry.
 
+The app shows one text, `referralCodeInvalid` (DE «Dieser Code ist ungültig
+oder abgelaufen.», EN «This code is invalid or has expired.»), for an unknown
+code (404 `NOT_FOUND`), an expired one (410 `EXPIRED`) and the other «invalid»
+answers (`lib/screens/referral/referral_error_message.dart`). The message alone
+does not tell a typo from an expired code: when a user reports it, compare
+the code they entered with the issued one and read the API's response code
+before treating the code as expired.
+
 ### `GET /v1/realunit/referral/payouts`
 
 Bare array or `{ "payouts": [...] }`. Each row carries `amount` (whole REALU;
