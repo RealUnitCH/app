@@ -38,7 +38,7 @@
     {
       "workflow": ".github/workflows/pull-request.yaml",
       "job": "golden-tests",
-      "reason": "Pixel baselines run on the repository's self-hosted macOS runner. This public repository does not measure that work locally."
+      "reason": "Pixel baselines run on the pinned GitHub-hosted macOS image. This public repository does not measure that work locally."
     },
     {
       "workflow": ".github/workflows/pull-request.yaml",
@@ -89,26 +89,6 @@
       "workflow": ".github/workflows/golden-regenerate.yaml",
       "job": "regenerate",
       "reason": "Manual job that rewrites screenshot baselines and commits them. It is not an author-measured test."
-    },
-    {
-      "workflow": ".github/workflows/golden-regenerate-slash.yml",
-      "job": "authorize",
-      "reason": "Authorizes a comment command that regenerates screenshot baselines. It performs no author-measurable test."
-    },
-    {
-      "workflow": ".github/workflows/golden-regenerate-slash.yml",
-      "job": "regenerate",
-      "reason": "Rewrites screenshot baselines from a comment command and commits them to a bot branch. It is not an author-measured test."
-    },
-    {
-      "workflow": ".github/workflows/golden-regenerate-slash.yml",
-      "job": "publish",
-      "reason": "Writes only the baseline commit onto the bot branch. It is not an author-measured test."
-    },
-    {
-      "workflow": ".github/workflows/golden-regenerate-slash.yml",
-      "job": "report",
-      "reason": "Posts the outcome of a baseline regeneration command on the pull request. It is not an author-measured test."
     },
     {
       "workflow": ".github/workflows/staging-ci-fallback.yaml",

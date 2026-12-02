@@ -23,8 +23,8 @@ name: Handbook Build Check
 #
 # Does NOT check out DFXswiss/api or RealUnitCH/web (those only happen in
 # the real build inside handbook.yaml) and does NOT push to Docker Hub or
-# deploy — that remains the job of handbook-deploy.yaml (staging push →
-# PRD). The paths filter below mirrors the CONTENT inputs of the handbook
+# deploy — that remains the job of handbook-deploy.yaml (staging → PRD,
+# currently paused). The paths filter below mirrors the CONTENT inputs of the handbook
 # image plus this workflow itself; the deploy WIRING (SSH, secrets,
 # server rollout) are exercised exclusively by the deploy run, not by this
 # check.
