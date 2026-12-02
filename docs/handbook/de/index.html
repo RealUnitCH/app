@@ -1245,10 +1245,10 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>staging</code>
-              und assembliert die 463 Slots aus <code>test/goldens/</code> → ein manueller
-              Start von <code>handbook-deploy.yaml</code> auf <code>staging</code> deployt das
-              Handbook-Image nach Produktion, via Cloudflare Tunnel. Der automatische Deploy
-              bei jedem Push auf <code>staging</code> ist pausiert.
+              und assembliert die 463 Slots aus <code>test/goldens/</code> →
+              <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
+              <code>staging</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
+              ist zurzeit pausiert.
             </p>
           </div>
         </section>
@@ -13470,10 +13470,8 @@
             Eine Änderung an der Website im
             <a href="https://github.com/RealUnitCH/web">RealUnitCH/web</a>-Repo löst
             hier <b>keinen</b> automatischen Rebuild aus. Die neuen Baselines werden
-            mit dem nächsten Handbook-Deploy (manueller
-            <code>workflow_dispatch --ref staging</code> auf
-            <code>handbook-deploy.yaml</code> im realunit-app-Repo; der automatische
-            Deploy bei Push auf <code>staging</code> ist pausiert) reingezogen.
+            mit dem nächsten Handbook-Deploy (<code>handbook-deploy.yaml</code> im
+            realunit-app-Repo, zurzeit pausiert) reingezogen.
             Kommt im web-Repo eine View hinzu oder weg, failt der Handbook-Build,
             bis die Karte hier denselben Pfad trägt. Die Anzahl steht nicht im
             Deploy-Workflow.
@@ -14634,10 +14632,8 @@
             Eine Änderung an Mail-Vorlage, i18n-Übersetzung oder
             Generator-Skript im api-Repo löst hier <b>keinen</b> automatischen
             Rebuild aus. Die neue Version wird mit dem nächsten
-            Handbook-Deploy (manueller <code>workflow_dispatch --ref staging</code>
-            auf <code>handbook-deploy.yaml</code> im realunit-app-Repo; der
-            automatische Deploy bei Push auf <code>staging</code> ist pausiert)
-            reingezogen.
+            Handbook-Deploy (<code>handbook-deploy.yaml</code> im realunit-app-Repo,
+            zurzeit pausiert) reingezogen.
           </p>
         </details>
 

@@ -36,9 +36,8 @@ Workflow:
    regeneriert auf dem gepinnten Image `macos-15` und committet die neuen PNGs als
    `github-actions[bot]` zurück auf den Branch (siehe
    [`../visual-regression-tests.md`](../visual-regression-tests.md))
-4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline (manueller
-   `workflow_dispatch --ref staging` auf `handbook-deploy.yaml`; der
-   automatische Deploy bei Push auf `staging` ist pausiert).
+4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline
+   (`handbook-deploy.yaml`, zurzeit pausiert).
 
 ## Selektive Läufe (Teilmenge)
 
@@ -137,10 +136,10 @@ divergieren Image-Stand und Source-of-Truth.
 ### Trigger
 
 Der Handbook-Deploy läuft in genau ein Environment (PRD) und deployt
-`handbook.realunit.app` (Image `:latest`) aus `staging`. Er startet zurzeit
-nur per manuellem `workflow_dispatch` auf `handbook-deploy.yaml` in
-**diesem** Repo: Der automatische Deploy bei jedem `push` auf `staging` ist
-pausiert, bis Deploy-Ziel und Zugangsdaten ersetzt sind. Die frühere separate
+`handbook.realunit.app` (Image `:latest`) aus `staging`. Er ist zurzeit ganz
+pausiert, bis Deploy-Ziel und Zugangsdaten ersetzt sind: Weder ein `push` auf
+`staging` noch ein manueller `workflow_dispatch` auf `handbook-deploy.yaml`
+deployt (Header von `handbook-deploy.yaml`). Die frühere separate
 DEV-Instanz (`dev-handbook.realunit.app`, Image `:beta`) ist stillgelegt und
 wird nicht mehr bespielt; das Sicherheitsnetz für Handbook-INHALTE ist jetzt
 der PR-Check `handbook-build-check.yaml`, der bei jedem handbook-relevanten
@@ -151,8 +150,9 @@ reine Mail-Template-, i18n- oder Generator-Änderung im api-Repo löst
 **keinen** automatischen Rebuild aus — sie fliesst erst mit dem nächsten
 Handbook-Deploy hier rein.
 
-Wer eine reine Mail-Änderung sofort live haben will, startet den Deploy im
-realunit-app-Repo von Hand (kein Commit nötig):
+Solange der Deploy pausiert ist, kommt auch eine reine Mail-Änderung nicht
+ins Handbook. Danach genügt ein manueller Start im realunit-app-Repo (kein
+Commit nötig):
 
 ```bash
 gh workflow run handbook-deploy.yaml --ref staging
@@ -263,8 +263,7 @@ die PNGs unter `tests/__screenshots__/`. Die Karte wird im selben Zug ergänzt
 oder entfernt. Die Anzahl steht nicht in `handbook.yaml`. Eine reine
 Website-Änderung im web-Repo löst hier **keinen**
 automatischen Rebuild aus — sie fliesst erst mit dem nächsten Handbook-Deploy
-rein (manueller `workflow_dispatch --ref staging` auf `handbook-deploy.yaml`;
-der automatische Deploy bei Push auf `staging` ist pausiert).
+rein (`handbook-deploy.yaml`, zurzeit pausiert).
 
 ### Lokal ansehen
 

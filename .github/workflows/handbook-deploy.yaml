@@ -17,14 +17,16 @@ name: Handbook CI/CD
 # All build/deploy/smoke logic lives in the reusable workflow
 # .github/workflows/handbook.yaml. This file only wires the PRD parameters
 # (source ref, image tag, smoke URL, deploy secrets) and gates the single
-# deploy job on the dispatched branch via its `if:` guard below.
+# deploy job on staging via its `if:` guard below.
 #
-# The automatic deploy on every push to `staging` is paused while the deploy
-# target and its credentials are replaced; until then this workflow runs only
-# on manual dispatch. Restore the `push: branches: [staging]` trigger only
-# together with the new target, the new credentials in a protected
-# environment, and a build that no longer runs the mail-preview generator
-# (code from another repository) in the same job as those credentials.
+# The handbook deploy is paused while the deploy target and its credentials
+# are replaced: the `if: false` below keeps even a manual dispatch from
+# deploying, and the automatic deploy on every push to `staging` is gone.
+# Restore `if: github.ref_name == 'staging'` and the
+# `push: branches: [staging]` trigger only together with the new target,
+# the new credentials in a protected environment, and a build that no
+# longer runs the mail-preview generator (code from another repository) in
+# the same job as those credentials.
 
 on:
   workflow_dispatch:
@@ -44,9 +46,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # staging → PRD.
+  # staging → PRD. Paused, see the header.
   deploy-prd:
-    if: github.ref_name == 'staging'
+    if: false
     uses: ./.github/workflows/handbook.yaml
     with:
       environment: PRD
