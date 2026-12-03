@@ -11,10 +11,10 @@ name: Tier 3 — Handbook flows
 # Trigger model:
 #   * `workflow_dispatch` only. A full run takes 35-47 minutes on a hosted
 #     macOS runner (26 flows, each restarting the XCUITest driver), and
-#     every run started by a pull request or a push (develop included) must
-#     stay under 10 minutes. The flows cannot be split below that without a
-#     simulator setup per shard, so there is no `pull_request` and no `push`
-#     trigger.
+#     every run started by a pull request or by a push of a branch (develop
+#     included) must stay under 10 minutes. The flows cannot be split
+#     below that without a simulator setup per shard, so there is no
+#     `pull_request` and no `push` trigger.
 #   * Dispatch it on a branch that needs the flows before the merge
 #     (`gh workflow run tier3-handbook.yaml --ref <branch>`), on `develop`
 #     after a merge, or as a re-run path when the macOS image flips an Xcode

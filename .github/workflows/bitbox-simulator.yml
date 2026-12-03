@@ -64,8 +64,9 @@ jobs:
   simulator:
     name: BitBox02 simulator (real firmware)
     runs-on: ubuntu-latest
-    # A run takes about one minute; a pull request run stays under 10.
-    timeout-minutes: 10
+    # A run takes about one minute (43 s - 1 min 16 s). The 5 minute limit
+    # is a guard that keeps a hung run well below the 10 minute rule.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
