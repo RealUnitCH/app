@@ -125,15 +125,17 @@ jobs:
           if-no-files-found: error
 
   # Collects the unit-test shards into the required `Analyze & Test` check.
-  # `if: always()` is load-bearing: GitHub treats a skipped required check as
-  # passed, so this job must run and fail itself when any shard did not pass.
+  # `if: !cancelled()` is load-bearing: GitHub treats a skipped required check
+  # as passed, so this job must run and fail itself when any shard did not
+  # pass. Only a run that a newer push cancelled (concurrency above) skips it;
+  # that run belongs to an outdated head, whose checks no longer count.
   # It also requires `Analyze`: only `Analyze & Test`, `Visual Regression` and
   # `Coverage Floor Gate` are required checks, and `flutter analyze` used to
   # run inside this job.
   build:
     name: Analyze & Test
     needs: [analyze, unit-tests]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -468,11 +470,12 @@ jobs:
           if-no-files-found: ignore
 
   # Collects the golden shards into the required `Visual Regression` check.
-  # `if: always()`: a skipped required check would count as passed.
+  # `if: !cancelled()`: a skipped required check would count as passed, so it
+  # runs whenever the run was not cancelled by a newer push (see `build`).
   golden-tests:
     name: Visual Regression
     needs: golden-shards
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
