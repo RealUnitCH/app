@@ -360,40 +360,50 @@ self_test() {
   expect "flutter cache differs" "flutter-action input cache differs" \
     's/^(          cache:[[:space:]]*)[a-z]+/\1drift/' "$pr"
   expect "flutter-action reference differs" "subosito/flutter-action reference differs" \
-    's/^(      - uses: subosito\/flutter-action@)[^[:space:]]+/\1drift/' "$regen"
-  expect "setup step differs" "steps from the Flutter setup to the golden test differ" \
-    's/^(      - run: .*)$/\1 --drift/' "$regen"
+    's/^((      - |        )uses:[[:space:]]*subosito\/flutter-action@)[^[:space:]]+/\1drift/' "$regen"
   expect "test command differs" "golden test command" \
-    's/^(        run: flutter test test\/goldens)/\1\/screens/' "$regen"
+    's/^((        |      - )run:[[:space:]]*flutter test test\/goldens)/\1\/screens/' "$regen"
   expect "golden-tests renamed" "job golden-tests not found" 's/^  golden-tests:/  visual:/' "$pr"
   expect "render platform differs" "needs exactly HostPlatform." \
     's/HostPlatform\.[A-Za-z]+/HostPlatform.drift/' "$config"
   expect "doc names another image" "Render host" \
     "s/^(\\| Render host \\|.*)\`${label}\`/\\1\`${label}-drift\`/" "$doc"
 
+  # The awk mutations below work on the first step after the Flutter setup,
+  # whether the steps are written with or without a name.
+  local flutter='/^(      - |        )uses:[[:space:]]*subosito\/flutter-action@/ { f = 1 }'
+  expect_awk fail "setup step differs" "steps from the Flutter setup to the golden test differ" "
+    $flutter"'
+    f && !d && /^(      - |        )run:/ && !/flutter test test\/goldens/ { $0 = $0 " --drift"; d = 1 }
+    { print }' "$regen"
   expect_awk fail "named multi-line step added to one job" "steps from the Flutter setup to the golden test differ" '
-    !done && /^      - run:/ {
+    f && !d && /^      - / {
       print "      - name: Install fonts"
       print "        run: |"
       print "          echo drift"
-      done = 1
+      d = 1
     }
+    '"$flutter"'
     { print }' "$regen"
   expect_awk fail "step env on the golden test in one job" "steps from the Flutter setup to the golden test differ" '
     { print }
-    /^        run:[[:space:]]*flutter test test\/goldens/ {
+    /^(        |      - )run:[[:space:]]*flutter test test\/goldens/ {
       print "        env:"
       print "          LANG: C"
     }' "$regen"
   expect_awk fail "job env added to one job" "job env differs" '
     { print }
     /^    env:/ { print "      LANG: C" }' "$regen"
+  # Adds a name to that step, or removes it when the step has one.
   expect_awk pass "a step named in one job only" "" '
-    !done && /^      - run:/ {
+    f && !d && /^      - / {
+      d = 1
+      if ($0 ~ /^      - name:/) { unname = 1; next }
       print "      - name: Named setup step"
       sub(/^      - /, "        ")
-      done = 1
     }
+    unname { sub(/^        /, "      - "); unname = 0 }
+    '"$flutter"'
     { print }' "$regen"
 
   copy
