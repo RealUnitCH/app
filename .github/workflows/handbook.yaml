@@ -5,8 +5,9 @@ name: Handbook reusable CI/CD
 #
 # Caller (handbook-deploy.yaml) provides the PRD parameters (source ref,
 # tag, smoke URL, deploy secrets) so the deploy logic itself lives in
-# exactly one place. A push to staging deploys directly to PRD
-# (handbook.realunit.app); the former DEV instance is retired. There is no
+# exactly one place. handbook-deploy.yaml deploys staging directly to PRD
+# (handbook.realunit.app; that deploy is currently paused, see its header);
+# the former DEV instance is retired. There is no
 # DEV→PRD `needs:` ordering here — the PR check (handbook-build-check.yaml)
 # gates handbook CONTENT (screenshot-assembly, store-listing sync,
 # legal-sync, image build + container smoke) before a change can reach
@@ -69,7 +70,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           # Build the handbook from staging — the only branch that deploys
-          # now (passed by handbook-deploy.yaml as the pushed branch; the
+          # now (passed by handbook-deploy.yaml as the fixed `staging` ref; the
           # former develop-triggered DEV/PRD split is retired). This ref
           # governs the deployed handbook content; the DFXswiss/api checkout
           # below is a SEPARATE, intentionally develop-pinned source for the
@@ -80,11 +81,11 @@ jobs:
       # (scripts/generate-realunit-previews.js). We pull them in at build time
       # instead of checking them into this repo, so a change to a template or
       # i18n string in the api repo flows into the handbook image on the next
-      # build without a manual sync PR. A push to staging (→ PRD) — or a
-      # manual workflow_dispatch on handbook-deploy.yaml in this repo —
-      # rebuilds the image and re-pulls api@develop here — so mail-template
-      # changes in the api repo only flow in after such a push/dispatch in
-      # this repo. There is NO auto-dispatch from the api repo. The api ref
+      # build without a manual sync PR. A run of handbook-deploy.yaml on
+      # staging in this repo (currently paused, see its header) rebuilds the
+      # image and re-pulls api@develop here — so mail-template changes in
+      # the api repo only flow in after such a run in this repo. There is
+      # NO auto-dispatch from the api repo. The api ref
       # stays `develop` regardless of the handbook's own deploy branch.
       - name: Require mail-preview source checkout key
         env:
@@ -121,8 +122,9 @@ jobs:
         env:
           API_DIR: _api-checkout
           HANDLEBARS_PREFIX: _handlebars-only
-          # Exact expected mail-preview file count: 22 standalone add() mails
-          # + 3 pendingTypes expansions + 1 index = 26. `-ne` below makes ANY
+          # Exact expected mail-preview file count: 20 standalone add() mails
+          # + 3 pendingTypes expansions + 1 index = 24. The two recommendation
+          # mails are no longer part of the RealUnit handbook. `-ne` below makes ANY
           # drift (drop OR addition) fail the build — adding a new mail
           # upstream therefore requires an explicit edit here, which is the
           # whole point: a silently-added (or silently-removed) mail must
@@ -134,7 +136,7 @@ jobs:
           #     is not counted here)
           #   + N(pendingTypes entries the for-loop expands)
           #   + 1 (00_index.html)
-          EXPECTED_HTML_COUNT: 26
+          EXPECTED_HTML_COUNT: 24
         run: |
           set -euo pipefail
 
@@ -229,21 +231,23 @@ jobs:
       - name: Stage RealUnit receipt examples from api repo
         env:
           API_DIR: _api-checkout
-          # The api repo commits twelve example receipt PDFs under
-          # docs/examples/realunit-receipt/, each type in DE and EN:
-          # transaction-{confirmation,confirmation-sale,history,transfer}-{de,en}.pdf
-          # plus exchange-zchf-{chf,eur}-{de,en}.pdf.
+          # The api repo commits sixteen example receipt PDFs under
+          # docs/examples/realunit-receipt/:
+          # transaction-{confirmation,confirmation-sale,history,transfer}-{de,en}.pdf,
+          # exchange-zchf-{chf,eur}-{de,en}.pdf and
+          # payment-merchant-{de,en,fr,it}.pdf.
           # `-ne` below fails the build on ANY drift (add OR remove) so a change to
           # the committed set upstream requires an explicit bump here in the SAME
           # PR — same guard rationale as EXPECTED_HTML_COUNT above.
-          EXPECTED_PDF_COUNT: 12
+          EXPECTED_PDF_COUNT: 16
         run: |
           set -euo pipefail
 
           # Unlike the mail previews, these PDFs are already committed in the api
-          # repo (rendered from SwissQRService: the eight transaction-*.pdf files
-          # by the api-side spec realunit-receipt-example.spec.ts, and the four
-          # exchange-zchf-*.pdf files by realunit-exchange-receipt-example.spec.ts),
+          # repo (rendered from SwissQRService: the eight transaction-*.pdf and
+          # four payment-merchant-*.pdf files by the api-side spec
+          # realunit-receipt-example.spec.ts, and the four exchange-zchf-*.pdf
+          # files by realunit-exchange-receipt-example.spec.ts),
           # so no generator / npm run is needed here — we only copy them into the
           # build context. Reuses the same _api-checkout/ from the mail step above.
           SRC_DIR="${API_DIR}/docs/examples/realunit-receipt"
@@ -331,13 +335,6 @@ jobs:
       - name: Stage web e2e baselines from web repo
         env:
           WEB_DIR: _web-checkout
-          # RealUnitCH/web commits 146 Playwright visual baselines under
-          # tests/__screenshots__/{desktop-chromium,tablet-chromium,mobile-safari}/.
-          # `-ne` below fails the build on ANY drift (add OR remove) so a change
-          # to the committed set upstream requires an explicit bump here AND a
-          # matching card edit in docs/handbook/de/index.html (#spec-web) in the
-          # SAME change — same guard rationale as the api steps above.
-          EXPECTED_WEB_BASELINE_COUNT: 146
         run: |
           set -euo pipefail
 
@@ -346,17 +343,10 @@ jobs:
           # needed here — we only copy them into the build context. SEPARATE dest
           # dir (docs/handbook/web/, not the api dirs) so the other staging steps'
           # `rm -rf` cannot wipe these, and vice versa.
+          # The handbook cards name every expected PNG. A new or removed baseline
+          # is a card edit in docs/handbook/de/index.html, not a change here.
           SRC_DIR="${WEB_DIR}/tests/__screenshots__"
-          if [ ! -d "${SRC_DIR}" ]; then
-            echo "::error::${SRC_DIR} not found in the web checkout — the committed Playwright baselines are missing upstream (RealUnitCH/web tests/__screenshots__/)."
-            exit 1
-          fi
-
-          PNG_COUNT=$(find "${SRC_DIR}" -type f -name '*.png' | wc -l | tr -d ' ')
-          if [ "${PNG_COUNT}" -ne "${EXPECTED_WEB_BASELINE_COUNT}" ]; then
-            echo "::error::Expected exactly ${EXPECTED_WEB_BASELINE_COUNT} web baseline PNGs in ${SRC_DIR}, got ${PNG_COUNT}. If this drift is intentional (view added/removed in RealUnitCH/web), update EXPECTED_WEB_BASELINE_COUNT in this workflow AND the cards in docs/handbook/de/index.html (#spec-web) in the same PR."
-            exit 1
-          fi
+          scripts/check-web-baselines.sh "${SRC_DIR}" docs/handbook/de/index.html
 
           # Fresh staging dir (defensive, mirrors the api steps) so a stale PNG
           # from a previous local run cannot survive into the build context.
@@ -388,24 +378,25 @@ jobs:
           rm -rf "./${API_DIR}" "./${HANDLEBARS_PREFIX}" "./${WEB_DIR}"
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Build and push handbook image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile.handbook
           push: true
           tags: ${{ inputs.docker_tag }}
           platforms: linux/arm64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # No Actions cache: this job pushes the production image with the
+          # registry and deploy credentials in reach, so it builds from
+          # scratch instead of restoring layers another run could have written.
 
       - name: Install cloudflared
         env:
