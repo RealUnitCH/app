@@ -27,8 +27,13 @@
   "exclusions": [
     {
       "workflow": ".github/workflows/pull-request.yaml",
+      "job": "unit-tests",
+      "reason": "GitHub-hosted ubuntu shards of the unit and widget tests with the coverage trace. This public repository does not measure that work locally."
+    },
+    {
+      "workflow": ".github/workflows/pull-request.yaml",
       "job": "build",
-      "reason": "GitHub-hosted macOS suite (unit and widget tests plus the coverage trace). This public repository does not measure that work locally."
+      "reason": "Collects the GitHub-hosted unit-test shards: checks that every test file ran once and merges the coverage trace. It runs no test of its own."
     },
     {
       "workflow": ".github/workflows/pull-request.yaml",
@@ -37,8 +42,13 @@
     },
     {
       "workflow": ".github/workflows/pull-request.yaml",
+      "job": "golden-shards",
+      "reason": "Pixel baselines run in shards on the pinned GitHub-hosted macOS image. This public repository does not measure that work locally."
+    },
+    {
+      "workflow": ".github/workflows/pull-request.yaml",
       "job": "golden-tests",
-      "reason": "Pixel baselines run on the pinned GitHub-hosted macOS image. This public repository does not measure that work locally."
+      "reason": "Collects the golden shards: checks that every golden test file ran once. It runs no test of its own."
     },
     {
       "workflow": ".github/workflows/pull-request.yaml",

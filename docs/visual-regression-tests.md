@@ -16,7 +16,7 @@ on `staging`, `develop` and `main`).
 | Font | Open Sans, eingecheckt unter `assets/fonts/` (SIL OFL 1.1) |
 | Render host | GitHub-hosted runner image `macos-15` (pinned), time zone `TZ=Europe/Zurich` |
 | Theme | `realUnitTheme` (light) aus `lib/styles/themes.dart` |
-| CI job | `golden-tests` in `.github/workflows/pull-request.yaml` |
+| CI job | `golden-shards` (three parallel shards; `scripts/ci-test-shard.sh golden`) and their collector `golden-tests` (`Visual Regression`) in `.github/workflows/pull-request.yaml` |
 
 Baselines werden ausschliesslich auf dem gepinnten Image `macos-15` generiert und validiert. Lokales
 `flutter test test/goldens/` schlägt erwartet mit Pixel-Drift fehl
@@ -51,7 +51,7 @@ When the run finishes green, the new baselines are already on the
 branch — pull and continue. No download / rsync / manual commit step.
 
 The workflow `.github/workflows/golden-regenerate.yaml` is `workflow_dispatch`-only, runs on the same
-pinned `macos-15` image and `TZ=Europe/Zurich` as `golden-tests`, and uses
+pinned `macos-15` image and `TZ=Europe/Zurich` as `golden-shards`, and uses
 concurrency `golden-regenerate-<ref>` so two back-to-back dispatches on the
 same branch don't race each other.
 
@@ -153,11 +153,11 @@ branch; rename or amend the commit message locally if a more specific
 
 ### Runner image changes
 
-`golden-tests` and `golden-regenerate.yaml` both run on the pinned
+`golden-shards` and `golden-regenerate.yaml` both run on the pinned
 `macos-15` image. When GitHub updates or retires that image and the
 baselines drift:
 
-1. Change `runs-on:` in `pull-request.yaml` for the `golden-tests` job
+1. Change `runs-on:` in `pull-request.yaml` for the `golden-shards` job
    and in `golden-regenerate.yaml` together, in one PR.
 2. Dispatch the regenerate workflow on that branch to refresh all
    baselines.
