@@ -1,6 +1,6 @@
 # Privacy Policy of the RealUnit Wallet App
 
-*As of: October 2026*
+*As of: December 2026*
 
 
 ## 1. Responsible Entity
@@ -44,10 +44,11 @@ Registration is required for the purchase and sale of RealUnit share tokens and 
 This data is transmitted to and processed by the following companies:
 
 - **RealUnit Schweiz AG** – for maintaining the share register and fulfilling legal obligations (e.g. reporting obligations, AEOI)
-- **DFX AG** – on our behalf, for processing buy and sell transactions as well as for conducting identity verification (KYC) and for screening against sanctions/embargo lists (sanctions screening)
-- **DFX Services AG** – on our behalf, for matching incoming payments on our account with Hypothekarbank Lenzburg AG (name and account of the ordering party, amount, reference)
+- **DFX AG** – upon registration, you become a customer of DFX AG. It processes your data under its own responsibility in accordance with its own privacy policy, in particular for identity verification (KYC) and its other due diligence obligations under the Anti-Money Laundering Act, including screening against sanctions and PEP lists (sanctions screening), for its financial services such as the exchange of ZCHF into CHF or EUR with payout to your bank account (off-ramp), and for its other legal obligations (section 4)
+- **DFX Services AG** – on our behalf, for hosting the data of the app (operation of our server in Switzerland, error reports of the app) and for matching incoming payments on our account with Hypothekarbank Lenzburg AG (name and account of the ordering party, amount, reference)
 - **Aktionariat AG** – as registrar, which maintains the share register and the register of ledger-based securities on our behalf, and for technical support of the tokenization. If, in addition to the RealUnit App, you use your own account with Aktionariat AG (such as the Aktionariat app or the investor page), Aktionariat AG processes the data of this account under its own responsibility in accordance with its own privacy policy (https://www.aktionariat.com/privacy-policy). This includes that changes you make in your account are also updated in the share registers of other companies in which you are registered via Aktionariat AG.
 - **Hypothekarbank Lenzburg AG** – as the bank holding our account for deposits (payment transactions)
+- **Processor in Egypt** – on our behalf, for support with administration and the review of the share register (section 5)
 
 Where provided for by law, we also disclose this data to authorities and bodies, in particular to the Swiss Federal Tax Administration (FTA) as part of the automatic exchange of information, to the State Secretariat for Economic Affairs (SECO) in the event of sanctions matches, to the Money Laundering Reporting Office Switzerland (MROS), to law enforcement authorities and courts, and to our self-regulatory organization under the Anti-Money Laundering Act and the auditors appointed by it.
 
@@ -62,7 +63,7 @@ Identity verification (Know Your Customer, KYC) is required for purchases and sa
 - Biometric data for facial recognition (as part of video identification)
 - Approximate and precise location (as a fraud-prevention signal, only when the identity verification is started)
 
-DFX AG processes this data on our behalf. If you enter into a separate customer relationship with DFX AG for the exchange of ZCHF into CHF or EUR and the payout to your bank account (off-ramp), DFX AG also processes this data and your registration data (section 3) for this customer relationship under its own responsibility in accordance with its own privacy policy.
+DFX AG carries out the identity verification under its own responsibility (section 3). It discloses the identification data to us for the shareholder relationship and to Aktionariat AG for keeping the share register; in addition, we receive the complete customer file. We and Aktionariat AG are each controllers of the data received.
 
 The biometric data for facial recognition collected during video identification constitutes sensitive personal data (Art. 5 lit. c no. 4 DSG) or special categories of personal data (Art. 9 GDPR). It is processed with your explicit consent (Art. 9 para. 2 lit. a GDPR).
 
@@ -71,16 +72,20 @@ The biometric data for facial recognition collected during video identification 
 
 - **DFX AG**: For exchange rate queries, balance queries, buy/sell and registration functions, and for crash and error reports. Your wallet address and, where applicable, personal data are transmitted.
 - **Ethereum blockchain**: The app queries balances and transaction data via DFX AG and submits signed transactions to the Ethereum network via DFX AG. Only DFX AG receives your IP address in the process.
+- **WalletConnect**: If you connect the app to a website (for example to log in), the connection runs via the WalletConnect relay network, which Reown, Inc. (USA) operates together with further node operators. The operator receives your IP address, your wallet address, a randomly generated identifier and technical information about the app; the messages themselves (login and signature requests) are end-to-end encrypted. To verify its origin, the address of the website is checked with the WalletConnect Verify service. The connected website receives your wallet address and the messages you sign.
 
-DFX AG acts on our behalf; regarding its own responsibility for the off-ramp, see section 4.
+The data of the app is stored by DFX Services AG on our behalf (section 3); insofar as it concerns your customer relationship with DFX AG, DFX AG processes it under its own responsibility.
 
 DFX AG, DFX Services AG, Aktionariat AG and Hypothekarbank Lenzburg AG are domiciled in Switzerland. Some of the aforementioned recipients or their sub-processors may process personal data outside Switzerland, namely in the following countries:
 
 - **Sumsub** (identity verification on behalf of DFX AG): storage and processing in Germany; for individual services, Sumsub may transfer data to the United Kingdom and the USA.
 - **dilisense GmbH** (screening against sanctions lists on behalf of DFX AG): processing in Germany.
+- **Cloudflare, Inc.** (network service in front of our server on behalf of DFX Services AG): processing in the USA and worldwide.
 - **Aktionariat AG**: processing in Switzerland and in member states of the European Union (EU) and the European Economic Area (EEA).
 - **Ethereum network**: transactions are distributed via the globally distributed Ethereum network and are public (section 6); they contain your wallet address, but not your name or your IP address.
+- **WalletConnect relay network** (Reown, Inc. and further node operators): processing in the USA, in Europe and in other countries worldwide in which the node operators run servers.
 - **App store operators**: Apple and Google, domiciled in Ireland and the USA.
+- **Processor in Egypt** (section 3): access from Egypt to customer and share register data, but not to biometric data or matches from the sanctions screening. Egypt is not among the states that, according to the Federal Council, provide an adequate level of data protection; the disclosure is based on the standard contractual clauses of the European Commission with the adaptations for Swiss law (Art. 16 para. 2 lit. d DSG). You can request a copy from us (info@realunit.ch).
 
 According to the decision of the Swiss Federal Council, Germany, the other EU and EEA states and the United Kingdom ensure an adequate level of data protection (Art. 16 para. 1 DSG); for the USA, this applies only to recipients certified under the Swiss-U.S. Data Privacy Framework. Where data is disclosed to a country without an adequate level of data protection, appropriate safeguards are ensured, in particular standard contractual clauses (Art. 16 para. 2 lit. d DSG), or the disclosure is based on a statutory exception (Art. 17 DSG); within the scope of the GDPR, Art. 44 et seq. GDPR apply. Tax data is transmitted via the FTA to the partner states of the automatic exchange of information on the basis of international treaties (Art. 16 para. 2 lit. a DSG).
 
