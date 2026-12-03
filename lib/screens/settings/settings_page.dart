@@ -16,6 +16,7 @@ import 'package:realunit_wallet/screens/settings/widgets/settings_version_unlock
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/pin_route_guard.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
+import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/styles/icons.dart';
 
@@ -186,6 +187,9 @@ class SettingsPage extends StatelessWidget {
                       );
                       if (isLogout ?? false) {
                         await Future.delayed(const Duration(milliseconds: 300));
+                        if (context.mounted) {
+                          await getIt<WalletWipeService>().wipe();
+                        }
                         if (context.mounted) {
                           await context.read<PinAuthCubit>().reset();
                           if (context.mounted) {
