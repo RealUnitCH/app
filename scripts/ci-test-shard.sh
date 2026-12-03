@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
-# Prints the test files of one CI shard, one path per line.
+# Lists the test files of the CI test shards, one path per line.
 #
-#   scripts/ci-test-shard.sh unit   <index> <total>
+#   scripts/ci-test-shard.sh unit   <index> <total>   files of one shard
 #   scripts/ci-test-shard.sh golden <index> <total>
+#   scripts/ci-test-shard.sh unit   --all             every file of the set
+#   scripts/ci-test-shard.sh golden --all
 #
 # `unit` is every `*_test.dart` under `test/` except the golden files
 # (`test/goldens/**/*_golden_test.dart`, which need the pinned macOS image);
 # `golden` is every `*_test.dart` under `test/goldens/`. Files are sorted and
-# dealt out round-robin, so each file lands in exactly one shard of its set
-# and the union of all shards is the whole set. `index` counts from 1.
+# dealt out round-robin, so each file lands in exactly one shard of its set.
+# `index` counts from 1. Runs under bash 3.2 (macOS runners).
 #
-# `--check` instead of an index verifies that partition for the given total
-# and prints the file count of the set (used by the CI collector job).
+# The CI shards upload the list they ran; the collector jobs compare the
+# union of those lists with `--all`, so a shard that is missing or runs the
+# wrong files fails the required check.
 set -euo pipefail
 
 kind="${1:?kind: unit or golden}"
-index="${2:?index (1-based) or --check}"
-total="${3:?total shards}"
+index="${2:?index (1-based) or --all}"
 
 cd "$(dirname "$0")/.."
 
@@ -29,19 +31,10 @@ all_files() {
   esac
 }
 
-shard_files() {
-  all_files | awk -v i="$1" -v n="$total" '(NR - 1) % n == i - 1'
-}
-
-if [ "$index" = "--check" ]; then
-  expected="$(all_files)"
-  combined="$(for i in $(seq 1 "$total"); do shard_files "$i"; done | LC_ALL=C sort)"
-  if [ "$expected" != "$combined" ]; then
-    echo "shards of $kind do not cover every test file exactly once" >&2
-    exit 1
-  fi
-  printf '%s\n' "$expected" | grep -c .
+if [ "$index" = "--all" ]; then
+  all_files
   exit 0
 fi
 
-shard_files "$index"
+total="${3:?total shards}"
+all_files | awk -v i="$index" -v n="$total" '(NR - 1) % n == i - 1'

@@ -125,7 +125,7 @@ repository, and dispatch the workflow there as for any other branch.
 ### Reacting to a CI drift
 
 CI shows the `Run visual regression tests` step red and an artifact
-`golden-diffs` is uploaded. Open the artifact and inspect the diff PNG:
+`golden-diffs-<n>` (the number of the failing shard) is uploaded. Open the artifact and inspect the diff PNG:
 
 * **Intentional change** (you redesigned the UI): regenerate baselines via
   `gh workflow run golden-regenerate.yaml --ref <branch>` (see
