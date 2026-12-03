@@ -136,6 +136,11 @@
       "reason": "Publishes the GitHub release. It is not an author-measured test."
     },
     {
+      "workflow": ".github/workflows/match-renew.yaml",
+      "job": "renew",
+      "reason": "Manual job that renews the iOS distribution certificate and profile in the certificates repository. It is a signing maintenance path, not an author-measured test."
+    },
+    {
       "workflow": ".github/workflows/store-metadata.yaml",
       "job": "preflight",
       "reason": "Store-listing preflight on main. It is a publication path, not an author-measured test."
