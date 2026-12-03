@@ -16,8 +16,17 @@
 require "bundler"
 require "json"
 require "tempfile"
+require "tmpdir"
 
 default_platform(:ios)
+
+APP_IDENTIFIER = "swiss.realunit.app"
+MATCH_GIT_URL = "git@github.com:RealUnitCH/fastlane-certificates.git"
+# Encrypted with the current MATCH_PASSWORD; see Matchfile.
+MATCH_GIT_BRANCH = "v2"
+# The branch match used before: the Matchfile set no git_branch, so match
+# used its default. Only certificates stored there may be revoked.
+EARLIER_MATCH_GIT_BRANCH = "master"
 
 # Keeps the DSN out of the process arguments Fastlane prints. Flutter writes
 # the encoded defines into Generated.xcconfig before gym invokes xcodebuild.
@@ -39,6 +48,13 @@ ensure
 end
 
 def upload_sentry_symbols(marketing_version:, version_code:)
+  # Without an auth token there is no Sentry to upload to; the release must
+  # not stop for that. With a token, a failed upload still fails the lane.
+  if ENV.fetch("SENTRY_AUTH_TOKEN", "").empty?
+    UI.important("SENTRY_AUTH_TOKEN is empty: skipping the Sentry symbol upload")
+    return
+  end
+
   ENV["SENTRY_RELEASE"] = "swiss.realunit.app@#{marketing_version}+#{version_code}"
   ENV["SENTRY_DIST"] = version_code.to_s
   Dir.chdir("../..") do
@@ -78,6 +94,45 @@ def get_api_key
     issuer_id: ENV['FASTLANE_APPLE_API_ISSUER_ID'],
     key_filepath: ENV['FASTLANE_APPLE_API_KEY_PATH'],
   )
+end
+
+# Apple refuses a new distribution certificate once the team holds the
+# maximum number of them.
+def certificate_limit_reached?(error)
+  error.message.match?(/maximum number of .*certificates|already have a current .*certificate/i)
+end
+
+# IDs of the distribution certificates that match stored on its earlier
+# branch (EARLIER_MATCH_GIT_BRANCH) of the certificates repo, and on no other
+# branch. Match names each certificate file after its Developer Portal ID
+# (`certs/distribution/<ID>.cer`); the file names are not encrypted, so they
+# stay readable without the old MATCH_PASSWORD.
+def earlier_match_certificate_ids
+  ids = []
+  Dir.mktmpdir do |dir|
+    sh("git", "clone", "--quiet", "--no-checkout", MATCH_GIT_URL, dir)
+    Dir.chdir(dir) do
+      files = sh("git", "ls-tree", "-r", "--name-only", "origin/#{EARLIER_MATCH_GIT_BRANCH}", "--", "certs/distribution", log: false).split("\n")
+      files.each do |file|
+        id = file.strip[%r{\Acerts/distribution/([A-Za-z0-9]+)\.cer\z}, 1]
+        ids << id if id
+      end
+    end
+  end
+  ids.uniq
+end
+
+# Revokes the distribution certificates with these IDs and nothing else.
+def revoke_distribution_certificates(api_key, ids)
+  Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+  certificates = Spaceship::ConnectAPI::Certificate.all.select do |certificate|
+    ids.include?(certificate.id) && certificate.certificate_type.to_s.include?("DISTRIBUTION")
+  end
+  UI.user_error!("None of the earlier match certificates (#{ids.join(', ')}) exists any more; nothing to revoke") if certificates.empty?
+  certificates.each do |certificate|
+    UI.important("Revoking the earlier match distribution certificate #{certificate.id} (#{certificate.name})")
+    certificate.delete!
+  end
 end
 
 # Run `deliver` (App Store listing push) as best-effort: a deliver failure is
@@ -148,9 +203,10 @@ platform :ios do
 
     sync_code_signing(
       type: "appstore",
-      app_identifier: "swiss.realunit.app",
+      app_identifier: APP_IDENTIFIER,
       api_key: get_api_key,
-      git_url: "git@github.com:RealUnitCH/fastlane-certificates.git"
+      git_url: MATCH_GIT_URL,
+      git_branch: MATCH_GIT_BRANCH
     )
 
     # CFBundleShortVersionString must be three integers (App Store ITMS-90060).
@@ -224,6 +280,34 @@ platform :ios do
       skip_metadata: false,
       skip_screenshots: false
     )
+  end
+
+  desc "Create the App Store distribution certificate and profile on the match branch"
+  # Run by .github/workflows/match-renew.yaml. Encrypts with MATCH_PASSWORD
+  # and pushes to MATCH_GIT_BRANCH. When Apple's limit for distribution
+  # certificates is reached, it revokes only the certificates match stored
+  # on EARLIER_MATCH_GIT_BRANCH and tries once more.
+  lane :renew_signing do
+    setup_ci
+    api_key = get_api_key
+    options = {
+      type: "appstore",
+      app_identifier: APP_IDENTIFIER,
+      api_key: api_key,
+      git_url: MATCH_GIT_URL,
+      git_branch: MATCH_GIT_BRANCH,
+      readonly: false
+    }
+    begin
+      match(**options)
+    rescue => e
+      raise unless certificate_limit_reached?(e)
+      UI.important("Distribution certificate limit reached: #{e.message}")
+      ids = earlier_match_certificate_ids
+      UI.user_error!("No match certificate found on branch #{EARLIER_MATCH_GIT_BRANCH} to revoke") if ids.empty?
+      revoke_distribution_certificates(api_key, ids)
+      match(**options)
+    end
   end
 
   desc "Upload App Store listing (metadata + screenshots) without a binary"

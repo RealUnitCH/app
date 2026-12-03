@@ -111,11 +111,14 @@ jobs:
       # Setup Environment
       # -------------------
 
+      # maplibre_gl compiles its Java sources with release 21; with 17 the
+      # build stops in :maplibre_gl:compileReleaseJavaWithJavac with
+      # "invalid source release: 21".
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "21"
 
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
@@ -203,8 +206,10 @@ jobs:
 
       # Archive before Play is contacted. A rejected upload must leave
       # the bundle on the run. The APK name stays android-apk because
-      # the GitHub release job downloads that artifact.
+      # the GitHub release job downloads that artifact. Both uploads run
+      # whenever their file was built, also when a step around them failed.
       - name: Upload APK artifact
+        if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/realunit-*.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
@@ -212,6 +217,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Android App Bundle
+        if: ${{ !cancelled() && hashFiles('build/app/outputs/bundle/release/app-release.aab') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: android-aab

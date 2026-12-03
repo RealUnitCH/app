@@ -1,15 +1,15 @@
 git_url("git@github.com:RealUnitCH/fastlane-certificates.git")
 
+# Certificates and profiles live on this branch, encrypted with the current
+# MATCH_PASSWORD. The files on the earlier branch can no longer be decrypted
+# and stay untouched. The `match-renew.yaml` workflow writes this branch.
+git_branch("v2")
+
 storage_mode("git")
 
 type("appstore")
 
 app_identifier("swiss.realunit.app")
 
-# app_identifier(["tools.fastlane.app", "tools.fastlane.app2"])
-# username("user@fastlane.tools") # Your Apple Developer Portal username
-
 # For all available options run `fastlane match --help`
-# Remove the # in the beginning of the line to enable the other options
-
 # The docs are available on https://docs.fastlane.tools/actions/match
