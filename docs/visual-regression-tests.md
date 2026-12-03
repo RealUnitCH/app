@@ -180,6 +180,13 @@ or when the "Render host" row names another image or time zone. Run it
 locally with `bash scripts/check-golden-runner-parity.sh`; `--self-test`
 checks the check against broken copies.
 
+These steps cover a new image of the same OS family (for example
+`macos-15` to `macos-26`). A move to another family (for example macOS to
+Linux) does not fit them: the check fails until baselines for the new
+family exist, and the regenerate workflow runs the check before it renders
+anything. Such a move needs its own pull request that also changes the
+check and this procedure.
+
 A runner change also changes the job's run time. Set `timeout-minutes`
 from the whole job duration measured on the new runner, post steps
 included, with headroom, and write the measured range in the comment above
