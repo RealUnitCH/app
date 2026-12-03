@@ -321,8 +321,9 @@ jobs:
   #  * `golden-tests` covers pixel-exact rendering — it runs on the same
   #    pinned image and time zone as `golden-regenerate.yaml`, so baselines
   #    and validation use identical Skia/font-rendering state.
-  #    `scripts/check-golden-runner-parity.sh` (in `analyze`) fails when the
-  #    two jobs drift apart.
+  #    `scripts/check-golden-runner-parity.sh` (first step here, in
+  #    `analyze` with its self-test, and in `regenerate`) fails when the two
+  #    jobs drift apart.
   #
   # This repository uses no self-hosted runners: pull request code, including
   # code from forks, only ever runs on fresh GitHub-hosted machines.
@@ -343,6 +344,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+      # `Analyze` is not a required check; this job is. Seconds, before the
+      # SDK download. The self-test runs in `analyze`.
+      - name: Check golden runner parity
+        run: bash scripts/check-golden-runner-parity.sh
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"

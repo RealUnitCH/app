@@ -8,13 +8,16 @@
 # when the two jobs differ in any of:
 #
 #   * `runs-on`: one pinned image label, never `-latest` or an expression
-#   * the job-level `TZ` environment variable
+#   * the job-level `env:` block, which must set `TZ`
 #   * `timeout-minutes`
 #   * the pinned `subosito/flutter-action` reference and its
 #     `flutter-version`, `channel` and `cache` inputs
 #   * every step from the `subosito/flutter-action` step through the golden
 #     test step, in order (comments, blank lines and step names ignored;
 #     `regenerate` adds only `--update-goldens` to the test command)
+#
+# Steps before the Flutter setup (checkout, this check) may differ: they do
+# not take part in rendering.
 #
 # It also fails when the runner's OS family does not match the render
 # platform the tests use: the only `HostPlatform` enabled in
@@ -56,49 +59,68 @@ job_key() {
   { grep -E "^    $1:" || true; } | value_of
 }
 
-job_tz() {
+# The job-level `env:` block (lines below `    env:`), without comments.
+job_env() {
   awk '
     /^    env:[[:space:]]*(#.*)?$/ { inenv = 1; next }
     inenv && /^    [^[:space:]]/ { inenv = 0 }
-    inenv && /^      TZ:/ { print }
-  ' | value_of
+    inenv && /^      [^[:space:]#]/ { sub(/[[:space:]]+#.*$/, ""); print }
+  '
+}
+
+job_tz() {
+  job_env | { grep -E '^      TZ:' || true; } | value_of
 }
 
 flutter_uses() {
-  { grep -E '^      - uses:[[:space:]]*subosito/flutter-action@' || true; } | value_of
+  { grep -E '^(      - |        )uses:[[:space:]]*subosito/flutter-action@' || true; } | value_of
 }
 
 # One `with:` input of the flutter-action step.
 flutter_input() {
   awk -v key="$1" '
-    /^      - / { influtter = ($0 ~ /^      - uses:[[:space:]]*subosito\/flutter-action@/); next }
+    /^      - / { influtter = 0 }
+    /^(      - |        )uses:[[:space:]]*subosito\/flutter-action@/ { influtter = 1; next }
     influtter && $0 ~ "^          " key ":" { print }
   ' | value_of
 }
 
-# The steps from the flutter-action step through the golden test step,
-# without comments, blank lines, step names and `--update-goldens`.
+# The steps from the flutter-action step through the golden test step, one
+# step at a time. Comments, blank lines and step names are dropped, and
+# `- run: x` is written as `-` plus `run: x`, so a named and an unnamed copy
+# of the same step compare equal. `--update-goldens` is dropped from the
+# test command.
 golden_steps() {
   awk '
+    function flush() {
+      if (buf == "") return
+      if (buf ~ /\n        uses:[[:space:]]*subosito\/flutter-action@/) on = 1
+      if (on) printf "%s", buf
+      if (on && buf ~ /\n        run:[[:space:]]*flutter test test\/goldens/) done = 1
+      buf = ""
+    }
+    function add(line) {
+      if (line ~ /^        run:[[:space:]]*flutter test test\/goldens/) sub(/[[:space:]]+--update-goldens$/, "", line)
+      buf = buf line "\n"
+    }
     /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
     { sub(/[[:space:]]+#.*$/, "") }
+    /^    [^[:space:]-]/ { flush(); if (done) exit; insteps = 0; next }
     /^      - / {
-      if (intest) exit
-      if ($0 ~ /^      - uses:[[:space:]]*subosito\/flutter-action@/) on = 1
+      flush(); if (done) exit
+      insteps = 1
+      buf = "      -\n"
+      if ($0 !~ /^      - name:/) add("        " substr($0, 9))
+      next
     }
-    !on { next }
-    /^      - name:/ { print "      -"; next }
     /^        name:/ { next }
-    /^        run:[[:space:]]*flutter test test\/goldens/ {
-      intest = 1
-      sub(/[[:space:]]+--update-goldens$/, "")
-    }
-    { print }
+    insteps { add($0) }
+    END { if (!done) flush() }
   '
 }
 
 test_command() {
-  { grep -E '^        run:[[:space:]]*flutter test test/goldens' || true; } | value_of
+  { grep -E '^(        |      - )run:[[:space:]]*flutter test test/goldens' || true; } | value_of
 }
 
 check() {
@@ -147,6 +169,7 @@ check() {
   runs_on="$(printf '%s\n' "$a" | job_key runs-on)"
   compare "runs-on" "$runs_on" "$(printf '%s\n' "$b" | job_key runs-on)"
   compare "env TZ" "$(printf '%s\n' "$a" | job_tz)" "$(printf '%s\n' "$b" | job_tz)"
+  compare "job env" "$(printf '%s\n' "$a" | job_env)" "$(printf '%s\n' "$b" | job_env)"
   compare "timeout-minutes" "$(printf '%s\n' "$a" | job_key timeout-minutes)" "$(printf '%s\n' "$b" | job_key timeout-minutes)"
   compare "subosito/flutter-action reference" "$(printf '%s\n' "$a" | flutter_uses)" "$(printf '%s\n' "$b" | flutter_uses)"
   local input
@@ -307,13 +330,13 @@ self_test() {
     outcome fail "$name" "$err"
   }
 
-  # expect_awk <name> <expected error text> <awk program> <file>
+  # expect_awk <pass|fail> <name> <expected error text> <awk program> <file>
   expect_awk() {
     copy
-    awk "$3" "$dir/$4" > "$tmp/awk.out"
-    cp "$tmp/awk.out" "$dir/$4"
-    changed "$1" "$4" || return 0
-    outcome fail "$1" "$2"
+    awk "$4" "$dir/$5" > "$tmp/awk.out"
+    cp "$tmp/awk.out" "$dir/$5"
+    changed "$2" "$5" || return 0
+    outcome "$1" "$2" "$3"
   }
 
   copy
@@ -348,7 +371,7 @@ self_test() {
   expect "doc names another image" "Render host" \
     "s/^(\\| Render host \\|.*)\`${label}\`/\\1\`${label}-drift\`/" "$doc"
 
-  expect_awk "named multi-line step added to one job" "steps from the Flutter setup to the golden test differ" '
+  expect_awk fail "named multi-line step added to one job" "steps from the Flutter setup to the golden test differ" '
     !done && /^      - run:/ {
       print "      - name: Install fonts"
       print "        run: |"
@@ -356,12 +379,22 @@ self_test() {
       done = 1
     }
     { print }' "$regen"
-  expect_awk "step env on the golden test in one job" "steps from the Flutter setup to the golden test differ" '
+  expect_awk fail "step env on the golden test in one job" "steps from the Flutter setup to the golden test differ" '
     { print }
     /^        run:[[:space:]]*flutter test test\/goldens/ {
       print "        env:"
       print "          LANG: C"
     }' "$regen"
+  expect_awk fail "job env added to one job" "job env differs" '
+    { print }
+    /^    env:/ { print "      LANG: C" }' "$regen"
+  expect_awk pass "a step named in one job only" "" '
+    !done && /^      - run:/ {
+      print "      - name: Named setup step"
+      sub(/^      - /, "        ")
+      done = 1
+    }
+    { print }' "$regen"
 
   copy
   mkdir -p "$dir/test/goldens/screens/x/goldens/$other_dir"

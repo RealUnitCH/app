@@ -19,8 +19,8 @@ name: Golden Regenerate
 # Keep them in sync — a divergence here would mean the regenerated
 # baselines render under a different toolchain than the one that validates
 # them on PRs, defeating the whole render-determinism story.
-# `scripts/check-golden-runner-parity.sh` enforces this in the `analyze`
-# job of `pull-request.yaml`.
+# `scripts/check-golden-runner-parity.sh` enforces this here, in
+# `golden-tests` and in `analyze` of `pull-request.yaml`.
 #
 # Only people with write access can dispatch this workflow, and only on a
 # branch of this repository. There is deliberately no comment command.
@@ -69,6 +69,9 @@ jobs:
           # dispatched branch; workflow_dispatch always runs with --ref
           # <branch>) so baselines match the tree they get committed to.
           ref: ${{ github.ref_name }}
+      # Render nothing on a branch where this job and `golden-tests` differ.
+      - name: Check golden runner parity
+        run: bash scripts/check-golden-runner-parity.sh
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"

@@ -164,12 +164,14 @@ baselines drift:
    baselines.
 3. Review the mass PNG change like any other golden diff, then merge.
 
-`scripts/check-golden-runner-parity.sh` enforces step 1 in the `Analyze`
-job. It fails when the two jobs differ in `runs-on`, `TZ`,
-`timeout-minutes`, the pinned `subosito/flutter-action` and its
+`scripts/check-golden-runner-parity.sh` enforces step 1. It is the first
+step of the required `Visual Regression` job and of the regenerate
+workflow, and runs with its self-test in the `Analyze` job. It fails when
+the two jobs differ in `runs-on`, the job-level `env:` block (which must set
+`TZ`), `timeout-minutes`, the pinned `subosito/flutter-action` and its
 `flutter-version` / `channel` / `cache` inputs, or any step from the Flutter
-setup through the golden test step (`regenerate` only adds
-`--update-goldens`). It also fails when `runs-on` is not a pinned image
+setup through the golden test step (step names are ignored; `regenerate`
+only adds `--update-goldens`). It also fails when `runs-on` is not a pinned image
 label, when its OS family is not the only `HostPlatform` in
 `test/flutter_test_config.dart` (alchemist skips platform goldens on any
 other host, so the job would pass without comparing a baseline), when a
