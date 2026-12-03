@@ -438,7 +438,7 @@ Does **not** exercise iOS BLE — the simulator is USB-style framing only. Tier 
 
 YAML flows under `.maestro/` driven by [`maestro`](https://maestro.mobile.dev).
 
-Status: the handbook subset (`.maestro/handbook/*.yaml`) is automated on every push to `develop` and on manual dispatch, never on pull requests (a full run takes 35-47 minutes on macOS) — see `.github/workflows/tier3-handbook.yaml`. The workflow resolves and boots an `iPhone 17` device on the highest available iOS 26 runtime; `scripts/run-handbook-flows.sh` then shuts the device down, `simctl erase`s it (Keychain wipes are the only reliable way to start on the welcome flow — see the script for the rationale), pins the simulator locale to `de_CH` so German handbook assertions pass on the `en_US`-default runner, reinstalls the debug `Runner.app`, and replays every flow back-to-back. Pixel-level drift detection for the page renders is **not** Tier 3's job — that is owned by the Visual-Regression golden suite (`flutter test test/goldens`, see [`visual-regression-tests.md`](visual-regression-tests.md)); Tier 3 catches the regressions Goldens cannot see — broken tap-routing, missing navigation, locale/`Intl` problems, iOS-build/install failures. The per-flow diagnostic captures land in `build/handbook-captures/` and are uploaded as the `handbook-captures` artifact for forensic inspection on assertion failure.
+Status: the handbook subset (`.maestro/handbook/*.yaml`) runs only on manual dispatch (`gh workflow run tier3-handbook.yaml --ref <branch>`), never on pull requests or pushes, `develop` included: a full run takes 35-47 minutes on macOS, and every run a pull request or a push starts must stay under 10 minutes — see `.github/workflows/tier3-handbook.yaml`. The workflow resolves and boots an `iPhone 17` device on the highest available iOS 26 runtime; `scripts/run-handbook-flows.sh` then shuts the device down, `simctl erase`s it (Keychain wipes are the only reliable way to start on the welcome flow — see the script for the rationale), pins the simulator locale to `de_CH` so German handbook assertions pass on the `en_US`-default runner, reinstalls the debug `Runner.app`, and replays every flow back-to-back. Pixel-level drift detection for the page renders is **not** Tier 3's job — that is owned by the Visual-Regression golden suite (`flutter test test/goldens`, see [`visual-regression-tests.md`](visual-regression-tests.md)); Tier 3 catches the regressions Goldens cannot see — broken tap-routing, missing navigation, locale/`Intl` problems, iOS-build/install failures. The per-flow diagnostic captures land in `build/handbook-captures/` and are uploaded as the `handbook-captures` artifact for forensic inspection on assertion failure.
 
 The Maestro version is pinned in `.maestro-version` (today `2.0.10`).
 Maestro 2.3.x–2.5.x has documented intermittent failures on Apple
@@ -448,8 +448,8 @@ The pinned version is the workaround the upstream issue closed with.
 `scripts/run-handbook-flows.sh` retries the residual driver-hang
 and driver-death class (ConnectException on `:7001`) up to three
 times per flow as a safety net, matching both the CLI tee-log and
-`--debug-output` `maestro.log`, and Tier 3 runs after the merge
-rather than as a required status check on `develop` (unlike `Analyze & Test`, `Visual Regression`,
+`--debug-output` `maestro.log`, and Tier 3 is started by hand
+rather than run as a required status check on `develop` (unlike `Analyze & Test`, `Visual Regression`,
 and `Coverage Floor Gate`, which are required — see ruleset `PRs`
 / id `11317379`) until the reliability is proven on the pinned
 version over time. The CI-hardening track that landed this guard
@@ -484,7 +484,7 @@ The workflow runs five CI jobs:
 
 Staging deduplication lives in the separate `Staging CI Router` workflow (`staging-ci-fallback.yaml`). On each staging push it verifies that an open, same-repository `staging → develop` PR already points at the pushed SHA. Draft pull requests run CI, so a draft promotion PR owns the canonical required checks too. If the PR is missing, stale, or cannot be queried, the router dispatches `RealUnit Build` on `staging` as a fail-safe. The router has its own concurrency group and never cancels a PR run, so cancelled checks cannot be attached to the current promotion-PR head.
 
-Tier 3 runs separately under `tier3-handbook.yaml` (push to `develop` or manual dispatch, no pull request trigger). Its only artifact is `handbook-captures`, the per-flow diagnostic recordings — coverage data is owned by `Analyze & Test` instead.
+Tier 3 runs separately under `tier3-handbook.yaml` (manual dispatch only, no pull request or push trigger). Its only artifact is `handbook-captures`, the per-flow diagnostic recordings — coverage data is owned by `Analyze & Test` instead.
 
 The Tier 0/1 coverage artifacts (`coverage-lcov`, `coverage-summary`) are emitted by the `Analyze & Test` job in `pull-request.yaml` (see [#323](https://github.com/RealUnitCH/app/pull/323)) and consumed by the `Coverage Floor Gate`. The repo holds a [100 % coverage rule](https://github.com/RealUnitCH/app/pull/322) for new code on the activated surface; the committed floor lives in `.coverage-floor-lines` and `.coverage-floor-functions` and is ratcheted upward per PR — drop the threshold only with reviewer sign-off and a written reason (`coverage:lower-floor` label).
 

@@ -9,23 +9,21 @@ name: Tier 3 — Handbook flows
 # wallet path, so a hosted macOS runner is enough.
 #
 # Trigger model:
-#   * No `pull_request` trigger. A full run takes 35-47 minutes on a hosted
-#     macOS runner (26 flows, each restarting the XCUITest driver), and a
-#     pull request run must stay under 10 minutes. The flows cannot be
-#     split below that without a second simulator setup per shard, so they
-#     run after the merge instead of on the pull request.
-#   * `push: develop` always runs — post-merge verification is the
-#     authoritative source of truth for "did the handbook flows survive
-#     this merge". Same reasoning as `pull-request.yaml`.
-#   * `workflow_dispatch` for a pull request branch that needs the flows
-#     before the merge (dispatch it with `--ref <branch>`), for catch-up
-#     runs, and as a re-run path when the macOS image flips an Xcode
+#   * `workflow_dispatch` only. A full run takes 35-47 minutes on a hosted
+#     macOS runner (26 flows, each restarting the XCUITest driver), and
+#     every run started by a pull request or a push (develop included) must
+#     stay under 10 minutes. The flows cannot be split below that without a
+#     simulator setup per shard, so there is no `pull_request` and no `push`
+#     trigger.
+#   * Dispatch it on a branch that needs the flows before the merge
+#     (`gh workflow run tier3-handbook.yaml --ref <branch>`), on `develop`
+#     after a merge, or as a re-run path when the macOS image flips an Xcode
 #     default. Only people with write access can dispatch, and only on a
 #     branch of this repository, so fork code never reaches this job.
 #
 # Concurrency:
-#   Group by `github.ref` so a newer push to develop, or a newer dispatch on
-#   the same branch, cancels the in-flight run on scarce macOS runners.
+#   Group by `github.ref` so a newer dispatch on the same branch cancels the
+#   in-flight run on scarce macOS runners.
 #
 # Locale: scripts/run-handbook-flows.sh pins the booted simulator to de_CH
 # so German handbook assertions pass on `macos-latest` runners (default
@@ -95,8 +93,6 @@ on:
         required: false
         default: ""
         type: string
-  push:
-    branches: [develop]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
