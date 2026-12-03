@@ -19,6 +19,8 @@ name: Golden Regenerate
 # Keep them in sync — a divergence here would mean the regenerated
 # baselines render under a different toolchain than the one that validates
 # them on PRs, defeating the whole render-determinism story.
+# `scripts/check-golden-runner-parity.sh` enforces this in the `analyze`
+# job of `pull-request.yaml`.
 #
 # Only people with write access can dispatch this workflow, and only on a
 # branch of this repository. There is deliberately no comment command.

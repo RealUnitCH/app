@@ -14,6 +14,8 @@
         "adapter": "commands",
         "config": {
           "steps": [
+            ["bash", "scripts/check-golden-runner-parity.sh", "--self-test"],
+            ["bash", "scripts/check-golden-runner-parity.sh"],
             ["flutter", "pub", "get"],
             ["dart", "run", "tool/generate_localization.dart"],
             ["dart", "run", "tool/generate_release_info.dart"],

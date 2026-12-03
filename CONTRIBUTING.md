@@ -79,7 +79,8 @@ This is a **public** repository. GitHub-hosted runners execute
 the heavy suite (unit and widget tests, the coverage floor, visual regression,
 the handbook image, and the BitBox simulator). A38 does not replace those
 GitHub checks. The author report only covers the light local job in
-`.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
+`.github/a38.json` (`scripts/check-golden-runner-parity.sh` with its self-test,
+then `flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
 localization generation, release-info generation, and `build_runner`). Do not
 run `flutter test` or the visual-regression suite locally for A38.
 

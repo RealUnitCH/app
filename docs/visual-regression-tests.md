@@ -158,10 +158,31 @@ branch; rename or amend the commit message locally if a more specific
 baselines drift:
 
 1. Change `runs-on:` in `pull-request.yaml` for the `golden-tests` job
-   and in `golden-regenerate.yaml` together, in one PR.
+   and in `golden-regenerate.yaml` together, in one PR. Update the
+   "Render host" row in the Stack table above in the same PR.
 2. Dispatch the regenerate workflow on that branch to refresh all
    baselines.
 3. Review the mass PNG change like any other golden diff, then merge.
+
+`scripts/check-golden-runner-parity.sh` enforces step 1 in the `Analyze`
+job. It fails when the two jobs differ in `runs-on`, `TZ`,
+`timeout-minutes`, the pinned `subosito/flutter-action` and its
+`flutter-version` / `channel` / `cache` inputs, the single-line setup steps,
+or the golden test command (`regenerate` only adds `--update-goldens`). It
+also fails when `runs-on` is not a pinned image label, when its OS family is
+not the only `HostPlatform` in `test/flutter_test_config.dart` (alchemist
+skips platform goldens on any other host, so the job would pass without
+comparing a baseline), when a baseline lies outside
+`test/goldens/**/goldens/<os>/` for that family, or when the "Render host"
+row names another image or time zone. Run it locally with
+`bash scripts/check-golden-runner-parity.sh`; `--self-test` checks the
+check against broken copies.
+
+A runner change also changes the job's run time. Set `timeout-minutes`
+from the whole job duration measured on the new runner, post steps
+included, with headroom, and write the measured range in the comment above
+`timeout-minutes`. This applies to every job whose runner changes, not only
+the golden jobs.
 
 ## Architecture notes
 
