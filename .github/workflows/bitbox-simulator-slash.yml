@@ -85,15 +85,22 @@ jobs:
               content: 'rocket',
             });
 
+  # Runs the pull request head, which can come from a fork. Only the guard
+  # job above comments, so this job gets a read-only token and the checkout
+  # keeps no credential in .git/config.
   simulator:
     needs: guard
     if: needs.guard.outputs.authorized == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    permissions:
+      contents: read
+    # A run takes about one minute.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.guard.outputs.sha }}
+          persist-credentials: false
       - uses: DFXswiss/bitbox-testkit/.github/actions/bitbox-simulator@45a1253d23b545d801cf5a1f42c040b85e389c7d # v0.5.0
         with:
           testkit-ref: ${{ needs.guard.outputs.testkit-ref }}
