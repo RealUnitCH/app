@@ -448,11 +448,12 @@ The pinned version is the workaround the upstream issue closed with.
 `scripts/run-handbook-flows.sh` retries the residual driver-hang
 and driver-death class (ConnectException on `:7001`) up to three
 times per flow as a safety net, matching both the CLI tee-log and
-`--debug-output` `maestro.log`, and Tier 3 is started by hand
-rather than run as a required status check on `develop` (unlike `Analyze & Test`, `Visual Regression`,
+`--debug-output` `maestro.log`. Tier 3 is started by hand and is
+not a required status check (unlike `Analyze & Test`, `Visual Regression`,
 and `Coverage Floor Gate`, which are required — see ruleset `PRs`
-/ id `11317379`) until the reliability is proven on the pinned
-version over time. The CI-hardening track that landed this guard
+/ id `11317379`): a full run takes 35-47 minutes on macOS, and every
+run started by a pull request or by a push of a branch must stay under
+10 minutes (see [CI](#ci)). The CI-hardening track that landed this guard
 was [#487](https://github.com/RealUnitCH/app/issues/487)
 (now closed).
 

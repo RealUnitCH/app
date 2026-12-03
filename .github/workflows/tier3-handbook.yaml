@@ -108,7 +108,7 @@ jobs:
     runs-on: macos-latest
     # ~12 min setup (Flutter + tooling, build, sim erase/boot/install) plus
     # ~26-33 min for the 26 handbook flows — each flow restarts the XCUITest
-    # driver (~40-60 s). A full run lands around 40-46 min; 60 min gives
+    # driver (~40-60 s). A full run takes 35-47 min; 60 min gives
     # headroom for runner-speed variance and the per-flow retry budget.
     timeout-minutes: 60
     steps:

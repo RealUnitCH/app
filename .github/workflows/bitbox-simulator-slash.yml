@@ -94,8 +94,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # A run takes about one minute.
-    timeout-minutes: 10
+    # A run takes about one minute. The 5 minute limit is a guard that keeps
+    # a hung run well below the 10 minute rule.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:

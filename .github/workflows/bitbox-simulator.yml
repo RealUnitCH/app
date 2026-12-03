@@ -74,3 +74,7 @@ jobs:
       - uses: DFXswiss/bitbox-testkit/.github/actions/bitbox-simulator@45a1253d23b545d801cf5a1f42c040b85e389c7d # v0.5.0
         with:
           testkit-ref: v0.5.0
+          # The action's comment step uses a third-party action that is not
+          # pinned to a commit SHA. The report stays available as the
+          # `bitbox-simulator` artifact of the run.
+          comment-on-pr: 'false'
