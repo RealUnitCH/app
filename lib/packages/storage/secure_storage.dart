@@ -42,6 +42,7 @@ class SecureStorage {
   static const _biometricEnabledKey = 'biometric.enabled';
   static const _pinFailedAttemptsKey = 'pin.failedAttempts';
   static const _pinLockedUntilKey = 'pin.lockedUntil';
+  static const _walletWipePendingKey = 'wallet.wipePending';
 
   final FlutterSecureStorage _secureStorage;
 
@@ -251,6 +252,25 @@ class SecureStorage {
       _secureStorage.write(key: _biometricEnabledKey, value: enabled.toString());
 
   Future<void> deleteBiometricEnabled() => _secureStorage.delete(key: _biometricEnabledKey);
+
+  // Wallet wipe
+
+  /// Records that a wipe of the wallet and its PIN has started. Written before
+  /// anything is deleted and removed by [clearWalletWipePending] only once
+  /// both are gone, so a wipe cut short can be finished on the next start.
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<void> setWalletWipePending() =>
+      _secureStorage.write(key: _walletWipePendingKey, value: 'true');
+
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<bool> isWalletWipePending() async =>
+      await _secureStorage.read(key: _walletWipePendingKey) != null;
+
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<void> clearWalletWipePending() => _secureStorage.delete(key: _walletWipePendingKey);
 
   // Mnemonic
 

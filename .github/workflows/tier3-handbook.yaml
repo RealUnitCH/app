@@ -89,8 +89,8 @@ name: Tier 3 — Handbook flows
 #
 # Why no pixel-diff here:
 #   Pixel drift on the page renders is owned by the Visual Regression job
-#   in `pull-request.yaml` (alchemist Goldens on the self-hosted hardware-pinned
-#   runner). Tier-3 catches the regressions Goldens cannot see — broken
+#   in `pull-request.yaml` (alchemist Goldens on the pinned `macos-15`
+#   image). Tier-3 catches the regressions Goldens cannot see — broken
 #   tap routing, missing navigation, locale/`Intl` problems, iOS-build
 #   and `simctl install` failures. The per-flow `assertVisible` /
 #   `extendedWaitUntil` covers those structural modes; the diagnostic
@@ -167,7 +167,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
