@@ -101,7 +101,8 @@ jobs:
       - name: Run unit and widget tests
         run: |
           set -euo pipefail
-          mapfile -t files < <(bash scripts/ci-test-shard.sh unit ${{ matrix.shard }} 4)
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < <(bash scripts/ci-test-shard.sh unit ${{ matrix.shard }} 4)
           echo "${#files[@]} test files in this shard"
           flutter test --coverage --exclude-tags golden "${files[@]}"
       - name: Upload shard coverage
@@ -409,7 +410,9 @@ jobs:
       - name: Run visual regression tests
         run: |
           set -euo pipefail
-          mapfile -t files < <(bash scripts/ci-test-shard.sh golden ${{ matrix.shard }} 3)
+          # macOS ships bash 3.2, which has no `mapfile`.
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < <(bash scripts/ci-test-shard.sh golden ${{ matrix.shard }} 3)
           echo "${#files[@]} test files in this shard"
           flutter test "${files[@]}"
       - name: Upload golden diff on failure
