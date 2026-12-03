@@ -483,6 +483,8 @@ The workflow runs five CI jobs:
 - **`Visual Regression`** — validates committed golden baselines on the pinned GitHub-hosted `macos-15` image and uploads render diffs on failure.
 - **`BitBox quirks audit`** — runs `bitbox-audit` against the diff and inlines its report into the workflow run summary; uploaded as `bitbox-audit-report`.
 
+Changing the `runs-on` of any of these jobs also changes its run time: set `timeout-minutes` from the whole job duration measured on the new runner, post steps included, as described in [`docs/visual-regression-tests.md`](visual-regression-tests.md), "Runner image changes".
+
 Staging deduplication lives in the separate `Staging CI Router` workflow (`staging-ci-fallback.yaml`). On each staging push it verifies that an open, same-repository `staging → develop` PR already points at the pushed SHA. Draft pull requests run CI, so a draft promotion PR owns the canonical required checks too. If the PR is missing, stale, or cannot be queried, the router dispatches `RealUnit Build` on `staging` as a fail-safe. The router has its own concurrency group and never cancels a PR run, so cancelled checks cannot be attached to the current promotion-PR head.
 
 Tier 3 runs separately under `tier3-handbook.yaml` (push to `develop`, manual, or any PR labelled `tier3:full` except PRs targeting `main`). Its only artifact is `handbook-captures`, the per-flow diagnostic recordings — coverage data is owned by `Analyze & Test` instead.

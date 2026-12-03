@@ -167,16 +167,16 @@ baselines drift:
 `scripts/check-golden-runner-parity.sh` enforces step 1 in the `Analyze`
 job. It fails when the two jobs differ in `runs-on`, `TZ`,
 `timeout-minutes`, the pinned `subosito/flutter-action` and its
-`flutter-version` / `channel` / `cache` inputs, the single-line setup steps,
-or the golden test command (`regenerate` only adds `--update-goldens`). It
-also fails when `runs-on` is not a pinned image label, when its OS family is
-not the only `HostPlatform` in `test/flutter_test_config.dart` (alchemist
-skips platform goldens on any other host, so the job would pass without
-comparing a baseline), when a baseline lies outside
-`test/goldens/**/goldens/<os>/` for that family, or when the "Render host"
-row names another image or time zone. Run it locally with
-`bash scripts/check-golden-runner-parity.sh`; `--self-test` checks the
-check against broken copies.
+`flutter-version` / `channel` / `cache` inputs, or any step from the Flutter
+setup through the golden test step (`regenerate` only adds
+`--update-goldens`). It also fails when `runs-on` is not a pinned image
+label, when its OS family is not the only `HostPlatform` in
+`test/flutter_test_config.dart` (alchemist skips platform goldens on any
+other host, so the job would pass without comparing a baseline), when a
+`goldens/<os>/` directory exists for another OS family or none for this one,
+or when the "Render host" row names another image or time zone. Run it
+locally with `bash scripts/check-golden-runner-parity.sh`; `--self-test`
+checks the check against broken copies.
 
 A runner change also changes the job's run time. Set `timeout-minutes`
 from the whole job duration measured on the new runner, post steps

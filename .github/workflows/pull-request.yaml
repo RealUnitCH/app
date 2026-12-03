@@ -53,6 +53,7 @@ jobs:
       # setup. Plain bash, so it runs before the SDK download and fails fast.
       - name: Check golden runner parity
         run: |
+          set -euo pipefail
           bash scripts/check-golden-runner-parity.sh --self-test
           bash scripts/check-golden-runner-parity.sh
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0

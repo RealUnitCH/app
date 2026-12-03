@@ -8,17 +8,18 @@
 # when the two jobs differ in any of:
 #
 #   * `runs-on`: one pinned image label, never `-latest` or an expression
-#   * the `TZ` environment variable
+#   * the job-level `TZ` environment variable
 #   * `timeout-minutes`
 #   * the pinned `subosito/flutter-action` reference and its
 #     `flutter-version`, `channel` and `cache` inputs
-#   * the single-line `- run:` setup steps, in order
-#   * the golden test command (`regenerate` adds only `--update-goldens`)
+#   * every step from the `subosito/flutter-action` step through the golden
+#     test step, in order (comments, blank lines and step names ignored;
+#     `regenerate` adds only `--update-goldens` to the test command)
 #
 # It also fails when the runner's OS family does not match the render
 # platform the tests use: the only `HostPlatform` enabled in
-# `test/flutter_test_config.dart`, and the `goldens/<os>/` directory every
-# committed baseline lives in. alchemist skips platform goldens on any other
+# `test/flutter_test_config.dart`, and the `goldens/<os>/` directories of
+# the committed baselines. alchemist skips platform goldens on any other
 # host, so a mismatch would let `golden-tests` pass without comparing a
 # single baseline. Finally the "Render host" row of
 # `docs/visual-regression-tests.md` must name the same image and time zone.
@@ -75,8 +76,25 @@ flutter_input() {
   ' | value_of
 }
 
-setup_runs() {
-  { grep -E '^      - run:' || true; } | value_of
+# The steps from the flutter-action step through the golden test step,
+# without comments, blank lines, step names and `--update-goldens`.
+golden_steps() {
+  awk '
+    /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+    { sub(/[[:space:]]+#.*$/, "") }
+    /^      - / {
+      if (intest) exit
+      if ($0 ~ /^      - uses:[[:space:]]*subosito\/flutter-action@/) on = 1
+    }
+    !on { next }
+    /^      - name:/ { print "      -"; next }
+    /^        name:/ { next }
+    /^        run:[[:space:]]*flutter test test\/goldens/ {
+      intest = 1
+      sub(/[[:space:]]+--update-goldens$/, "")
+    }
+    { print }
+  '
 }
 
 test_command() {
@@ -135,7 +153,18 @@ check() {
   for input in flutter-version channel cache; do
     compare "flutter-action input ${input}" "$(printf '%s\n' "$a" | flutter_input "$input")" "$(printf '%s\n' "$b" | flutter_input "$input")"
   done
-  compare "setup run steps" "$(printf '%s\n' "$a" | setup_runs)" "$(printf '%s\n' "$b" | setup_runs)"
+
+  local steps_a steps_b
+  steps_a="$(printf '%s\n' "$a" | golden_steps)"
+  steps_b="$(printf '%s\n' "$b" | golden_steps)"
+  if [ -z "$steps_a" ] || [ -z "$steps_b" ]; then
+    echo "::error::steps from the Flutter setup to the golden test not found in golden-tests or regenerate."
+    fail=1
+  elif [ "$steps_a" != "$steps_b" ]; then
+    echo "::error::steps from the Flutter setup to the golden test differ (< golden-tests, > regenerate):"
+    diff <(printf '%s\n' "$steps_a") <(printf '%s\n' "$steps_b") || true
+    fail=1
+  fi
 
   local cmd_a cmd_b
   cmd_a="$(printf '%s\n' "$a" | test_command)"
@@ -203,7 +232,10 @@ check() {
   echo "golden-tests and regenerate share ${runs_on}, TZ=${tz}, the Flutter setup and ${pngs} ${family_dir} baselines."
 }
 
-# The sed scripts in the self-test are literal on purpose (`${{ }}`, backticks).
+# Breaks a copy of the tree once per rule and expects the check to fail with
+# that rule's message. The mutations read the current values instead of
+# naming them, so a correct runner, time zone or timeout change keeps the
+# self-test green. The sed scripts are literal on purpose (`${{ }}`).
 # shellcheck disable=SC2016
 self_test() {
   local root="$1"
@@ -212,76 +244,132 @@ self_test() {
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   local dir="$tmp/case"
+  local pr=.github/workflows/pull-request.yaml
+  local regen=.github/workflows/golden-regenerate.yaml
+  local doc=docs/visual-regression-tests.md
+  local config=test/flutter_test_config.dart
+  local label other os_dir other_dir
+  label="$(job_block "$root/$pr" golden-tests | job_key runs-on)"
+  case "$label" in
+    ubuntu-*) other=macos-15; os_dir=linux; other_dir=macos ;;
+    windows-*) other=ubuntu-24.04; os_dir=windows; other_dir=linux ;;
+    *) other=ubuntu-24.04; os_dir=macos; other_dir=linux ;;
+  esac
 
   # A copy of the files the check reads, plus one baseline.
   copy() {
     rm -rf "$dir"
-    mkdir -p "$dir/.github/workflows" "$dir/test/goldens/screens/x/goldens/macos" "$dir/docs"
-    cp "$root/.github/workflows/pull-request.yaml" "$root/.github/workflows/golden-regenerate.yaml" "$dir/.github/workflows/"
-    cp "$root/test/flutter_test_config.dart" "$dir/test/"
-    cp "$root/docs/visual-regression-tests.md" "$dir/docs/"
-    : > "$dir/test/goldens/screens/x/goldens/macos/x.png"
+    mkdir -p "$dir/.github/workflows" "$dir/test/goldens/screens/x/goldens/$os_dir" "$dir/docs"
+    cp "$root/$pr" "$root/$regen" "$dir/.github/workflows/"
+    cp "$root/$config" "$dir/test/"
+    cp "$root/$doc" "$dir/docs/"
+    : > "$dir/test/goldens/screens/x/goldens/$os_dir/x.png"
   }
 
-  # Runs the check on the copy and compares the outcome with <pass|fail>.
+  # outcome <pass|fail> <name> [<expected error text>]
   outcome() {
     if bash "$SCRIPT" "$dir" > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
     if [ "$got" != "$1" ]; then
       echo "self-test: '${2}' expected ${1}, got ${got}:"
       cat "$tmp/out"
       failures=$((failures + 1))
+    elif [ -n "${3:-}" ] && ! grep -Fq -- "$3" "$tmp/out"; then
+      echo "self-test: '${2}' failed without '${3}':"
+      cat "$tmp/out"
+      failures=$((failures + 1))
     fi
   }
 
-  # expect fail <name> <sed script> <file below the copy>...
-  # Each listed file must change, so a stale pattern cannot pass silently.
+  # changed <name> <file>...: each listed file must differ from the tree,
+  # so a stale mutation cannot pass silently.
+  changed() {
+    local name="$1" f
+    shift
+    for f in "$@"; do
+      if cmp -s "$dir/$f" "$root/$f"; then
+        echo "self-test: '${name}' did not change ${f}"
+        failures=$((failures + 1))
+        return 1
+      fi
+    done
+  }
+
+  # expect <name> <expected error text> <sed script> <file>...
   expect() {
-    local want="$1" name="$2" script="$3" f
+    local name="$1" err="$2" script="$3" f
     shift 3
     copy
     for f in "$@"; do
       sed -i.bak -E "$script" "$dir/$f"
       rm -f "$dir/$f.bak"
-      if cmp -s "$dir/$f" "$root/$f"; then
-        echo "self-test: '${name}' did not change ${f}"
-        failures=$((failures + 1))
-        return 0
-      fi
     done
-    outcome "$want" "$name"
+    changed "$name" "$@" || return 0
+    outcome fail "$name" "$err"
   }
 
-  local pr=.github/workflows/pull-request.yaml
-  local regen=.github/workflows/golden-regenerate.yaml
-  local doc=docs/visual-regression-tests.md
-  local config=test/flutter_test_config.dart
+  # expect_awk <name> <expected error text> <awk program> <file>
+  expect_awk() {
+    copy
+    awk "$3" "$dir/$4" > "$tmp/awk.out"
+    cp "$tmp/awk.out" "$dir/$4"
+    changed "$1" "$4" || return 0
+    outcome fail "$1" "$2"
+  }
 
   copy
   outcome pass "unchanged copy"
 
-  expect fail "runs-on differs" 's/^(    runs-on:) macos-15$/\1 macos-14/' "$regen"
-  expect fail "runs-on moves to macos-latest everywhere" 's/macos-15/macos-latest/g' "$pr" "$regen" "$doc"
-  expect fail "runs-on is an expression" 's/^(    runs-on:) macos-15$/\1 ${{ matrix.os }}/' "$pr" "$regen"
-  expect fail "both jobs move to ubuntu-24.04 with macOS baselines" 's/macos-15/ubuntu-24.04/g' "$pr" "$regen" "$doc"
-  expect fail "TZ differs" 's/^(      TZ:) Europe\/Zurich$/\1 UTC/' "$regen"
-  expect fail "TZ removed" '/^      TZ:/d' "$pr"
-  expect fail "timeout differs" 's/^(    timeout-minutes:) 30$/\1 45/' "$regen"
-  expect fail "flutter-version differs" 's/^(          flutter-version:) .*/\1 "3.41.7"/' "$regen"
-  expect fail "flutter cache differs" 's/^(          cache:) false$/\1 true/' "$pr"
-  expect fail "flutter-action reference differs" 's/^(      - uses: subosito\/flutter-action@)[0-9a-f]+/\1v2/' "$regen"
-  expect fail "setup step removed" '/^      - run: dart run tool\/generate_release_info.dart$/d' "$regen"
-  expect fail "test command differs" 's/^(        run: flutter test test\/goldens) --update-goldens$/\1\/screens --update-goldens/' "$regen"
-  expect fail "golden-tests renamed" 's/^  golden-tests:/  visual:/' "$pr"
-  expect fail "render platform differs" 's/HostPlatform\.macOS/HostPlatform.linux/' "$config"
-  expect fail "doc names another image" 's/^(\| Render host \|.*)`macos-15`/\1`macos-14`/' "$doc"
+  expect "runs-on differs" "runs-on differs" \
+    's/^(    runs-on:[[:space:]]*)([^[:space:]#]+)/\1\2-drift/' "$regen"
+  expect "runs-on moves to macos-latest everywhere" "is not a pinned image label" \
+    "s/${label}/macos-latest/g" "$pr" "$regen" "$doc"
+  expect "runs-on is an expression" "is not a pinned image label" \
+    's/^(    runs-on:[[:space:]]*)[^[:space:]#]+/\1${{ matrix.os }}/' "$pr" "$regen"
+  expect "both jobs move to another OS family" "needs exactly HostPlatform." \
+    "s/${label}/${other}/g" "$pr" "$regen" "$doc"
+  expect "TZ differs" "env TZ differs" \
+    's/^(      TZ:[[:space:]]*)[^[:space:]#]+/\1Drift\/Zone/' "$regen"
+  expect "TZ removed" "env TZ not found" '/^      TZ:/d' "$pr"
+  expect "timeout differs" "timeout-minutes differs" \
+    's/^(    timeout-minutes:[[:space:]]*[0-9]+)/\19/' "$regen"
+  expect "flutter-version differs" "flutter-action input flutter-version differs" \
+    's/^(          flutter-version:[[:space:]]*).*/\1"0.0.0-drift"/' "$regen"
+  expect "flutter cache differs" "flutter-action input cache differs" \
+    's/^(          cache:[[:space:]]*)[a-z]+/\1drift/' "$pr"
+  expect "flutter-action reference differs" "subosito/flutter-action reference differs" \
+    's/^(      - uses: subosito\/flutter-action@)[^[:space:]]+/\1drift/' "$regen"
+  expect "setup step differs" "steps from the Flutter setup to the golden test differ" \
+    's/^(      - run: .*)$/\1 --drift/' "$regen"
+  expect "test command differs" "golden test command" \
+    's/^(        run: flutter test test\/goldens)/\1\/screens/' "$regen"
+  expect "golden-tests renamed" "job golden-tests not found" 's/^  golden-tests:/  visual:/' "$pr"
+  expect "render platform differs" "needs exactly HostPlatform." \
+    's/HostPlatform\.[A-Za-z]+/HostPlatform.drift/' "$config"
+  expect "doc names another image" "Render host" \
+    "s/^(\\| Render host \\|.*)\`${label}\`/\\1\`${label}-drift\`/" "$doc"
+
+  expect_awk "named multi-line step added to one job" "steps from the Flutter setup to the golden test differ" '
+    !done && /^      - run:/ {
+      print "      - name: Install fonts"
+      print "        run: |"
+      print "          echo drift"
+      done = 1
+    }
+    { print }' "$regen"
+  expect_awk "step env on the golden test in one job" "steps from the Flutter setup to the golden test differ" '
+    { print }
+    /^        run:[[:space:]]*flutter test test\/goldens/ {
+      print "        env:"
+      print "          LANG: C"
+    }' "$regen"
 
   copy
-  mkdir -p "$dir/test/goldens/screens/x/goldens/linux"
-  outcome fail "baseline directory for another OS"
+  mkdir -p "$dir/test/goldens/screens/x/goldens/$other_dir"
+  outcome fail "baseline directory for another OS" "baseline directories"
 
   copy
-  rm "$dir/test/goldens/screens/x/goldens/macos/x.png"
-  outcome fail "no baseline"
+  rm "$dir/test/goldens/screens/x/goldens/$os_dir/x.png"
+  outcome fail "no baseline" "no committed baseline"
 
   if [ "$failures" -ne 0 ]; then
     echo "::error::check-golden-runner-parity.sh self-test: ${failures} case(s) failed."
