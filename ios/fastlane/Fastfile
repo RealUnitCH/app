@@ -24,6 +24,9 @@ APP_IDENTIFIER = "swiss.realunit.app"
 MATCH_GIT_URL = "git@github.com:RealUnitCH/fastlane-certificates.git"
 # Encrypted with the current MATCH_PASSWORD; see Matchfile.
 MATCH_GIT_BRANCH = "v2"
+# The branch match used before: the Matchfile set no git_branch, so match
+# used its default. Only certificates stored there may be revoked.
+EARLIER_MATCH_GIT_BRANCH = "master"
 
 # Keeps the DSN out of the process arguments Fastlane prints. Flutter writes
 # the encoded defines into Generated.xcconfig before gym invokes xcodebuild.
@@ -99,22 +102,20 @@ def certificate_limit_reached?(error)
   error.message.match?(/maximum number of .*certificates|already have a current .*certificate/i)
 end
 
-# IDs of the distribution certificates that match stored on the earlier
-# branches of the certificates repo. Match names each certificate file after
-# its Developer Portal ID (`certs/distribution/<ID>.cer`); the file names are
-# not encrypted, so they stay readable without the old MATCH_PASSWORD.
+# IDs of the distribution certificates that match stored on its earlier
+# branch (EARLIER_MATCH_GIT_BRANCH) of the certificates repo, and on no other
+# branch. Match names each certificate file after its Developer Portal ID
+# (`certs/distribution/<ID>.cer`); the file names are not encrypted, so they
+# stay readable without the old MATCH_PASSWORD.
 def earlier_match_certificate_ids
   ids = []
   Dir.mktmpdir do |dir|
     sh("git", "clone", "--quiet", "--no-checkout", MATCH_GIT_URL, dir)
     Dir.chdir(dir) do
-      branches = sh("git", "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin", log: false).split("\n").map(&:strip)
-      branches.reject { |b| ["origin", "origin/HEAD", "origin/#{MATCH_GIT_BRANCH}"].include?(b) }.each do |branch|
-        files = sh("git", "ls-tree", "-r", "--name-only", branch, "--", "certs/distribution", log: false).split("\n")
-        files.each do |file|
-          id = file.strip[%r{\Acerts/distribution/([A-Za-z0-9]+)\.cer\z}, 1]
-          ids << id if id
-        end
+      files = sh("git", "ls-tree", "-r", "--name-only", "origin/#{EARLIER_MATCH_GIT_BRANCH}", "--", "certs/distribution", log: false).split("\n")
+      files.each do |file|
+        id = file.strip[%r{\Acerts/distribution/([A-Za-z0-9]+)\.cer\z}, 1]
+        ids << id if id
       end
     end
   end
@@ -285,7 +286,7 @@ platform :ios do
   # Run by .github/workflows/match-renew.yaml. Encrypts with MATCH_PASSWORD
   # and pushes to MATCH_GIT_BRANCH. When Apple's limit for distribution
   # certificates is reached, it revokes only the certificates match stored
-  # on the earlier branches and tries once more.
+  # on EARLIER_MATCH_GIT_BRANCH and tries once more.
   lane :renew_signing do
     setup_ci
     api_key = get_api_key
@@ -303,7 +304,7 @@ platform :ios do
       raise unless certificate_limit_reached?(e)
       UI.important("Distribution certificate limit reached: #{e.message}")
       ids = earlier_match_certificate_ids
-      UI.user_error!("No earlier match certificate found to revoke") if ids.empty?
+      UI.user_error!("No match certificate found on branch #{EARLIER_MATCH_GIT_BRANCH} to revoke") if ids.empty?
       revoke_distribution_certificates(api_key, ids)
       match(**options)
     end
