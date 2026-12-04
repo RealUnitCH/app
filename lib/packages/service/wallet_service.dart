@@ -69,11 +69,22 @@ class WalletService {
   /// different id indicates a misuse (commit called on an already-persisted
   /// wallet) — surfaced via [assert] in dev and tolerated in release by
   /// re-using the draft's seed.
+  ///
+  /// Throws a [StateError] and writes nothing while a current wallet exists:
+  /// a new wallet is only set up after the existing one was removed.
   Future<SoftwareWallet> commitGeneratedWallet(SoftwareWallet draft) async {
     assert(draft.id == 0,
         'commitGeneratedWallet expects an uncommitted draft (id == 0); '
         'got id=${draft.id} — likely double-commit or wrong caller.');
+    _ensureNoCurrentWallet();
     return _persistSoftwareWallet(draft.name, draft.seed);
+  }
+
+  /// Throws a [StateError] while a current wallet exists.
+  void _ensureNoCurrentWallet() {
+    if (hasWallet()) {
+      throw StateError('A wallet is already set up on this device');
+    }
   }
 
   /// Generate-and-commit convenience for callers that persist immediately
@@ -84,6 +95,14 @@ class WalletService {
   Future<SoftwareWallet> createSeedWallet(String name) async {
     final draft = await generateUncommittedSeedWallet(name);
     return commitGeneratedWallet(draft);
+  }
+
+  /// [createBitboxWallet] for the first wallet of the app (the pairing on the
+  /// welcome screen). Throws a [StateError] and does not talk to the device
+  /// while a current wallet exists.
+  Future<BitboxWallet> createInitialBitboxWallet(String name) async {
+    _ensureNoCurrentWallet();
+    return createBitboxWallet(name);
   }
 
   Future<BitboxWallet> createBitboxWallet(String name) async {
@@ -158,7 +177,10 @@ class WalletService {
   /// existing mnemonic, so there is no verify-seed quiz to gate the write
   /// behind. Deferring would not help: the seed is already known and the
   /// user expects to land on the dashboard on `restore` success.
+  ///
+  /// Throws a [StateError] and writes nothing while a current wallet exists.
   Future<SoftwareWallet> restoreWallet(String name, String seed) async {
+    _ensureNoCurrentWallet();
     final wallet = await _persistSoftwareWallet(name, seed);
     await _settingsRepository.saveCurrentWalletId(wallet.id);
     return wallet;

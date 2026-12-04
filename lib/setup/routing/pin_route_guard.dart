@@ -6,6 +6,8 @@ import 'package:realunit_wallet/screens/pin/verify_pin_page.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/effective_location.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 
@@ -14,6 +16,17 @@ import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 const Set<String> freshPinRoutes = {
   SettingsRoutes.seed,
   SettingsRoutes.changePin,
+};
+
+/// Routes that set up a new wallet and make it the current one. They open
+/// only while the app has no wallet; an existing wallet is removed first
+/// (settings or the forgotten-PIN flow, both behind their own confirmation).
+const Set<String> walletSetupRoutes = {
+  OnboardingRoutes.welcome,
+  OnboardingRoutes.createWallet,
+  OnboardingRoutes.restoreWallet,
+  OnboardingRoutes.verifySeed,
+  OnboardingRoutes.debugAuth,
 };
 
 String? _freshPinGrant;
@@ -77,20 +90,24 @@ String? pinRouteGuardRedirect(GoRouterState state, String currentLocation) {
   final grant = _freshPinGrant;
   _freshPinGrant = null;
   final pin = getIt<PinAuthCubit>().state;
+  final home = getIt<HomeBloc>().state;
   // The matched route pattern, not the raw path: a spelling go_router still
   // matches (a trailing slash, for example) resolves to the same pattern.
   final matched = state.fullPath;
   return resolvePinRouteGuard(
     path: matched == null || matched.isEmpty ? state.uri.path : matched,
+    routeName: state.topRoute?.name,
     currentLocation: currentLocation,
     locationOf: state.namedLocation,
     isLocked: isAppLocked(
       isPinSetup: pin.isPinSetup,
       isPinVerified: pin.isPinVerified,
-      hasWallet: () => getIt<HomeBloc>().state.hasWallet,
+      hasWallet: () => home.hasWallet,
     ),
     isPinSetup: pin.isPinSetup,
     freshPinRoute: grant,
+    hasWallet: home.hasWallet,
+    isBitboxAddressRecoveryNeeded: home.bitboxAddressRecoveryNeeded,
   );
 }
 
@@ -120,6 +137,10 @@ bool isAppLocked({
 /// - The PIN setup opens only while no PIN is set.
 /// - A [freshPinRoutes] route opens only with the grant of
 ///   [pushAfterFreshPin] for exactly that route ([freshPinRoute]).
+/// - A [walletSetupRoutes] route opens only while there is no wallet
+///   ([hasWallet]).
+/// - The BitBox address recovery opens only while the current wallet needs it
+///   ([isBitboxAddressRecoveryNeeded]).
 ///
 /// A denied navigation returns [appLinkUrl]: it matches no route, so go_router
 /// hands it to [appLinkOnException], which keeps the current route
@@ -127,13 +148,17 @@ bool isAppLocked({
 /// `extra` included — the same no-op as a path-carrying scheme URL.
 ///
 /// [locationOf] maps a route name to its location (`GoRouterState.namedLocation`).
+/// [routeName] is the name of the matched route (`GoRouterState.topRoute`).
 String? resolvePinRouteGuard({
   required String path,
+  required String? routeName,
   required String currentLocation,
   required String Function(String name) locationOf,
   required bool isLocked,
   required bool isPinSetup,
   required String? freshPinRoute,
+  required bool hasWallet,
+  required bool isBitboxAddressRecoveryNeeded,
 }) {
   final verifyLocation = locationOf(PinRoutes.verify);
   if (isLocked) {
@@ -143,6 +168,12 @@ String? resolvePinRouteGuard({
   }
   if (path == locationOf(PinRoutes.setup)) {
     return isPinSetup ? appLinkUrl : null;
+  }
+  if (routeName == AppRoutes.bitboxAddressRecovery) {
+    return isBitboxAddressRecoveryNeeded ? null : appLinkUrl;
+  }
+  if (hasWallet && walletSetupRoutes.contains(routeName)) {
+    return appLinkUrl;
   }
   for (final routeName in freshPinRoutes) {
     if (path == locationOf(routeName)) {

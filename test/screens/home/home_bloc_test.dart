@@ -462,6 +462,80 @@ void main() {
       });
     });
 
+    group('DiscardUnrecoverableBitboxWalletEvent', () {
+      test('keeps a wallet that does not need the BitBox address recovery', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {});
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await pumpEventQueue();
+
+        expect(bloc.state.hasWallet, isTrue);
+        verify(() => walletService.currentWalletNeedsAddressRecovery()).called(1);
+        verifyNever(() => walletService.deleteCurrentWallet());
+        verifyNever(() => sessionCache.clear());
+        verifyNever(() => settingsService.setTermsAccepted(false));
+      });
+
+      test('clears a stale recovery flag without deleting the wallet', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        var needsRecovery = true;
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => needsRecovery);
+
+        final bloc = build();
+        bloc.add(const LoadCurrentWalletEvent());
+        await bloc.stream.firstWhere((s) => s.bitboxAddressRecoveryNeeded);
+
+        needsRecovery = false;
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await bloc.stream.firstWhere((s) => !s.bitboxAddressRecoveryNeeded);
+
+        expect(bloc.state.hasWallet, isTrue);
+        verifyNever(() => walletService.deleteCurrentWallet());
+      });
+
+      test('keeps the wallet when the check fails', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => throw Exception('storage unavailable'));
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await pumpEventQueue();
+
+        expect(bloc.state.hasWallet, isTrue);
+        verifyNever(() => walletService.deleteCurrentWallet());
+      });
+
+      test('removes a BitBox wallet that needs the address recovery', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => true);
+        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {});
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await bloc.stream.firstWhere(
+          (s) => s.isLoadingWallet == false && s.hasWallet == false,
+        );
+
+        expect(bloc.state.bitboxAddressRecoveryNeeded, isFalse);
+        verify(() => walletService.deleteCurrentWallet()).called(1);
+        verify(() => sessionCache.clear()).called(1);
+      });
+    });
+
     group('CompleteOnboardingEvent', () {
       test('writes termsAccepted=true and emits onboardingCompleted=true', () async {
         final bloc = build();

@@ -64,8 +64,11 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
   /// row instead of creating a second wallet.
   final Future<BitboxWallet> Function()? _acquireWallet;
 
+  /// Name of the wallet row a pairing creates.
+  static const walletName = 'Luke-Skywallet';
+
   Future<BitboxWallet> _acquireWalletOrDefault() =>
-      (_acquireWallet ?? (() => _walletService.createBitboxWallet('Luke-Skywallet')))();
+      (_acquireWallet ?? (() => _walletService.createBitboxWallet(walletName)))();
 
   Future<void> _startScanning() async {
     if (DeviceInfo.instance.isIOS) await _service.startScan();

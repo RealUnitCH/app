@@ -7,6 +7,7 @@ import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 
@@ -46,6 +47,7 @@ void main() {
       fullPath: location,
       pathParameters: const {},
       pageKey: const ValueKey<String>('redirect'),
+      topRoute: configuration.findMatch(Uri.parse(location)).lastOrNull?.route,
     );
     return configuration.topRedirect(context, state);
   }
@@ -108,5 +110,43 @@ void main() {
     pinState(isPinSetup: false, isPinVerified: false);
 
     expect(await redirectFor(PinRoutes.setup), isNull);
+  });
+
+  const walletSetup = [
+    OnboardingRoutes.welcome,
+    OnboardingRoutes.createWallet,
+    OnboardingRoutes.restoreWallet,
+    OnboardingRoutes.verifySeed,
+  ];
+
+  testWidgets('an unlocked app with a wallet does not open the wallet setup', (tester) async {
+    await captureContext(tester);
+    pinState(isPinSetup: true, isPinVerified: true);
+
+    for (final routeName in walletSetup) {
+      expect(await redirectFor(routeName), isNotNull, reason: routeName);
+    }
+  });
+
+  testWidgets('the wallet setup opens while there is no wallet', (tester) async {
+    await captureContext(tester);
+    pinState(isPinSetup: false, isPinVerified: true);
+    when(() => homeBloc.state).thenReturn(const HomeState());
+
+    for (final routeName in walletSetup) {
+      expect(await redirectFor(routeName), isNull, reason: routeName);
+    }
+  });
+
+  testWidgets('the BitBox address recovery opens only while it is needed', (tester) async {
+    await captureContext(tester);
+    pinState(isPinSetup: true, isPinVerified: true);
+
+    expect(await redirectFor(AppRoutes.bitboxAddressRecovery), isNotNull);
+
+    when(
+      () => homeBloc.state,
+    ).thenReturn(const HomeState(hasWallet: true, bitboxAddressRecoveryNeeded: true));
+    expect(await redirectFor(AppRoutes.bitboxAddressRecovery), isNull);
   });
 }

@@ -290,6 +290,55 @@ void main() {
       });
     });
 
+    group('a wallet is only set up while there is no current wallet', () {
+      setUp(() {
+        when(() => settings.currentWalletId).thenReturn(3);
+        when(() => repo.createWallet(any(), any(), any(), any())).thenAnswer((_) async => 9);
+        when(() => repo.createViewWallet(any(), any(), any())).thenAnswer((_) async => 9);
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
+        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
+      });
+
+      test('restoreWallet throws and writes nothing', () async {
+        await expectLater(
+          () => service.restoreWallet('Restored', _testMnemonic),
+          throwsA(isA<StateError>()),
+        );
+        verifyNever(() => repo.createWallet(any(), any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('commitGeneratedWallet throws and writes nothing', () async {
+        final draft = await service.generateUncommittedSeedWallet('Main');
+
+        await expectLater(
+          () => service.commitGeneratedWallet(draft),
+          throwsA(isA<StateError>()),
+        );
+        verifyNever(() => repo.createWallet(any(), any(), any(), any()));
+      });
+
+      test('createInitialBitboxWallet throws before it talks to the device', () async {
+        await expectLater(
+          () => service.createInitialBitboxWallet('Hardware'),
+          throwsA(isA<StateError>()),
+        );
+        verifyNever(() => bitbox.getEthAddress());
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createInitialBitboxWallet pairs the first wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(null);
+
+        final wallet = await service.createInitialBitboxWallet('Hardware');
+
+        expect(wallet.id, 9);
+        verify(() => repo.createViewWallet('Hardware', WalletType.bitbox, _debugAddress)).called(1);
+        verify(() => settings.saveCurrentWalletId(9)).called(1);
+      });
+    });
+
     group('currentWalletNeedsAddressRecovery', () {
       test('true for a BitBox row persisted with an empty address', () async {
         when(() => settings.currentWalletId).thenReturn(5);

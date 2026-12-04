@@ -4,9 +4,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/screens/hardware_connect_bitbox/bloc/connect_bitbox_cubit.dart';
 import 'package:realunit_wallet/screens/hardware_connect_bitbox/connect_bitbox_page.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/welcome/widgets/welcome_card.dart';
+import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/styles/icons.dart';
@@ -168,6 +171,8 @@ class _WelcomePageState extends State<WelcomePage> {
       context: context,
       builder: (_) => ConnectBitboxPage(
         onFinish: (wallet) => context.read<HomeBloc>().add(LoadWalletEvent(wallet)),
+        acquireWallet: () =>
+            getIt<WalletService>().createInitialBitboxWallet(ConnectBitboxCubit.walletName),
       ),
     );
   }
