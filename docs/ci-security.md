@@ -28,6 +28,9 @@ from credentials and from machines we operate.
   `v*` tag on a commit reachable from `main` or `develop` (`release.yaml`
   guard) or on `main` (`store-metadata.yaml`, `match-renew.yaml`).
 - `tagging` (`auto-tag.yaml`): runs only on `develop`.
+- `handbook-source` (read-only checkout key of the mail-preview source) and
+  `handbook` (registry and server credentials) for `handbook.yaml`: both
+  admit only `staging`.
 - A job that holds credentials restores no Actions cache and runs no code
   that is not pinned: actions, `actions/*` included, by full commit SHA with
   the version as a comment; tools by exact version with a verified checksum

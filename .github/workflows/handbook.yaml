@@ -17,7 +17,8 @@ name: Handbook reusable CI/CD
 # Three jobs, so that code from other repositories never runs next to the
 # deploy credentials:
 #
-#   api-content  Checks out DFXswiss/api at the pinned commit `api_sha`,
+#   api-content  (environment handbook-source)
+#                Checks out DFXswiss/api at the pinned commit `api_sha`,
 #                runs its mail-preview generator with the handlebars version
 #                locked in scripts/handbook-mail-previews/package-lock.json
 #                (`npm ci --ignore-scripts`), and hands on ONLY the generated
@@ -27,7 +28,8 @@ name: Handbook reusable CI/CD
 #                expected names and counts), stages the RealUnitCH/web
 #                baselines at the pinned commit `web_sha`, builds the image
 #                and hands it on as an artifact together with its SHA-256.
-#   deploy       Holds the registry and server credentials. Runs no
+#   deploy       (environment handbook)
+#                Holds the registry and server credentials. Runs no
 #                repository code and no third-party action: it verifies the
 #                image archive's SHA-256, loads it, pushes it with the docker
 #                CLI, and triggers the server rollout over SSH.
@@ -63,21 +65,14 @@ on:
         description: "Public URL to poll after deploy"
         required: true
         type: string
-    secrets:
-      DOCKER_USERNAME:
-        required: true
-      DOCKER_PASSWORD:
-        required: true
-      DEPLOY_SSH_KEY:
-        required: true
-      DEPLOY_SSH_KNOWN_HOSTS:
-        required: true
-      DEPLOY_USER:
-        required: true
-      DEPLOY_HOST:
-        required: true
-      HANDBOOK_API_CHECKOUT_SSH_KEY:
-        required: true
+
+# Secrets: the caller passes `secrets: inherit`. Each job that needs one
+# binds to a deployment environment and reads it there:
+#   handbook-source  HANDBOOK_API_CHECKOUT_SSH_KEY (read-only key, api-content)
+#   handbook         DOCKER_USERNAME, DOCKER_PASSWORD, DEPLOY_PRD_SSH_KEY,
+#                    DEPLOY_PRD_SSH_KNOWN_HOSTS, DEPLOY_PRD_USER,
+#                    DEPLOY_PRD_HOST (deploy)
+# The image job binds to no environment and reads no secret.
 
 # Reusable workflows do NOT inherit `permissions` from the caller — GITHUB_TOKEN
 # scopes are resolved per-workflow.
@@ -91,6 +86,7 @@ jobs:
   api-content:
     name: Mail previews and example PDFs from DFXswiss/api
     runs-on: ubuntu-24.04-arm
+    environment: handbook-source
     timeout-minutes: 10
     steps:
       - name: Require pinned source commits
@@ -409,6 +405,7 @@ jobs:
     name: Deploy to ${{ inputs.environment }}
     needs: image
     runs-on: ubuntu-24.04-arm
+    environment: handbook
     timeout-minutes: 15
     steps:
       - name: Download handbook image
@@ -466,10 +463,10 @@ jobs:
       # mounts it into the container (see handbook.nginx.conf).
       - name: Deploy to server
         env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_PRD_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_PRD_SSH_KNOWN_HOSTS }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_PRD_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_PRD_HOST }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
