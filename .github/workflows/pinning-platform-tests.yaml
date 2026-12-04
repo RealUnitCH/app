@@ -5,7 +5,9 @@ name: Pinning platform tests
 # pinning is checked on the platform TLS stacks, not only on the host VM.
 # Throwaway certificates are created per run by scripts/pinning-test-pki.sh;
 # the TLS server runs inside the app on loopback. No secrets, no network
-# access to the API.
+# access to the API. The iOS job runs the test in tool/pinning_probe, a minimal
+# app with copies of only the pinning library and this test (kept in sync by
+# tool/pinning_probe/sync.sh); the Android job runs it in the app itself.
 #
 # Path-filtered: runs only when the pinning code, its tests or this workflow
 # change. Manual runs via workflow_dispatch.
@@ -18,6 +20,7 @@ on:
       - 'integration_test/pinned_api_client_platform_test.dart'
       - 'test/packages/service/dfx/pinning/**'
       - 'scripts/pinning-test-pki.sh'
+      - 'tool/pinning_probe/**'
       - '.github/workflows/pinning-platform-tests.yaml'
   workflow_dispatch:
 
@@ -29,8 +32,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Relative to the repository root (Android job) and to PROBE_DIR (iOS job).
   TEST_FILE: integration_test/pinned_api_client_platform_test.dart
   PKI_FILE: build/pinning-test-pki.json
+  PROBE_DIR: tool/pinning_probe
 
 jobs:
   ios:
@@ -61,44 +66,34 @@ jobs:
           echo "Booting simulator $UDID"
           xcrun simctl boot "$UDID"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      # The probe carries copies of the pinning library and of the test; they
+      # must match the app and must not import the app package.
+      - name: Check the pinning probe copies
+        run: bash tool/pinning_probe/sync.sh --check
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
           cache: true
-      - run: flutter pub get
-      - run: dart run tool/generate_localization.dart
-      - name: Resolve Xcode version
-        id: xcode
-        run: echo "version=$(xcodebuild -version | tr '\n' '-' | sed 's/[^A-Za-z0-9.-]//g; s/-$//')" >> "$GITHUB_OUTPUT"
-      # Restore and save are separate steps so a run that fails or hits the
-      # step limit below still saves the build for the next run.
-      - name: Restore iOS DerivedData + Pods
-        id: ios-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ios/Pods
-          key: pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
-          restore-keys: |
-            pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-
+      # Builds only the probe, not the whole wallet, so a cold runner fits the
+      # job limit without a build cache. The iOS runner of the probe is
+      # generated here and not kept in the repository.
+      - name: Create the iOS runner of the probe
+        working-directory: ${{ env.PROBE_DIR }}
+        run: flutter create --platforms=ios --org swiss.realunit --project-name pinning_probe --no-pub .
+      - name: Analyze the probe
+        working-directory: ${{ env.PROBE_DIR }}
+        run: |
+          flutter pub get
+          flutter analyze lib integration_test
       - name: Create throwaway certificates
         run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
       - name: Wait for the simulator
         run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
       - name: Run the pinning test
-        # Below the job limit, so the cache step after it still runs.
-        timeout-minutes: 7
-        run: flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$PKI_FILE"
-      - name: Save iOS DerivedData + Pods
-        if: always() && steps.ios-cache.outputs.cache-hit != 'true' && steps.xcode.outputs.version != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ios/Pods
-          key: pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
+        timeout-minutes: 9
+        working-directory: ${{ env.PROBE_DIR }}
+        run: flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$GITHUB_WORKSPACE/$PKI_FILE"
 
   android:
     name: Pinning on Android emulator

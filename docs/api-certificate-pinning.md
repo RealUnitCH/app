@@ -9,6 +9,11 @@ certificate authorities. Every other host keeps the platform trust store.
   used by `RealUnitApiClient` for every request without an injected client.
 - Tests: [`test/packages/service/dfx/pinning/pinned_api_client_test.dart`](../test/packages/service/dfx/pinning/pinned_api_client_test.dart)
   (local TLS server with throwaway certificates; the test needs `openssl` on the path).
+- On-device test: [`integration_test/pinned_api_client_platform_test.dart`](../integration_test/pinned_api_client_platform_test.dart),
+  run by `pinning-platform-tests.yaml`; on iOS inside the probe app
+  [`tool/pinning_probe`](../tool/pinning_probe), which holds copies of the two
+  files above and of that test. After a change to them run
+  `bash tool/pinning_probe/sync.sh`; CI fails with `--check` while a copy differs.
 
 ## Behaviour
 

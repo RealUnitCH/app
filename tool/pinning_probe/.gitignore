@@ -1,0 +1,13 @@
+# Generated in CI by `flutter create --platforms=ios .` (see
+# .github/workflows/pinning-platform-tests.yaml); not kept in the repository.
+/ios/
+/test/
+/README.md
+/.metadata
+/.idea/
+/*.iml
+/build/
+/.dart_tool/
+/.flutter-plugins
+/.flutter-plugins-dependencies
+/pubspec.lock
