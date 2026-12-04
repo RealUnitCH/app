@@ -265,6 +265,33 @@ void main() {
       }
     });
 
+    test('a quote without a delegation is refused before the wallet unlocks', () async {
+      final client = MockClient((_) async => fail('network'));
+      const info = SellPaymentInfo(
+        id: 42,
+        amount: 100,
+        exchangeRate: 1.0,
+        rate: 1.0,
+        beneficiary: BeneficiaryDto(iban: 'CH...'),
+        estimatedAmount: 100.0,
+        currency: Currency.chf,
+        depositAddress: _depositAddress,
+        tokenAddress: '0xtoken',
+        chainId: 1,
+        ethBalance: 0.1,
+        requiredGasEth: 0.001,
+        zchfAmount: 1236,
+        ethereumTransactionFeeChf: 1.5,
+      );
+
+      await expectLater(
+        build(client).confirmPayment(info),
+        throwsA(isA<SellDelegationMissingException>()),
+      );
+      verifyNever(() => walletService.ensureCurrentWalletUnlocked());
+      verifyNever(() => walletService.lockCurrentWallet());
+    });
+
     test('4xx response → ApiException', () async {
       final client = MockClient(
         (_) async => http.Response(

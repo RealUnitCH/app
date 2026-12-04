@@ -44,6 +44,7 @@ void main() {
       ),
       const SeedDecryptionException('test'),
       const AlreadyConfirmedException(code: 'TEST', message: 'test'),
+      const SellDelegationMissingException(),
       const SellShareCountMismatchException(),
       const SellUnsignedTxMismatchException('test'),
       const DelegationEnvelopeMismatchException('test'),

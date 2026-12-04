@@ -136,6 +136,20 @@ void main() {
       },
     );
 
+    test(
+      'confirmPayment emits TransfersRejected for a quote without a delegation',
+      () async {
+        when(() => service.confirmPayment(any())).thenAnswer(
+          (_) async => throw const SellDelegationMissingException(),
+        );
+        final cubit = SellConfirmCubit(service);
+
+        await cubit.confirmPayment(_stubPaymentInfo());
+
+        expect(cubit.state, isA<SellConfirmTransfersRejected>());
+      },
+    );
+
     test('confirmPayment emits the API message 1:1 on ApiException', () async {
       when(() => service.confirmPayment(any())).thenAnswer(
         (_) async => throw const ApiException(

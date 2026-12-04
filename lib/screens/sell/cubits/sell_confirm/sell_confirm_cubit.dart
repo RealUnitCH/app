@@ -32,6 +32,10 @@ class SellConfirmCubit extends Cubit<SellConfirmState> {
     } on BoundZchfTransfersMismatchException catch (e) {
       if (isClosed) return;
       emit(SellConfirmTransfersRejected(e.toString()));
+    } on SellDelegationMissingException catch (e) {
+      // Nothing to sign: shown like transfers that do not match the quote.
+      if (isClosed) return;
+      emit(SellConfirmTransfersRejected(e.toString()));
     } catch (e) {
       if (isClosed) return;
       emit(SellConfirmFailure(ApiException.userFacingMessage(e)));

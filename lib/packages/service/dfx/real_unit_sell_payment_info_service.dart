@@ -62,7 +62,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
       requireSellQuoteMatchesRequestedShares(
         requestedShares: amount,
         returnedAmount: responseDto.amount,
-        amountWei: responseDto.eip7702.amountWei,
+        amountWei: responseDto.eip7702?.amountWei,
         decimals: appStore.apiConfig.asset.decimals,
       );
       final depositAddress = responseDto.depositAddress;
@@ -111,42 +111,48 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
 
   /// Confirms payment for Software Wallet
   Future<void> confirmPayment(SellPaymentInfo paymentInfo) async {
+    // A quote without a delegation has nothing to sign; refuse it before the
+    // wallet is unlocked.
+    final data = paymentInfo.eip7702;
+    if (data == null) {
+      throw const SellDelegationMissingException();
+    }
     // EIP-712 + EIP-7702 typed-data signing requires the private key; promote
     // the view-wallet to a fully unlocked SoftwareWallet before reading
     // credentials.
     await walletService.ensureCurrentWalletUnlocked();
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
-      _validateEip7702Data(paymentInfo, credentials.address.hexEip55);
+      _validateEip7702Data(paymentInfo, data, credentials.address.hexEip55);
 
       final delegationSignature = await _signer.signDelegation(
         credentials: credentials,
-        eip7702Data: paymentInfo.eip7702,
+        eip7702Data: data,
       );
       final authorizationSignature = _signer.signAuthorization(
         credentials: credentials,
-        eip7702Data: paymentInfo.eip7702,
+        eip7702Data: data,
       );
       await _sendConfirm(
         paymentInfo.id,
         RealUnitSellConfirmDto(
           eip7702ConfirmDto: Eip7702ConfirmDto(
             delegation: Eip7702DelegationDto(
-              delegate: paymentInfo.eip7702.relayerAddress,
-              delegator: paymentInfo.eip7702.message.delegator,
-              authority: paymentInfo.eip7702.message.authority,
-              salt: '${paymentInfo.eip7702.message.salt}',
+              delegate: data.relayerAddress,
+              delegator: data.message.delegator,
+              authority: data.message.authority,
+              salt: '${data.message.salt}',
               signature: delegationSignature,
             ),
             authorization: Eip7702AuthorizationDto(
-              chainId: paymentInfo.eip7702.domain.chainId,
-              address: paymentInfo.eip7702.delegatorAddress,
-              nonce: paymentInfo.eip7702.userNonce,
+              chainId: data.domain.chainId,
+              address: data.delegatorAddress,
+              nonce: data.userNonce,
               r: '0x${authorizationSignature.r.toRadixString(16).padLeft(64, '0')}',
               s: '0x${authorizationSignature.s.toRadixString(16).padLeft(64, '0')}',
               yParity: authorizationSignature.yParity,
             ),
-            transfers: paymentInfo.eip7702.transfers,
+            transfers: data.transfers,
           ),
         ),
       );
@@ -234,8 +240,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     }
   }
 
-  void _validateEip7702Data(SellPaymentInfo paymentInfo, String walletAddress) {
-    final Eip7702Data data = paymentInfo.eip7702;
+  void _validateEip7702Data(SellPaymentInfo paymentInfo, Eip7702Data data, String walletAddress) {
     final userAmount = paymentInfo.amount;
     final expectedChainId = appStore.apiConfig.asset.chainId;
 
