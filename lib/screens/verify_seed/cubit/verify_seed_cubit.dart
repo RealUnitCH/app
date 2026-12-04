@@ -27,6 +27,9 @@ class VerifySeedCubit extends Cubit<VerifySeedState> {
 
   final Random _random;
 
+  @visibleForTesting
+  Random get random => _random;
+
   /// The draft wallet handed in by `CreateWalletCubit`. Until [verify]
   /// succeeds and `WalletService.commitGeneratedWallet` lands the row, the
   /// id is the `0` sentinel — it must NOT be passed to

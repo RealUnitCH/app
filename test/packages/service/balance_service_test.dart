@@ -347,6 +347,41 @@ void main() {
             service.cancelSync();
           });
         });
+
+        test('starting the next wallet keeps the stop of the deleted one', () {
+          fakeAsync((async) {
+            final pending = <String, Completer<http.Response>>{};
+            final appStore = buildAppStore((request) {
+              final completer = Completer<http.Response>();
+              pending[request.url.pathSegments.last] = completer;
+              return completer.future;
+            });
+            final saved = <String>[];
+            when(() => balanceRepository.saveBalance(any())).thenAnswer((inv) async {
+              saved.add((inv.positionalArguments.single as Balance).walletAddress);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            // A's request is in flight when A is deleted and B starts.
+            service.updateBalance('0xA');
+            async.flushMicrotasks();
+            service.stopSync('0xA');
+            service.startSync('0xB');
+            service.updateBalance('0xB');
+            async.flushMicrotasks();
+
+            pending['0xA']!.complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            pending['0xB']!.complete(http.Response(jsonEncode({'balance': '7'}), 200));
+            async.flushMicrotasks();
+
+            expect(saved, ['0xB'], reason: "A's late response must not be stored");
+            service.updateBalance('0xA');
+            async.flushMicrotasks();
+            expect(pending.length, 2, reason: 'no new request for A while B runs');
+
+            service.cancelSync();
+          });
+        });
       });
 
       // A wallet with no RealUnit account 404s on every probe; the poll must stop

@@ -68,9 +68,7 @@ void main() {
     when(() => settingsService.setTermsAccepted(any())).thenReturn(null);
     when(() => settingsService.setSoftwareTermsAccepted(any())).thenReturn(null);
     when(() => appStore.primaryAddress).thenReturn(_primary);
-    when(() => appStore.isWalletLoaded).thenReturn(false);
     when(() => appStore.sessionCache).thenReturn(sessionCache);
-    when(() => balanceService.stopSync(any())).thenReturn(null);
     when(() => sessionCache.clear()).thenAnswer((_) async {});
     when(() => balanceService.updateBalance(any())).thenAnswer((_) async {});
     when(() => balanceService.startSync(any())).thenReturn(null);
@@ -170,8 +168,12 @@ void main() {
           expect(bloc.state.openWallet, same(wallet));
           expect(bloc.state.isLoadingWallet, isFalse);
           verify(() => appStore.wallet = wallet).called(1);
-          verify(() => balanceService.updateBalance(_primary)).called(1);
-          verify(() => balanceService.startSync(_primary)).called(1);
+          // startSync first: it lifts the stop a deleted wallet with the same
+          // address left behind, so the eager fetch is not skipped.
+          verifyInOrder([
+            () => balanceService.startSync(_primary),
+            () => balanceService.updateBalance(_primary),
+          ]);
           verify(() => transactionHistoryService.apiBasedSync()).called(1);
         },
       );
@@ -332,8 +334,10 @@ void main() {
         expect(bloc.state.openWallet, same(wallet));
         expect(bloc.state.isLoadingWallet, isFalse);
         verify(() => appStore.wallet = wallet).called(1);
-        verify(() => balanceService.updateBalance(_primary)).called(1);
-        verify(() => balanceService.startSync(_primary)).called(1);
+        verifyInOrder([
+          () => balanceService.startSync(_primary),
+          () => balanceService.updateBalance(_primary),
+        ]);
         verify(() => transactionHistoryService.apiBasedSync()).called(1);
       });
 
@@ -409,41 +413,6 @@ void main() {
         verify(() => sessionCache.clear()).called(1);
         verify(() => walletService.deleteCurrentWallet()).called(1);
         verify(() => settingsService.setTermsAccepted(false)).called(1);
-      });
-
-      test('with a loaded wallet → stops its balance sync before the wallet is deleted', () async {
-        when(() => walletService.hasWallet()).thenReturn(true);
-        when(() => appStore.isWalletLoaded).thenReturn(true);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {});
-
-        final bloc = build();
-        await bloc.stream.firstWhere((s) => s.hasWallet);
-
-        bloc.add(const DeleteCurrentWalletEvent());
-        await bloc.stream.firstWhere(
-          (s) => s.isLoadingWallet == false && s.hasWallet == false,
-        );
-
-        verifyInOrder([
-          () => balanceService.stopSync(_primary),
-          () => walletService.deleteCurrentWallet(),
-        ]);
-      });
-
-      test('without a loaded wallet → does not read the address to stop a sync', () async {
-        when(() => walletService.hasWallet()).thenReturn(true);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {});
-
-        final bloc = build();
-        await bloc.stream.firstWhere((s) => s.hasWallet);
-
-        bloc.add(const DeleteCurrentWalletEvent());
-        await bloc.stream.firstWhere(
-          (s) => s.isLoadingWallet == false && s.hasWallet == false,
-        );
-
-        verifyNever(() => balanceService.stopSync(any()));
-        verifyNever(() => appStore.primaryAddress);
       });
 
       test('with no wallet → still clears session, does NOT call deleteCurrentWallet', () async {

@@ -97,6 +97,25 @@ void main() {
   );
 
   testWidgets(
+    'the PIN gate is armed even when the mnemonic drop throws',
+    (tester) async {
+      when(() => walletService.forceLockCurrentWallet()).thenThrow(StateError('lock failed'));
+      await pumpLifecycle(tester);
+
+      try {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      } on StateError {
+        // The lock failure itself still surfaces; only the gate matters here.
+      }
+      await tester.pump();
+      tester.takeException();
+
+      verify(() => pinAuthCubit.onAppHidden(any())).called(1);
+    },
+  );
+
+  testWidgets(
     'AppLifecycleState.paused arms the lock (covers a skipped/coalesced hidden)',
     (tester) async {
       await pumpLifecycle(tester);

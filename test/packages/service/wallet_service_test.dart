@@ -8,6 +8,7 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox_credentials.dart
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
@@ -20,6 +21,8 @@ class _MockSettingsRepository extends Mock implements SettingsRepository {}
 class _MockBitboxService extends Mock implements BitboxService {}
 
 class _MockAppStore extends Mock implements AppStore {}
+
+class _MockBalanceService extends Mock implements BalanceService {}
 
 const _testMnemonic = 'test test test test test test test test test test test junk';
 const _debugAddress = '0x0000000000000000000000000000000000000001';
@@ -569,6 +572,102 @@ void main() {
         verify(() => repo.purgeWallet(8)).called(1);
       });
 
+      test('stops the balance sync of the loaded wallet before the purge', () async {
+        final balanceService = _MockBalanceService();
+        final calls = <String>[];
+        when(() => balanceService.stopSync(any())).thenAnswer((inv) {
+          calls.add('stopSync:${inv.positionalArguments.single}');
+        });
+        when(() => repo.purgeWallet(8)).thenAnswer((_) async => calls.add('purge'));
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.primaryAddress).thenReturn(_debugAddress);
+        when(() => appStore.wallet).thenReturn(SoftwareViewWallet(8, 'Main', _debugAddress));
+        final withSync = WalletService(
+          bitbox,
+          repo,
+          settings,
+          appStore,
+          balanceService: balanceService,
+        );
+
+        await withSync.deleteCurrentWallet();
+
+        expect(calls, ['stopSync:$_debugAddress', 'purge']);
+      });
+
+      test('without a loaded wallet there is no sync to stop', () async {
+        final balanceService = _MockBalanceService();
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+        final withSync = WalletService(
+          bitbox,
+          repo,
+          settings,
+          appStore,
+          balanceService: balanceService,
+        );
+
+        await withSync.deleteCurrentWallet();
+
+        verifyNever(() => balanceService.stopSync(any()));
+        verify(() => repo.purgeWallet(8)).called(1);
+      });
+
+      test('refuses unlocks while the delete runs and leaves the wallet locked', () async {
+        final stored = <AWallet>[SoftwareViewWallet(8, 'Main', _debugAddress)];
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => repo.getUnlockedWalletById(8)).thenAnswer(
+          (_) async => _info(id: 8, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        final purge = Completer<void>();
+        when(() => repo.purgeWallet(8)).thenAnswer((_) => purge.future);
+
+        final delete = service.deleteCurrentWallet();
+        await Future<void>.delayed(Duration.zero);
+
+        await expectLater(service.ensureCurrentWalletUnlocked(), throwsA(isA<StateError>()));
+
+        purge.complete();
+        await delete;
+        expect(stored.last, isA<SoftwareViewWallet>());
+        verifyNever(() => appStore.wallet = any(that: isA<SoftwareWallet>()));
+
+        // The refused call was not counted as a holder: a later unlock/lock
+        // pair still locks the wallet again.
+        await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet();
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('locks again after the purge when an unlock was already in the repository', () async {
+        final stored = <AWallet>[SoftwareViewWallet(8, 'Main', _debugAddress)];
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        // The repository hands out the unlocked wallet while the purge runs.
+        when(() => repo.purgeWallet(8)).thenAnswer((_) async {
+          stored.add(SoftwareWallet(8, 'Main', _testMnemonic));
+        });
+
+        await service.deleteCurrentWallet();
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
       test('deletes the wallet and clears the current-id setting', () async {
         when(() => settings.currentWalletId).thenReturn(8);
         when(() => appStore.isWalletLoaded).thenReturn(false);
@@ -1100,6 +1199,21 @@ void main() {
         await service.ensureCurrentWalletUnlocked();
         expect(stored.last, isA<SoftwareWallet>());
         await service.lockCurrentWallet();
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('a dropped holder releasing late does not lock a newer holder out', () async {
+        await service.ensureCurrentWalletUnlocked(); // old holder
+        service.forceLockCurrentWallet();
+        expect(stored.last, isA<SoftwareViewWallet>());
+
+        await service.ensureCurrentWalletUnlocked(); // new holder
+        expect(stored.last, isA<SoftwareWallet>());
+
+        await service.lockCurrentWallet(); // old holder's late release
+        expect(stored.last, isA<SoftwareWallet>(), reason: 'the new holder still signs');
+
+        await service.lockCurrentWallet(); // new holder's release
         expect(stored.last, isA<SoftwareViewWallet>());
       });
 
