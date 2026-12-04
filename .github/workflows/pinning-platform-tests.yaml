@@ -1,0 +1,121 @@
+name: Pinning platform tests
+
+# Runs the on-device pinning test (integration_test/pinned_api_client_platform_test.dart)
+# on an iOS simulator and an Android emulator, so the DFX API certificate
+# pinning is checked on the platform TLS stacks, not only on the host VM.
+# Throwaway certificates are created per run by scripts/pinning-test-pki.sh;
+# the TLS server runs inside the app on loopback. No secrets, no network
+# access to the API.
+#
+# Path-filtered: runs only when the pinning code, its tests or this workflow
+# change. Manual runs via workflow_dispatch.
+on:
+  pull_request:
+    branches-ignore: [main]
+    paths:
+      - 'lib/packages/service/dfx/pinning/**'
+      - 'lib/packages/service/dfx/api_client.dart'
+      - 'lib/packages/service/dfx/exceptions/api_certificate_pin_exception.dart'
+      - 'integration_test/pinned_api_client_platform_test.dart'
+      - 'test/packages/service/dfx/pinning/**'
+      - 'scripts/pinning-test-pki.sh'
+      - '.github/workflows/pinning-platform-tests.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinning-platform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TEST_FILE: integration_test/pinned_api_client_platform_test.dart
+  PKI_FILE: build/pinning-test-pki.json
+
+jobs:
+  ios:
+    name: Pinning on iOS simulator
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
+      - run: flutter pub get
+      - run: dart run tool/generate_localization.dart
+      - name: Resolve Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | tr '\n' '-' | sed 's/[^A-Za-z0-9.-]//g; s/-$//')" >> "$GITHUB_OUTPUT"
+      - name: Cache iOS DerivedData + Pods
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            ios/Pods
+          key: pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
+          restore-keys: |
+            pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-
+      - name: Create throwaway certificates
+        run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
+      - name: Boot an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          UDID="$(xcrun simctl list devices available --json | /usr/bin/python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          def key(runtime):
+              parts = runtime.split('iOS-', 1)[-1].split('-')
+              return tuple(int(p) if p.isdigit() else -1 for p in parts)
+          candidates = [(r, d['udid']) for r, ds in devices.items() if 'iOS-' in r
+                        for d in ds if d.get('name', '').startswith('iPhone') and d.get('isAvailable')]
+          if not candidates:
+              sys.exit('no available iPhone simulator')
+          candidates.sort(key=lambda c: key(c[0]), reverse=True)
+          print(candidates[0][1])
+          ")"
+          echo "Booting simulator $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      - name: Run the pinning test
+        run: flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$PKI_FILE"
+
+  android:
+    name: Pinning on Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: gradle
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
+      - run: flutter pub get
+      - run: dart run tool/generate_localization.dart
+      - name: Create throwaway certificates
+        run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
+      - name: Run the pinning test on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: flutter test "$TEST_FILE" -d emulator-5554 --dart-define-from-file="$PKI_FILE"
