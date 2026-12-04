@@ -112,5 +112,53 @@ void main() {
       expect(await second.exists(), isTrue);
       expect(await outside.exists(), isTrue);
     });
+
+    test('goes on when an earlier document cannot be removed', () async {
+      final undeletable = _Entry(fails: true);
+      final deletable = _Entry(fails: false);
+      final documents = _DocumentsDirectory(
+        '${temp.path}/$pdfDocumentsDirectoryName',
+        [undeletable, deletable],
+      );
+
+      final file = await IOOverrides.runZoned(
+        () => newPdfDocumentFile(_TempDirectoryPort(temp), 'receipt.pdf'),
+        createDirectory: (_) => documents,
+      );
+
+      expect(undeletable.deleteCalls, 1);
+      expect(deletable.deleteCalls, 1);
+      expect(file.path, '${documents.path}/receipt.pdf');
+    });
   });
+}
+
+class _DocumentsDirectory extends Fake implements Directory {
+  _DocumentsDirectory(this.path, this.entries);
+
+  @override
+  final String path;
+
+  final List<FileSystemEntity> entries;
+
+  @override
+  Future<bool> exists() async => true;
+
+  @override
+  Stream<FileSystemEntity> list({bool recursive = false, bool followLinks = true}) =>
+      Stream.fromIterable(entries);
+}
+
+class _Entry extends Fake implements File {
+  _Entry({required this.fails});
+
+  final bool fails;
+  int deleteCalls = 0;
+
+  @override
+  Future<FileSystemEntity> delete({bool recursive = false}) async {
+    deleteCalls++;
+    if (fails) throw const FileSystemException('Permission denied');
+    return this;
+  }
 }
