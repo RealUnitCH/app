@@ -110,7 +110,9 @@ auf `https://api.dfx.swiss/v1/country`; eine lokale HTML-Vorschau fällt auf die
      wo der vorherige Flow ihn hingelegt hat.
    - Beende mit `assertVisible` oder `extendedWaitUntil`, damit die Assertion
      stabil ist (sonst trifft Maestro mitten in der Transition).
-2. Lauf: `scripts/run-handbook-flows.sh` (lokal) bzw. Tier-3-CI auf PR.
+2. Lauf: `scripts/run-handbook-flows.sh` (lokal) bzw. in CI von Hand mit
+   `gh workflow run tier3-handbook.yaml --ref <branch>` (kein Lauf bei
+   Pull Requests oder Pushes).
 
 ## E-Mail Previews
 
