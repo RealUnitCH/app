@@ -1,11 +1,8 @@
-# Wakes up dfx pr guard (a38-guard.yml) for a pull request event.
-#
-# GitHub restricts pull_request_target on public repositories, so the guard
-# no longer listens to pull request events itself. This workflow runs on
-# pull_request with no permissions and no secrets, never checks out the
-# pull request, and only finishes. Its completion starts the guard through
-# workflow_run in the context of the base repository. The guard resolves
-# the pull request from the run's head branch and head SHA.
+# Pull-request event signal for dfx pr guard (a38-guard.yml), installed unchanged from
+# DFXswiss/agent examples/a38-pr-event.yml. The guard lists its name "a38 pr event" under
+# workflow_run. It runs on pull_request with no permissions, checks out nothing and runs no
+# pull-request code; its completion starts the guard on the default branch.
+
 name: a38 pr event
 
 on:
@@ -15,9 +12,12 @@ on:
 permissions: {}
 
 jobs:
-  pr-event:
+  event:
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - name: Record the pull request event
-        run: echo "Pull request event recorded for dfx pr guard."
+      - name: Signal the pull request event to the A38 guard
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: echo "pull request ${PR_NUMBER} ${ACTION}"
