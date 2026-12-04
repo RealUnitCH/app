@@ -213,7 +213,7 @@ go install \
   golang.org/x/mobile/cmd/gobind@v0.0.0-20250813145510-f12310a0cfd9
 ```
 
-The `bitbox_flutter` Android build calls `gomobile init`, which installs the newest gobind. CI replaces `gomobile init` with a check of the pinned gobind; see `release.yaml` and [`docs/ci-security.md`](docs/ci-security.md).
+The `bitbox_flutter` Android build calls `gomobile init`, which installs the newest gobind. CI replaces `gomobile init` with a check of the pinned gobind; see the step "Install pinned gomobile and gobind" in [`.github/workflows/release.yaml`](.github/workflows/release.yaml) and the tool pins in [`docs/ci-security.md`](docs/ci-security.md#pinned-tools).
 
 ### 1. Generate translations
 

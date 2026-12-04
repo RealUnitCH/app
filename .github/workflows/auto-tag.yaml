@@ -58,14 +58,17 @@ jobs:
             LATEST_TAG="v0.0.0"
           fi
 
-          echo "latest_tag=$LATEST_TAG" >> $GITHUB_OUTPUT
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
           echo "::notice::Latest tag: $LATEST_TAG"
 
       - name: Calculate next version
         id: next-version
+        # Step outputs reach the script as environment variables, never
+        # interpolated into its text.
+        env:
+          LATEST_TAG: ${{ steps.get-tag.outputs.latest_tag }}
         run: |
           set -euo pipefail
-          LATEST_TAG="${{ steps.get-tag.outputs.latest_tag }}"
 
           # Remove 'v' prefix and split into parts
           VERSION="${LATEST_TAG#v}"
@@ -93,27 +96,28 @@ jobs:
 
           NEW_TAG="$NEXT_VERSION"
 
-          echo "new_tag=$NEW_TAG" >> $GITHUB_OUTPUT
+          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
           echo "::notice::New tag: $NEW_TAG"
 
       - name: Check if tag exists
         id: check-tag
+        env:
+          NEW_TAG: ${{ steps.next-version.outputs.new_tag }}
         run: |
           set -euo pipefail
-          NEW_TAG="${{ steps.next-version.outputs.new_tag }}"
           if git rev-parse "$NEW_TAG" >/dev/null 2>&1; then
             echo "::error::Tag $NEW_TAG already exists!"
-            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create and push tag
         if: steps.check-tag.outputs.exists == 'false'
+        env:
+          NEW_TAG: ${{ steps.next-version.outputs.new_tag }}
         run: |
           set -euo pipefail
-          NEW_TAG="${{ steps.next-version.outputs.new_tag }}"
-
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 

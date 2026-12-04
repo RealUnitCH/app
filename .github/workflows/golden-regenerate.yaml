@@ -74,7 +74,9 @@ jobs:
           # This job holds a write token, so it restores no Actions cache
           # that another run could have written.
           cache: false
-      - run: flutter pub get
+      # The job holds a write token, so it installs exactly the committed
+      # pubspec.lock and fails instead of resolving other versions.
+      - run: flutter pub get --enforce-lockfile
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build

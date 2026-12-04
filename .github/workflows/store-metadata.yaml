@@ -51,7 +51,8 @@ jobs:
   ios:
     needs: preflight
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both') }}
-    runs-on: macos-latest
+    # Same pinned image as ios-deploy in release.yaml.
+    runs-on: macos-26
     environment: store
     # The lockfile stays binding without setup-ruby's bundler cache: Bundler
     # refuses to install anything that differs from Gemfile.lock.
@@ -66,7 +67,7 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: '3.4'
+          ruby-version: '3.4.13'
           # "Install gems" below installs the bundle from the lockfile
           # (BUNDLE_FROZEN above); no cache next to store credentials.
           bundler-cache: false
@@ -120,7 +121,7 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: '3.4'
+          ruby-version: '3.4.13'
           # "Install gems" below installs the bundle from the lockfile
           # (BUNDLE_FROZEN above); no cache next to store credentials.
           bundler-cache: false

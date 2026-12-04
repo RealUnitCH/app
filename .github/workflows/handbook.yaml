@@ -147,10 +147,9 @@ jobs:
       - name: Set up Node.js for mail-preview generator
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          # api repo currently does not pin a node version in package.json#engines
-          # or .nvmrc — its CI workflows use NODE_VERSION='20.x'. Mirror that
-          # exact string so a future api-side bump stays a one-place change.
-          node-version: '20.x'
+          # Exact release of the Node line the api repo's CI uses (20.x).
+          # Move it in a reviewed change (see docs/ci-security.md).
+          node-version: '20.20.2'
 
       # The generator only requires 'handlebars' at runtime. It is installed
       # from this repository's lockfile (exact version and integrity hash),
@@ -361,11 +360,15 @@ jobs:
           SRC_DIR="${WEB_DIR}/tests/__screenshots__"
           scripts/check-web-baselines.sh "${SRC_DIR}" docs/handbook/de/index.html
 
-          # `cp -R …/.` preserves the viewport subdirs so the handbook
-          # <img> paths (../web/<project>/<name>.png) resolve.
+          # Copy exactly the PNG set the check above compared (regular files,
+          # no symlinks), keeping the viewport subdirs so the handbook <img>
+          # paths (../web/<project>/<name>.png) resolve.
           rm -rf docs/handbook/web
           mkdir -p docs/handbook/web
-          cp -R "${SRC_DIR}"/. docs/handbook/web/
+          while IFS= read -r -d '' PNG; do
+            REL="${PNG#"${SRC_DIR}/"}"
+            install -D -m 0644 "${PNG}" "docs/handbook/web/${REL}"
+          done < <(find "${SRC_DIR}" -type f -name '*.png' -print0)
 
           echo "Staged $(find docs/handbook/web -type f -name '*.png' | wc -l | tr -d ' ') web baseline PNGs"
 
@@ -483,22 +486,35 @@ jobs:
 
       # Post-deploy smoke test: poll the public endpoint until the nginx
       # container answers 200, or give up. Callers point smoke_url at the
-      # unauthenticated /healthz endpoint; handbook content itself sits
-      # behind Basic Auth.
+      # unauthenticated /healthz endpoint. Then the handbook content must
+      # answer 401 without credentials: without the mounted access file nginx
+      # answers 500, so the check fails closed.
       - name: Smoke test public endpoint
         env:
           SMOKE_URL: ${{ inputs.smoke_url }}
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
+          healthy=false
           for i in $(seq 1 30); do
             code=$(curl -sS -L --max-redirs 3 -o /dev/null -w '%{http_code}' --max-time 10 "$SMOKE_URL" || echo "000")
             if [ "$code" = "200" ]; then
               echo "${ENVIRONMENT} handbook responded 200 after ${i} attempt(s)"
-              exit 0
+              healthy=true
+              break
             fi
             echo "[$i/30] $SMOKE_URL -> ${code} (waiting 10 s)"
             sleep 10
           done
-          echo "::error::${ENVIRONMENT} handbook never returned 200 within ~5 min after deploy"
-          exit 1
+          if [ "$healthy" != "true" ]; then
+            echo "::error::${ENVIRONMENT} handbook never returned 200 within ~5 min after deploy"
+            exit 1
+          fi
+
+          CONTENT_URL="${SMOKE_URL%/healthz}/de/"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$CONTENT_URL" || echo "000")
+          if [ "$code" != "401" ]; then
+            echo "::error::${CONTENT_URL} answered ${code} without credentials, expected 401"
+            exit 1
+          fi
+          echo "${CONTENT_URL} requires credentials (401)"

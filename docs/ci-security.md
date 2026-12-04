@@ -31,13 +31,45 @@ from credentials and from machines we operate.
 - `handbook-source` (read-only checkout key of the mail-preview source) and
   `handbook` (registry and server credentials) for `handbook.yaml`: both
   admit only `staging`.
-- A job that holds credentials restores no Actions cache and runs no code
-  that is not pinned: actions, `actions/*` included, by full commit SHA with
-  the version as a comment; tools by exact version with a verified checksum
-  or lockfile.
+- A job that holds credentials or a write token restores no Actions cache
+  and runs actions, `actions/*` included, only by full commit SHA with the
+  version as a comment. Its tools and dependencies are pinned as listed under
+  [Pinned tools](#pinned-tools); the exceptions are named there.
 - Code from another repository (for example the handbook mail-preview
   generator) runs only at a pinned commit and in a job without deploy
   credentials; only its output is handed to the deploy job.
+
+## Pinned tools
+
+What the jobs with credentials or a write token install (`release.yaml`,
+`store-metadata.yaml`, `match-renew.yaml`, `auto-tag.yaml`, `handbook.yaml`,
+`golden-regenerate.yaml`):
+
+| Tool | Pin | Verified by |
+| --- | --- | --- |
+| Actions | full commit SHA | the SHA |
+| Flutter | exact version (`3.41.6`) | version only |
+| Dart packages | `pubspec.lock`, `flutter pub get --enforce-lockfile` | lockfile hashes |
+| Go | exact version (`1.25.5`) | version only |
+| gomobile, gobind | exact `golang.org/x/mobile` version | Go checksum database; the build checks the version |
+| Ruby | exact version (`3.4.13`) | version only |
+| Bundler | `gem install bundler -v 2.7.2`, the `BUNDLED WITH` of both `Gemfile.lock` | version only |
+| Gems | `Gemfile.lock` with `BUNDLE_FROZEN` | versions only; the lockfiles carry no checksums |
+| Java | Temurin `21.0.13` | exact patch; Adoptium rebuilds of that patch are accepted |
+| Node.js (mail previews) | exact version (`20.20.2`) | version only |
+| npm packages (mail previews) | `package-lock.json`, `npm ci --ignore-scripts` | lockfile integrity hashes |
+| cloudflared | exact version | SHA-256 |
+| macOS runners | `macos-26` (release, store metadata, signing renewal), `macos-15` (goldens) | image label |
+
+These stay floating on purpose:
+
+- `ubuntu-latest` runners: GitHub maintains and patches the image; the jobs
+  depend on no tool of it that is not installed by version above.
+- Android `platform-tools` (`release.yaml`): `sdkmanager` offers only the
+  newest version, so it cannot be pinned there.
+- `pod install --repo-update` (`release.yaml`): it refreshes the CocoaPods
+  spec index, which the install needs to find the pods. The pod versions
+  come from `ios/Podfile.lock`; `pod install` does not move them.
 
 ## What the workflow guards do not cover
 
