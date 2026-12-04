@@ -118,8 +118,11 @@ List<Map<String, dynamic>> _transferCaveats() => [
 Map<String, dynamic> _delegationJson({
   required List<Map<String, dynamic>> caveats,
   required String amountWei,
+  String relayer = _relayerAddress,
+  int salt = 0,
+  Map<String, dynamic>? transfers,
 }) => {
-  'relayerAddress': _relayerAddress,
+  'relayerAddress': relayer,
   'delegationManagerAddress': _delegationManager,
   'delegatorAddress': _metaMaskDelegator,
   'userNonce': 7,
@@ -134,15 +137,35 @@ Map<String, dynamic> _delegationJson({
     'Caveat': <Map<String, dynamic>>[],
   },
   'message': {
-    'delegate': _relayerAddress,
+    'delegate': relayer,
     'delegator': _walletAddress,
     'authority': _rootAuthority,
     'caveats': caveats,
-    'salt': 0,
+    'salt': salt,
   },
   'tokenAddress': _realuToken,
   'amountWei': amountWei,
   'depositAddress': '',
+  'transfers': ?transfers,
+};
+
+// The relayer, deposit, salt and transfers of the `boundSellWrapperAmount100` vector.
+const _sellRelayer = '0x2222222222222222222222222222222222222222';
+const _sellDeposit = '0x9f5713deacb8e9cab6c2d3fae1afc2715f8d2d71';
+const _sellTransfers = {
+  'payout': {'recipient': _sellDeposit, 'amountWei': '1234500000000000000000'},
+  'fee': {'recipient': _sellRelayer, 'amountWei': '1500000000000000000'},
+  'proceedsWei': '1236000000000000000000',
+};
+
+// The transfers of the `boundPayWrapperAmount2` vector.
+const _payTransfers = {
+  'payout': {
+    'recipient': '0x3333333333333333333333333333333333333333',
+    'amountWei': '2000000000000000000',
+  },
+  'fee': {'recipient': _relayerAddress, 'amountWei': '400000000000000000'},
+  'proceedsWei': '2400000000000000000',
 };
 
 typedef _Mutation = void Function(Map<String, dynamic> json);
@@ -231,7 +254,13 @@ void main() {
   }
 
   delegationGuardCases('sell', (mutate) {
-    final json = _delegationJson(caveats: _sellCaveats('sellWrapperAmount100'), amountWei: '100');
+    final json = _delegationJson(
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
+      amountWei: '100',
+      relayer: _sellRelayer,
+      salt: 1700000000000,
+      transfers: _sellTransfers,
+    );
     mutate?.call(json);
     return RealUnitSellPaymentInfoService(appStore, walletService, signer: signer).confirmPayment(
       SellPaymentInfo(
@@ -243,17 +272,24 @@ void main() {
         beneficiary: const BeneficiaryDto(iban: 'CH...'),
         estimatedAmount: 100.0,
         currency: Currency.chf,
-        depositAddress: '0xdeposit',
+        depositAddress: _sellDeposit,
         tokenAddress: _realuToken,
         chainId: 1,
         ethBalance: 0.1,
         requiredGasEth: 0.001,
+        zchfAmount: 1236,
+        ethereumTransactionFeeChf: 1.5,
       ),
     );
   });
 
   delegationGuardCases('pay', (mutate) {
-    final json = _delegationJson(caveats: _sellCaveats('sellWrapperAmount2'), amountWei: '2');
+    final json = _delegationJson(
+      caveats: _sellCaveats('boundPayWrapperAmount2'),
+      amountWei: '2',
+      salt: 1,
+      transfers: _payTransfers,
+    );
     mutate?.call(json);
     return RealUnitPayService(appStore, walletService, signer: signer).confirmOcpPay(
       swap: SwapPaymentInfo(
@@ -265,6 +301,7 @@ void main() {
         requiredGasEth: 0.01,
         isValid: true,
         eip7702: Eip7702Data.fromJson(json),
+        billZchf: 2,
       ),
       paymentLinkId: 'pl_abc',
       quoteId: 'quote_xyz',

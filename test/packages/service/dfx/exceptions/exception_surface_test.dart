@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
@@ -43,9 +44,11 @@ void main() {
       ),
       const SeedDecryptionException('test'),
       const AlreadyConfirmedException(code: 'TEST', message: 'test'),
+      const SellDelegationMissingException(),
       const SellShareCountMismatchException(),
       const SellUnsignedTxMismatchException('test'),
       const DelegationEnvelopeMismatchException('test'),
+      const BoundZchfTransfersMismatchException('test'),
       const InvalidPaymentLinkException('test'),
       const PayConfirmNotSubmittedException('test'),
       const PaySignatureUnsupportedException(),
