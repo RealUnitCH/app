@@ -159,7 +159,9 @@ class _KycPersonalDataViewState extends State<KycPersonalDataView> {
           if (state is KycPersonalDataFailure) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Text(
+                  state.refused ? S.of(context).startupFailureActionFailed : state.message,
+                ),
                 backgroundColor: RealUnitColors.status.red600,
               ),
             );

@@ -44,5 +44,47 @@ void main() {
         ),
       ),
     );
+
+    // A session URL off the configured API host is refused when the edit opens
+    // (KycSessionRefused) → the failure page with the `userDataLoadFailed` copy.
+    goldenTest(
+      'load refused — failure page with userDataLoadFailed copy',
+      fileName: 'settings_edit_name_page_refused',
+      constraints: phoneConstraints,
+      builder: () {
+        when(() => cubit.state).thenReturn(const SettingsEditNameFailure('', refused: true));
+        return wrapForGolden(
+          BlocProvider<SettingsEditNameCubit>.value(
+            value: cubit,
+            child: const SettingsEditNameView(),
+          ),
+        );
+      },
+    );
+
+    // A refused submit keeps the form and shows the generic retry copy
+    // `startupFailureActionFailed` in a red SnackBar.
+    goldenTest(
+      'submit refused — form kept + generic red SnackBar',
+      fileName: 'settings_edit_name_page_submit_refused',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump();
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        whenListen(
+          cubit,
+          Stream<SettingsEditNameState>.value(const SettingsEditNameSubmitRefused('url')),
+          initialState: const SettingsEditNameReady('url'),
+        );
+        return wrapForGolden(
+          BlocProvider<SettingsEditNameCubit>.value(
+            value: cubit,
+            child: const SettingsEditNameView(),
+          ),
+        );
+      },
+    );
   });
 }

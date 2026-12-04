@@ -3,6 +3,7 @@ import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dar
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_unsupported_step_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/buy_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/pay_exceptions.dart';
@@ -61,6 +62,7 @@ void main() {
         txHash: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       ),
       const KycUnsupportedStepException(KycStepName.statutes),
+      const KycSessionRefused(),
       const DatabaseKeyMissingException(walletConfigured: false),
       const DatabaseKeyUnreadableException(protectedDataAvailable: null),
     ];

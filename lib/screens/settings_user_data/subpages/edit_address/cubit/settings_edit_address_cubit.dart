@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/kyc_level.dart';
 
 part 'settings_edit_address_state.dart';
@@ -30,7 +31,10 @@ class SettingsEditAddressCubit extends Cubit<SettingsEditAddressState> {
         emit(const SettingsEditAddressPending());
         return;
       }
+      _kycService.checkSessionUrl(url);
       emit(SettingsEditAddressReady(url));
+    } on KycSessionRefused {
+      emit(const SettingsEditAddressFailure('', refused: true));
     } catch (e) {
       emit(SettingsEditAddressFailure(ApiException.userFacingMessage(e)));
     }
@@ -65,6 +69,8 @@ class SettingsEditAddressCubit extends Cubit<SettingsEditAddressState> {
         },
       });
       emit(const SettingsEditAddressSuccess());
+    } on KycSessionRefused {
+      emit(SettingsEditAddressSubmitRefused(url));
     } catch (e) {
       emit(SettingsEditAddressFailure(ApiException.userFacingMessage(e)));
     }

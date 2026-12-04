@@ -507,6 +507,14 @@ MAPPING=(
   "455-kyc-update-share-register-name-page-send-failed=screens/kyc/goldens/macos/kyc_update_share_register_name_page_send_failed.png"
   "456-kyc-update-share-register-name-page-submitting=screens/kyc/goldens/macos/kyc_update_share_register_name_page_submitting.png"
   "457-kyc-update-share-register-name-page-bitbox-required=screens/kyc/goldens/macos/kyc_update_share_register_name_page_bitbox_required.png"
+  "458-kyc-financial-data-page-refused=screens/kyc/goldens/macos/kyc_financial_data_page_refused.png"
+  "459-kyc-financial-data-page-submit-refused=screens/kyc/goldens/macos/kyc_financial_data_page_submit_refused.png"
+  "460-kyc-nationality-page-submit-refused=screens/kyc/goldens/macos/kyc_nationality_page_submit_refused.png"
+  "461-kyc-personal-data-page-submit-refused=screens/kyc/goldens/macos/kyc_personal_data_page_submit_refused.png"
+  "462-settings-edit-name-page-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_refused.png"
+  "463-settings-edit-name-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png"
+  "464-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
+  "465-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
 )
 
 missing=()

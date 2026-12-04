@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_financial_data_dto.dart';
 import 'package:realunit_wallet/screens/kyc/steps/financial_data/cubits/kyc_financial_data_cubit.dart';
 import 'package:realunit_wallet/styles/language.dart';
@@ -98,6 +99,19 @@ void main() {
       expect: () => [
         isA<KycFinancialDataLoading>(),
         isA<KycFinancialDataFailure>(),
+      ],
+    );
+
+    blocTest<KycFinancialDataCubit, KycFinancialDataState>(
+      'refused session URL: emits Loading then a refused Failure',
+      setUp: () => when(
+        () => service.getFinancialData(any(), language: any(named: 'language')),
+      ).thenAnswer((_) async => throw const KycSessionRefused()),
+      build: build,
+      act: (c) => c.loadQuestions('url'),
+      expect: () => const [
+        KycFinancialDataLoading(),
+        KycFinancialDataFailure('', refused: true),
       ],
     );
   });
@@ -237,6 +251,34 @@ void main() {
       expect: () => [
         isA<KycFinancialDataSubmitting>(),
         isA<KycFinancialDataSubmitSuccess>(),
+      ],
+    );
+
+    blocTest<KycFinancialDataCubit, KycFinancialDataState>(
+      'a refused session URL on submit keeps the answers and marks the failure refused',
+      setUp: () {
+        when(
+          () => service.getFinancialData(any(), language: any(named: 'language')),
+        ).thenAnswer(
+          (_) async => const KycFinancialOutData(questions: [_q1], responses: []),
+        );
+        when(
+          () => service.setFinancialData(any(), any()),
+        ).thenAnswer((_) async => throw const KycSessionRefused());
+      },
+      build: build,
+      act: (c) async {
+        await c.loadQuestions('url');
+        c.answerQuestion('q1', 'a');
+        await c.submitAndNext();
+      },
+      skip: 3, // Loading, LoadedSuccess(load), LoadedSuccess(answer)
+      expect: () => [
+        isA<KycFinancialDataSubmitting>(),
+        isA<KycFinancialDataSubmitFailure>()
+            .having((s) => s.refused, 'refused', isTrue)
+            .having((s) => s.message, 'message', isEmpty)
+            .having((s) => s.responses, 'responses', {'q1': 'a'}),
       ],
     );
 

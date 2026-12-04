@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/screens/kyc/steps/nationality/cubit/kyc_nationality/kyc_nationality_cubit.dart';
 
@@ -92,6 +93,22 @@ void main() {
         const KycNationalityFailure('Invalid nationality'),
       ],
     );
+
+    blocTest<KycNationalityCubit, KycNationalityState>(
+      'KycSessionRefused → refused Failure without a message',
+      setUp: () => when(
+        () => service.setData(any(), any()),
+      ).thenAnswer((_) async => throw const KycSessionRefused()),
+      build: build,
+      act: (c) => c.registerNationality(
+        url: 'https://kyc/nat',
+        nationality: _switzerland,
+      ),
+      expect: () => const [
+        KycNationalityLoading(),
+        KycNationalityFailure('', refused: true),
+      ],
+    );
   });
 
   group('$KycNationalityFailure', () {
@@ -102,6 +119,7 @@ void main() {
 
       expect(a, b);
       expect(a, isNot(c));
+      expect(a, isNot(const KycNationalityFailure('x', refused: true)));
     });
   });
 }

@@ -64,6 +64,14 @@ class _SettingsEditAddressViewState extends State<SettingsEditAddressView> {
           );
           context.pop(true);
         }
+        if (state is SettingsEditAddressSubmitRefused) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(S.of(context).startupFailureActionFailed),
+              backgroundColor: RealUnitColors.status.red600,
+            ),
+          );
+        }
       },
       builder: (context, state) => switch (state) {
         SettingsEditAddressLoading() => SettingsEditLoadingPage(
@@ -73,8 +81,8 @@ class _SettingsEditAddressViewState extends State<SettingsEditAddressView> {
           title: S.of(context).changeAddress,
           onRefresh: context.read<SettingsEditAddressCubit>().refresh,
         ),
-        SettingsEditAddressFailure(:final message) => SettingsEditFailurePage(
-          message,
+        SettingsEditAddressFailure(:final message, :final refused) => SettingsEditFailurePage(
+          refused ? S.of(context).userDataLoadFailed : message,
           title: S.of(context).changeAddress,
           onRefresh: context.read<SettingsEditAddressCubit>().refresh,
         ),

@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_financial_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/kyc_level.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
@@ -57,13 +58,6 @@ const _emptySessionJson = {
   'kycLevel': 20,
   'kycSteps': <Map<String, dynamic>>[],
 };
-
-/// The error the API client raises for an unusable response
-/// (`ApiException.fromBody` with a non-JSON body): code `UNKNOWN`, no message.
-final _unusableResponse = isA<ApiException>()
-    .having((e) => e.runtimeType, 'runtimeType', ApiException)
-    .having((e) => e.code, 'code', 'UNKNOWN')
-    .having((e) => e.message, 'message', '');
 
 void main() {
   late _MockAppStore appStore;
@@ -317,19 +311,37 @@ void main() {
 
           await expectLater(
             service.setData(url, {'k': 'v'}),
-            throwsA(_unusableResponse),
+            throwsA(isA<KycSessionRefused>()),
           );
           await expectLater(
             service.getFinancialData(url),
-            throwsA(_unusableResponse),
+            throwsA(isA<KycSessionRefused>()),
           );
           await expectLater(
             service.setFinancialData(url, const []),
-            throwsA(_unusableResponse),
+            throwsA(isA<KycSessionRefused>()),
+          );
+          expect(
+            () => service.checkSessionUrl(url),
+            throwsA(isA<KycSessionRefused>()),
           );
           expect(requests, 0);
         });
       }
+
+      test('checkSessionUrl accepts the configured API host without a request', () {
+        var requests = 0;
+        final client = MockClient((request) async {
+          requests++;
+          return http.Response('{}', 200);
+        });
+
+        expect(
+          () => build(client).checkSessionUrl('https://api.dfx.swiss/v1/kyc/data/personal/1'),
+          returnsNormally,
+        );
+        expect(requests, 0);
+      });
 
       test('accepts the testnet API host in testnet mode', () async {
         when(
@@ -347,13 +359,18 @@ void main() {
         expect(uri.toString(), 'https://dev.api.dfx.swiss/v1/kyc/data/personal/1');
       });
 
-      test('the refusal is the error of an unusable API response', () {
-        final unusable = ApiException.fromBody('<html>', httpStatusCode: 502);
-        expect(unusable.code, 'UNKNOWN');
-        expect(unusable.message, '');
-        expect(
-          const ApiException(code: 'UNKNOWN', message: ''),
-          _unusableResponse,
+      test('the refusal is a typed KycSessionRefused, not an ApiException', () async {
+        final client = MockClient((request) async => http.Response('{}', 200));
+
+        await expectLater(
+          build(client).setData('https://other.example/v1/kyc/data/personal/1', {}),
+          throwsA(
+            isA<KycSessionRefused>().having(
+              (e) => e,
+              'is ApiException',
+              isNot(isA<ApiException>()),
+            ),
+          ),
         );
       });
 
