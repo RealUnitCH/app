@@ -78,7 +78,7 @@
     {
       "workflow": ".github/workflows/tier3-handbook.yaml",
       "job": "flows",
-      "reason": "Label-triggered device flows. They are not part of the author report."
+      "reason": "iOS Simulator device flows that are started by hand only (workflow_dispatch). They are not part of the author report."
     },
     {
       "workflow": ".github/workflows/bitbox-simulator.yml",

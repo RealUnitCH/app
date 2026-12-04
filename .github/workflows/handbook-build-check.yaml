@@ -81,7 +81,9 @@ jobs:
   build:
     name: Build handbook image + container smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # A run takes under a minute (24 s - 1 min). The 5 minute limit is a
+    # guard that keeps a hung run well below the 10 minute rule.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

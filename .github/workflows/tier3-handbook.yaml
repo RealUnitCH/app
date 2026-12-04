@@ -9,45 +9,21 @@ name: Tier 3 — Handbook flows
 # wallet path, so a hosted macOS runner is enough.
 #
 # Trigger model:
-#   * `pull_request` (any target branch) with a `tier3:full` label gate.
-#     macOS runner minutes are scarce; running on every PR would dwarf
-#     the existing Analyze & Test job. Reviewers opt-in by labelling
-#     the PR. The label gate is the cost control, not the branch
-#     filter — stacked PRs against integration branches need the same
-#     opt-in option. Types are `opened` / `synchronize` / `reopened` /
-#     `labeled` / `unlabeled`. `ready_for_review` is omitted on purpose:
-#     a labelled draft that is later marked ready must not start a
-#     second macOS run — the labelled run already covers that SHA.
-#     Product CI also omits `ready_for_review`. Leaving draft must
-#     not start a second run. A pull request opened before drafts
-#     ran CI needs a new push or a manual dispatch, not Ready.
-#   * `push: develop` always runs — post-merge verification is the
-#     authoritative source of truth for "did the handbook flows survive
-#     this merge", independent of any PR state. Same reasoning as
-#     `pull-request.yaml`.
-#   * `workflow_dispatch` for manual catch-up runs and a re-run path when
-#     the macOS image flips an Xcode default and we need to verify the fix
-#     before re-arming the gate. Always runs (label gate doesn't apply).
-#   * `labeled` / `unlabeled` stay in `types` so GitHub delivers the
-#     opt-in events. Adding `tier3:full` starts a run (job `if` matches
-#     that label name). Removing it does not start a run and does not
-#     cancel an in-flight one — labeled events use a unique concurrency
-#     group, so an unlabeled skip cannot stop the flow already running.
+#   * `workflow_dispatch` only. A full run takes 35-47 minutes on a hosted
+#     macOS runner (26 flows, each restarting the XCUITest driver), and
+#     every run started by a pull request or by a push of a branch (develop
+#     included) must stay under 10 minutes. The flows cannot be split
+#     below that without a simulator setup per shard, so there is no
+#     `pull_request` and no `push` trigger.
+#   * Dispatch it on a branch that needs the flows before the merge
+#     (`gh workflow run tier3-handbook.yaml --ref <branch>`), on `develop`
+#     after a merge, or as a re-run path when the macOS image flips an Xcode
+#     default. Only people with write access can dispatch, and only on a
+#     branch of this repository, so fork code never reaches this job.
 #
 # Concurrency:
-#   Same pattern as `pull-request.yaml`: group by `pull_request.number`
-#   (or `github.ref` for push/dispatch) so a new push to the same PR
-#   cancels the in-flight run. Grouping by SHA (the previous approach)
-#   put every commit in its own group, which meant no cancellation
-#   ever happened and back-to-back pushes queued sequentially on
-#   scarce macOS runners. The exception: `labeled` / `unlabeled` events
-#   get their own `ci-<workflow>-label-<run_id>` group so a label toggle
-#   does NOT kill an already-running ~15-minute flow execution — the user
-#   experience of "I added the label, the previous run died" is worse
-#   than the cost of one extra runner-minute. That unique group is also
-#   why omitting `ready_for_review` matters: a later ready event would
-#   join the PR-number group and would not cancel the in-flight labeled
-#   run, so both would race on macos-latest.
+#   Group by `github.ref` so a newer dispatch on the same branch cancels the
+#   in-flight run on scarce macOS runners.
 #
 # Locale: scripts/run-handbook-flows.sh pins the booted simulator to de_CH
 # so German handbook assertions pass on `macos-latest` runners (default
@@ -117,22 +93,9 @@ on:
         required: false
         default: ""
         type: string
-  push:
-    branches: [develop]
-  pull_request:
-    # Every PR target except `main` (the release lane is already
-    # covered by `push: develop` on the same SHA — see the longer
-    # rationale in `pull-request.yaml`).
-    branches-ignore: [main]
-    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 concurrency:
-  group: >-
-    ${{
-      (github.event.action == 'labeled' || github.event.action == 'unlabeled')
-        && format('ci-{0}-label-{1}', github.workflow, github.run_id)
-        || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)
-    }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -141,27 +104,11 @@ permissions:
 jobs:
   flows:
     name: Maestro handbook flows
-    # PRs only run with the `tier3:full` label. push/dispatch always run.
-    # Drafts pass through unconditionally on push (they cannot push, so
-    # the only way here is via a labelled PR) — no extra `draft == false`
-    # guard needed.
-    # `labeled` must match the opt-in label itself: with only `contains(...)`,
-    # adding any other label on an already-labelled PR would start a second
-    # macos-latest run (labeled events use a unique concurrency group and
-    # would not cancel the in-flight one). `unlabeled` is skipped here —
-    # the unique group also means it cannot cancel an in-flight flow.
-    if: >-
-      github.event_name != 'pull_request'
-      || (github.event.action == 'labeled' && github.event.label.name == 'tier3:full')
-      || (
-        github.event.action != 'labeled'
-        && github.event.action != 'unlabeled'
-        && contains(github.event.pull_request.labels.*.name, 'tier3:full')
-      )
+    # macOS is required here: the flows drive the iOS Simulator.
     runs-on: macos-latest
     # ~12 min setup (Flutter + tooling, build, sim erase/boot/install) plus
     # ~26-33 min for the 26 handbook flows — each flow restarts the XCUITest
-    # driver (~40-60 s). A full run lands around 40-46 min; 60 min gives
+    # driver (~40-60 s). A full run takes 35-47 min; 60 min gives
     # headroom for runner-speed variance and the per-flow retry budget.
     timeout-minutes: 60
     steps:
