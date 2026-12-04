@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -18,21 +16,22 @@ import 'package:realunit_wallet/packages/service/dfx/models/user/dto/user_dto.da
 import 'package:realunit_wallet/packages/service/dfx/real_unit_legal_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
-import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
-import 'package:realunit_wallet/screens/kyc/kyc_page_manager.dart';
 import 'package:realunit_wallet/screens/kyc/steps/email/kyc_email_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_failure_page.dart';
-import 'package:realunit_wallet/setup/routing/effective_location.dart';
+import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 
-// The KYC entry the app opens by itself after a new wallet's onboarding must
-// never strand the user on an error screen they did not ask for: a failing
-// first check closes the route back to the dashboard. Every other outcome, and
-// every other entry, behaves exactly as when Buy/Sell open the flow.
+// The KYC entry the app opens by itself after a new wallet's onboarding,
+// end to end across the production `/kyc` builder (router_config.dart), the
+// boot landing and KycPageManager: it must never strand the user on an error
+// screen they did not ask for, while every other outcome, and every other
+// entry, behaves exactly as when Buy/Sell open the flow. The widget that
+// closes the route is unit-tested in kyc_leave_on_initial_failure_test.dart.
 
 class _MockDfxKycService extends Mock implements DfxKycService {}
 
@@ -43,8 +42,6 @@ class _MockRealUnitLegalService extends Mock implements RealUnitLegalService {}
 class _MockAppStore extends Mock implements AppStore {}
 
 class _MockAWallet extends Mock implements AWallet {}
-
-class _MockKycCubit extends MockCubit<KycState> implements KycCubit {}
 
 UserDto _user({String? mail}) => UserDto(
   mail: mail,
@@ -249,125 +246,48 @@ void main() {
         expect(matchesOf(router), ['/dashboard', '/kyc']);
       },
     );
-  });
-
-  group('$KycLeaveOnInitialFailure', () {
-    Widget kycWith(KycCubit cubit) => BlocProvider<KycCubit>.value(
-      value: cubit,
-      child: const KycLeaveOnInitialFailure(child: KycViewManager()),
-    );
 
     testWidgets(
-      'a failure after the flow already showed a step stays on the failure page',
+      'composed: the post-onboarding dashboard landing opens the production '
+      'KYC route, and an offline first check leaves only the dashboard',
       (tester) async {
-        final cubit = _MockKycCubit();
-        final states = StreamController<KycState>();
-        addTearDown(states.close);
-        whenListen(cubit, states.stream, initialState: const KycLoading());
+        addTearDown(clearKycAfterOnboarding);
+        when(
+          () => kycService.getKycStatus(context: any(named: 'context')),
+        ).thenAnswer((_) async => throw Exception('offline'));
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
 
-        final router = buildRouter(kycBuilder: (_, _) => kycWith(cubit));
+        final router = buildRouter(kycBuilder: buildKycRoute);
         await pumpRouter(tester, router);
-        unawaited(router.pushNamed(AppRoutes.kyc));
-        // The loading spinner and KycCompletedPage animate, so step with
-        // fixed pumps here.
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-
-        states.add(const KycCompleted());
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-        states.add(const KycLoading());
-        await tester.pump();
-        states.add(const KycFailure('boom'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-
-        expect(find.byType(KycFailurePage), findsOneWidget);
-        expect(matchesOf(router), ['/dashboard', '/kyc']);
-      },
-    );
-
-    testWidgets(
-      'a failure that arrives while a gate replaces the KYC route never leaves '
-      'the gate',
-      (tester) async {
-        final cubit = _MockKycCubit();
-        final states = StreamController<KycState>();
-        addTearDown(states.close);
-        whenListen(cubit, states.stream, initialState: const KycLoading());
-
-        final router = buildRouter(kycBuilder: (_, _) => kycWith(cubit));
-        await pumpRouter(tester, router);
-        unawaited(router.pushNamed(AppRoutes.kyc));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(matchesOf(router), ['/dashboard', '/kyc']);
-
-        // A re-lock replaces the stack with the PIN gate; the outgoing KYC
-        // page is still mounted during the transition when the request that
-        // the backgrounding cut off fails.
         router.go('/verifyPin');
-        await tester.pump();
-        expect(find.byType(KycLeaveOnInitialFailure), findsOneWidget);
-        states.add(const KycFailure('offline'));
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
 
-        expect(find.byType(KycLeaveOnInitialFailure), findsNothing);
-        expect(find.text('verify'), findsOneWidget);
-        expect(matchesOf(router), ['/verifyPin']);
+        markKycAfterOnboarding();
+        applyBootNavAction(
+          resolveBootNavigation(
+            isLoadingWallet: false,
+            softwareTermsAccepted: true,
+            hasWallet: true,
+            onboardingCompleted: true,
+            isPinSetup: true,
+            isPinVerified: true,
+            bitboxAddressRecoveryNeeded: false,
+            walletLoaded: true,
+            currentLocation: '/verifyPin',
+            resumeLocation: null,
+          ),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(KycFailurePage), findsNothing);
+        expect(find.text('dashboard'), findsOneWidget);
+        expect(matchesOf(router), ['/dashboard']);
+        verify(() => kycService.getKycStatus(context: null)).called(1);
       },
     );
-
-    testWidgets('a failure the cubit already holds when the route builds is caught too', (
-      tester,
-    ) async {
-      final cubit = _MockKycCubit();
-      whenListen(
-        cubit,
-        const Stream<KycState>.empty(),
-        initialState: const KycFailure('boom'),
-      );
-
-      final router = buildRouter(kycBuilder: (_, _) => kycWith(cubit));
-      await pumpRouter(tester, router);
-      unawaited(router.pushNamed(AppRoutes.kyc));
-      await tester.pumpAndSettle();
-
-      expect(find.text('dashboard'), findsOneWidget);
-      expect(matchesOf(router), ['/dashboard']);
-    });
-
-    testWidgets('with nothing to pop back to, a failing first check goes to the dashboard', (
-      tester,
-    ) async {
-      final cubit = _MockKycCubit();
-      final states = StreamController<KycState>();
-      addTearDown(states.close);
-      whenListen(cubit, states.stream, initialState: const KycInitial());
-
-      final router = GoRouter(
-        initialLocation: '/kyc',
-        routes: [
-          GoRoute(
-            name: AppRoutes.dashboard,
-            path: '/dashboard',
-            builder: (_, _) => const Text('dashboard'),
-          ),
-          GoRoute(name: AppRoutes.kyc, path: '/kyc', builder: (_, _) => kycWith(cubit)),
-        ],
-      );
-      addTearDown(router.dispose);
-      await pumpRouter(tester, router);
-      expect(router.canPop(), isFalse);
-
-      states.add(const KycLoading());
-      await tester.pump();
-      states.add(const KycFailure('boom'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('dashboard'), findsOneWidget);
-      expect(matchesOf(router), ['/dashboard']);
-    });
   });
 }

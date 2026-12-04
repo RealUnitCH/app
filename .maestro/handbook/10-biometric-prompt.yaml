@@ -26,7 +26,8 @@
 # A newly created wallet opens the KYC flow on top of the dashboard right
 # after PIN setup, so without enrollment the first post-confirm screen is the
 # KYC email step ("E-Mail registrieren"), not the dashboard. It counts as a
-# post-confirm state too; 11-dashboard closes it.
+# post-confirm state too; 11-dashboard closes it. The closing wait is 35 s,
+# above the 30 s timeout of the KYC check behind the spinner.
 appId: swiss.realunit.app
 ---
 - repeat:
@@ -44,4 +45,4 @@ appId: swiss.realunit.app
 - extendedWaitUntil:
     visible:
       text: '.*Überspringen.*|.*RealUnit kaufen.*|.*E-Mail registrieren.*'
-    timeout: 30000
+    timeout: 35000

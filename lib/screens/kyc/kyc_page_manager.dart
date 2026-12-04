@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_legal_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
+import 'package:realunit_wallet/screens/kyc/kyc_leave_on_initial_failure.dart';
 import 'package:realunit_wallet/screens/kyc/steps/2fa/kyc_2fa_page.dart';
 import 'package:realunit_wallet/screens/kyc/steps/confirm_email/kyc_confirm_email_page.dart';
 import 'package:realunit_wallet/screens/kyc/steps/email/kyc_email_page.dart';
@@ -27,7 +27,6 @@ import 'package:realunit_wallet/screens/kyc/subpages/kyc_pending_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_unsupported_step_page.dart';
 import 'package:realunit_wallet/screens/legal/legal_disclaimer_page.dart';
 import 'package:realunit_wallet/setup/di.dart';
-import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 
 class KycPageManager extends StatelessWidget {
   final String? kycContext;
@@ -57,81 +56,6 @@ class KycPageManager extends StatelessWidget {
           : const KycViewManager(),
     );
   }
-}
-
-/// Closes the KYC route when the first KYC check of this route ends in
-/// [KycFailure] (offline, timeout, API error). Once the check has produced any
-/// other state the user is in the flow, and a later failure shows
-/// [KycFailurePage] as on every other entry.
-///
-/// It only ever closes its own route, and only while that route is the
-/// current one: with a payment deeplink on top it waits until the user is back
-/// on this route, and a route that a gate `go` (re-lock, update required) is
-/// replacing never becomes current again, so it never navigates past a gate.
-/// If nothing is below the route to pop back to, it goes to the dashboard.
-class KycLeaveOnInitialFailure extends StatefulWidget {
-  final Widget child;
-
-  const KycLeaveOnInitialFailure({super.key, required this.child});
-
-  @override
-  State<KycLeaveOnInitialFailure> createState() => _KycLeaveOnInitialFailureState();
-}
-
-class _KycLeaveOnInitialFailureState extends State<KycLeaveOnInitialFailure> {
-  bool _settled = false;
-  bool _leavePending = false;
-  ModalRoute<Object?>? _route;
-
-  @override
-  void initState() {
-    super.initState();
-    // The cubit starts its check while it is created, and a check that fails
-    // before its first await has already emitted KycFailure by the time the
-    // listener below subscribes. Judge the state it holds once after the
-    // first frame (a route cannot pop while it builds); later states arrive
-    // through the listener.
-    final cubit = context.read<KycCubit>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _onState(cubit.state);
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Depending on the route makes this run again whenever the route becomes
-    // or stops being the current one.
-    _route = ModalRoute.of(context);
-    if (_leavePending) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _leaveIfCurrent());
-    }
-  }
-
-  void _onState(KycState state) {
-    if (_settled || state is KycInitial || state is KycLoading) return;
-    _settled = true;
-    if (state is! KycFailure) return;
-    _leavePending = true;
-    _leaveIfCurrent();
-  }
-
-  void _leaveIfCurrent() {
-    if (!_leavePending || !mounted || !(_route?.isCurrent ?? false)) return;
-    _leavePending = false;
-    final router = GoRouter.of(context);
-    if (router.canPop()) {
-      router.pop();
-    } else {
-      router.goNamed(AppRoutes.dashboard);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => BlocListener<KycCubit, KycState>(
-    listener: (_, state) => _onState(state),
-    child: widget.child,
-  );
 }
 
 class KycViewManager extends StatelessWidget {
