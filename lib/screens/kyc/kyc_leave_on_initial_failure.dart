@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_failure_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_loading_page.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 
 /// Closes the KYC route when the first KYC check of this route ends in
@@ -60,7 +61,10 @@ class _KycLeaveOnInitialFailureState extends State<KycLeaveOnInitialFailure> {
   void _onState(KycState state) {
     if (_settled || state is KycInitial || state is KycLoading) return;
     _settled = true;
-    if (state is! KycFailure) return;
+    if (state is! KycFailure) {
+      markOnboardingKycStepShown();
+      return;
+    }
     _leaving = true;
     _leavePending = true;
     _leaveIfCurrent();

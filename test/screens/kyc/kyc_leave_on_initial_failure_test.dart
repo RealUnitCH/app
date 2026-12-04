@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bloc_test/bloc_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
@@ -12,12 +12,16 @@ import 'package:realunit_wallet/screens/kyc/kyc_leave_on_initial_failure.dart';
 import 'package:realunit_wallet/screens/kyc/kyc_page_manager.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_failure_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_loading_page.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 
 class _MockKycCubit extends MockCubit<KycState> implements KycCubit {}
 
 void main() {
+  setUp(debugResetOnboardingKycStepShown);
+  tearDown(debugResetOnboardingKycStepShown);
+
   GoRouter buildRouter(KycCubit cubit, {String initialLocation = '/dashboard'}) {
     final router = GoRouter(
       initialLocation: initialLocation,
@@ -98,6 +102,8 @@ void main() {
         expect(find.byType(KycFailurePage), findsNothing);
         expect(find.text('dashboard'), findsOneWidget);
         expect(matchesOf(router), ['/dashboard']);
+        // No step was shown: a re-lock would keep the onboarding marker.
+        expect(onboardingKycStepShown(), isFalse);
       },
     );
 
@@ -116,6 +122,9 @@ void main() {
 
         states.add(const KycCompleted());
         await step(tester);
+        // The first check settled on a real step: from now on a re-lock
+        // restores the normal entry.
+        expect(onboardingKycStepShown(), isTrue);
         states.add(const KycLoading());
         await tester.pump();
         states.add(const KycFailure('boom'));

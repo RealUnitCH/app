@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
@@ -368,9 +369,19 @@ void main() {
       expect(resumeCaptureFor(''), '');
     });
 
-    // The post-onboarding marker belongs to the automatic entry only: a KYC
-    // route restored after a re-lock is one the user was already working in.
-    test('resumeCaptureFor drops the post-onboarding KYC marker and keeps the rest', () {
+    // Backgrounded while the automatic entry's first check still ran, the
+    // marker survives the re-lock, so a failing check still closes quietly.
+    test('resumeCaptureFor keeps the post-onboarding marker before a step was shown', () {
+      debugResetOnboardingKycStepShown();
+      addTearDown(debugResetOnboardingKycStepShown);
+      expect(resumeCaptureFor('/kyc?entry=onboarding'), '/kyc?entry=onboarding');
+    });
+
+    // Once the automatic entry showed a step, a KYC route restored after a
+    // re-lock is one the user was already working in.
+    test('resumeCaptureFor drops the post-onboarding KYC marker after a step was shown', () {
+      markOnboardingKycStepShown();
+      addTearDown(debugResetOnboardingKycStepShown);
       expect(resumeCaptureFor('/kyc?entry=onboarding'), '/kyc');
       expect(
         resumeCaptureFor('/kyc?context=RealunitBuy&entry=onboarding'),

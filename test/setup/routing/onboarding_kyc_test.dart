@@ -24,5 +24,18 @@ void main() {
       clearKycAfterOnboarding();
       expect(takeKycAfterOnboarding(), isFalse);
     });
+
+    test('a new marker starts the automatic entry without a shown step', () {
+      addTearDown(debugResetOnboardingKycStepShown);
+      markOnboardingKycStepShown();
+      expect(onboardingKycStepShown(), isTrue);
+      // A taken or cleared marker does not reset it: the restore of the
+      // entry the user is working in still needs it.
+      takeKycAfterOnboarding();
+      clearKycAfterOnboarding();
+      expect(onboardingKycStepShown(), isTrue);
+      markKycAfterOnboarding();
+      expect(onboardingKycStepShown(), isFalse);
+    });
   });
 }

@@ -60,16 +60,17 @@ final class BootNavStay extends BootNavAction {
 /// instead of clobbering it with the gate.
 ///
 /// The post-onboarding KYC marker (`entry=onboarding`, see
-/// `kycOnboardingRouteQuery`) is dropped from the capture: it only belongs to
-/// the entry the app opened by itself. A KYC route restored after a re-lock is
-/// one the user was already working in, so a failing check there shows the
-/// failure page like every other entry instead of closing it silently.
+/// `kycOnboardingRouteQuery`) is dropped from the capture once that entry has
+/// shown the user a real step ([onboardingKycStepShown]): the user was then
+/// working in the flow, so a failing check after the restore shows the failure
+/// page like every other entry. Backgrounded while the first check still ran,
+/// the marker stays, and a failing check after the unlock still closes quietly.
 String? resumeCaptureFor(String location) {
   if (isGateLocation(location)) return null;
   final uri = Uri.parse(location);
   final isOnboardingKyc =
       uri.path == '/kyc' && uri.queryParameters[kycEntryQueryKey] == kycEntryOnboarding;
-  if (!isOnboardingKyc) return location;
+  if (!isOnboardingKyc || !onboardingKycStepShown()) return location;
   final query = Map.of(uri.queryParameters)..remove(kycEntryQueryKey);
   return Uri(path: uri.path, queryParameters: query.isEmpty ? null : query).toString();
 }

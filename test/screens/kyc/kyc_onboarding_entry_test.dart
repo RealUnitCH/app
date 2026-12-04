@@ -74,7 +74,10 @@ void main() {
     getIt.registerSingleton<AppStore>(appStore);
   });
 
-  tearDown(() async => GetIt.instance.reset());
+  tearDown(() async {
+    debugResetOnboardingKycStepShown();
+    await GetIt.instance.reset();
+  });
 
   GoRouter buildRouter({required GoRouterWidgetBuilder kycBuilder}) {
     final router = GoRouter(
@@ -183,6 +186,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(KycEmailView), findsOneWidget);
+        expect(onboardingKycStepShown(), isTrue);
         expect(
           effectiveLocation(router.routerDelegate.currentConfiguration),
           '/kyc?entry=onboarding',
