@@ -102,6 +102,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     emit(state.copyWith(isLoadingWallet: true));
 
     _bitboxService.stopConnectionStatusObserver();
+    // The deleted wallet's balance must not be fetched or stored again.
+    if (_appStore.isWalletLoaded) _balanceService.stopSync(_appStore.primaryAddress);
     await _appStore.sessionCache.clear();
     if (_walletService.hasWallet()) {
       await _walletService.deleteCurrentWallet();

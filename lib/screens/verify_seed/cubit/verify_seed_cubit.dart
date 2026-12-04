@@ -11,12 +11,21 @@ import 'package:realunit_wallet/widgets/mnemonic_field.dart';
 part 'verify_seed_state.dart';
 
 class VerifySeedCubit extends Cubit<VerifySeedState> {
-  VerifySeedCubit(SoftwareWallet wallet, WalletService walletService)
-    : _wallet = wallet,
-      _walletService = walletService,
-      super(const VerifySeedState()) {
+  /// [random] picks the words the user is asked for. It defaults to the
+  /// cryptographically secure generator, so the selection cannot be predicted;
+  /// tests pass a seeded generator.
+  VerifySeedCubit(
+    SoftwareWallet wallet,
+    WalletService walletService, {
+    @visibleForTesting Random? random,
+  }) : _wallet = wallet,
+       _walletService = walletService,
+       _random = random ?? Random.secure(),
+       super(const VerifySeedState()) {
     _initVerification();
   }
+
+  final Random _random;
 
   /// The draft wallet handed in by `CreateWalletCubit`. Until [verify]
   /// succeeds and `WalletService.commitGeneratedWallet` lands the row, the
@@ -29,7 +38,7 @@ class VerifySeedCubit extends Cubit<VerifySeedState> {
     final indices = <int>{};
     final seedLength = _wallet.seed.seedWords.length;
     while (indices.length < 4) {
-      indices.add(Random().nextInt(seedLength));
+      indices.add(_random.nextInt(seedLength));
     }
     final sortedIndices = indices.toList()..sort();
 

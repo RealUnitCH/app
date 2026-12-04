@@ -303,15 +303,31 @@ class WalletService {
 
     if (_activeUnlockHolders > 0) _activeUnlockHolders--;
     if (_activeUnlockHolders > 0) return;
+    _releaseUnlockState();
+    _lockWalletInPlace();
+  }
+
+  /// Drops the in-memory mnemonic now, whatever the number of active holders.
+  /// Used when the app goes to the background and when the wallet is deleted:
+  /// in both cases no sign flow may keep the key resident. Every holder is
+  /// released, a pending unlock is discarded so it cannot write the unlocked
+  /// wallet back, and the post-unlock timer is cancelled. A holder that calls
+  /// [lockCurrentWallet] afterwards finds the counter at 0 and the wallet
+  /// already locked, so its release is a no-op.
+  void forceLockCurrentWallet() {
+    _activeUnlockHolders = 0;
+    _releaseUnlockState();
+    if (!_appStore.isWalletLoaded) return;
+    _lockWalletInPlace();
+  }
+
+  void _releaseUnlockState() {
     // Invalidate any in-flight unlock so its resolution doesn't write the
-    // unlocked [SoftwareWallet] back into [AppStore.wallet] after this lock —
-    // the race the 60s safety net used to catch as defence-in-depth, now
-    // closed at the source.
+    // unlocked [SoftwareWallet] back into [AppStore.wallet] after this lock.
     _unlockInFlight?.ignore();
     _unlockInFlight = null;
     _postUnlockLockTimer?.cancel();
     _postUnlockLockTimer = null;
-    _lockWalletInPlace();
   }
 
   void _schedulePostUnlockLock() {
@@ -337,6 +353,8 @@ class WalletService {
 
   Future<void> deleteCurrentWallet() async {
     final id = _settingsRepository.currentWalletId!;
+    // The mnemonic of a wallet that is being deleted must not stay in memory.
+    forceLockCurrentWallet();
     // Full purge (seed row + mnemonic key), not an account-only delete — so no
     // recoverable seed survives delete.
     await _repository.purgeWallet(id);

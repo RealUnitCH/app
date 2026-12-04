@@ -541,8 +541,37 @@ void main() {
     });
 
     group('deleteCurrentWallet', () {
+      test('drops an unlocked mnemonic before the wallet is purged', () async {
+        final stored = <AWallet>[SoftwareViewWallet(8, 'Main', _debugAddress)];
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => repo.getUnlockedWalletById(8)).thenAnswer(
+          (_) async => _info(id: 8, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        when(() => repo.purgeWallet(8)).thenAnswer((_) async {
+          expect(stored.last, isA<SoftwareViewWallet>(), reason: 'locked before the purge');
+        });
+
+        // Two holders, as with a sign flow and the seed page open at once.
+        await service.ensureCurrentWalletUnlocked();
+        await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        await service.deleteCurrentWallet();
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+        verify(() => repo.purgeWallet(8)).called(1);
+      });
+
       test('deletes the wallet and clears the current-id setting', () async {
         when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(false);
 
         await service.deleteCurrentWallet();
 
@@ -1032,6 +1061,85 @@ void main() {
 
         verify(() => repo.getUnlockedWalletById(7)).called(1);
         expect(stored.last, isA<SoftwareWallet>());
+      });
+    });
+
+    group('forceLockCurrentWallet', () {
+      late List<AWallet> stored;
+
+      setUp(() {
+        stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => settings.currentWalletId).thenReturn(7);
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+      });
+
+      test('drops the mnemonic while several holders are still open', () async {
+        await service.ensureCurrentWalletUnlocked();
+        await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        service.forceLockCurrentWallet();
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+        expect(stored.last.id, 7);
+
+        // The holders' own releases afterwards are no-ops, and the next unlock
+        // cycle starts from a counter of 0.
+        await service.lockCurrentWallet();
+        await service.lockCurrentWallet();
+        expect(stored.last, isA<SoftwareViewWallet>());
+        await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet();
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('discards unlocks that are still in flight', () async {
+        final gate = Completer<WalletInfo>();
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer((_) => gate.future);
+
+        final ensureA = service.ensureCurrentWalletUnlocked();
+        final ensureB = service.ensureCurrentWalletUnlocked();
+
+        service.forceLockCurrentWallet();
+        gate.complete(
+          _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        await Future.wait([ensureA, ensureB]);
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+        verifyNever(() => appStore.wallet = any(that: isA<SoftwareWallet>()));
+      });
+
+      test('cancels the post-unlock timer', () {
+        fakeAsync((async) {
+          service.ensureCurrentWalletUnlocked();
+          async.flushMicrotasks();
+          expect(stored.last, isA<SoftwareWallet>());
+
+          service.forceLockCurrentWallet();
+
+          expect(async.pendingTimers, isEmpty);
+          expect(stored.last, isA<SoftwareViewWallet>());
+        });
+      });
+
+      test('is a no-op when no wallet has been loaded yet', () {
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+
+        service.forceLockCurrentWallet();
+
+        verifyNever(() => appStore.wallet);
+        verifyNever(() => appStore.wallet = any(that: isA<AWallet>()));
       });
     });
 

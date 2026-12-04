@@ -37,9 +37,16 @@ class BalanceService {
   // address, both of which must not flip the gate of the current sync.
   int _syncGeneration = 0;
 
+  // Lower-cased address of a deleted wallet. While set, neither the poll nor a
+  // direct updateBalance call (eager fetch, app resume) requests or stores a
+  // balance for it, and a response that arrives after the stop is dropped.
+  // The next startSync clears it.
+  String? _stoppedAddress;
+
   void startSync(String address) {
     cancelSync();
 
+    _stoppedAddress = null;
     _accountMissing = false;
     _syncGeneration++;
     _syncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
@@ -50,12 +57,25 @@ class BalanceService {
 
   void cancelSync() => _syncTimer?.cancel();
 
+  /// Ends the balance sync of [address] for good, for a wallet that is being
+  /// deleted. Unlike [cancelSync] (app paused), it also blocks direct
+  /// [updateBalance] calls for that address until the next [startSync].
+  void stopSync(String address) {
+    cancelSync();
+    _syncGeneration++;
+    _stoppedAddress = address.toLowerCase();
+  }
+
+  bool _isStopped(String address) => _stoppedAddress == address.toLowerCase();
+
   Future<void> updateBalance(String address) async {
+    if (_isStopped(address)) return;
     final generation = _syncGeneration;
     try {
       final uri = buildUri(_host, '$_balancePath/$address');
 
       final response = await _appStore.httpClient.get(uri);
+      if (_isStopped(address)) return;
 
       if (response.statusCode == 200) {
         if (generation == _syncGeneration) _accountMissing = false;
