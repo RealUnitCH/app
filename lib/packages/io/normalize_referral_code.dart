@@ -53,6 +53,37 @@ const int kReferralInputMaxLength = 2048;
 
 bool _isOverlongReferralInput(String value) => value.length > kReferralInputMaxLength;
 
+/// Most parser steps one outside value may take. Nested links unwrap through
+/// mutually recursive parsers; the budget bounds the total work of one value
+/// however deep the nesting goes. Real links need well under 20 steps.
+const int kReferralParseStepBudget = 128;
+
+int? _referralParseStepsLeft;
+int _referralParseStepsTaken = 0;
+
+/// Parser steps taken by the most recent outermost call (for tests and
+/// diagnostics).
+int get referralParseStepsTaken => _referralParseStepsTaken;
+
+/// Runs one parser step of the current outside value. The outermost call
+/// starts a fresh budget of [kReferralParseStepBudget] steps; once it is
+/// spent, every further step returns null.
+T? withReferralParseBudget<T>(T? Function() step) {
+  final outermost = _referralParseStepsLeft == null;
+  if (outermost) {
+    _referralParseStepsLeft = kReferralParseStepBudget;
+    _referralParseStepsTaken = 0;
+  }
+  try {
+    if (_referralParseStepsLeft! <= 0) return null;
+    _referralParseStepsLeft = _referralParseStepsLeft! - 1;
+    _referralParseStepsTaken++;
+    return step();
+  } finally {
+    if (outermost) _referralParseStepsLeft = null;
+  }
+}
+
 /// [value] without the characters of [chars] at its end.
 String _stripTrailingChars(String value, String chars) {
   var end = value.length;
@@ -105,7 +136,10 @@ String _decodeReferralComponentIdempotent(String value) {
   return current;
 }
 
-String? normalizeReferralCode(String? raw) {
+String? normalizeReferralCode(String? raw) =>
+    withReferralParseBudget(() => _normalizeReferralCodeStep(raw));
+
+String? _normalizeReferralCodeStep(String? raw) {
   if (raw == null || _isOverlongReferralInput(raw)) return null;
   var value = raw.trim();
   if (value.isEmpty) return null;
@@ -164,7 +198,10 @@ const _referralLinkHosts = {
 /// sent as a lookup token. A share message that contains a RealUnit
 /// invite/promo URL (https, wallet, intent, android-app, or ios-app)
 /// is reduced to that code.
-String? referralCodeFromInput(String? raw) {
+String? referralCodeFromInput(String? raw) =>
+    withReferralParseBudget(() => _referralCodeFromInputStep(raw));
+
+String? _referralCodeFromInputStep(String? raw) {
   if (raw == null || _isOverlongReferralInput(raw)) return null;
   final value = stripInvisibleReferralChars(_stripPastedWrappers(raw));
   if (value.isEmpty) return null;
@@ -186,7 +223,10 @@ String? referralCodeFromInput(String? raw) {
 /// Returns null when the clipboard is empty, format-only, or a RealUnit
 /// invite/promo URL that does not contain a code — the URL must not be
 /// looked up as a token.
-String? referralPasteFieldText(String? raw) {
+String? referralPasteFieldText(String? raw) =>
+    withReferralParseBudget(() => _referralPasteFieldTextStep(raw));
+
+String? _referralPasteFieldTextStep(String? raw) {
   if (raw == null || _isOverlongReferralInput(raw)) return null;
   final extracted = referralCodeFromInput(raw);
   if (extracted != null) return extracted;
@@ -217,7 +257,10 @@ String? referralPasteFieldText(String? raw) {
 /// Code from the remainder after `/invite/` or `/promo/` on a Universal Link.
 /// Nested invite URLs and share messages are unwrapped; a bare code with
 /// extra path segments stays the first segment.
-String? referralCodeFromPathRemainder(String? rest) {
+String? referralCodeFromPathRemainder(String? rest) =>
+    withReferralParseBudget(() => _referralCodeFromPathRemainderStep(rest));
+
+String? _referralCodeFromPathRemainderStep(String? rest) {
   if (rest == null || _isOverlongReferralInput(rest)) return null;
   var value = _repairSplitUrlSchemes(rest.trim());
   if (value.isEmpty) return null;
@@ -230,7 +273,7 @@ String? referralCodeFromPathRemainder(String? rest) {
     final fromDecoded = referralCodeFromInput(decoded);
     if (fromDecoded != null) return fromDecoded;
   }
-  if (_isPastedReferralUrl(value) || _embeddedReferralUrl(value) != null) {
+  if (decoded != value && (_isPastedReferralUrl(value) || _embeddedReferralUrl(value) != null)) {
     return referralCodeFromInput(value);
   }
   final token = decoded.isNotEmpty ? decoded : value;
@@ -631,7 +674,10 @@ const _referralWrapperQueryKeys = [
 ///
 /// Each key is tried until one yields a code, matching the landing Pages
 /// Function and Play install referrer.
-String? referralCodeFromQueryParameters(Map<String, String> params) {
+String? referralCodeFromQueryParameters(Map<String, String> params) =>
+    withReferralParseBudget(() => _referralCodeFromQueryParametersStep(params));
+
+String? _referralCodeFromQueryParametersStep(Map<String, String> params) {
   for (final key in _referralCodeQueryKeys) {
     final raw = params[key];
     if (raw == null || raw.isEmpty) continue;
@@ -667,7 +713,10 @@ String? _codeFromWalletRemainder(String remainder) {
   return _codeFromPathAndQuery(segments, query, fragment);
 }
 
-String? _codeFromPastedReferralUrl(String value) {
+String? _codeFromPastedReferralUrl(String value) =>
+    withReferralParseBudget(() => _codeFromPastedReferralUrlStep(value));
+
+String? _codeFromPastedReferralUrlStep(String value) {
   value = _repairSplitUrlSchemes(value);
   final lower = value.toLowerCase();
   if (lower.startsWith('realunit-wallet:')) {
@@ -778,7 +827,9 @@ Iterable<String> _intentFragmentValues(String fragment) sync* {
 /// sheets nest it in `text` / `S.text` / `S.browser_fallback_url`.
 /// Only follow a RealUnit invite/promo URL so a bare campaign token in
 /// another param is not taken as the code.
-String? _codeFromWrapperUri(Uri uri) {
+String? _codeFromWrapperUri(Uri uri) => withReferralParseBudget(() => _codeFromWrapperUriStep(uri));
+
+String? _codeFromWrapperUriStep(Uri uri) {
   final values = <String>[
     ...uri.queryParameters.values,
     ...uri.queryParameters.keys,
@@ -834,7 +885,10 @@ String? _urlDefenseDecode(String value) {
   return decoded;
 }
 
-String? _codeFromWrapperValue(String value) {
+String? _codeFromWrapperValue(String value) =>
+    withReferralParseBudget(() => _codeFromWrapperValueStep(value));
+
+String? _codeFromWrapperValueStep(String value) {
   value = _repairSplitUrlSchemes(value);
   value = _unescapeQuotedPrintableUrl(
     _unescapeRfc2047(

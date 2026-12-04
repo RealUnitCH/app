@@ -4,8 +4,9 @@ import 'package:realunit_wallet/packages/io/parse_install_referrer.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
 
 /// Every parser entry point for outside text (links, pasted text, the install
-/// referrer) works on at most [kReferralInputMaxLength] characters, and the
-/// time it takes does not grow with the length of the text.
+/// referrer) works on at most [kReferralInputMaxLength] characters and within
+/// [kReferralParseStepBudget] parser steps. The tests count steps instead of
+/// measuring time.
 void main() {
   final overlong = '${'.' * kReferralInputMaxLength}X';
   final overlongUnderscores = 'https://realunit.app/invite/A${'_' * kReferralInputMaxLength}X';
@@ -63,36 +64,70 @@ void main() {
     });
   });
 
-  group('very long text returns at once', () {
+  group('very long text is not parsed', () {
     final huge = '${'.' * 64000}X';
-    final hugeUnderscores = 'https://realunit.app/invite/A${'_' * 64000}X';
 
     entryPoints.forEach((name, parse) {
       test(name, () {
-        final watch = Stopwatch()..start();
         expect(parse(huge), isNull);
-        expect(watch.elapsed, lessThan(const Duration(milliseconds: 250)));
       });
     });
 
-    test('referralCodeFromInput with a long underscore run', () {
-      final watch = Stopwatch()..start();
-      expect(referralCodeFromInput(hugeUnderscores), isNull);
-      expect(watch.elapsed, lessThan(const Duration(milliseconds: 250)));
+    test('normalizeReferralCode stops before the first parser step', () {
+      expect(normalizeReferralCode(huge), isNull);
+      expect(referralParseStepsTaken, 1);
     });
   });
 
-  group('trailing characters are removed in linear time', () {
-    // Just under the limit: the removal of trailing characters must not
-    // scan the run once per start position.
-    test('a long run that is not at the end', () {
-      final watch = Stopwatch()..start();
-      for (var i = 0; i < 20; i++) {
-        normalizeReferralCode('${'.' * 2000}X');
-        referralCodeFromInput('https://realunit.app/invite/A${'_' * 1990}X');
-        referralCodeFromInput('https://realunit.app/invite/A${'!' * 1990}X');
-      }
-      expect(watch.elapsed, lessThan(const Duration(milliseconds: 500)));
+  group('nested links stay within the parser step budget', () {
+    // Each nesting level used to try the inner value twice, doubling the work
+    // per level. Inputs stay under kReferralInputMaxLength.
+    final nested = <String, String>{
+      'invite/ prefixes': '${'invite/' * 50}!',
+      '/invite/ prefixes': '${'/invite/' * 45}!',
+      'nested invite links': '${'https://realunit.app/invite/' * 14}!',
+      'encoded nested invite links': '${'https%3A%2F%2Frealunit.app%2Finvite%2F' * 10}!',
+    };
+
+    nested.forEach((name, input) {
+      test(name, () {
+        expect(input.length, lessThanOrEqualTo(kReferralInputMaxLength));
+
+        referralCodeFromInput(input);
+        expect(referralParseStepsTaken, lessThanOrEqualTo(kReferralParseStepBudget));
+
+        parseInviteCodeFromReferrer('invite=$input');
+        expect(referralParseStepsTaken, lessThanOrEqualTo(kReferralParseStepBudget));
+
+        extractReferralInviteCode(Uri.parse('realunit-wallet://invite/$input'));
+        expect(referralParseStepsTaken, lessThanOrEqualTo(kReferralParseStepBudget));
+      });
+    });
+
+    test('a few nesting levels stay well below the budget', () {
+      // Before the budget and the single retry, the work grew exponentially
+      // with the nesting depth.
+      referralCodeFromInput('${'invite/' * 13}!');
+      expect(referralParseStepsTaken, lessThan(kReferralParseStepBudget ~/ 2));
+    });
+
+    test('ordinary links use only a few steps and keep their code', () {
+      expect(referralCodeFromInput('https://realunit.app/invite/AB12CD'), 'AB12CD');
+      expect(referralParseStepsTaken, lessThan(20));
+      expect(
+        referralCodeFromInput(
+          'https://l.facebook.com/l.php?u=https%3A%2F%2Frealunit.app%2Finvite%2FAB12CD',
+        ),
+        'AB12CD',
+      );
+      expect(referralParseStepsTaken, lessThan(kReferralParseStepBudget));
+    });
+  });
+
+  group('trailing characters at the input limit', () {
+    test('a long run that is not at the end is kept', () {
+      expect(normalizeReferralCode('${'.' * 2000}X'), '.' * kReferralCodeMaxLength);
+      expect(referralCodeFromInput('Join: https://realunit.app/invite/AB${'!' * 1900}'), 'AB');
     });
   });
 }

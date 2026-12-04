@@ -127,6 +127,10 @@ String? _rawQueryValue(String raw, String key) {
 /// [kReferralInputMaxLength] carries no code.
 String? extractReferralInviteCode(Uri uri) {
   if (uri.toString().length > kReferralInputMaxLength) return null;
+  return withReferralParseBudget(() => _extractReferralInviteCodeFromLink(uri));
+}
+
+String? _extractReferralInviteCodeFromLink(Uri uri) {
   final direct = _extractReferralInviteCode(uri);
   if (direct != null) return direct;
   final fromRaw = referralCodeFromInput(uri.toString());

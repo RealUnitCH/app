@@ -20,7 +20,7 @@ import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
 /// [stashPendingReferralCode] and the API.
 String? parseInviteCodeFromReferrer(String? raw) {
   if (raw == null || raw.length > kReferralInputMaxLength) return null;
-  return _parseInviteCodeFromReferrer(raw, 0);
+  return withReferralParseBudget(() => _parseInviteCodeFromReferrer(raw, 0));
 }
 
 String? _parseInviteCodeFromReferrer(String? raw, int depth) {
