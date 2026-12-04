@@ -1,12 +1,19 @@
-# Example consumer workflow for dfx pr guard.
+# Consumer workflow for dfx pr guard.
 # Pinned to DFXswiss/agent 3528240c62d72e8f50f8ec5ddda0c4d213f0f04a.
 # Do not check out the pull-request head for this job.
+#
+# GitHub restricts pull_request_target on public repositories, so this
+# workflow does not use it. Pull request events reach the guard through
+# a38-pr-event.yml: that workflow runs on pull_request without permissions,
+# and its completion starts this one through workflow_run. Never list this
+# guard workflow under workflow_run, or the job loops.
 
 name: dfx pr guard
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, edited, ready_for_review]
+  workflow_run:
+    workflows: ["a38 pr event"]
+    types: [completed]
   issue_comment:
     types: [created, edited, deleted]
   schedule:

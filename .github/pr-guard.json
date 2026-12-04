@@ -29,7 +29,10 @@
       ".github/workflows/pull-request.yaml",
       ".github/workflows/pr-base.yaml"
     ],
-    "ignored_workflows": [".github/workflows/a38-guard.yml"],
+    "ignored_workflows": [
+      ".github/workflows/a38-guard.yml",
+      ".github/workflows/a38-pr-event.yml"
+    ],
     "required_checks": {
       ".github/workflows/pull-request.yaml": [
         "Analyze",
