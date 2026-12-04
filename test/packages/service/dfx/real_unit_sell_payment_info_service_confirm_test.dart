@@ -109,6 +109,7 @@ Map<String, dynamic> _validEip7702Json() => {
   'transfers': {
     'payout': {'recipient': _depositAddress, 'amountWei': '1234500000000000000000'},
     'fee': {'recipient': _relayerAddress, 'amountWei': '1500000000000000000'},
+    'proceedsWei': '1236000000000000000000',
   },
 };
 
@@ -199,7 +200,10 @@ void main() {
       expect(delegation['authority'], _authority);
       expect(delegation['salt'], '$_salt');
       // The signed transfers go back unchanged.
-      expect(envelope['transfers'], _validEip7702Json()['transfers']);
+      expect(envelope['transfers'], {
+        'payout': {'recipient': _depositAddress, 'amountWei': '1234500000000000000000'},
+        'fee': {'recipient': _relayerAddress, 'amountWei': '1500000000000000000'},
+      });
       expect((delegation['signature'] as String).startsWith('0x'), isTrue);
       // 65-byte EIP-712 signature → 0x + 130 hex chars.
       expect((delegation['signature'] as String).length, 132);

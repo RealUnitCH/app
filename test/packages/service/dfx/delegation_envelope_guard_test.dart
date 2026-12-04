@@ -155,6 +155,7 @@ const _sellDeposit = '0x9f5713deacb8e9cab6c2d3fae1afc2715f8d2d71';
 const _sellTransfers = {
   'payout': {'recipient': _sellDeposit, 'amountWei': '1234500000000000000000'},
   'fee': {'recipient': _sellRelayer, 'amountWei': '1500000000000000000'},
+  'proceedsWei': '1236000000000000000000',
 };
 
 // The transfers of the `boundPayWrapperAmount2` vector.
@@ -164,6 +165,7 @@ const _payTransfers = {
     'amountWei': '2000000000000000000',
   },
   'fee': {'recipient': _relayerAddress, 'amountWei': '400000000000000000'},
+  'proceedsWei': '2400000000000000000',
 };
 
 typedef _Mutation = void Function(Map<String, dynamic> json);

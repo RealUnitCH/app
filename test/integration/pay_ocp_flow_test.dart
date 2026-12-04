@@ -120,6 +120,7 @@ Map<String, dynamic> _delegationJsonForOneShare() {
       'recipient': '0x1111111111111111111111111111111111111111',
       'amountWei': '100000000000000000',
     },
+    'proceedsWei': '1050000000000000000',
   };
   return json;
 }

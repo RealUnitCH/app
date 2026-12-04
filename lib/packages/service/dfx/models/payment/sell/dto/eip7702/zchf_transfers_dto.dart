@@ -24,14 +24,20 @@ class ZchfTransfersDto {
   final ZchfTransferDto payout;
   final ZchfTransferDto fee;
 
-  const ZchfTransfersDto({required this.payout, required this.fee});
+  /// Decimal string of the quoted brokerbot proceeds in ZCHF base units. Sent
+  /// by the API with the quote; not part of the confirm.
+  final String? proceedsWei;
+
+  const ZchfTransfersDto({required this.payout, required this.fee, this.proceedsWei});
 
   factory ZchfTransfersDto.fromJson(Map<String, dynamic> json) {
     return ZchfTransfersDto(
       payout: ZchfTransferDto.fromJson(json['payout'] as Map<String, dynamic>),
       fee: ZchfTransferDto.fromJson(json['fee'] as Map<String, dynamic>),
+      proceedsWei: json['proceedsWei'] as String?,
     );
   }
 
+  /// The signed transfers the confirm sends back.
   Map<String, dynamic> toJson() => {'payout': payout.toJson(), 'fee': fee.toJson()};
 }

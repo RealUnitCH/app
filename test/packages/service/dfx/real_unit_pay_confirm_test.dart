@@ -101,6 +101,7 @@ Map<String, dynamic> _delegationJson({
       'recipient': '0x1111111111111111111111111111111111111111',
       'amountWei': '400000000000000000',
     },
+    'proceedsWei': '2400000000000000000',
   },
 };
 
@@ -182,7 +183,13 @@ void main() {
     expect(delegation['signature'], startsWith('0x'));
     expect(authorization['yParity'], isA<int>());
     // The signed transfers go back unchanged.
-    expect((body!['eip7702'] as Map<String, dynamic>)['transfers'], _delegationJson()['transfers']);
+    expect((body!['eip7702'] as Map<String, dynamic>)['transfers'], {
+      'payout': {'recipient': _paymentDeposit, 'amountWei': '2000000000000000000'},
+      'fee': {
+        'recipient': '0x1111111111111111111111111111111111111111',
+        'amountWei': '400000000000000000',
+      },
+    });
     verify(() => walletService.lockCurrentWallet()).called(1);
   });
 
@@ -278,13 +285,33 @@ void main() {
       );
     });
 
+    test('a transfers mismatch carries no API text for the screen', () async {
+      final client = MockClient((_) async => fail('network'));
+      final json = _delegationJson();
+      ((json['transfers'] as Map<String, dynamic>)['fee'] as Map<String, dynamic>)['recipient'] =
+          _paymentDeposit;
+
+      await expectLater(
+        build(client).confirmOcpPay(
+          swap: _swap(eip7702: Eip7702Data.fromJson(json)),
+          paymentLinkId: 'pl_abc',
+          quoteId: 'quote_xyz',
+        ),
+        throwsA(
+          isA<PayConfirmNotSubmittedException>()
+              .having((e) => e.apiMessage, 'apiMessage', isNull)
+              .having((e) => e.message, 'message', contains('BoundZchfTransfersMismatchException')),
+        ),
+      );
+    });
+
     test('transfers above the quoted proceeds', () async {
       await expectRejected(
         (json) =>
             ((json['transfers'] as Map<String, dynamic>)['fee']
                     as Map<String, dynamic>)['amountWei'] =
                 '400001000000000001',
-        'exceeds the quoted proceeds',
+        'is not the quoted proceeds',
       );
     });
 

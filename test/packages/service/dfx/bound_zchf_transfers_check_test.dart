@@ -11,9 +11,11 @@ ZchfTransfersDto _transfers({
   String payout = '1234500000000000000000',
   String feeTo = _relayer,
   String fee = '1500000000000000000',
+  String? proceeds = '1236000000000000000000',
 }) => ZchfTransfersDto(
   payout: ZchfTransferDto(recipient: payoutTo, amountWei: payout),
   fee: ZchfTransferDto(recipient: feeTo, amountWei: fee),
+  proceedsWei: proceeds,
 );
 
 void _sell(
@@ -49,8 +51,11 @@ void main() {
       _sell(_transfers(payoutTo: _deposit.toUpperCase().replaceFirst('0X', '0x')));
     });
 
-    test('accepts transfers up to the decimal tolerance above the quoted proceeds', () {
-      _sell(_transfers(payout: '1234500001000000000000'));
+    test('accepts quoted proceeds with decimals that the quote shows exactly', () {
+      _sell(
+        _transfers(payout: '121950000000000000000', proceeds: '123450000000000000000'),
+        zchfAmount: 123.45,
+      );
     });
 
     final rejected = <String, void Function()>{
@@ -63,10 +68,15 @@ void main() {
       'a quote without a fee': () => _sell(_transfers(), feeChf: null),
       'a zero payout': () => _sell(_transfers(payout: '0')),
       'a payout that is not a decimal': () => _sell(_transfers(payout: '12.5')),
-      'transfers above the quoted proceeds': () =>
-          _sell(_transfers(payout: '1234500001000000000001')),
-      'a quote without proceeds': () => _sell(_transfers(), zchfAmount: null),
-      'a quote with negative proceeds': () => _sell(_transfers(), zchfAmount: -1),
+      'a payout one wei above the quoted proceeds': () =>
+          _sell(_transfers(payout: '1234500000000000000001')),
+      'a payout one wei below the quoted proceeds': () =>
+          _sell(_transfers(payout: '1234499999999999999999')),
+      'quoted proceeds in wei that are not the shown ZCHF amount': () =>
+          _sell(_transfers(payout: '1235500000000000000000', proceeds: '1237000000000000000000')),
+      'transfers without the quoted proceeds': () => _sell(_transfers(proceeds: null)),
+      'quoted proceeds that are not a decimal': () => _sell(_transfers(proceeds: '1.2e21')),
+      'a quote without a ZCHF amount': () => _sell(_transfers(), zchfAmount: null),
     };
     for (final entry in rejected.entries) {
       test('rejects ${entry.key}', () => expect(entry.value, _mismatch));
@@ -85,7 +95,9 @@ void main() {
       'a payout other than the bill': () => _pay(_transfers(payout: '1234400000000000000000')),
       'a quote without the bill': () => _pay(_transfers(), bill: null),
       'a zero relayer share': () => _pay(_transfers(fee: '0')),
-      'transfers above the quoted proceeds': () => _pay(_transfers(fee: '1500001000000000001')),
+      'a relayer share one wei above the quoted proceeds': () =>
+          _pay(_transfers(fee: '1500000000000000001')),
+      'quoted proceeds that are not the shown amount': () => _pay(_transfers(), proceeds: 1236.01),
     };
     for (final entry in rejected.entries) {
       test('rejects ${entry.key}', () => expect(entry.value, _mismatch));
@@ -103,6 +115,14 @@ void main() {
       expect(decimalToBaseUnits(-1, 18), isNull);
       expect(decimalToBaseUnits(double.nan, 18), isNull);
       expect(decimalToBaseUnits(double.infinity, 18), isNull);
+    });
+  });
+
+  group('baseUnitsToDouble', () {
+    test('reads base units as the decimal number they stand for', () {
+      expect(baseUnitsToDouble(BigInt.parse('123450000000000000000'), 18), 123.45);
+      expect(baseUnitsToDouble(BigInt.from(5), 18), 5e-18);
+      expect(baseUnitsToDouble(BigInt.zero, 18), 0);
     });
   });
 

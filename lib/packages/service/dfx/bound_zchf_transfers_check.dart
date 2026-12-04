@@ -13,17 +13,13 @@ class BoundZchfTransfersMismatchException implements Exception {
 
 const _zchfDecimals = 18;
 
-/// A quoted ZCHF amount reaches the app as a decimal number, which can be off
-/// from the exact proceeds in the last digits. The transfers may exceed the
-/// quoted proceeds by at most this many base units (0.000001 ZCHF).
-final BigInt quotedProceedsToleranceWei = BigInt.from(10).pow(12);
-
 /// Checks the ZCHF transfers of a software-wallet sell against the confirmed
 /// quote before the delegation is signed.
 ///
 /// The payout must go to the quote [depositAddress] and the fee to the
-/// [relayerAddress], the fee must be exactly the quoted [feeChf] (1 CHF is
-/// 1 ZCHF), and both together may not exceed the quoted [zchfAmount].
+/// [relayerAddress]. The fee must be exactly the quoted [feeChf] (1 CHF is
+/// 1 ZCHF), payout and fee together exactly the quoted proceeds in wei, and
+/// those proceeds exactly the quoted [zchfAmount].
 void checkSellZchfTransfers({
   required ZchfTransfersDto? transfers,
   required String depositAddress,
@@ -40,16 +36,17 @@ void checkSellZchfTransfers({
   if (quotedFee == null || fee != quotedFee) {
     _reject('fee $fee is not the quoted network fee');
   }
-  _requireWithinProceeds(payout + fee, zchfAmount);
+  _requireQuotedProceeds(payout + fee, bound.proceedsWei, zchfAmount);
 }
 
 /// Checks the ZCHF transfers of a software-wallet pay against the confirmed
 /// quote before the delegation is signed.
 ///
-/// The payout must be exactly the bill [billZchf]; the rest goes to the
-/// [relayerAddress]; both together may not exceed the quoted [proceedsZchf].
-/// The payout recipient is the payment deposit address the API names; the
-/// relayer redeems the delegation only towards it.
+/// The payout must be exactly the bill [billZchf] and the rest must go to the
+/// [relayerAddress]; payout and fee together are exactly the quoted proceeds in
+/// wei, and those proceeds exactly the quoted [proceedsZchf]. The payout
+/// recipient is the payment deposit address the API names; the relayer
+/// redeems the delegation only towards it.
 void checkPayZchfTransfers({
   required ZchfTransfersDto? transfers,
   required String relayerAddress,
@@ -67,7 +64,7 @@ void checkPayZchfTransfers({
   if (bill == null || payout != bill) {
     _reject('payout $payout is not the bill');
   }
-  _requireWithinProceeds(payout + fee, proceedsZchf);
+  _requireQuotedProceeds(payout + fee, bound.proceedsWei, proceedsZchf);
 }
 
 /// The exact base units of [value], or null when its shortest decimal form
@@ -80,6 +77,15 @@ BigInt? decimalToBaseUnits(double value, int decimals) {
   final shift = decimals - fraction.length + int.parse(match.group(3) ?? '0');
   if (shift < 0) return null;
   return BigInt.parse('${match.group(1)}$fraction') * BigInt.from(10).pow(shift);
+}
+
+/// [value] base units as the number the API derives from them (decimal string,
+/// then parsed as a double).
+double baseUnitsToDouble(BigInt value, int decimals) {
+  final digits = value.toString().padLeft(decimals + 1, '0');
+  final whole = digits.substring(0, digits.length - decimals);
+  final fraction = digits.substring(digits.length - decimals);
+  return double.parse('$whole.$fraction');
 }
 
 ZchfTransfersDto _require(ZchfTransfersDto? transfers) {
@@ -103,10 +109,15 @@ BigInt _amount(ZchfTransferDto transfer, String label) {
   return amount;
 }
 
-void _requireWithinProceeds(BigInt total, double? proceedsZchf) {
-  final proceeds = proceedsZchf == null ? null : decimalToBaseUnits(proceedsZchf, _zchfDecimals);
-  if (proceeds == null || total > proceeds + quotedProceedsToleranceWei) {
-    _reject('transfers total $total exceeds the quoted proceeds');
+/// The transfers must add up to the quoted proceeds in wei, and those must be
+/// the quoted ZCHF amount the screen shows.
+void _requireQuotedProceeds(BigInt total, String? proceedsWei, double? quotedZchf) {
+  final proceeds = proceedsWei == null ? null : parseZchfTransferAmount(proceedsWei);
+  if (proceeds == null || total != proceeds) {
+    _reject('transfers total $total is not the quoted proceeds');
+  }
+  if (quotedZchf == null || baseUnitsToDouble(proceeds, _zchfDecimals) != quotedZchf) {
+    _reject('quoted proceeds $proceeds are not the quoted ZCHF amount');
   }
 }
 

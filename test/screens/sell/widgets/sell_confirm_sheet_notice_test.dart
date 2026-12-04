@@ -100,6 +100,21 @@ void main() {
     expect(find.textContaining('DelegationEnvelopeMismatchException'), findsNothing);
   });
 
+  testWidgets('shows the localized refusal for transfers that do not match the quote', (
+    tester,
+  ) async {
+    await pumpSheet(
+      tester,
+      SellConfirmTransfersRejected(
+        'BoundZchfTransfersMismatchException: fee recipient is not the relayer',
+      ),
+    );
+
+    expect(find.textContaining('does not match the confirmed amount'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.textContaining('BoundZchfTransfersMismatchException'), findsNothing);
+  });
+
   testWidgets('keeps the caveat refusal text for a caveat refusal', (tester) async {
     await pumpSheet(tester, SellConfirmFailure('Exception: EIP-7702 caveats: rejected'));
 
