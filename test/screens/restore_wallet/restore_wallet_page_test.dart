@@ -344,7 +344,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
 
+        // A restored wallet is not new: the dashboard landing must not open
+        // the KYC flow by itself.
         verify(() => homeBloc.add(LoadWalletEvent(wallet))).called(1);
+        verifyNever(() => homeBloc.add(LoadWalletEvent(wallet, isNewWallet: true)));
       });
     });
   });

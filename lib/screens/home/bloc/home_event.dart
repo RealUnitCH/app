@@ -27,12 +27,17 @@ final class DiscardUnrecoverableBitboxWalletEvent extends HomeEvent {
 }
 
 final class LoadWalletEvent extends HomeEvent {
-  const LoadWalletEvent(this.wallet);
+  const LoadWalletEvent(this.wallet, {this.isNewWallet = false});
 
   final AWallet wallet;
 
+  /// True only for a wallet the create flow generated and the user verified
+  /// in this session. Restore, BitBox pairing and BitBox address recovery
+  /// load with the default false.
+  final bool isNewWallet;
+
   @override
-  List<Object> get props => [wallet];
+  List<Object> get props => [wallet, isNewWallet];
 }
 
 final class SyncWalletServicesEvent extends HomeEvent {

@@ -88,6 +88,17 @@ def upload_sentry_symbols(marketing_version:, version_code:)
   end
 end
 
+# Name of the App Store profile that sync_code_signing installed for
+# APP_IDENTIFIER. Match gives a new profile a timestamp suffix while the
+# Developer Portal still holds a profile with the base name, so the release
+# reads the name from match instead of pinning it.
+def installed_profile_name
+  mapping = Actions.lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING] || {}
+  name = mapping[APP_IDENTIFIER].to_s
+  UI.user_error!("match installed no App Store profile for #{APP_IDENTIFIER}") if name.empty?
+  name
+end
+
 def get_api_key
   app_store_connect_api_key(
     key_id: ENV['FASTLANE_APPLE_API_KEY_ID'],
@@ -209,6 +220,17 @@ platform :ios do
       git_branch: MATCH_GIT_BRANCH
     )
 
+    # The archive and the export both use the profile match installed. The
+    # specifier in project.pbxproj is only the default for local builds.
+    profile_name = installed_profile_name
+    update_code_signing_settings(
+      path: "Runner.xcodeproj",
+      use_automatic_signing: false,
+      targets: ["Runner"],
+      build_configurations: ["Release"],
+      profile_name: profile_name
+    )
+
     # CFBundleShortVersionString must be three integers (App Store ITMS-90060).
     # The marketing version equals the bare tag (e.g. "1.0.15"). The build number is
     # tag-deterministic and identical to the Android versionCode (see
@@ -247,6 +269,9 @@ platform :ios do
         scheme: "Runner",
         archive_path: File.expand_path("../../build/ios/archive/Runner.xcarchive", __dir__),
         output_name: "realunit-#{tag_name}.ipa",
+        export_options: {
+          provisioningProfiles: { APP_IDENTIFIER => profile_name }
+        },
         xcargs: "-verbose",
         verbose: true
       )

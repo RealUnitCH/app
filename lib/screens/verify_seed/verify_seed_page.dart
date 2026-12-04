@@ -76,9 +76,11 @@ class _VerifySeedViewState extends State<VerifySeedView> {
                   // here. `LoadWalletEvent` makes `HomeBloc` set
                   // `hasWallet: true`, which `main.dart`'s `_navigate()` needs
                   // to route forward to onboarding-completed instead of
-                  // looping back to welcome.
+                  // looping back to welcome. `isNewWallet` marks the one
+                  // path that created the wallet, so the first dashboard
+                  // landing after PIN setup opens the KYC flow.
                   context.read<HomeBloc>().add(
-                    LoadWalletEvent(state.committedWallet!),
+                    LoadWalletEvent(state.committedWallet!, isNewWallet: true),
                   );
                 }
               }
