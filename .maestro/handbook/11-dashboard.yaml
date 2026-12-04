@@ -15,6 +15,13 @@
 # tap-loss on Apple Silicon + iOS 26, mobile-dev-inc/maestro#3137). The
 # gate stops the loop the instant the dashboard appears, so surplus
 # iterations no-op.
+#
+# A newly created wallet then opens the KYC flow on top of the dashboard. The
+# KYC screen first shows a spinner while it asks the API for the step, then the
+# email step ("E-Mail registrieren") for a fresh wallet; a failing request
+# closes it by itself. Each iteration waits for either the email step or the
+# dashboard and, while the email step shows, taps the app-bar back arrow
+# (same point as the settings flows) to return to the dashboard underneath.
 appId: swiss.realunit.app
 ---
 - runFlow:
@@ -26,12 +33,33 @@ appId: swiss.realunit.app
           commands:
             - runFlow:
                 when:
-                  notVisible: 'RealUnit kaufen'
+                  notVisible:
+                    text: '.*RealUnit kaufen.*|.*E-Mail registrieren.*'
                 commands:
                   - tapOn:
                       text: 'Überspringen'
                       optional: true
       - waitForAnimationToEnd
+- repeat:
+    times: 3
+    commands:
+      - runFlow:
+          when:
+            notVisible: 'RealUnit kaufen'
+          commands:
+            - extendedWaitUntil:
+                visible:
+                  text: '.*RealUnit kaufen.*|.*E-Mail registrieren.*'
+                timeout: 20000
+                optional: true
+            - runFlow:
+                when:
+                  visible: 'E-Mail registrieren'
+                commands:
+                  - tapOn:
+                      point: 8%,8%
+                      optional: true
+                  - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: 'RealUnit kaufen'
     timeout: 30000

@@ -1618,6 +1618,19 @@
             Onboarding-Skip ist asynchron — der Wrapper wartet bis der Kauf-CTA gerendert
             ist, damit das Screenshot kein Loading-State ist.
           </p>
+          <p class="spec-intro">
+            Nach einer <b>neu erstellten</b> Wallet öffnet die App beim ersten Landen auf
+            dem Dashboard (nach der PIN-Einrichtung) den Eröffnungsprozess direkt über dem
+            Dashboard, auf demselben Weg wie <b>Kaufen</b> und <b>Verkaufen</b>: Die API
+            bestimmt den Schritt, für eine frische Wallet ist das
+            <a href="#148-kyc-email-page-default"><b>E-Mail registrieren</b></a>. Der
+            Zurück-Pfeil führt auf das Dashboard; später bleibt der Prozess über Kaufen und
+            Verkaufen erreichbar. Scheitert die erste Abfrage (offline, API-Fehler),
+            schliesst sich der Prozess ohne Fehlerseite und das Dashboard bleibt sichtbar.
+            Eine wiederhergestellte Wallet, eine BitBox und jeder spätere App-Start landen
+            direkt auf dem Dashboard. Der Flow <code>11-dashboard</code> schliesst den
+            Prozess mit dem Zurück-Pfeil, bevor er auf das Dashboard wartet.
+          </p>
 
           <div class="tests cols-1">
             <div class="test" id="11-dashboard">

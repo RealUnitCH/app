@@ -14,6 +14,7 @@ import 'package:realunit_wallet/packages/service/dfx/models/wallet/real_unit_reg
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
@@ -590,6 +591,255 @@ void main() {
         expect(peekPendingPaymentDeeplink(), isNull);
         expect(find.text('updateRequired'), findsOneWidget);
         expect(find.textContaining(RegExp(r'^pay ')), findsNothing);
+      },
+    );
+  });
+
+  group('KYC after a new wallet finished onboarding', () {
+    setUp(() {
+      clearKycAfterOnboarding();
+      clearPendingPaymentDeeplink();
+    });
+    tearDown(() {
+      clearKycAfterOnboarding();
+      clearPendingPaymentDeeplink();
+    });
+
+    List<String> matchesOf(GoRouter router) =>
+        router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList();
+
+    // The ladder right after the new user confirmed the PIN: every gate has
+    // passed and the router still shows the PIN setup gate.
+    BootNavAction resolveAfterPinSetup() => resolveBootNavigation(
+      isLoadingWallet: false,
+      softwareTermsAccepted: true,
+      hasWallet: true,
+      onboardingCompleted: true,
+      isPinSetup: true,
+      isPinVerified: true,
+      bitboxAddressRecoveryNeeded: false,
+      walletLoaded: true,
+      currentLocation: '/setupPin',
+      resumeLocation: null,
+    );
+
+    testWidgets(
+      'the first dashboard landing opens /kyc on top of the dashboard, and '
+      'popping it returns to the dashboard',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        markKycAfterOnboarding();
+        final action = resolveAfterPinSetup();
+        expect((action as BootNavGoNamed).routeName, AppRoutes.dashboard);
+        applyBootNavAction(action, router, onLoadWallet: () {}, onClearResume: () {});
+        await tester.pumpAndSettle();
+
+        expect(matchesOf(router), ['/dashboard', '/kyc']);
+        expect(find.text('kyc:unscoped'), findsOneWidget);
+        expect(
+          effectiveLocation(router.routerDelegate.currentConfiguration),
+          '/kyc?entry=onboarding',
+        );
+        expect(peekKycAfterOnboarding(), isFalse);
+
+        expect(router.canPop(), isTrue);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('dashboard'), findsOneWidget);
+        expect(matchesOf(router), ['/dashboard']);
+      },
+    );
+
+    testWidgets('the marker is one-shot: a later dashboard landing opens nothing', (
+      tester,
+    ) async {
+      final router = buildRouter();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      markKycAfterOnboarding();
+      applyBootNavAction(
+        resolveAfterPinSetup(),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+      expect(matchesOf(router), ['/dashboard', '/kyc']);
+
+      // A re-lock replaces the stack with the PIN gate; the unlock lands on
+      // the dashboard again without opening KYC a second time.
+      router.go('/verifyPin');
+      await tester.pumpAndSettle();
+      applyBootNavAction(
+        resolveAfterRelock(null),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(matchesOf(router), ['/dashboard']);
+      expect(find.text('dashboard'), findsOneWidget);
+    });
+
+    testWidgets('without the marker (restored wallet, boot) the landing stays on the dashboard', (
+      tester,
+    ) async {
+      final router = buildRouter();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      applyBootNavAction(
+        resolveAfterPinSetup(),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(matchesOf(router), ['/dashboard']);
+      expect(find.text('dashboard'), findsOneWidget);
+      expect(router.canPop(), isFalse);
+    });
+
+    testWidgets('a gate landing before the dashboard keeps the marker', (tester) async {
+      final router = buildRouter();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      markKycAfterOnboarding();
+      applyBootNavAction(
+        const BootNavGoNamed(PinRoutes.verify),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('verify'), findsOneWidget);
+      expect(peekKycAfterOnboarding(), isTrue);
+    });
+
+    testWidgets('a restore landing drops the marker without opening KYC', (tester) async {
+      final router = buildRouter();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      markKycAfterOnboarding();
+      applyBootNavAction(
+        resolveAfterRelock('/settings'),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(matchesOf(router), ['/dashboard', '/settings']);
+      expect(peekKycAfterOnboarding(), isFalse);
+    });
+
+    testWidgets('a stay landing drops the marker without opening KYC', (tester) async {
+      final router = buildRouter();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      markKycAfterOnboarding();
+      applyBootNavAction(
+        const BootNavStay(),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(matchesOf(router), ['/dashboard']);
+      expect(peekKycAfterOnboarding(), isFalse);
+    });
+
+    testWidgets(
+      'a stashed payment deeplink goes on top of /kyc; popping it shows KYC, '
+      'then the dashboard',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        markKycAfterOnboarding();
+        stashPendingPaymentDeeplink('pay-me');
+        applyBootNavAction(
+          resolveAfterPinSetup(),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(matchesOf(router), ['/dashboard', '/kyc', '/pay']);
+        expect(find.text('pay pay-me'), findsOneWidget);
+        expect(peekPendingPaymentDeeplink(), isNull);
+
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('kyc:unscoped'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('dashboard'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'neither binds a pending referral code nor asks for a name signature '
+      'while the post-onboarding KYC flow is open',
+      (tester) async {
+        final referralService = _MockReferralService();
+        when(() => referralService.bind(code: any(named: 'code'))).thenAnswer(
+          (_) async => const ReferralBindResultDto(kind: 'Invite'),
+        );
+        GetIt.instance.registerSingleton<RealUnitReferralService>(referralService);
+        final registrationService = _MockRegistrationService();
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => RealUnitRegistrationInfoDto(
+            state: RealUnitRegistrationState.alreadyRegistered,
+            nameUpdateRequired: true,
+            shareRegisterName: 'Ada Lovelace',
+          ),
+        );
+        GetIt.instance.registerSingleton<RealUnitRegistrationService>(registrationService);
+        await stashPendingReferralCode('AB12CD');
+
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        markKycAfterOnboarding();
+        applyBootNavAction(
+          resolveAfterPinSetup(),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        // The emission that follows any landing resolves to a stay on /kyc;
+        // its bind attempt must see the KYC route and wait as well.
+        applyBootNavAction(
+          const BootNavStay(),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(matchesOf(router), ['/dashboard', '/kyc']);
+        verifyNever(() => referralService.bind(code: any(named: 'code')));
+        verifyNever(() => registrationService.getRegistrationInfo());
+        expect(await peekPendingReferralCode(), 'AB12CD');
       },
     );
   });

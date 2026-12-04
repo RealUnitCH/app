@@ -22,6 +22,11 @@
 # sheet on a local re-capture. The closing extendedWaitUntil fails here,
 # in this flow, if the PIN never completed — instead of one flow later
 # in 11-dashboard with a misleading "RealUnit kaufen not visible".
+#
+# A newly created wallet opens the KYC flow on top of the dashboard right
+# after PIN setup, so without enrollment the first post-confirm screen is the
+# KYC email step ("E-Mail registrieren"), not the dashboard. It counts as a
+# post-confirm state too; 11-dashboard closes it.
 appId: swiss.realunit.app
 ---
 - repeat:
@@ -30,7 +35,7 @@ appId: swiss.realunit.app
       - runFlow:
           when:
             notVisible:
-              text: '.*Überspringen.*|.*RealUnit kaufen.*'
+              text: '.*Überspringen.*|.*RealUnit kaufen.*|.*E-Mail registrieren.*'
           commands:
             - tapOn:
                 text: '1'
@@ -38,5 +43,5 @@ appId: swiss.realunit.app
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      text: '.*Überspringen.*|.*RealUnit kaufen.*'
+      text: '.*Überspringen.*|.*RealUnit kaufen.*|.*E-Mail registrieren.*'
     timeout: 30000
