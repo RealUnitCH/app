@@ -10,7 +10,11 @@ String stripInvisibleReferralChars(String value) => value.replaceAll(invisibleRe
 
 /// HTML, JSON, fullwidth, and Word compatibility folds used before
 /// URL detection so a Play referrer still matches `realunit.app`.
-String foldReferralPastedText(String raw) => _repairSplitUrlSchemes(_stripPastedWrappers(raw));
+/// Input longer than [kReferralInputMaxLength] folds to an empty string.
+String foldReferralPastedText(String raw) {
+  if (_isOverlongReferralInput(raw)) return '';
+  return _repairSplitUrlSchemes(_stripPastedWrappers(raw));
+}
 
 /// Yahoo search redirects put the landing URL in a path `RU=` segment.
 String? _codeFromYahooRu(String value) {
@@ -42,6 +46,39 @@ String _repairSplitUrlSchemes(String value) =>
 /// Same cap as the API `sanitizeReferralCode` / `VARCHAR(32)` column.
 const int kReferralCodeMaxLength = 32;
 
+/// Longest raw text (pasted text, link, install referrer) that is searched
+/// for a code. Longer input carries no code: the parsers return null before
+/// they look at it.
+const int kReferralInputMaxLength = 2048;
+
+bool _isOverlongReferralInput(String value) => value.length > kReferralInputMaxLength;
+
+/// [value] without the characters of [chars] at its end.
+String _stripTrailingChars(String value, String chars) {
+  var end = value.length;
+  while (end > 0 && chars.contains(value[end - 1])) {
+    end--;
+  }
+  return end == value.length ? value : value.substring(0, end);
+}
+
+/// Proofpoint URL Defense v2 ends the URL with `__;` plus a list of the
+/// replaced characters. Cuts [url] at the first run of two or more
+/// underscores that is followed by `;`.
+String _stripUrlDefenseSuffix(String url) {
+  final marker = url.indexOf('__;');
+  if (marker < 0) return url;
+  var start = marker;
+  while (start > 0 && url[start - 1] == '_') {
+    start--;
+  }
+  return url.substring(0, start);
+}
+
+const _trailingCodePunctuation = '.?#&,;!/';
+
+const _trailingUrlPunctuation = '.!?,;:)]}*_~`|\u0022\u0027\u201C\u201D\u2018\u2019\u00AB\u00BB';
+
 /// Trims, percent-decodes, strips zero-width and whitespace characters,
 /// drops trailing slash or sentence punctuation, and caps an invite/promo
 /// code at [kReferralCodeMaxLength]. Empty or whitespace-only values
@@ -69,7 +106,7 @@ String _decodeReferralComponentIdempotent(String value) {
 }
 
 String? normalizeReferralCode(String? raw) {
-  if (raw == null) return null;
+  if (raw == null || _isOverlongReferralInput(raw)) return null;
   var value = raw.trim();
   if (value.isEmpty) return null;
   value = _unescapeFullwidthUrlChars(value);
@@ -88,7 +125,7 @@ String? normalizeReferralCode(String? raw) {
   // punct including `!` and `/`, max 32). An encoded slash inside the
   // token (`AB/12`) is kept; `AB/12/` and `AB12CD!` fold to `AB/12` /
   // `AB12CD`.
-  value = value.toUpperCase().replaceAll(RegExp(r'[.?#&,;!/]+$'), '');
+  value = _stripTrailingChars(value.toUpperCase(), _trailingCodePunctuation);
   if (value.isEmpty) return null;
   if (value.length > kReferralCodeMaxLength) {
     value = value.substring(0, kReferralCodeMaxLength);
@@ -128,7 +165,7 @@ const _referralLinkHosts = {
 /// invite/promo URL (https, wallet, intent, android-app, or ios-app)
 /// is reduced to that code.
 String? referralCodeFromInput(String? raw) {
-  if (raw == null) return null;
+  if (raw == null || _isOverlongReferralInput(raw)) return null;
   final value = stripInvisibleReferralChars(_stripPastedWrappers(raw));
   if (value.isEmpty) return null;
   final yahoo = _codeFromYahooRu(value);
@@ -150,7 +187,7 @@ String? referralCodeFromInput(String? raw) {
 /// invite/promo URL that does not contain a code — the URL must not be
 /// looked up as a token.
 String? referralPasteFieldText(String? raw) {
-  if (raw == null) return null;
+  if (raw == null || _isOverlongReferralInput(raw)) return null;
   final extracted = referralCodeFromInput(raw);
   if (extracted != null) return extracted;
   final stripped = stripInvisibleReferralChars(_stripPastedWrappers(raw)).trim();
@@ -181,7 +218,7 @@ String? referralPasteFieldText(String? raw) {
 /// Nested invite URLs and share messages are unwrapped; a bare code with
 /// extra path segments stays the first segment.
 String? referralCodeFromPathRemainder(String? rest) {
-  if (rest == null) return null;
+  if (rest == null || _isOverlongReferralInput(rest)) return null;
   var value = _repairSplitUrlSchemes(rest.trim());
   if (value.isEmpty) return null;
   var decoded = value;
@@ -241,11 +278,9 @@ String? _embeddedReferralUrl(String value) {
       _embeddedAndroidAppReferralUrl.firstMatch(value) ??
       _embeddedIosAppReferralUrl.firstMatch(value);
   if (match == null) return null;
-  var url = match.group(0)!;
-  url = url.replaceFirst(RegExp(r'__+;.*$'), '');
-  return url.replaceFirst(
-    RegExp(r'[.!?,;:)\]}*_~`|\u0022\u0027\u201C\u201D\u2018\u2019\u00AB\u00BB]+$'),
-    '',
+  return _stripTrailingChars(
+    _stripUrlDefenseSuffix(match.group(0)!),
+    _trailingUrlPunctuation,
   );
 }
 
