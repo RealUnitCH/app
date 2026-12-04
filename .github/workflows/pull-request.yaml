@@ -338,7 +338,7 @@ jobs:
           flutter-version: "3.41.6"
           channel: "stable"
           # Same setup as `golden-regenerate.yaml`, which holds a write token
-          # and therefore restores no cache. Keep both jobs identical.
+          # and therefore restores no cache. Keep the toolchain steps identical.
           cache: false
       - run: flutter pub get
       - run: dart run tool/generate_localization.dart

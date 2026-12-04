@@ -65,10 +65,12 @@ What the jobs with credentials or a write token install (`release.yaml`,
 These stay floating on purpose:
 
 - The Linux runner images (`ubuntu-latest`, and `ubuntu-24.04-arm` for the
-  handbook jobs) and the base tools that come with every runner image: git,
-  OpenSSH, curl, the Android SDK and the docker CLI. GitHub maintains and
-  patches these images; everything else listed above is installed by
-  version.
+  handbook jobs) and the base tools the jobs take from them: git, OpenSSH,
+  curl, the Android SDK and the docker CLI.
+- The tools the jobs take from the macOS runner images (`macos-26`,
+  `macos-15`): Xcode and CocoaPods. The image label in the table above
+  fixes the image line; GitHub maintains and patches these images.
+  Everything else listed above is installed by version.
 - Android `platform-tools` (`release.yaml`): `sdkmanager` offers only the
   newest version, so it cannot be pinned there.
 - `pod install --repo-update` (`release.yaml`): it refreshes the CocoaPods

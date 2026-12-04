@@ -499,7 +499,8 @@ jobs:
           set -euo pipefail
           healthy=false
           for i in $(seq 1 30); do
-            code=$(curl -sS -L --max-redirs 3 -o /dev/null -w '%{http_code}' --max-time 10 "$SMOKE_URL" || echo "000")
+            code=$(curl -sS -L --max-redirs 3 -o /dev/null -w '%{http_code}' --max-time 10 "$SMOKE_URL" || true)
+            code=${code:-000}
             if [ "$code" = "200" ]; then
               echo "${ENVIRONMENT} handbook responded 200 after ${i} attempt(s)"
               healthy=true
@@ -515,7 +516,8 @@ jobs:
 
           CONTENT_URL="${SMOKE_URL%/healthz}/de/"
           for attempt in 1 2 3; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$CONTENT_URL" || echo "000")
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$CONTENT_URL" || true)
+            code=${code:-000}
             if [ "$code" = "401" ]; then
               echo "${CONTENT_URL} requires credentials (401)"
               exit 0
