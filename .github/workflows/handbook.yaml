@@ -4,8 +4,9 @@ name: Handbook reusable CI/CD
 # Docker Hub, and tells the target server to pull + recreate the container.
 #
 # Caller (handbook-deploy.yaml) provides the PRD parameters (source ref,
-# pinned source commits, tag, smoke URL, deploy secrets) so the deploy logic
-# itself lives in exactly one place. handbook-deploy.yaml deploys staging
+# pinned source commits, tag, smoke URL) so the deploy logic itself lives in
+# exactly one place. The secrets come from the `handbook-source` and
+# `handbook` environments the jobs below are bound to. handbook-deploy.yaml deploys staging
 # directly to PRD (handbook.realunit.app; that deploy is currently paused,
 # see its header); the former DEV instance is retired. The PR check
 # (handbook-build-check.yaml) gates handbook CONTENT (screenshot-assembly,
@@ -487,8 +488,9 @@ jobs:
       # Post-deploy smoke test: poll the public endpoint until the nginx
       # container answers 200, or give up. Callers point smoke_url at the
       # unauthenticated /healthz endpoint. Then the handbook content must
-      # answer 401 without credentials: without the mounted access file nginx
-      # answers 500, so the check fails closed.
+      # answer 401 without credentials, so it is not public. This check does
+      # not detect a missing access file: nginx answers 401 without
+      # credentials either way.
       - name: Smoke test public endpoint
         env:
           SMOKE_URL: ${{ inputs.smoke_url }}
@@ -512,9 +514,16 @@ jobs:
           fi
 
           CONTENT_URL="${SMOKE_URL%/healthz}/de/"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$CONTENT_URL" || echo "000")
-          if [ "$code" != "401" ]; then
-            echo "::error::${CONTENT_URL} answered ${code} without credentials, expected 401"
-            exit 1
-          fi
-          echo "${CONTENT_URL} requires credentials (401)"
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$CONTENT_URL" || echo "000")
+            if [ "$code" = "401" ]; then
+              echo "${CONTENT_URL} requires credentials (401)"
+              exit 0
+            fi
+            echo "[$attempt/3] ${CONTENT_URL} -> ${code}"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+          echo "::error::${CONTENT_URL} answered ${code} without credentials, expected 401"
+          exit 1

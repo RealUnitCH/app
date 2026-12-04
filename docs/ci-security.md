@@ -36,8 +36,9 @@ from credentials and from machines we operate.
   version as a comment. Its tools and dependencies are pinned as listed under
   [Pinned tools](#pinned-tools); the exceptions are named there.
 - Code from another repository (for example the handbook mail-preview
-  generator) runs only at a pinned commit and in a job without deploy
-  credentials; only its output is handed to the deploy job.
+  generator) runs only at a pinned commit and in a job without registry or
+  server credentials (its only secret is a read-only checkout key); only its
+  output is handed to the deploy job.
 
 ## Pinned tools
 
@@ -63,8 +64,11 @@ What the jobs with credentials or a write token install (`release.yaml`,
 
 These stay floating on purpose:
 
-- `ubuntu-latest` runners: GitHub maintains and patches the image; the jobs
-  depend on no tool of it that is not installed by version above.
+- The Linux runner images (`ubuntu-latest`, and `ubuntu-24.04-arm` for the
+  handbook jobs) and the base tools that come with every runner image: git,
+  OpenSSH, curl, the Android SDK and the docker CLI. GitHub maintains and
+  patches these images; everything else listed above is installed by
+  version.
 - Android `platform-tools` (`release.yaml`): `sdkmanager` offers only the
   newest version, so it cannot be pinned there.
 - `pod install --repo-update` (`release.yaml`): it refreshes the CocoaPods

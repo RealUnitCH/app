@@ -15,8 +15,9 @@ name: Golden Regenerate
 # `golden-baselines` artifact so the user can rsync them onto a feature
 # branch manually.
 #
-# Setup steps mirror the `golden-tests` job in `pull-request.yaml` 1:1.
-# Keep them in sync — a divergence here would mean the regenerated
+# Setup steps mirror the `golden-tests` job in `pull-request.yaml`, except
+# that `flutter pub get` here enforces the lockfile because this job holds a
+# write token. Keep them otherwise in sync — a divergence here would mean the regenerated
 # baselines render under a different toolchain than the one that validates
 # them on PRs, defeating the whole render-determinism story.
 #
