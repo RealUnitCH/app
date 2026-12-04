@@ -76,6 +76,20 @@ class KycLeaveOnInitialFailure extends StatefulWidget {
 class _KycLeaveOnInitialFailureState extends State<KycLeaveOnInitialFailure> {
   bool _settled = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // The cubit starts its check while it is created, and a check that fails
+    // before its first await has already emitted KycFailure by the time the
+    // listener below subscribes. Judge the state it holds once after the
+    // first frame (a route cannot pop while it builds); later states arrive
+    // through the listener.
+    final cubit = context.read<KycCubit>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onState(context, cubit.state);
+    });
+  }
+
   void _onState(BuildContext context, KycState state) {
     if (_settled || state is KycInitial || state is KycLoading) return;
     _settled = true;

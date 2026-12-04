@@ -91,7 +91,11 @@ void main() {
           path: '/onboardingComplete',
           builder: (_, _) => const Text('onboardingComplete'),
         ),
-        GoRoute(name: PinRoutes.setup, path: '/setupPin', builder: (_, _) => const Text('setupPin')),
+        GoRoute(
+          name: PinRoutes.setup,
+          path: '/setupPin',
+          builder: (_, _) => const Text('setupPin'),
+        ),
         GoRoute(
           name: AppRoutes.dashboard,
           path: '/dashboard',
@@ -141,18 +145,16 @@ void main() {
   }) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      // The constructor's wallet check may already have landed while the
-      // router was pumped.
-      if (!bloc.state.softwareTermsAccepted) {
-        await bloc.stream.firstWhere((s) => s.softwareTermsAccepted);
-      }
-      when(() => appStore.wallet).thenReturn(load.wallet);
-      bloc.add(load);
-      await bloc.stream.firstWhere((s) => s.openWallet != null);
-      bloc.add(const CompleteOnboardingEvent());
-      await bloc.stream.firstWhere((s) => s.onboardingCompleted);
-    });
+    // The bloc runs in the test's fake-async zone; pumping flushes its event
+    // queue.
+    expect(bloc.state.softwareTermsAccepted, isTrue);
+    when(() => appStore.wallet).thenReturn(load.wallet);
+    bloc.add(load);
+    await tester.pumpAndSettle();
+    expect(bloc.state.openWallet, same(load.wallet));
+    bloc.add(const CompleteOnboardingEvent());
+    await tester.pumpAndSettle();
+    expect(bloc.state.onboardingCompleted, isTrue);
 
     // "Next" on the onboarding-completed page: PIN not set yet → PIN setup.
     navigate(bloc, router, pinSet: false);

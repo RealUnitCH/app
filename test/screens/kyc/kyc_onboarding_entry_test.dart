@@ -47,10 +47,10 @@ class _MockKycCubit extends MockCubit<KycState> implements KycCubit {}
 
 UserDto _user({String? mail}) => UserDto(
   mail: mail,
-  kyc: UserKycDto(hash: 'h', level: KycLevel.level0, dataComplete: false),
+  kyc: const UserKycDto(hash: 'h', level: KycLevel.level0, dataComplete: false),
 );
 
-KycLevelDto _kycStatus() => KycLevelDto(
+KycLevelDto _kycStatus() => const KycLevelDto(
   kycLevel: KycLevel.level0,
   kycSteps: [],
   processStatus: KycProcessStatus.inProgress,
@@ -140,6 +140,26 @@ void main() {
     );
 
     testWidgets(
+      'post-onboarding entry: an asynchronous network failure of the first '
+      'check also returns to the dashboard',
+      (tester) async {
+        when(
+          () => kycService.getKycStatus(context: any(named: 'context')),
+        ).thenAnswer((_) async => throw Exception('offline'));
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+        final router = buildRouter(kycBuilder: buildKycRoute);
+        await pumpRouter(tester, router);
+
+        unawaited(router.pushNamed(AppRoutes.kyc, queryParameters: kycOnboardingRouteQuery()));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(KycFailurePage), findsNothing);
+        expect(matchesOf(router), ['/dashboard']);
+      },
+    );
+
+    testWidgets(
       'post-onboarding entry: a fresh wallet lands on the API-chosen email step '
       'and the back arrow returns to the dashboard',
       (tester) async {
@@ -155,7 +175,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(KycEmailView), findsOneWidget);
-        expect(effectiveLocation(router.routerDelegate.currentConfiguration), '/kyc?entry=onboarding');
+        expect(
+          effectiveLocation(router.routerDelegate.currentConfiguration),
+          '/kyc?entry=onboarding',
+        );
 
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
@@ -207,17 +230,39 @@ void main() {
         unawaited(router.pushNamed(AppRoutes.kyc));
         await tester.pumpAndSettle();
 
+        // KycCompletedPage animates, so step with fixed pumps here.
         states.add(const KycCompleted());
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
         states.add(const KycLoading());
         await tester.pump();
         states.add(const KycFailure('boom'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.byType(KycFailurePage), findsOneWidget);
         expect(matchesOf(router), ['/dashboard', '/kyc']);
       },
     );
+
+    testWidgets('a failure the cubit already holds when the route builds is caught too', (
+      tester,
+    ) async {
+      final cubit = _MockKycCubit();
+      whenListen(
+        cubit,
+        const Stream<KycState>.empty(),
+        initialState: const KycFailure('boom'),
+      );
+
+      final router = buildRouter(kycBuilder: (_, _) => kycWith(cubit));
+      await pumpRouter(tester, router);
+      unawaited(router.pushNamed(AppRoutes.kyc));
+      await tester.pumpAndSettle();
+
+      expect(find.text('dashboard'), findsOneWidget);
+      expect(matchesOf(router), ['/dashboard']);
+    });
 
     testWidgets('with nothing to pop back to, a failing first check goes to the dashboard', (
       tester,
