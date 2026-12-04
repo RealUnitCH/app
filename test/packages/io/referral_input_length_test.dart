@@ -57,7 +57,7 @@ void main() {
       expect(normalizeReferralCode('AB12CD${'.' * 1000}'), 'AB12CD');
       expect(referralCodeFromInput('https://realunit.app/invite/AB12CD${'!' * 1000}'), 'AB12CD');
       expect(
-        referralCodeFromInput('https://realunit.app/invite/AB12CD${'_' * 1000};!!abc'),
+        referralCodeFromInput('Join: https://realunit.app/invite/AB12CD${'_' * 1000};!!abc'),
         'AB12CD',
       );
     });

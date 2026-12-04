@@ -90,7 +90,8 @@ String? pinRouteGuardRedirect(GoRouterState state, String currentLocation) {
   final grant = _freshPinGrant;
   _freshPinGrant = null;
   final pin = getIt<PinAuthCubit>().state;
-  final home = getIt<HomeBloc>().state;
+  // Read only when a decision needs it.
+  HomeState home() => getIt<HomeBloc>().state;
   // The matched route pattern, not the raw path: a spelling go_router still
   // matches (a trailing slash, for example) resolves to the same pattern.
   final matched = state.fullPath;
@@ -102,12 +103,12 @@ String? pinRouteGuardRedirect(GoRouterState state, String currentLocation) {
     isLocked: isAppLocked(
       isPinSetup: pin.isPinSetup,
       isPinVerified: pin.isPinVerified,
-      hasWallet: () => home.hasWallet,
+      hasWallet: () => home().hasWallet,
     ),
     isPinSetup: pin.isPinSetup,
     freshPinRoute: grant,
-    hasWallet: home.hasWallet,
-    isBitboxAddressRecoveryNeeded: home.bitboxAddressRecoveryNeeded,
+    hasWallet: () => home().hasWallet,
+    isBitboxAddressRecoveryNeeded: () => home().bitboxAddressRecoveryNeeded,
   );
 }
 
@@ -157,8 +158,8 @@ String? resolvePinRouteGuard({
   required bool isLocked,
   required bool isPinSetup,
   required String? freshPinRoute,
-  required bool hasWallet,
-  required bool isBitboxAddressRecoveryNeeded,
+  required bool Function() hasWallet,
+  required bool Function() isBitboxAddressRecoveryNeeded,
 }) {
   final verifyLocation = locationOf(PinRoutes.verify);
   if (isLocked) {
@@ -170,9 +171,9 @@ String? resolvePinRouteGuard({
     return isPinSetup ? appLinkUrl : null;
   }
   if (routeName == AppRoutes.bitboxAddressRecovery) {
-    return isBitboxAddressRecoveryNeeded ? null : appLinkUrl;
+    return isBitboxAddressRecoveryNeeded() ? null : appLinkUrl;
   }
-  if (hasWallet && walletSetupRoutes.contains(routeName)) {
+  if (walletSetupRoutes.contains(routeName) && hasWallet()) {
     return appLinkUrl;
   }
   for (final routeName in freshPinRoutes) {

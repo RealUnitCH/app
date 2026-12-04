@@ -65,8 +65,8 @@ void main() {
       isLocked: isLocked,
       isPinSetup: isPinSetup,
       freshPinRoute: freshPinRoute,
-      hasWallet: hasWallet,
-      isBitboxAddressRecoveryNeeded: isBitboxAddressRecoveryNeeded,
+      hasWallet: () => hasWallet,
+      isBitboxAddressRecoveryNeeded: () => isBitboxAddressRecoveryNeeded,
     );
 
     test('a locked app sends every page to the PIN prompt', () {
