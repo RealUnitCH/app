@@ -2,13 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/api_certificate_pins.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/pinned_api_client.dart';
 
@@ -96,11 +99,7 @@ class _TestPki {
 
 /// SHA-256 of the DER SubjectPublicKeyInfo of a PEM certificate, base64.
 String _spkiSha256(String pem) {
-  final body = pem
-      .replaceAll('-----BEGIN CERTIFICATE-----', '')
-      .replaceAll('-----END CERTIFICATE-----', '')
-      .replaceAll(RegExp(r'\s'), '');
-  final der = base64.decode(body);
+  final der = _der(pem);
   // Walk the original DER bytes (no re-encoding): Certificate -> tbsCertificate
   // -> [0] version, serial, signature, issuer, validity, subject,
   // subjectPublicKeyInfo.
@@ -108,6 +107,13 @@ String _spkiSha256(String pem) {
   final spki = _derChildren(der, tbs.start)[6];
   return base64.encode(SHA256Digest().process(der.sublist(spki.start, spki.end)));
 }
+
+Uint8List _der(String pem) => base64.decode(
+  pem
+      .replaceAll('-----BEGIN CERTIFICATE-----', '')
+      .replaceAll('-----END CERTIFICATE-----', '')
+      .replaceAll(RegExp(r'\s'), ''),
+);
 
 /// Start and end offsets of the DER elements inside the constructed element
 /// that begins at [offset].
@@ -243,6 +249,42 @@ void main() {
       expect(unpinnedCalls, 0);
     });
 
+    test('treats the trailing-dot form of a pinned host as pinned', () async {
+      var unpinnedCalls = 0;
+      final client = PinnedApiClient(
+        unpinned: MockClient((_) async {
+          unpinnedCalls++;
+          return http.Response('', 200);
+        }),
+      );
+
+      await expectLater(
+        client.get(Uri.parse('http://API.dfx.swiss./v1/auth')),
+        throwsA(isA<ApiCertificatePinException>()),
+      );
+      expect(unpinnedCalls, 0);
+      expect(PinnedApiClient.normalizeHost('Dev.Api.Dfx.Swiss..'), 'dev.api.dfx.swiss');
+    });
+
+    test('refuses an untrusted chain on the trailing-dot host form', () async {
+      var served = 0;
+      final server = await pki.serve('other-leaf', [], () => served++);
+      final client = PinnedApiClient(
+        pinnedHosts: {'localhost'},
+        context: pinnedSecurityContext([pki.authority('pinned-root')]),
+      );
+      addTearDown(() async {
+        client.close();
+        await server.close(force: true);
+      });
+
+      await expectLater(
+        client.get(Uri.parse('https://localhost.:${server.port}/')),
+        throwsA(isA<ApiCertificatePinException>()),
+      );
+      expect(served, 0);
+    });
+
     test('passes requests to other hosts to the unpinned client', () async {
       Uri? seen;
       final client = PinnedApiClient(
@@ -266,10 +308,33 @@ void main() {
       }
     });
 
-    test('keeps the issuing CA and at least one backup key', () {
-      expect(pinnedCertificateAuthorities.length, greaterThanOrEqualTo(2));
+    test('pins the roots of every certificate authority of the edge provider', () {
+      final names = pinnedCertificateAuthorities.map((a) => a.name).join('\n');
+      for (final authority in [
+        "Let's Encrypt",
+        'Google Trust Services',
+        'SSL.com',
+        'Sectigo',
+        'DigiCert',
+      ]) {
+        expect(names, contains(authority));
+      }
       final hashes = pinnedCertificateAuthorities.map((a) => a.spkiSha256).toSet();
       expect(hashes, hasLength(pinnedCertificateAuthorities.length));
+    });
+
+    test('every pinned authority is a self-signed root', () {
+      for (final authority in pinnedCertificateAuthorities) {
+        final der = _der(authority.pem);
+        final tbs = _derChildren(der, 0).first;
+        final fields = _derChildren(der, tbs.start);
+        // issuer (index 3) equals subject (index 5)
+        expect(
+          der.sublist(fields[3].start, fields[3].end),
+          der.sublist(fields[5].start, fields[5].end),
+          reason: authority.name,
+        );
+      }
     });
 
     for (final authority in pinnedCertificateAuthorities) {
@@ -281,5 +346,18 @@ void main() {
     test('the bundled authorities load into a security context', () {
       expect(pinnedSecurityContext, returnsNormally);
     });
+  });
+
+  group('$ApiCertificatePinException', () {
+    for (final locale in const [Locale('en'), Locale('de')]) {
+      test('shows the existing connection hint in ${locale.languageCode}', () async {
+        final s = await S.delegate.load(locale);
+        const error = ApiCertificatePinException('api.dfx.swiss');
+
+        expect(error.toString(), s.settingsCurrencyLoadFailedDescription);
+        expect(ApiException.userFacingMessage(error), s.settingsCurrencyLoadFailedDescription);
+        expect(error.toString(), isNot(contains('api.dfx.swiss')));
+      });
+    }
   });
 }

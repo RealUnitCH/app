@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:http/http.dart';
@@ -40,18 +41,33 @@ class PinnedApiClient extends BaseClient {
        ),
        _unpinned = unpinned ?? Client();
 
+  // @no-integration-test: the TLS handshake runs in the Dart runtime's TLS
+  // stack on the device; no integration_test/ harness exists in this repo
+  // yet. The unit tests drive real handshakes against a local TLS server with
+  // throwaway certificates (pinned, backup, foreign, incomplete chain).
   @override
   Future<StreamedResponse> send(BaseRequest request) async {
-    final host = request.url.host.toLowerCase();
+    final host = normalizeHost(request.url.host);
     if (!pinnedHosts.contains(host)) return _unpinned.send(request);
     if (request.url.scheme != 'https') throw ApiCertificatePinException(host);
 
     request.followRedirects = false;
     try {
       return await _pinned.send(request);
-    } on HandshakeException {
+    } on HandshakeException catch (e) {
+      developer.log('TLS check for $host refused: ${e.message}', name: 'PinnedApiClient');
       throw ApiCertificatePinException(host);
     }
+  }
+
+  /// Lower case without trailing dots, so `api.dfx.swiss.` (the fully
+  /// qualified form) matches the pinned `api.dfx.swiss`.
+  static String normalizeHost(String host) {
+    var normalized = host.toLowerCase();
+    while (normalized.endsWith('.')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return normalized;
   }
 
   @override

@@ -1,7 +1,7 @@
 # DFX API certificate pinning
 
 The app accepts a TLS connection to the DFX API hosts (`api.dfx.swiss` and
-`dev.api.dfx.swiss`) only when the server chain leads to one of the pinned
+`dev.api.dfx.swiss`) only when the server chain leads to one of the pinned root
 certificate authorities. Every other host keeps the platform trust store.
 
 - Pins and hosts: [`lib/packages/service/dfx/pinning/api_certificate_pins.dart`](../lib/packages/service/dfx/pinning/api_certificate_pins.dart)
@@ -12,68 +12,115 @@ certificate authorities. Every other host keeps the platform trust store.
 
 ## Behaviour
 
+- The host check is case-insensitive and ignores trailing dots, so
+  `api.dfx.swiss.` is pinned like `api.dfx.swiss`.
 - Requests to a pinned host must use https. The client trusts only the pinned
-  certificates (no platform roots), does not follow redirects and throws
+  roots (no platform roots), does not follow redirects and throws
   `ApiCertificatePinException` when the handshake fails. There is no fallback
   to the platform trust store.
+- The exception shows users the existing translated connection hint
+  (`settingsCurrencyLoadFailedDescription`); the refused host is only written
+  to the developer log.
 - Mainnet and testnet hosts use the same pin set.
+- The certificates are passed as PEM. `SecurityContext.setTrustedCertificatesBytes`
+  takes PEM (or PKCS12) on Android and iOS; raw DER is refused.
+
+## Dependency on the edge provider
+
+Both API hosts are served through an edge provider (CDN) that issues and renews
+their certificates itself. For its managed edge certificates (universal,
+advanced, Total TLS and backup certificates) it uses Let's Encrypt, Google
+Trust Services, SSL.com and Sectigo, and it may switch between them at any
+renewal. The DigiCert roots are kept as well, because a certificate for the
+API host has also been issued under DigiCert (GeoTrust). The pin set therefore holds the roots of all of these
+authorities, not one issuing CA. Intermediates change often; any intermediate
+under a pinned root is accepted.
+
+The edge provider serves an ECDSA chain to clients that support it, which the
+app's TLS stack does; zones on paid plans can also serve an RSA chain. Both
+the ECDSA and the RSA roots of each authority are pinned, so either path works.
+
+This still refuses certificates from every other authority, including CAs
+installed by the user, a device administrator or a network operator.
 
 ## Pin set
 
-Each entry holds the certificate and the SHA-256 of its SubjectPublicKeyInfo
-(base64). The test checks that each bundled certificate still carries its
-pinned key.
+Each entry holds the self-signed root certificate and the SHA-256 of its
+SubjectPublicKeyInfo (base64). The tests check that each bundled certificate
+is a self-signed root and still carries its pinned key.
 
-| Certificate | Role |
-| --- | --- |
-| Let's Encrypt YE1 | issuing CA in use (December 2026) |
-| Let's Encrypt YE2, YE3 | backup issuing CAs under the same root |
-| ISRG Root YE | backup root of the issuing CAs |
-| ISRG Root X2 | backup root (ECDSA hierarchy) |
-| ISRG Root X1 | backup root (RSA hierarchy) |
+| Root | Authority | Expires |
+| --- | --- | --- |
+| ISRG Root X1 | Let's Encrypt | 2035-06-04 |
+| ISRG Root X2 | Let's Encrypt | 2040-09-17 |
+| ISRG Root YE | Let's Encrypt | 2045-09-02 |
+| ISRG Root YR | Let's Encrypt | 2045-09-02 |
+| GTS Root R1 | Google Trust Services | 2036-06-22 |
+| GTS Root R2 | Google Trust Services | 2036-06-22 |
+| GTS Root R3 | Google Trust Services | 2036-06-22 |
+| GTS Root R4 | Google Trust Services | 2036-06-22 |
+| SSL.com TLS RSA Root CA 2022 | SSL.com | 2046-08-19 |
+| SSL.com TLS ECC Root CA 2022 | SSL.com | 2046-08-19 |
+| SSL.com Root Certification Authority RSA | SSL.com | 2041-02-12 |
+| SSL.com Root Certification Authority ECC | SSL.com | 2041-02-12 |
+| USERTrust RSA Certification Authority | Sectigo | 2038-01-18 |
+| USERTrust ECC Certification Authority | Sectigo | 2038-01-18 |
+| Sectigo Public Server Authentication Root R46 | Sectigo | 2046-03-21 |
+| Sectigo Public Server Authentication Root E46 | Sectigo | 2046-03-21 |
+| DigiCert Global Root CA | DigiCert | 2031-11-10 |
+| DigiCert Global Root G2 | DigiCert | 2038-01-15 |
+| DigiCert Global Root G3 | DigiCert | 2038-01-15 |
 
-The roots are pinned as backup keys so that a change of the issuing CA within
-these hierarchies does not break the app.
+Sources: the certificate authorities' public repositories where available,
+otherwise the Mozilla root store; fingerprints were compared between both.
+
+## Recommended DNS setting (admin)
+
+Add CAA records for both API hosts that allow only the authorities above
+(`letsencrypt.org`, `pki.goog`, `ssl.com`, `sectigo.com`, `digicert.com`).
+This keeps other CAs from issuing certificates for the hosts and makes a
+change of authority a deliberate step that has to pass the rotation below.
 
 ## Reading the current chain
 
 ```bash
 for h in api.dfx.swiss dev.api.dfx.swiss; do
   echo | openssl s_client -connect $h:443 -servername $h -showcerts 2>/dev/null |
-    awk '/BEGIN CERT/{c++} c>1' | sed -n '/BEGIN/,/END/p' > /tmp/$h-cas.pem
-  # SPKI SHA-256 of each CA certificate in the chain
-  csplit -s -z -f /tmp/$h-ca- /tmp/$h-cas.pem '/BEGIN CERT/' '{*}'
-  for f in /tmp/$h-ca-*; do
-    openssl x509 -in $f -noout -subject
-    openssl x509 -in $f -pubkey -noout | openssl pkey -pubin -outform der |
-      openssl dgst -sha256 -binary | base64
-  done
+    sed -n '/BEGIN/,/END/p' > /tmp/$h-chain.pem
+  openssl crl2pkcs7 -nocrl -certfile /tmp/$h-chain.pem |
+    openssl pkcs7 -print_certs -noout | grep -E 'subject|issuer'
 done
 ```
 
+The issuer of the last certificate in the chain must be one of the roots in
+the table.
+
 ## Rotation
 
-Released app versions only know the pins they were built with. A server
+Released app versions only know the roots they were built with. A server
 certificate that does not chain to one of them locks those versions out of
 the API, so the order below matters.
 
-1. **Before** the API hosts move to a certificate authority or root that is
-   not in the pin set, add its certificate (with its SPKI hash) to
-   `api_certificate_pins.dart`, keep the current entries, run the tests and
-   release the app.
-2. Wait until the versions without the new pin are below the minimum version
+1. **Before** the API hosts use an authority or root that is not in the pin
+   set (a new root of a pinned authority, a new authority of the edge
+   provider, or a custom certificate), add its root certificate with its SPKI
+   hash to `api_certificate_pins.dart`, keep the current entries, run the
+   tests and release the app.
+2. Wait until the versions without the new root are below the minimum version
    the API enforces (`GET /v1/realunit/client-policy`), or raise that minimum.
-3. Only then switch the server certificate.
-4. Remove a pin only after no supported app version needs it.
+3. Only then switch the server certificate or the CAA records.
+4. Remove a root only after no supported app version needs it, and at the
+   latest when it expires (see the table).
 
 Checks for the API operators:
 
-- Renewals of the server certificate that stay with the pinned authorities
-  need no app change.
-- Any change of certificate provider, issuing hierarchy or certificate
-  profile is coordinated with the app team before it goes live.
-- Review this file when a pinned authority certificate approaches its expiry
-  date (the earliest is listed by `openssl x509 -enddate` on the entries).
+- Renewals by the edge provider within the authorities above need no app
+  change.
+- Changing the edge provider, uploading a custom certificate from another
+  authority, or a new root announced by one of the authorities is coordinated
+  with the app team first (step 1).
+- Review this file once a year and when the edge provider changes its list of
+  certificate authorities.
 
 If a pinned host is unreachable because of a pin mismatch, users see the
-connection error of the failing request; nothing is sent to the host.
+connection hint of the failing request; nothing is sent to the host.

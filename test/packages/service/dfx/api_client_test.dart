@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:realunit_wallet/generated/release_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 
 void main() {
@@ -54,13 +55,21 @@ void main() {
       expect(closed, isTrue);
     });
 
-    test('default constructor instantiates its own inner Client', () {
-      // The optional-argument branch (`inner ?? Client()`) is otherwise
-      // never exercised by the injecting tests above. close() must
-      // still work — it would throw if the default branch were broken
-      // (e.g. `null!` dereference).
+    test('default constructor pins the DFX API hosts', () async {
+      // Without an injected client, requests to an API host go through
+      // PinnedApiClient: plain http to the host is refused before anything
+      // is sent, which only the pinned client does.
       final client = RealUnitApiClient();
-      expect(() => client.close(), returnsNormally);
+      addTearDown(client.close);
+
+      await expectLater(
+        client.get(Uri.parse('http://api.dfx.swiss/v1/realunit/price')),
+        throwsA(isA<ApiCertificatePinException>()),
+      );
+      await expectLater(
+        client.get(Uri.parse('http://dev.api.dfx.swiss./v1/realunit/price')),
+        throwsA(isA<ApiCertificatePinException>()),
+      );
     });
 
     test('426 UPGRADE_REQUIRED fires onUpgradeRequired once and still completes', () async {
