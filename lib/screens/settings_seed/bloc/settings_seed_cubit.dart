@@ -10,6 +10,9 @@ class SettingsSeedCubit extends Cubit<SettingsSeedState> {
   final AppStore _appStore;
   final WalletService _walletService;
 
+  /// Whether this cubit still owns the unlock slot taken in [_loadSeed].
+  bool _holdsUnlock = true;
+
   // Seed the state synchronously when the wallet is already a full
   // SoftwareWallet so the first render of MnemonicReadOnlyField sees the
   // 12 words. With the post-#461 view-wallet model the initial state could
@@ -28,7 +31,13 @@ class SettingsSeedCubit extends Cubit<SettingsSeedState> {
   Future<void> _loadSeed() async {
     // Revealing the recovery phrase needs the actual mnemonic in memory —
     // promote a view-wallet to its unlocked form before reading the seed.
-    await _walletService.ensureCurrentWalletUnlocked();
+    try {
+      await _walletService.ensureCurrentWalletUnlocked();
+    } catch (_) {
+      // A failed unlock holds no slot, so close() must not release one.
+      _holdsUnlock = false;
+      rethrow;
+    }
     // The user can navigate away during DB decryption — emit() after close()
     // throws StateError as an unhandled async error, so bail before the cast.
     if (isClosed) return;
@@ -45,7 +54,7 @@ class SettingsSeedCubit extends Cubit<SettingsSeedState> {
     // The mnemonic is on screen only while this cubit is alive — once the user
     // navigates away, drop it back to the locked view so the key isn't
     // resident for the rest of the foreground session.
-    await _walletService.lockCurrentWallet();
+    if (_holdsUnlock) await _walletService.lockCurrentWallet();
     return super.close();
   }
 }

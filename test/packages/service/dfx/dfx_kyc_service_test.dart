@@ -94,7 +94,7 @@ const _kycSessionJson = {
     'sequenceNumber': 1,
     'isCurrent': true,
     'session': {
-      'url': 'https://example.com/kyc/session/abc',
+      'url': 'https://api.dfx.swiss/v1/kyc/session/abc',
       'type': 'Browser',
     },
   },
@@ -432,7 +432,7 @@ void main() {
         expect(path, '/v2/kyc');
         expect(kycCodeHeader, 'kyc-hash-123');
         expect(dto.currentStep, isNotNull);
-        expect(dto.currentStep!.session.url, 'https://example.com/kyc/session/abc');
+        expect(dto.currentStep!.session.url, 'https://api.dfx.swiss/v1/kyc/session/abc');
         expect(dto.currentStep!.session.type, UrlType.browser);
       });
 
@@ -530,7 +530,7 @@ void main() {
     });
 
     group('setData', () {
-      const sessionUrl = 'https://example.com/kyc/session/123';
+      const sessionUrl = 'https://api.dfx.swiss/v1/kyc/session/123';
 
       test('PUTs the given session URL with the request body + x-kyc-code header', () async {
         Uri? capturedUri;
@@ -551,9 +551,8 @@ void main() {
         await build(client).setData(sessionUrl, {'firstName': 'Alice'});
 
         expect(method, 'PUT');
-        // The full session URL must be used as-is (not rewritten through
-        // buildUri) — the backend hands the client an opaque URL that may
-        // include a query token, host, etc.
+        // The session URL on the configured API host is used as-is (not
+        // rewritten through buildUri).
         expect(capturedUri!.toString(), sessionUrl);
         expect(capturedBody!['firstName'], 'Alice');
         expect(capturedHeaders!['x-kyc-code'], 'kyc-hash-123');
@@ -589,7 +588,7 @@ void main() {
     });
 
     group('getFinancialData', () {
-      const sessionUrl = 'https://example.com/kyc/financial';
+      const sessionUrl = 'https://api.dfx.swiss/v1/kyc/financial';
 
       test('GETs the session URL with the chosen language and parses the questions', () async {
         Uri? capturedUri;
@@ -658,7 +657,7 @@ void main() {
     });
 
     group('setFinancialData', () {
-      const sessionUrl = 'https://example.com/kyc/financial';
+      const sessionUrl = 'https://api.dfx.swiss/v1/kyc/financial';
 
       test('PUTs the responses serialized as {responses: [...]} payload', () async {
         Map<String, dynamic>? capturedBody;
