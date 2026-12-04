@@ -1,3 +1,4 @@
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/packages/storage/wallet_storage.dart';
@@ -5,9 +6,9 @@ import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 class WalletRepository {
   final AppDatabase _appDatabase;
-  final SecureStorage _secureStorage;
+  final SeedKeyService _seedKeys;
 
-  const WalletRepository(this._appDatabase, this._secureStorage);
+  const WalletRepository(this._appDatabase, this._seedKeys);
 
   Future<int> createWallet(
     String name,
@@ -45,21 +46,21 @@ class WalletRepository {
   Future<void> deleteWallet(int id) => _appDatabase.deleteWallet(id);
 
   /// Full purge for the user-facing delete: removes the encrypted-seed row AND
-  /// the AES-GCM mnemonic key, so no recoverable seed material remains on
-  /// device.
+  /// every copy of the AES-GCM mnemonic key (unbound, PIN/device-bound and
+  /// biometric), so no recoverable seed material remains on device.
   Future<void> purgeWallet(int id) async {
     await _appDatabase.deleteWalletCompletely(id);
-    await _secureStorage.deleteMnemonicKey();
+    await _seedKeys.deleteAll();
   }
 
   Future<WalletInfo> _decryptWalletInfo(WalletInfo info) async {
-    final key = await _secureStorage.getOrCreateMnemonicKey();
+    final key = await _seedKeys.keyForDecrypt();
     final decryptedSeed = SecureStorage.decryptSeed(key, info.seed);
     return info.copyWith(seed: decryptedSeed);
   }
 
   Future<String> _encryptSeed(String seed) async {
-    final key = await _secureStorage.getOrCreateMnemonicKey();
+    final key = await _seedKeys.keyForNewSeed();
     return SecureStorage.encryptSeed(key, seed);
   }
 }

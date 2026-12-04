@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/screens/pin/constants/pin_constants.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
@@ -10,11 +11,16 @@ part 'pin_auth_state.dart';
 
 class PinAuthCubit extends Cubit<PinAuthState> {
   PinAuthCubit(
-    SecureStorage secureStorage,
-  ) : _secureStorage = secureStorage,
-      super(const PinAuthState());
+    SecureStorage secureStorage, {
+    SeedKeyService? seedKeys,
+  }) : _secureStorage = secureStorage,
+       _seedKeys = seedKeys,
+       super(const PinAuthState());
 
   final SecureStorage _secureStorage;
+
+  /// Drops the released seed key whenever the PIN gate locks again.
+  final SeedKeyService? _seedKeys;
 
   DateTime? _lastBackgroundTime;
   String? _resumeLocation;
@@ -62,6 +68,7 @@ class PinAuthCubit extends Cubit<PinAuthState> {
 
     final elapsed = clock.now().difference(lastBackground);
     if (elapsed >= lockoutDuration) {
+      _seedKeys?.lock();
       emit(state.copyWith(isPinVerified: false));
     } else if (state.isPinVerified) {
       // The episode ended without a re-lock — nothing will consume the capture,
@@ -75,6 +82,7 @@ class PinAuthCubit extends Cubit<PinAuthState> {
   }
 
   Future<void> reset() async {
+    _seedKeys?.lock();
     await Future.wait([
       _secureStorage.deletePinHash(),
       _secureStorage.deleteBiometricEnabled(),
