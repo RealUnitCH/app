@@ -18,6 +18,8 @@ const _testSeed =
     'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late SoftwareWallet wallet;
   late _MockAppStore appStore;
   late _MockWalletService walletService;
@@ -26,8 +28,10 @@ void main() {
     wallet = SoftwareWallet(1, 'Test', _testSeed);
     appStore = _MockAppStore();
     walletService = _MockWalletService();
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     when(() => appStore.wallet).thenReturn(wallet);
   });
 
@@ -50,7 +54,7 @@ void main() {
 
       await cubit.close();
 
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
 
     test('close() releases nothing when the unlock failed', () async {
@@ -67,7 +71,7 @@ void main() {
       await cubit.close();
 
       expect(errors.single, isStateError);
-      verifyNever(() => walletService.lockCurrentWallet());
+      verifyNever(() => walletService.lockCurrentWallet(any()));
     });
 
     blocTest<SettingsSeedCubit, SettingsSeedState>(

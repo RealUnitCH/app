@@ -20,15 +20,15 @@ class VerifySeedCubit extends Cubit<VerifySeedState> {
     @visibleForTesting Random? random,
   }) : _wallet = wallet,
        _walletService = walletService,
-       _random = random ?? Random.secure(),
+       _random = random ?? defaultRandom(),
        super(const VerifySeedState()) {
     _initVerification();
   }
 
-  final Random _random;
+  /// The generator used when none is passed: the cryptographically secure one.
+  static Random defaultRandom() => Random.secure();
 
-  @visibleForTesting
-  Random get random => _random;
+  final Random _random;
 
   /// The draft wallet handed in by `CreateWalletCubit`. Until [verify]
   /// succeeds and `WalletService.commitGeneratedWallet` lands the row, the

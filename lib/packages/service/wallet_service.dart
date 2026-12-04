@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bip39/bip39.dart' as bip39;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
@@ -9,6 +10,17 @@ import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:web3dart/web3dart.dart';
+
+/// Proof of one [WalletService.ensureCurrentWalletUnlocked] call. Pass it to
+/// [WalletService.lockCurrentWallet] exactly once. Holds compare by identity,
+/// so only the instance the service handed out releases anything.
+class WalletUnlockHold {
+  WalletUnlockHold._();
+
+  /// A hold for test doubles of [WalletService]; the real service ignores it.
+  @visibleForTesting
+  WalletUnlockHold.forTest();
+}
 
 class WalletService {
   final WalletRepository _repository;
@@ -27,25 +39,16 @@ class WalletService {
   /// concurrent explicit lock doesn't double-fire.
   Timer? _postUnlockLockTimer;
 
-  /// Active holders of the unlocked-wallet contract. Incremented on every
-  /// [ensureCurrentWalletUnlocked] call, decremented on every matching
-  /// [lockCurrentWallet] — the wallet only flips back to a view-wallet once
-  /// the last holder has released. Closes the race where flow A locks
-  /// between flow B's ensure and its sign, leaving B with a
-  /// [SoftwareViewWallet] mid-flight and an [UnsupportedError] from the
-  /// locked-credentials sentinel. The post-unlock timer bypasses the counter
-  /// via [forceLockCurrentWallet] so the 60s safety net still caps the
-  /// mnemonic lifetime even if a caller forgets to release.
-  int _activeUnlockHolders = 0;
-
-  /// Releases still owed by holders that [forceLockCurrentWallet] dropped.
-  /// Their later [lockCurrentWallet] calls are absorbed here instead of
-  /// counting against holders that unlocked after the force lock.
-  int _droppedHolderReleases = 0;
-
-  /// Number of [forceLockCurrentWallet] calls so far; lets an unlock that
-  /// fails tell whether a force lock already dropped its slot.
-  int _forceLockCount = 0;
+  /// The holds of the unlocked-wallet contract that are still active. Each
+  /// [ensureCurrentWalletUnlocked] call adds its own [WalletUnlockHold], and
+  /// the matching [lockCurrentWallet] removes exactly that hold — the wallet
+  /// only flips back to a view-wallet once the last hold is gone. Closes the
+  /// race where flow A locks between flow B's ensure and its sign, leaving B
+  /// with a [SoftwareViewWallet] mid-flight and an [UnsupportedError] from the
+  /// locked-credentials sentinel. [forceLockCurrentWallet] clears the set, so
+  /// a dropped hold releases nothing later: it can neither lock the wallet
+  /// under a newer holder nor keep a newer holder's release from locking it.
+  final Set<WalletUnlockHold> _activeHolds = {};
 
   /// True while [deleteCurrentWallet] runs; no unlock may start meanwhile.
   bool _deleting = false;
@@ -256,19 +259,24 @@ class WalletService {
   /// Owning the lifecycle here — instead of behind a callback wired onto
   /// [AppStore] — keeps the latter as a pure state container.
   ///
-  /// Every call that returns normally increments [_activeUnlockHolders];
-  /// callers must pair it with exactly one [lockCurrentWallet] in a finally so
+  /// Every call that returns normally returns a new [WalletUnlockHold];
+  /// callers must pass it to exactly one [lockCurrentWallet] in a finally so
   /// concurrent sign flows don't tear the unlocked state out from under each
-  /// other. A call that throws gives its slot back before rethrowing, so the
-  /// caller holds nothing and must not call [lockCurrentWallet] for it.
-  Future<void> ensureCurrentWalletUnlocked() async {
-    _activeUnlockHolders++;
+  /// other. A call that throws holds nothing, so the caller has nothing to
+  /// release.
+  Future<WalletUnlockHold> ensureCurrentWalletUnlocked() async {
+    // Checked before the hold exists, so a refused caller holds nothing.
+    if (_deleting) throw StateError('The wallet is being deleted');
+    final hold = WalletUnlockHold._();
+    _activeHolds.add(hold);
     try {
       await _unlockForHolder();
     } catch (_) {
-      if (_activeUnlockHolders > 0) _activeUnlockHolders--;
+      // A no-op when a force lock already dropped the hold.
+      _activeHolds.remove(hold);
       rethrow;
     }
+    return hold;
   }
 
   Future<void> _unlockForHolder() async {
@@ -277,12 +285,6 @@ class WalletService {
     // arming the post-unlock timer would just point at a [SoftwareViewWallet]
     // — `_lockWalletInPlace` would safely no-op via `is! SoftwareWallet`, so
     // it's dead work, not a correctness bug. Skip the arm in that case.
-    // No unlock may start while the wallet is being deleted; the throw gives
-    // the slot back in [ensureCurrentWalletUnlocked].
-    if (_deleting) throw StateError('The wallet is being deleted');
-    // A force lock during this unlock moves this caller's slot into
-    // [_droppedHolderReleases]; see the catch below.
-    final forceLocksBefore = _forceLockCount;
     var landedInStore = false;
     if (_appStore.wallet is SoftwareViewWallet) {
       // Coalesce overlapping unlocks onto a single in-flight future so we
@@ -298,15 +300,6 @@ class WalletService {
           _appStore.wallet = unlocked;
           landedInStore = true;
         }
-      } catch (_) {
-        // The unlock failed after a force lock had already moved this slot
-        // into [_droppedHolderReleases]. This caller will not release, so
-        // move the slot back; [ensureCurrentWalletUnlocked] then gives it up.
-        if (_forceLockCount != forceLocksBefore && _droppedHolderReleases > 0) {
-          _droppedHolderReleases--;
-          _activeUnlockHolders++;
-        }
-        rethrow;
       } finally {
         // Only the caller that started the unlock clears the slot; later
         // joiners observe the field already nulled and skip the clear.
@@ -333,22 +326,17 @@ class WalletService {
   /// rest of the foreground session. No-op for wallet types that don't hold
   /// a mnemonic, and no-op when no wallet has been loaded yet.
   ///
-  /// Respects [_activeUnlockHolders] — a second concurrent caller still
-  /// holding the unlocked contract keeps the wallet unlocked. The 60s safety
+  /// Releases [hold] — a second concurrent caller still holding the unlocked
+  /// contract keeps the wallet unlocked. A hold that was already released, or
+  /// that [forceLockCurrentWallet] dropped, releases nothing. The 60s safety
   /// net and the background lock run through [forceLockCurrentWallet]
-  /// instead so they can bypass the counter.
-  Future<void> lockCurrentWallet() async {
+  /// instead so they can bypass the holds.
+  Future<void> lockCurrentWallet(WalletUnlockHold hold) async {
+    if (!_activeHolds.remove(hold)) return;
+    if (_activeHolds.isNotEmpty) return;
     // Pre-load guard: a sign flow cannot have unlocked a wallet that was never
-    // loaded into [AppStore.wallet], so there is nothing to release.
+    // loaded into [AppStore.wallet], so there is nothing to lock.
     if (!_appStore.isWalletLoaded) return;
-
-    // The release of a holder that a force lock already dropped.
-    if (_droppedHolderReleases > 0) {
-      _droppedHolderReleases--;
-      return;
-    }
-    if (_activeUnlockHolders > 0) _activeUnlockHolders--;
-    if (_activeUnlockHolders > 0) return;
     _releaseUnlockState();
     _lockWalletInPlace();
   }
@@ -363,12 +351,12 @@ class WalletService {
   /// took its credentials from the wallet keeps them until it finishes, and
   /// the recovery-phrase page keeps the phrase it shows while it is open.
   /// Holders that unlock afterwards see the locked wallet and unlock again.
-  /// The dropped holders' later [lockCurrentWallet] calls are absorbed, so
-  /// they do not lock the wallet under a holder that unlocked after this call.
+  /// Every active hold is dropped, so the dropped holders' later
+  /// [lockCurrentWallet] calls release nothing: they do not lock the wallet
+  /// under a holder that unlocked after this call, and a dropped holder that
+  /// never releases does not keep a later holder's release from locking it.
   void forceLockCurrentWallet() {
-    _forceLockCount++;
-    _droppedHolderReleases += _activeUnlockHolders;
-    _activeUnlockHolders = 0;
+    _activeHolds.clear();
     _releaseUnlockState();
     if (!_appStore.isWalletLoaded) return;
     _lockWalletInPlace();
@@ -413,8 +401,12 @@ class WalletService {
       try {
         await _repository.purgeWallet(id);
       } catch (_) {
-        // The wallet is still there: keep its balance up to date.
-        if (syncedAddress != null) _balanceService.startSync(syncedAddress);
+        // A purge that failed before the wallet row was deleted leaves the
+        // wallet in place: keep its balance up to date. A purge that deleted
+        // the row and failed later leaves no wallet to sync.
+        if (syncedAddress != null && await _isWalletStored(id)) {
+          _balanceService.startSync(syncedAddress);
+        }
         rethrow;
       }
       await _settingsRepository.removeCurrentWalletId();
@@ -423,6 +415,15 @@ class WalletService {
       // Again, for an unlock that was already in the repository when the
       // delete started.
       forceLockCurrentWallet();
+    }
+  }
+
+  /// Whether the wallet row [id] still exists; false when that cannot be read.
+  Future<bool> _isWalletStored(int id) async {
+    try {
+      return await _repository.getWalletInfo(id) != null;
+    } catch (_) {
+      return false;
     }
   }
 

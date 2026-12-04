@@ -72,10 +72,10 @@ void main() {
     });
 
     test('uses the cryptographically secure generator by default', () {
-      final cubit = VerifySeedCubit(wallet, service);
+      final generator = VerifySeedCubit.defaultRandom();
 
-      expect(cubit.random.runtimeType, Random.secure().runtimeType);
-      expect(cubit.random.runtimeType, isNot(Random().runtimeType));
+      expect(generator.runtimeType, Random.secure().runtimeType);
+      expect(generator.runtimeType, isNot(Random().runtimeType));
     });
 
     test('draws the asked words from the injected generator', () {

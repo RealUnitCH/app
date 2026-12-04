@@ -23,6 +23,8 @@ class _MockPinAuthCubit extends Mock implements PinAuthCubit {}
 class _MockWalletService extends Mock implements WalletService {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   setUpAll(() {
     registerFallbackValue(const RefreshWalletFeaturesEvent());
   });
@@ -73,7 +75,7 @@ void main() {
       await tester.pump();
 
       verify(() => walletService.forceLockCurrentWallet()).called(1);
-      verifyNever(() => walletService.lockCurrentWallet());
+      verifyNever(() => walletService.lockCurrentWallet(any()));
       verifyNever(() => settingsBloc.add(any()));
     },
   );
