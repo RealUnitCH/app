@@ -77,8 +77,8 @@ at commit `3528240c62d72e8f50f8ec5ddda0c4d213f0f04a`. Repo job selection:
 
 No workflow of this repository uses `pull_request_target`. GitHub restricts
 that trigger on public repositories. Pull request events reach the guard
-through `.github/workflows/a38-pr-event.yml` (`a38 pr event`). That workflow
-runs on `pull_request` with `permissions: {}`, checks nothing out, and only
+through `.github/workflows/a38-pr-event.yml` (`a38 pr event`, job `event`). That
+workflow runs on `pull_request` with `permissions: {}`, checks nothing out, and only
 finishes. Its completion starts `.github/workflows/a38-guard.yml` through
 `workflow_run` in the context of the base repository. The guard finds the
 pull request from the run's head branch and head SHA and never runs pull
