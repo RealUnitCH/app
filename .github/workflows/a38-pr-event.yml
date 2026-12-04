@@ -2,6 +2,14 @@
 # DFXswiss/agent examples/a38-pr-event.yml. The guard lists its name "a38 pr event" under
 # workflow_run. It runs on pull_request with no permissions, checks out nothing and runs no
 # pull-request code; its completion starts the guard on the default branch.
+#
+# GitHub does not run this workflow while a pull request has a merge conflict, and it holds
+# the run of a fork pull request until the repository approves external contributors; the
+# guard's schedule (minute 17 and 47 of every hour) and every comment cover both cases.
+# This file runs from the pull request, but the guard's workflow_run trigger and the trusted
+# .github/pr-guard.json take effect from the default branch, develop. Until a change to them
+# merged into staging is promoted from staging to develop, this signal wakes no guard; only
+# comments, the schedule and a manual dispatch of the definition on develop reach it.
 
 name: a38 pr event
 

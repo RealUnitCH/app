@@ -7,6 +7,19 @@
 # a38-pr-event.yml: that workflow runs on pull_request without permissions,
 # and its completion starts this one through workflow_run. Never list this
 # guard workflow under workflow_run, or the job loops.
+#
+# GitHub starts no pull_request workflow while a pull request has a merge
+# conflict, and it holds the signal run of a fork pull request until the
+# repository approves external contributors. Such pull requests reach the
+# guard through the schedule below (minute 17 and 47 of every hour) and
+# through every comment.
+#
+# The workflow_run, issue_comment and schedule triggers of this file and the
+# trusted .github/pr-guard.json take effect from the default branch, develop.
+# A change to them merged into staging takes effect only after the
+# staging -> develop promotion is merged. Until then pull requests into
+# staging run the a38 pr event signal, but only comments, the schedule and a
+# manual dispatch of the definition on develop reach the guard.
 
 name: dfx pr guard
 
