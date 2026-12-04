@@ -1,9 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:realunit_wallet/generated/release_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 
 void main() {
@@ -58,17 +59,18 @@ void main() {
     test('default constructor pins the DFX API hosts', () async {
       // Without an injected client, requests to an API host go through
       // PinnedApiClient: plain http to the host is refused before anything
-      // is sent, which only the pinned client does.
+      // is sent, which only the pinned client does. The refusal is the same
+      // HandshakeException a failed TLS handshake raises.
       final client = RealUnitApiClient();
       addTearDown(client.close);
 
       await expectLater(
         client.get(Uri.parse('http://api.dfx.swiss/v1/realunit/price')),
-        throwsA(isA<ApiCertificatePinException>()),
+        throwsA(isA<HandshakeException>()),
       );
       await expectLater(
         client.get(Uri.parse('http://dev.api.dfx.swiss./v1/realunit/price')),
-        throwsA(isA<ApiCertificatePinException>()),
+        throwsA(isA<HandshakeException>()),
       );
     });
 

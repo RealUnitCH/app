@@ -9,7 +9,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/api_certificate_pins.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/pinned_api_client.dart';
 
@@ -95,7 +94,7 @@ void main() {
       pinned: [pki['pinnedRoot']!],
     );
 
-    expect(result.error, isA<ApiCertificatePinException>());
+    expect(result.error, isA<HandshakeException>());
     expect(result.served, 0);
   });
 }

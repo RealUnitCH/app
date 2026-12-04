@@ -15,7 +15,6 @@ on:
     paths:
       - 'lib/packages/service/dfx/pinning/**'
       - 'lib/packages/service/dfx/api_client.dart'
-      - 'lib/packages/service/dfx/exceptions/api_certificate_pin_exception.dart'
       - 'integration_test/pinned_api_client_platform_test.dart'
       - 'test/packages/service/dfx/pinning/**'
       - 'scripts/pinning-test-pki.sh'
@@ -110,12 +109,25 @@ jobs:
       - run: dart run tool/generate_localization.dart
       - name: Create throwaway certificates
         run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
+      # The organisation only allows listed actions; android-actions/setup-android
+      # is on that list (release.yaml uses it), so the emulator is created and
+      # booted with the SDK tools directly.
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Create and boot the emulator
+        run: |
+          set -euo pipefail
+          image="system-images;android-34;google_apis;x86_64"
+          sdkmanager --install "platform-tools" "emulator" "$image" > /dev/null
+          echo no | avdmanager create avd --force --name pinning --package "$image" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd pinning -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
       - name: Run the pinning test on the emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: flutter test "$TEST_FILE" -d emulator-5554 --dart-define-from-file="$PKI_FILE"
+        run: flutter test "$TEST_FILE" -d emulator-5554 --dart-define-from-file="$PKI_FILE"
+      - name: Stop the emulator
+        if: always()
+        run: adb emu kill || true

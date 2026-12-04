@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_exception.dart';
@@ -62,7 +61,6 @@ void main() {
         txHash: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       ),
       const KycUnsupportedStepException(KycStepName.statutes),
-      const ApiCertificatePinException('api.dfx.swiss'),
       const DatabaseKeyMissingException(walletConfigured: false),
       const DatabaseKeyUnreadableException(protectedDataAvailable: null),
     ];

@@ -2,16 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
-import 'package:realunit_wallet/generated/i18n.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/api_certificate_pins.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/pinned_api_client.dart';
 
@@ -208,15 +204,49 @@ void main() {
     test('refuses a chain of another CA before any request is served', () async {
       final result = await fetch(leaf: 'other-leaf', chain: [], pinned: ['pinned-root']);
 
-      expect(result.error, isA<ApiCertificatePinException>());
-      expect((result.error! as ApiCertificatePinException).host, 'localhost');
+      expect(result.error, isA<HandshakeException>());
       expect(result.served, 0);
+    });
+
+    test('a pin refusal raises the same error type as an unpinned TLS failure', () async {
+      var served = 0;
+      final server = await pki.serve('other-leaf', [], () => served++);
+      final unpinned = http.Client();
+      final pinned = PinnedApiClient(
+        pinnedHosts: {'localhost'},
+        context: pinnedSecurityContext([pki.authority('pinned-root')]),
+      );
+      addTearDown(() async {
+        unpinned.close();
+        pinned.close();
+        await server.close(force: true);
+      });
+      final url = Uri.parse('https://localhost:${server.port}/');
+
+      // The platform trust store does not know the throwaway CA either, so
+      // the ordinary client fails the handshake the same way.
+      Object? unpinnedError;
+      Object? pinnedError;
+      try {
+        await unpinned.get(url);
+      } catch (e) {
+        unpinnedError = e;
+      }
+      try {
+        await pinned.get(url);
+      } catch (e) {
+        pinnedError = e;
+      }
+
+      expect(unpinnedError, isA<HandshakeException>());
+      expect(pinnedError.runtimeType, unpinnedError.runtimeType);
+      expect(served, 0);
     });
 
     test('refuses an incomplete chain the pinned root cannot verify', () async {
       final result = await fetch(leaf: 'pinned-leaf', chain: [], pinned: ['pinned-root']);
 
-      expect(result.error, isA<ApiCertificatePinException>());
+      expect(result.error, isA<HandshakeException>());
       expect(result.served, 0);
     });
 
@@ -244,7 +274,7 @@ void main() {
 
       await expectLater(
         client.get(Uri.parse('http://api.dfx.swiss/v1/auth')),
-        throwsA(isA<ApiCertificatePinException>()),
+        throwsA(isA<HandshakeException>()),
       );
       expect(unpinnedCalls, 0);
     });
@@ -260,7 +290,7 @@ void main() {
 
       await expectLater(
         client.get(Uri.parse('http://API.dfx.swiss./v1/auth')),
-        throwsA(isA<ApiCertificatePinException>()),
+        throwsA(isA<HandshakeException>()),
       );
       expect(unpinnedCalls, 0);
       expect(PinnedApiClient.normalizeHost('Dev.Api.Dfx.Swiss..'), 'dev.api.dfx.swiss');
@@ -280,7 +310,7 @@ void main() {
 
       await expectLater(
         client.get(Uri.parse('https://localhost.:${server.port}/')),
-        throwsA(isA<ApiCertificatePinException>()),
+        throwsA(isA<HandshakeException>()),
       );
       expect(served, 0);
     });
@@ -346,18 +376,5 @@ void main() {
     test('the bundled authorities load into a security context', () {
       expect(pinnedSecurityContext, returnsNormally);
     });
-  });
-
-  group('$ApiCertificatePinException', () {
-    for (final locale in const [Locale('en'), Locale('de')]) {
-      test('shows the existing connection hint in ${locale.languageCode}', () async {
-        final s = await S.delegate.load(locale);
-        const error = ApiCertificatePinException('api.dfx.swiss');
-
-        expect(error.toString(), s.settingsCurrencyLoadFailedDescription);
-        expect(ApiException.userFacingMessage(error), s.settingsCurrencyLoadFailedDescription);
-        expect(error.toString(), isNot(contains('api.dfx.swiss')));
-      });
-    }
   });
 }

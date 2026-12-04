@@ -15,12 +15,13 @@ certificate authorities. Every other host keeps the platform trust store.
 - The host check is case-insensitive and ignores trailing dots, so
   `api.dfx.swiss.` is pinned like `api.dfx.swiss`.
 - Requests to a pinned host must use https. The client trusts only the pinned
-  roots (no platform roots), does not follow redirects and throws
-  `ApiCertificatePinException` when the handshake fails. There is no fallback
-  to the platform trust store.
-- The exception shows users the existing translated connection hint
-  (`settingsCurrencyLoadFailedDescription`); the refused host is only written
-  to the developer log.
+  roots (no platform roots) and does not follow redirects. A chain that does
+  not lead to a pinned root fails with the `HandshakeException` of the
+  refused handshake, and plain http to a pinned host fails with a
+  `HandshakeException` before anything is sent. Screens therefore show
+  exactly what they show today for a failed TLS handshake; the refused host is
+  only written to the developer log. There is no fallback to the platform
+  trust store.
 - Mainnet and testnet hosts use the same pin set.
 - The certificates are passed as PEM. `SecurityContext.setTrustedCertificatesBytes`
   takes PEM (or PKCS12) on Android and iOS; raw DER is refused.

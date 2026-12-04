@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:http/http.dart';
 import 'package:http/io_client.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/api_certificate_pin_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/api_certificate_pins.dart';
 
 /// A [SecurityContext] that trusts only [authorities], not the platform trust
@@ -23,9 +22,11 @@ SecurityContext pinnedSecurityContext([
 ///
 /// Requests to a host in [pinnedHosts] go over https through a client that
 /// trusts only the pinned authorities and does not follow redirects. A chain
-/// that does not lead to a pinned authority, or a request without https,
-/// fails with [ApiCertificatePinException]. Requests to every other host go
-/// through [unpinned] unchanged.
+/// that does not lead to a pinned authority fails with the
+/// [HandshakeException] of the refused handshake, and a request without https
+/// fails with a [HandshakeException] before anything is sent, so callers see
+/// the same error as for any other failed TLS handshake. Requests to every
+/// other host go through [unpinned] unchanged.
 class PinnedApiClient extends BaseClient {
   final Set<String> pinnedHosts;
   final Client _pinned;
@@ -41,22 +42,21 @@ class PinnedApiClient extends BaseClient {
        ),
        _unpinned = unpinned ?? Client();
 
-  // @no-integration-test: the TLS handshake runs in the Dart runtime's TLS
-  // stack on the device; no integration_test/ harness exists in this repo
-  // yet. The unit tests drive real handshakes against a local TLS server with
-  // throwaway certificates (pinned, backup, foreign, incomplete chain).
   @override
   Future<StreamedResponse> send(BaseRequest request) async {
     final host = normalizeHost(request.url.host);
     if (!pinnedHosts.contains(host)) return _unpinned.send(request);
-    if (request.url.scheme != 'https') throw ApiCertificatePinException(host);
+    if (request.url.scheme != 'https') {
+      developer.log('Plain http to $host refused', name: 'PinnedApiClient');
+      throw const HandshakeException('A pinned host requires https');
+    }
 
     request.followRedirects = false;
     try {
       return await _pinned.send(request);
     } on HandshakeException catch (e) {
       developer.log('TLS check for $host refused: ${e.message}', name: 'PinnedApiClient');
-      throw ApiCertificatePinException(host);
+      rethrow;
     }
   }
 
