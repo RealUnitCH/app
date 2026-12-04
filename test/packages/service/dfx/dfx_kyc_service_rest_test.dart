@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
@@ -341,6 +343,17 @@ void main() {
 
         expect(uri.toString(), 'https://dev.api.dfx.swiss/v1/kyc/data/personal/1');
       });
+
+      for (final locale in const [Locale('en'), Locale('de')]) {
+        test('the error shows the existing user-data failure text in '
+            '${locale.languageCode}', () async {
+          final s = await S.delegate.load(locale);
+          const error = KycSessionUrlException();
+
+          expect(error.toString(), s.userDataLoadFailed);
+          expect(ApiException.userFacingMessage(error), s.userDataLoadFailed);
+        });
+      }
 
       test('getFinancialData adds lang to an existing query', () async {
         Uri? uri;

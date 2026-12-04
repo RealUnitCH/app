@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
@@ -25,6 +26,7 @@ class DfxKycService extends DFXAuthService {
     final uri = Uri.tryParse(url);
     final api = buildUri(host, '');
     if (uri == null || uri.scheme != api.scheme || uri.authority != api.authority) {
+      developer.log(KycSessionUrlException.detail, name: 'DfxKycService');
       throw const KycSessionUrlException();
     }
     if (queryParams == null) return uri;
