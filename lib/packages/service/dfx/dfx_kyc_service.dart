@@ -4,7 +4,6 @@ import 'dart:developer' as developer;
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_url_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_financial_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_level_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_session_dto.dart';
@@ -20,14 +19,18 @@ class DfxKycService extends DFXAuthService {
 
   /// Parses a session URL from `startStep()` / `continueKyc()` and accepts it
   /// only when its scheme and authority match the configured API host, so the
-  /// authenticated request stays on that host. [queryParams] are merged into
+  /// authenticated request stays on that host; any other URL is treated like
+  /// an unusable API response. [queryParams] are merged into
   /// the existing query with the URI builder.
   Uri _sessionUri(String url, [Map<String, String>? queryParams]) {
     final uri = Uri.tryParse(url);
     final api = buildUri(host, '');
     if (uri == null || uri.scheme != api.scheme || uri.authority != api.authority) {
-      developer.log(KycSessionUrlException.detail, name: 'DfxKycService');
-      throw const KycSessionUrlException();
+      developer.log('KYC session URL is not on the configured API host', name: 'DfxKycService');
+      // The same error an unusable API response raises (see
+      // ApiException.fromBody), so the KYC and settings screens show what they
+      // already show for that case.
+      throw const ApiException(code: 'UNKNOWN', message: '');
     }
     if (queryParams == null) return uri;
     return uri.replace(queryParameters: {...uri.queryParameters, ...queryParams});

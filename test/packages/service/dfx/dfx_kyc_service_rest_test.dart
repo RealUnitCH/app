@@ -1,11 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
@@ -13,7 +11,6 @@ import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
-import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_url_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_financial_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/kyc_level.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
@@ -61,6 +58,13 @@ const _emptySessionJson = {
   'kycSteps': <Map<String, dynamic>>[],
 };
 
+/// The error the API client raises for an unusable response
+/// (`ApiException.fromBody` with a non-JSON body): code `UNKNOWN`, no message.
+final _unusableResponse = isA<ApiException>()
+    .having((e) => e.runtimeType, 'runtimeType', ApiException)
+    .having((e) => e.code, 'code', 'UNKNOWN')
+    .having((e) => e.message, 'message', '');
+
 void main() {
   late _MockAppStore appStore;
   late _MockWalletService walletService;
@@ -72,8 +76,7 @@ void main() {
     sessionCache = SessionCache(_MockCacheRepository());
     sessionCache.setAuthToken('jwt-1');
     when(() => appStore.sessionCache).thenReturn(sessionCache);
-    when(() => appStore.apiConfig)
-        .thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
+    when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
     when(() => appStore.wallet).thenReturn(_StubWallet());
     when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
     when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
@@ -314,15 +317,15 @@ void main() {
 
           await expectLater(
             service.setData(url, {'k': 'v'}),
-            throwsA(isA<KycSessionUrlException>()),
+            throwsA(_unusableResponse),
           );
           await expectLater(
             service.getFinancialData(url),
-            throwsA(isA<KycSessionUrlException>()),
+            throwsA(_unusableResponse),
           );
           await expectLater(
             service.setFinancialData(url, const []),
-            throwsA(isA<KycSessionUrlException>()),
+            throwsA(_unusableResponse),
           );
           expect(requests, 0);
         });
@@ -344,16 +347,15 @@ void main() {
         expect(uri.toString(), 'https://dev.api.dfx.swiss/v1/kyc/data/personal/1');
       });
 
-      for (final locale in const [Locale('en'), Locale('de')]) {
-        test('the error shows the existing user-data failure text in '
-            '${locale.languageCode}', () async {
-          final s = await S.delegate.load(locale);
-          const error = KycSessionUrlException();
-
-          expect(error.toString(), s.userDataLoadFailed);
-          expect(ApiException.userFacingMessage(error), s.userDataLoadFailed);
-        });
-      }
+      test('the refusal is the error of an unusable API response', () {
+        final unusable = ApiException.fromBody('<html>', httpStatusCode: 502);
+        expect(unusable.code, 'UNKNOWN');
+        expect(unusable.message, '');
+        expect(
+          const ApiException(code: 'UNKNOWN', message: ''),
+          _unusableResponse,
+        );
+      });
 
       test('getFinancialData adds lang to an existing query', () async {
         Uri? uri;
