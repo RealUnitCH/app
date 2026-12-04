@@ -45,12 +45,6 @@ final class SupportChatLoaded extends SupportChatState {
   List<Object?> get props => [ticket, isSending, attachment];
 }
 
-/// The ticket is not one of the user's own tickets. Nothing was loaded from
-/// it and nothing can be sent to it.
-final class SupportChatUnknownTicket extends SupportChatState {
-  const SupportChatUnknownTicket();
-}
-
 final class SupportChatError extends SupportChatState {
   final String message;
 

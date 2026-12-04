@@ -4,13 +4,10 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
-import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_support_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/support/support_issue.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/support/support_issue_reason.dart';
@@ -22,7 +19,6 @@ import 'package:realunit_wallet/screens/support/cubits/support_chat/support_chat
 import 'package:realunit_wallet/screens/support/subpages/support_chat_page.dart';
 import 'package:realunit_wallet/screens/support/widgets/support_chat_message_bubble.dart';
 import 'package:realunit_wallet/screens/support/widgets/support_chat_message_input_field.dart';
-import 'package:realunit_wallet/setup/routing/routes/support_routes.dart';
 
 import '../../helper/pump_app.dart';
 
@@ -98,56 +94,6 @@ void main() {
       await tester.pumpApp(buildSubject(const SupportChatView()));
 
       expect(find.byType(CupertinoActivityIndicator), findsOne);
-    });
-
-    testWidgets('a ticket that is not the user\'s own shows the own ticket list', (
-      tester,
-    ) async {
-      whenListen(
-        supportChatCubit,
-        Stream<SupportChatState>.fromIterable([const SupportChatUnknownTicket()]),
-        initialState: const SupportChatLoading(),
-      );
-      final router = GoRouter(
-        initialLocation: '/support/chat/foreign',
-        routes: [
-          GoRoute(
-            path: '/support',
-            builder: (_, _) => const Text('support'),
-            routes: [
-              GoRoute(
-                name: SupportRoutes.tickets,
-                path: 'tickets',
-                builder: (_, _) => const Text('own tickets'),
-              ),
-              GoRoute(
-                name: SupportRoutes.chat,
-                path: 'chat/:uid',
-                builder: (_, _) => buildSubject(const SupportChatView()),
-              ),
-            ],
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: router,
-          localizationsDelegates: const [
-            S.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-          ],
-          supportedLocales: S.delegate.supportedLocales,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('own tickets'), findsOneWidget);
-      expect(find.byType(SupportChatView), findsNothing);
-      expect(find.byType(SupportChatMessageInputField), findsNothing);
     });
 
     testWidgets('renders correctly when loading failed', (tester) async {

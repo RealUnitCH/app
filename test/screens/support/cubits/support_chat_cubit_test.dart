@@ -32,8 +32,6 @@ void main() {
 
   setUp(() async {
     service = _MockSupportService();
-    // The chat only opens a ticket from the user's own ticket list.
-    when(() => service.getTickets()).thenAnswer((_) async => [_ticket()]);
     tempDir = await Directory.systemTemp.createTemp('chat_cubit_');
   });
 
@@ -60,52 +58,6 @@ void main() {
 
       expect((cubit.state as SupportChatLoaded).ticket.uid, _ticketUid);
       expect((cubit.state as SupportChatLoaded).isSending, isFalse);
-    });
-
-    group('only the user\'s own tickets open', () {
-      test('a uid outside the own ticket list is neither loaded nor written to', () async {
-        when(() => service.getTickets()).thenAnswer(
-          (_) async => [_ticket(uid: 'own-1'), _ticket(uid: 'own-2')],
-        );
-        when(() => service.getTicket(any())).thenAnswer((_) async => _ticket(uid: 'foreign'));
-        when(() => service.sendMessage(
-              any(),
-              message: any(named: 'message'),
-              file: any(named: 'file'),
-              fileName: any(named: 'fileName'),
-            )).thenAnswer((_) async {});
-
-        final cubit = SupportChatCubit(service, 'foreign');
-        await cubit.stream.firstWhere((s) => s is SupportChatUnknownTicket);
-
-        expect(await cubit.sendMessage('hello'), isFalse);
-        verifyNever(() => service.getTicket(any()));
-        verifyNever(() => service.sendMessage(
-              any(),
-              message: any(named: 'message'),
-              file: any(named: 'file'),
-              fileName: any(named: 'fileName'),
-            ));
-      });
-
-      test('an empty own ticket list opens nothing', () async {
-        when(() => service.getTickets()).thenAnswer((_) async => []);
-
-        final cubit = SupportChatCubit(service, _ticketUid);
-        await cubit.stream.firstWhere((s) => s is SupportChatUnknownTicket);
-
-        verifyNever(() => service.getTicket(any()));
-      });
-
-      test('reaches Error when the own ticket list cannot be loaded', () async {
-        when(() => service.getTickets()).thenAnswer((_) async => throw Exception('offline'));
-
-        final cubit = SupportChatCubit(service, _ticketUid);
-        await cubit.stream.firstWhere((s) => s is SupportChatError);
-
-        expect((cubit.state as SupportChatError).message, contains('offline'));
-        verifyNever(() => service.getTicket(any()));
-      });
     });
 
     test('reaches Error when getTicket fails', () async {

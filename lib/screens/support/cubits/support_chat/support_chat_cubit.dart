@@ -19,20 +19,11 @@ class SupportChatCubit extends Cubit<SupportChatState> {
     loadTicket();
   }
 
-  /// Loads the ticket only when it is one of the user's own tickets
-  /// ([DfxSupportService.getTickets]); any other uid ends in
-  /// [SupportChatUnknownTicket] without a request for that uid.
   Future<void> loadTicket() async {
     if (isClosed) return;
     emit(const SupportChatLoading());
 
     try {
-      final ownTickets = await _supportService.getTickets();
-      if (isClosed) return;
-      if (!ownTickets.any((ticket) => ticket.uid == _ticketUid)) {
-        emit(const SupportChatUnknownTicket());
-        return;
-      }
       final ticket = await _supportService.getTicket(_ticketUid);
       if (isClosed) return;
       emit(SupportChatLoaded(ticket: SupportIssue.fromDto(ticket)));
