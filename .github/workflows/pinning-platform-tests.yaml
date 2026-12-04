@@ -39,28 +39,9 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          flutter-version: "3.41.6"
-          channel: "stable"
-          cache: true
-      - run: flutter pub get
-      - run: dart run tool/generate_localization.dart
-      - name: Resolve Xcode version
-        id: xcode
-        run: echo "version=$(xcodebuild -version | tr '\n' '-' | sed 's/[^A-Za-z0-9.-]//g; s/-$//')" >> "$GITHUB_OUTPUT"
-      - name: Cache iOS DerivedData + Pods
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ios/Pods
-          key: pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
-          restore-keys: |
-            pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-
-      - name: Create throwaway certificates
-        run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
-      - name: Boot an iPhone simulator
+      # Boots while Flutter and the dependencies are set up; the test step
+      # waits for the boot to finish.
+      - name: Start an iPhone simulator
         id: sim
         run: |
           set -euo pipefail
@@ -79,10 +60,45 @@ jobs:
           ")"
           echo "Booting simulator $UDID"
           xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
+      - run: flutter pub get
+      - run: dart run tool/generate_localization.dart
+      - name: Resolve Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | tr '\n' '-' | sed 's/[^A-Za-z0-9.-]//g; s/-$//')" >> "$GITHUB_OUTPUT"
+      # Restore and save are separate steps so a run that fails or hits the
+      # step limit below still saves the build for the next run.
+      - name: Restore iOS DerivedData + Pods
+        id: ios-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            ios/Pods
+          key: pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
+          restore-keys: |
+            pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-
+      - name: Create throwaway certificates
+        run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
       - name: Run the pinning test
+        # Below the job limit, so the cache step after it still runs.
+        timeout-minutes: 7
         run: flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$PKI_FILE"
+      - name: Save iOS DerivedData + Pods
+        if: always() && steps.ios-cache.outputs.cache-hit != 'true' && steps.xcode.outputs.version != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Developer/Xcode/DerivedData
+            ios/Pods
+          key: pinning-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock') }}
 
   android:
     name: Pinning on Android emulator
