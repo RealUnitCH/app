@@ -15,6 +15,7 @@ void main() {
     test('fromTargetAmount serialises only targetAmount (no amount key)', () {
       expect(const RealUnitSwapDto.fromTargetAmount(95.5).toJson(), {
         'targetAmount': 95.5,
+        'boundTransfers': true,
       });
     });
   });

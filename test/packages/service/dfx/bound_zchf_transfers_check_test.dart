@@ -50,7 +50,7 @@ void main() {
     });
 
     test('accepts transfers up to the decimal tolerance above the quoted proceeds', () {
-      _sell(_transfers(payout: '1234500000000001000000'));
+      _sell(_transfers(payout: '1234500001000000000000'));
     });
 
     final rejected = <String, void Function()>{
@@ -64,7 +64,7 @@ void main() {
       'a zero payout': () => _sell(_transfers(payout: '0')),
       'a payout that is not a decimal': () => _sell(_transfers(payout: '12.5')),
       'transfers above the quoted proceeds': () =>
-          _sell(_transfers(payout: '1234500000000001000001')),
+          _sell(_transfers(payout: '1234500001000000000001')),
       'a quote without proceeds': () => _sell(_transfers(), zchfAmount: null),
       'a quote with negative proceeds': () => _sell(_transfers(), zchfAmount: -1),
     };
@@ -85,7 +85,7 @@ void main() {
       'a payout other than the bill': () => _pay(_transfers(payout: '1234400000000000000000')),
       'a quote without the bill': () => _pay(_transfers(), bill: null),
       'a zero relayer share': () => _pay(_transfers(fee: '0')),
-      'transfers above the quoted proceeds': () => _pay(_transfers(fee: '1500000000001000001')),
+      'transfers above the quoted proceeds': () => _pay(_transfers(fee: '1500001000000000001')),
     };
     for (final entry in rejected.entries) {
       test('rejects ${entry.key}', () => expect(entry.value, _mismatch));

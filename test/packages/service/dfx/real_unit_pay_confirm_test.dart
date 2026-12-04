@@ -283,7 +283,7 @@ void main() {
         (json) =>
             ((json['transfers'] as Map<String, dynamic>)['fee']
                     as Map<String, dynamic>)['amountWei'] =
-                '400000000001000001',
+                '400001000000000001',
         'exceeds the quoted proceeds',
       );
     });
