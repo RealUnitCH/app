@@ -27,6 +27,7 @@ import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 
 // The KYC entry the app opens by itself after a new wallet's onboarding must
 // never strand the user on an error screen they did not ask for: a failing
@@ -88,6 +89,16 @@ void main() {
           builder: (_, _) => const Text('dashboard'),
         ),
         GoRoute(name: AppRoutes.kyc, path: '/kyc', builder: kycBuilder),
+        GoRoute(
+          name: AppRoutes.pay,
+          path: '/pay',
+          builder: (_, _) => const Text('pay'),
+        ),
+        GoRoute(
+          name: PinRoutes.verify,
+          path: '/verifyPin',
+          builder: (_, _) => const Text('verify'),
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -189,6 +200,35 @@ void main() {
     );
 
     testWidgets(
+      'post-onboarding entry under a payment deeplink: a failing first check '
+      'keeps /pay and closes KYC once the user is back on it',
+      (tester) async {
+        when(
+          () => kycService.getKycStatus(context: any(named: 'context')),
+        ).thenThrow(Exception('offline'));
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+        final router = buildRouter(kycBuilder: buildKycRoute);
+        await pumpRouter(tester, router);
+
+        // The landing builds dashboard -> KYC -> pay in one turn.
+        unawaited(router.pushNamed(AppRoutes.kyc, queryParameters: kycOnboardingRouteQuery()));
+        unawaited(router.pushNamed(AppRoutes.pay));
+        await tester.pumpAndSettle();
+
+        expect(find.text('pay'), findsOneWidget);
+        expect(matchesOf(router), ['/dashboard', '/kyc', '/pay']);
+
+        router.pop();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(KycFailurePage), findsNothing);
+        expect(find.text('dashboard'), findsOneWidget);
+        expect(matchesOf(router), ['/dashboard']);
+      },
+    );
+
+    testWidgets(
       'Buy/Sell entry (no marker): a failing first KYC check still shows the '
       'failure page',
       (tester) async {
@@ -244,6 +284,38 @@ void main() {
 
         expect(find.byType(KycFailurePage), findsOneWidget);
         expect(matchesOf(router), ['/dashboard', '/kyc']);
+      },
+    );
+
+    testWidgets(
+      'a failure that arrives while a gate replaces the KYC route never leaves '
+      'the gate',
+      (tester) async {
+        final cubit = _MockKycCubit();
+        final states = StreamController<KycState>();
+        addTearDown(states.close);
+        whenListen(cubit, states.stream, initialState: const KycLoading());
+
+        final router = buildRouter(kycBuilder: (_, _) => kycWith(cubit));
+        await pumpRouter(tester, router);
+        unawaited(router.pushNamed(AppRoutes.kyc));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(matchesOf(router), ['/dashboard', '/kyc']);
+
+        // A re-lock replaces the stack with the PIN gate; the outgoing KYC
+        // page is still mounted during the transition when the request that
+        // the backgrounding cut off fails.
+        router.go('/verifyPin');
+        await tester.pump();
+        expect(find.byType(KycLeaveOnInitialFailure), findsOneWidget);
+        states.add(const KycFailure('offline'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(find.byType(KycLeaveOnInitialFailure), findsNothing);
+        expect(find.text('verify'), findsOneWidget);
+        expect(matchesOf(router), ['/verifyPin']);
       },
     );
 

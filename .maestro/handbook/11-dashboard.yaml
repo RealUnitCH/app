@@ -20,8 +20,9 @@
 # KYC screen first shows a spinner while it asks the API for the step, then the
 # email step ("E-Mail registrieren") for a fresh wallet; a failing request
 # closes it by itself. Each iteration waits for either the email step or the
-# dashboard and, while the email step shows, taps the app-bar back arrow
-# (same point as the settings flows) to return to the dashboard underneath.
+# dashboard (35 s, above the 30 s timeout of the KYC check) and, while the
+# email step shows, taps the app-bar back arrow (same point as the settings
+# flows) to return to the dashboard underneath.
 appId: swiss.realunit.app
 ---
 - runFlow:
@@ -50,7 +51,7 @@ appId: swiss.realunit.app
             - extendedWaitUntil:
                 visible:
                   text: '.*RealUnit kaufen.*|.*E-Mail registrieren.*'
-                timeout: 20000
+                timeout: 35000
                 optional: true
             - runFlow:
                 when:

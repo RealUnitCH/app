@@ -62,8 +62,13 @@ class KycPageManager extends StatelessWidget {
 /// Closes the KYC route when the first KYC check of this route ends in
 /// [KycFailure] (offline, timeout, API error). Once the check has produced any
 /// other state the user is in the flow, and a later failure shows
-/// [KycFailurePage] as on every other entry. If nothing is below the route to
-/// pop back to, it goes to the dashboard.
+/// [KycFailurePage] as on every other entry.
+///
+/// It only ever closes its own route, and only while that route is the
+/// current one: with a payment deeplink on top it waits until the user is back
+/// on this route, and a route that a gate `go` (re-lock, update required) is
+/// replacing never becomes current again, so it never navigates past a gate.
+/// If nothing is below the route to pop back to, it goes to the dashboard.
 class KycLeaveOnInitialFailure extends StatefulWidget {
   final Widget child;
 
@@ -75,6 +80,8 @@ class KycLeaveOnInitialFailure extends StatefulWidget {
 
 class _KycLeaveOnInitialFailureState extends State<KycLeaveOnInitialFailure> {
   bool _settled = false;
+  bool _leavePending = false;
+  ModalRoute<Object?>? _route;
 
   @override
   void initState() {
@@ -86,14 +93,32 @@ class _KycLeaveOnInitialFailureState extends State<KycLeaveOnInitialFailure> {
     // through the listener.
     final cubit = context.read<KycCubit>();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _onState(context, cubit.state);
+      if (mounted) _onState(cubit.state);
     });
   }
 
-  void _onState(BuildContext context, KycState state) {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Depending on the route makes this run again whenever the route becomes
+    // or stops being the current one.
+    _route = ModalRoute.of(context);
+    if (_leavePending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _leaveIfCurrent());
+    }
+  }
+
+  void _onState(KycState state) {
     if (_settled || state is KycInitial || state is KycLoading) return;
     _settled = true;
     if (state is! KycFailure) return;
+    _leavePending = true;
+    _leaveIfCurrent();
+  }
+
+  void _leaveIfCurrent() {
+    if (!_leavePending || !mounted || !(_route?.isCurrent ?? false)) return;
+    _leavePending = false;
     final router = GoRouter.of(context);
     if (router.canPop()) {
       router.pop();
@@ -104,7 +129,7 @@ class _KycLeaveOnInitialFailureState extends State<KycLeaveOnInitialFailure> {
 
   @override
   Widget build(BuildContext context) => BlocListener<KycCubit, KycState>(
-    listener: _onState,
+    listener: (_, state) => _onState(state),
     child: widget.child,
   );
 }
