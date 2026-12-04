@@ -29,6 +29,7 @@ class _FakeHardware implements SeedKeyHardwarePort {
   Uint8List? biometricCopy;
   SeedKeyHardwareException? deviceFailure;
   SeedKeyHardwareException? biometricFailure;
+  SeedKeyHardwareException? biometricStoreFailure;
   bool corruptUnwrap = false;
 
   @override
@@ -58,6 +59,8 @@ class _FakeHardware implements SeedKeyHardwarePort {
   @override
   Future<void> storeBiometricCopy(Uint8List seedKey) async {
     calls.add('storeBiometricCopy');
+    final failure = biometricStoreFailure;
+    if (failure != null) throw failure;
     biometricCopy = Uint8List.fromList(seedKey);
   }
 
@@ -544,6 +547,65 @@ void main() {
     await expectLater(build().keyForDecrypt(), throwsA(isA<SeedDecryptionException>()));
   });
 
+  test('keyForDecrypt before any PIN unlock releases the unbound key', () async {
+    store[_unboundKey] = base64.encode(seedKeyBytes());
+    final service = build();
+
+    expect(await service.keyForDecrypt(), seedKeyBytes());
+    expect(service.isReleased, isTrue);
+    expect(store.containsKey(_boundKey), isFalse);
+    expect(hardware.calls, isEmpty);
+  });
+
+  test('a failing biometric copy write does not fail the PIN unlock', () async {
+    store[_unboundKey] = base64.encode(seedKeyBytes());
+    store[_biometricEnabledKey] = 'true';
+    hardware.biometricStoreFailure = const SeedKeyHardwareException(
+      SeedKeyHardwareFailure.notEnrolled,
+    );
+    final service = build();
+
+    await service.unlockWithPin('123456');
+
+    expect(service.isReleased, isTrue);
+    expect(await service.keyForDecrypt(), seedKeyBytes());
+    expect(hardware.calls, contains('storeBiometricCopy'));
+    expect(hardware.biometricCopy, isNull);
+    expect(store[_boundKey], startsWith('v1:'));
+  });
+
+  test('a binding does not open while the device key fails', () async {
+    final service = build();
+    await service.keyForNewSeed();
+    await service.setPin('123456', () async {});
+    hardware.deviceFailure = const SeedKeyHardwareException(SeedKeyHardwareFailure.unavailable);
+
+    final next = build();
+    await expectLater(next.unlockWithPin('123456'), throwsA(isA<SeedKeyUnavailableException>()));
+    expect(next.isReleased, isFalse);
+    expect(hardware.calls.last, 'deviceUnwrap');
+  });
+
+  test('a PIN key of an invalid length does not open the binding', () async {
+    final service = build();
+    await service.keyForNewSeed();
+    await service.setPin('123456', () async {});
+
+    final next = SeedKeyService(
+      storage,
+      hardware,
+      pinKeyIterations: 10,
+      derivePinKey: (pin, salt, iterations) async => Uint8List(5),
+    );
+
+    expect(
+      () => SeedKeyService.decryptWithKey(Uint8List(5), Uint8List(40)),
+      throwsA(isA<ArgumentError>()),
+    );
+    await expectLater(next.unlockWithPin('123456'), throwsA(isA<SeedKeyUnavailableException>()));
+    expect(next.isReleased, isFalse);
+  });
+
   test('a stored binding of an unknown format does not open', () async {
     store[_boundKey] = 'v9:whatever';
 
@@ -592,6 +654,14 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+  });
+
+  test('the exceptions describe themselves', () {
+    expect(const SeedKeyLockedException().toString(), startsWith('SeedKeyLockedException: '));
+    expect(
+      const SeedKeyUnavailableException('no match').toString(),
+      'SeedKeyUnavailableException: no match',
+    );
   });
 
   test('native error codes map onto failures', () {
