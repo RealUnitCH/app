@@ -67,7 +67,9 @@ final class BootNavStay extends BootNavAction {
 String? resumeCaptureFor(String location) {
   if (isGateLocation(location)) return null;
   final uri = Uri.parse(location);
-  if (!uri.queryParameters.containsKey(kycEntryQueryKey)) return location;
+  final isOnboardingKyc =
+      uri.path == '/kyc' && uri.queryParameters[kycEntryQueryKey] == kycEntryOnboarding;
+  if (!isOnboardingKyc) return location;
   final query = Map.of(uri.queryParameters)..remove(kycEntryQueryKey);
   return Uri(path: uri.path, queryParameters: query.isEmpty ? null : query).toString();
 }

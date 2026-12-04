@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_bind_result_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/wallet/real_unit_registration_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/wallet/real_unit_registration_state.dart';
@@ -762,25 +763,48 @@ void main() {
       },
     );
 
-    testWidgets('a hard update gate keeps the marker for the later dashboard landing', (
-      tester,
-    ) async {
-      final router = buildRouter();
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'a hard update gate keeps the marker only until the next stay on it: '
+      'the trigger is missed, never forced',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
 
-      markKycAfterOnboarding();
-      applyBootNavAction(
-        const BootNavGoNamed(AppRoutes.updateRequired),
-        router,
-        onLoadWallet: () {},
-        onClearResume: () {},
-      );
-      await tester.pumpAndSettle();
+        markKycAfterOnboarding();
+        applyBootNavAction(
+          const BootNavGoNamed(AppRoutes.updateRequired),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('updateRequired'), findsOneWidget);
+        expect(peekKycAfterOnboarding(), isTrue);
 
-      expect(find.text('updateRequired'), findsOneWidget);
-      expect(peekKycAfterOnboarding(), isTrue);
-    });
+        // The next emission with the wallet loaded resolves to a stay on the
+        // hard-allowed /updateRequired, which drops the marker.
+        final next = resolveBootNavigation(
+          isLoadingWallet: false,
+          softwareTermsAccepted: true,
+          hasWallet: true,
+          onboardingCompleted: true,
+          isPinSetup: true,
+          isPinVerified: true,
+          bitboxAddressRecoveryNeeded: false,
+          walletLoaded: true,
+          currentLocation: '/updateRequired',
+          resumeLocation: null,
+          clientPolicySeverity: ClientPolicySeverity.hard,
+        );
+        expect(next, isA<BootNavStay>());
+        applyBootNavAction(next, router, onLoadWallet: () {}, onClearResume: () {});
+        await tester.pumpAndSettle();
+
+        expect(peekKycAfterOnboarding(), isFalse);
+        expect(matchesOf(router), ['/updateRequired']);
+      },
+    );
 
     testWidgets('a restore landing drops the marker without opening KYC', (tester) async {
       final router = buildRouter();

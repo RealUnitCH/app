@@ -377,6 +377,9 @@ void main() {
         '/kyc?context=RealunitBuy',
       );
       expect(resumeCaptureFor('/kyc?context=RealunitBuy'), '/kyc?context=RealunitBuy');
+      // Only that marker on that route: another path or value keeps its query.
+      expect(resumeCaptureFor('/settings?entry=onboarding'), '/settings?entry=onboarding');
+      expect(resumeCaptureFor('/kyc?entry=other'), '/kyc?entry=other');
     });
 
     test('a query string does not turn a non-gate into a gate', () {

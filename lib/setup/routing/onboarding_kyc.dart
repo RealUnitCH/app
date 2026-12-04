@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// One-shot marker that the wallet loaded last was created in this session
 /// (create flow: seed generated, written down and verified), not restored from
 /// a seed, paired from a BitBox or loaded at boot.
@@ -30,4 +32,5 @@ void clearKycAfterOnboarding() {
 }
 
 /// Reads the marker without clearing it.
+@visibleForTesting
 bool peekKycAfterOnboarding() => _kycAfterOnboardingPending;
