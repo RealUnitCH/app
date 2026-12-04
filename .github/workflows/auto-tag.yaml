@@ -4,8 +4,9 @@ on:
   push:
     branches: [develop]
 
+# The job token only reads; the tag is pushed with the deploy key.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: auto-tag

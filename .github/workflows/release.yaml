@@ -25,11 +25,14 @@ name: Release
 # commit SHA.
 #
 # The guard job binds the release to reviewed history before any job with
-# store credentials starts: the run must be for a tag, the tag must still
-# point at the commit the run was started for, and that commit must be
-# reachable from `origin/main` or `origin/develop` (auto-tag.yaml tags the
-# head of `develop`; manual vX.Y.0 tags are set on `develop` or `main`).
-# Anything else fails the guard, so the deploy jobs never start.
+# store credentials starts: the run must be for a tag (also when it is
+# dispatched), the tag on the remote must still point at the commit the run
+# was started for, and that commit must be reachable from `origin/main` or
+# `origin/develop` (auto-tag.yaml tags the head of `develop`; manual vX.Y.0
+# tags are set on `develop` or `main`). Anything else fails the guard, so the
+# deploy jobs never start. The guard is part of the tagged commit, so it is
+# no boundary against people who may push tags: the tag ruleset and the
+# `store` environment rules are (see docs/ci-security.md).
 
 on:
   workflow_dispatch:
@@ -108,12 +111,22 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
           RUN_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # The tag must still point at the commit this run was started for.
-          TAG_SHA=$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}" || true)
+          # The tag on the remote must still point at the commit this run was
+          # started for. The local tag cannot show that: the checkout fetches
+          # it at the run's commit. Ask the remote; an annotated tag is
+          # compared by its peeled commit. No answer fails the guard.
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          REMOTE="$(git -c "http.extraheader=AUTHORIZATION: basic ${AUTH}" \
+            ls-remote origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}")"
+          TAG_SHA="$(printf '%s\n' "$REMOTE" | awk -v ref="refs/tags/${TAG}^{}" '$2 == ref {print $1}')"
+          if [ -z "$TAG_SHA" ]; then
+            TAG_SHA="$(printf '%s\n' "$REMOTE" | awk -v ref="refs/tags/${TAG}" '$2 == ref {print $1}')"
+          fi
           if [ -z "$TAG_SHA" ] || [ "$TAG_SHA" != "$RUN_SHA" ]; then
-            echo "::error::Tag $TAG resolves to '${TAG_SHA}', the run is for $RUN_SHA."
+            echo "::error::Tag $TAG on the remote resolves to '${TAG_SHA}', the run is for $RUN_SHA."
             exit 1
           fi
           # The tagged commit must be part of reviewed history.
@@ -272,7 +285,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          flutter pub get
+          # Resolve exactly what pubspec.lock names (versions and hashes).
+          flutter pub get --enforce-lockfile
           dart run tool/generate_localization.dart
           dart run tool/generate_release_info.dart "--tag=${RELEASE_TAG}"
           dart run build_runner build --delete-conflicting-outputs
@@ -375,7 +389,8 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          flutter pub get
+          # Resolve exactly what pubspec.lock names (versions and hashes).
+          flutter pub get --enforce-lockfile
           dart run tool/generate_localization.dart
           dart run tool/generate_release_info.dart "--tag=${RELEASE_TAG}"
           dart run build_runner build --delete-conflicting-outputs

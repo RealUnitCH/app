@@ -208,13 +208,14 @@ liegen bereits committet im api-Repo unter `docs/examples/realunit-receipt/`
 (die acht `transaction-*.pdf` und vier `payment-merchant-*.pdf` gerendert vom
 `SwissQRService` via `realunit-receipt-example.spec.ts`, die vier
 `exchange-zchf-*.pdf` via `realunit-exchange-receipt-example.spec.ts`) und
-werden beim Handbook-Build nur ins Image kopiert (Step "Stage RealUnit receipt
-examples from api repo" in `handbook.yaml`; Zielverzeichnis
+werden beim Handbook-Build nur ins Image kopiert (Job `api-content`, Step
+"Stage RealUnit receipt and balance examples from api repo", und Job `image`,
+Step "Stage api content", in `handbook.yaml`; Zielverzeichnis
 `docs/handbook/receipts/` ist gitignored). Single Source of Truth ist das
 api-Repo.
 
 Kommt upstream ein Beispiel hinzu oder weg, failt der Build am
-`EXPECTED_PDF_COUNT`-Guard — dann die Zahl in `handbook.yaml` und die
+`EXPECTED_RECEIPT_COUNT`-Guard — dann die Zahl in `handbook.yaml` und die
 Download-Karten in `docs/handbook/de/index.html` (`#spec-receipts`) im selben
 Zug anpassen.
 
@@ -240,10 +241,10 @@ massgeblichen Steuerwert aus. Wie die Transaktionsbelege werden diese PDFs
 `docs/examples/realunit-statement/` (gerendert vom `BalancePdfService` via
 `realunit-statement-example.spec.ts`, Regeneration mit
 `GENERATE_STATEMENT_EXAMPLE=true npm test -- realunit-statement-example`) und werden beim Handbook-Build nur ins Image
-kopiert (Step "Stage RealUnit balance examples from api repo" in `handbook.yaml`;
+kopiert (dieselben Steps wie bei den Transaktionsbelegen in `handbook.yaml`;
 Zielverzeichnis `docs/handbook/balance/` ist gitignored). Single Source of Truth
 ist das api-Repo. Kommt upstream ein Beispiel hinzu oder weg, failt der Build am
-eigenen `EXPECTED_PDF_COUNT`-Guard des balance-Steps — dann die Zahl in
+eigenen `EXPECTED_BALANCE_COUNT`-Guard — dann die Zahl in
 `handbook.yaml` und die Download-Karten in `#spec-balance` im selben Zug anpassen.
 
 ## Web-Baselines (realunit.app)

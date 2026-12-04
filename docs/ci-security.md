@@ -39,6 +39,28 @@ from credentials and from machines we operate.
   generator) runs only at a pinned commit and in a job without deploy
   credentials; only its output is handed to the deploy job.
 
+## What the workflow guards do not cover
+
+The ref guards in `release.yaml`, `store-metadata.yaml` and `match-renew.yaml`
+are part of the commit they run for. Whoever may push a `v*` tag or a branch
+can also change those guards in that commit, so the guards are no boundary
+against people with tag or branch push rights. They catch a release of the
+wrong commit; they do not replace the repository settings.
+
+These settings are required and are kept by the repository admins:
+
+- A tag ruleset for `refs/tags/v*` that restricts creation, update and
+  deletion, with a bypass list limited to the auto-tag deploy key and the
+  named release maintainers.
+- The `store` environment admits only branch `main` and tags `v*`; the
+  `tagging` environment only `develop`; `handbook-source` and `handbook` only
+  `staging`.
+- The handbook secrets live in the `handbook-source` and `handbook`
+  environments, the store and signing secrets in `store`, the tag key in
+  `tagging`; none as a repository or organization secret.
+- `main` and `develop` stay protected (pull request with review), since the
+  release guard trusts their history.
+
 ## Changing a pin
 
 Move a pinned SHA or version in its own reviewed pull request and name the
