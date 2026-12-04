@@ -724,6 +724,64 @@ void main() {
       expect(peekKycAfterOnboarding(), isTrue);
     });
 
+    testWidgets(
+      're-lock while on the automatic KYC entry restores KYC on top of the '
+      'dashboard without the onboarding marker',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        markKycAfterOnboarding();
+        applyBootNavAction(
+          resolveAfterPinSetup(),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+        final location = effectiveLocation(router.routerDelegate.currentConfiguration);
+        expect(location, '/kyc?entry=onboarding');
+
+        // Backgrounding captures the location, the re-lock shows the PIN gate.
+        final capture = resumeCaptureFor(location);
+        expect(capture, '/kyc');
+        router.go('/verifyPin');
+        await tester.pumpAndSettle();
+
+        applyBootNavAction(
+          resolveAfterRelock(capture),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(matchesOf(router), ['/dashboard', '/kyc']);
+        expect(effectiveLocation(router.routerDelegate.currentConfiguration), '/kyc');
+      },
+    );
+
+    testWidgets('a hard update gate keeps the marker for the later dashboard landing', (
+      tester,
+    ) async {
+      final router = buildRouter();
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      markKycAfterOnboarding();
+      applyBootNavAction(
+        const BootNavGoNamed(AppRoutes.updateRequired),
+        router,
+        onLoadWallet: () {},
+        onClearResume: () {},
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('updateRequired'), findsOneWidget);
+      expect(peekKycAfterOnboarding(), isTrue);
+    });
+
     testWidgets('a restore landing drops the marker without opening KYC', (tester) async {
       final router = buildRouter();
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));

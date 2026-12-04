@@ -58,7 +58,19 @@ final class BootNavStay extends BootNavAction {
 /// should store: gate locations map to null so a nested re-lock — backgrounded
 /// again while the PIN gate is showing — keeps the earlier in-flight capture
 /// instead of clobbering it with the gate.
-String? resumeCaptureFor(String location) => isGateLocation(location) ? null : location;
+///
+/// The post-onboarding KYC marker (`entry=onboarding`, see
+/// `kycOnboardingRouteQuery`) is dropped from the capture: it only belongs to
+/// the entry the app opened by itself. A KYC route restored after a re-lock is
+/// one the user was already working in, so a failing check there shows the
+/// failure page like every other entry instead of closing it silently.
+String? resumeCaptureFor(String location) {
+  if (isGateLocation(location)) return null;
+  final uri = Uri.parse(location);
+  if (!uri.queryParameters.containsKey(kycEntryQueryKey)) return location;
+  final query = Map.of(uri.queryParameters)..remove(kycEntryQueryKey);
+  return Uri(path: uri.path, queryParameters: query.isEmpty ? null : query).toString();
+}
 
 /// Non-gate locations safe to restore after a resume / re-lock: they rebuild
 /// from a bare path (no required `extra`) and sit behind no secondary PIN gate.

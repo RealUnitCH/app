@@ -368,6 +368,17 @@ void main() {
       expect(resumeCaptureFor(''), '');
     });
 
+    // The post-onboarding marker belongs to the automatic entry only: a KYC
+    // route restored after a re-lock is one the user was already working in.
+    test('resumeCaptureFor drops the post-onboarding KYC marker and keeps the rest', () {
+      expect(resumeCaptureFor('/kyc?entry=onboarding'), '/kyc');
+      expect(
+        resumeCaptureFor('/kyc?context=RealunitBuy&entry=onboarding'),
+        '/kyc?context=RealunitBuy',
+      );
+      expect(resumeCaptureFor('/kyc?context=RealunitBuy'), '/kyc?context=RealunitBuy');
+    });
+
     test('a query string does not turn a non-gate into a gate', () {
       expect(isGateLocation('/kyc?context=buy'), isFalse);
     });
