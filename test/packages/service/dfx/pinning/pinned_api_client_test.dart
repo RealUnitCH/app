@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pointycastle/asn1.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
@@ -101,12 +100,40 @@ String _spkiSha256(String pem) {
       .replaceAll('-----BEGIN CERTIFICATE-----', '')
       .replaceAll('-----END CERTIFICATE-----', '')
       .replaceAll(RegExp(r'\s'), '');
-  final certificate = ASN1Parser(base64.decode(body)).nextObject() as ASN1Sequence;
-  final tbs = certificate.elements!.first as ASN1Sequence;
-  // tbsCertificate: [0] version, serial, signature, issuer, validity, subject,
+  final der = base64.decode(body);
+  // Walk the original DER bytes (no re-encoding): Certificate -> tbsCertificate
+  // -> [0] version, serial, signature, issuer, validity, subject,
   // subjectPublicKeyInfo.
-  final spki = tbs.elements![6];
-  return base64.encode(SHA256Digest().process(Uint8List.fromList(spki.encodedBytes!)));
+  final tbs = _derChildren(der, 0).first;
+  final spki = _derChildren(der, tbs.start)[6];
+  return base64.encode(SHA256Digest().process(der.sublist(spki.start, spki.end)));
+}
+
+/// Start and end offsets of the DER elements inside the constructed element
+/// that begins at [offset].
+List<({int start, int end})> _derChildren(Uint8List der, int offset) {
+  final outer = _derHeader(der, offset);
+  final children = <({int start, int end})>[];
+  var position = outer.contentStart;
+  while (position < outer.end) {
+    final child = _derHeader(der, position);
+    children.add((start: position, end: child.end));
+    position = child.end;
+  }
+  return children;
+}
+
+({int contentStart, int end}) _derHeader(Uint8List der, int offset) {
+  var position = offset + 1;
+  var length = der[position++];
+  if (length & 0x80 != 0) {
+    final count = length & 0x7f;
+    length = 0;
+    for (var i = 0; i < count; i++) {
+      length = (length << 8) | der[position++];
+    }
+  }
+  return (contentStart: position, end: position + length);
 }
 
 void main() {
