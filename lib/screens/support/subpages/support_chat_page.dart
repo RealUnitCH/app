@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_support_service.dart';
 import 'package:realunit_wallet/screens/support/cubits/support_chat/support_chat_cubit.dart';
@@ -8,6 +9,7 @@ import 'package:realunit_wallet/screens/support/cubits/support_chat/support_chat
 import 'package:realunit_wallet/screens/support/widgets/support_chat_message_bubble.dart';
 import 'package:realunit_wallet/screens/support/widgets/support_chat_message_input_field.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/routing/routes/support_routes.dart';
 import 'package:realunit_wallet/widgets/image_picker_sheet.dart';
 
 class SupportChatPage extends StatelessWidget {
@@ -49,10 +51,14 @@ class _SupportChatViewState extends State<SupportChatView> {
           if (state is SupportChatLoaded) {
             WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
           }
+          if (state is SupportChatUnknownTicket) {
+            // Only the user's own tickets open here; show that list instead.
+            context.pushReplacementNamed(SupportRoutes.tickets);
+          }
         },
         builder: (context, state) {
           return switch (state) {
-            SupportChatLoading() => const Center(
+            SupportChatLoading() || SupportChatUnknownTicket() => const Center(
               child: CupertinoActivityIndicator(),
             ),
             SupportChatError(:final message) => Center(
