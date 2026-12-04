@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -49,6 +51,23 @@ void main() {
       await cubit.close();
 
       verify(() => walletService.lockCurrentWallet()).called(1);
+    });
+
+    test('close() releases nothing when the unlock failed', () async {
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => throw StateError('unlock failed'));
+      final errors = <Object>[];
+      late SettingsSeedCubit cubit;
+      await runZonedGuarded(() async {
+        cubit = SettingsSeedCubit(appStore, walletService);
+        await Future<void>.delayed(Duration.zero);
+      }, (error, _) => errors.add(error));
+
+      await cubit.close();
+
+      expect(errors.single, isStateError);
+      verifyNever(() => walletService.lockCurrentWallet());
     });
 
     blocTest<SettingsSeedCubit, SettingsSeedState>(

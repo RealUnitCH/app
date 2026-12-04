@@ -43,6 +43,10 @@ class WalletService {
   /// counting against holders that unlocked after the force lock.
   int _droppedHolderReleases = 0;
 
+  /// Number of [forceLockCurrentWallet] calls so far; lets an unlock that
+  /// fails tell whether a force lock already dropped its slot.
+  int _forceLockCount = 0;
+
   /// True while [deleteCurrentWallet] runs; no unlock may start meanwhile.
   bool _deleting = false;
 
@@ -52,17 +56,16 @@ class WalletService {
   /// next post-lock ensure starts a fresh unlock.
   Future<SoftwareWallet>? _unlockInFlight;
 
-  /// Stops the balance sync of a wallet that is being deleted. Optional so
-  /// callers without a sync (tests, tools) can construct the service.
-  final BalanceService? _balanceService;
+  /// Stops the balance sync of a wallet that is being deleted.
+  final BalanceService _balanceService;
 
   WalletService(
     this._bitboxService,
     this._repository,
     this._settingsRepository,
-    this._appStore, {
-    BalanceService? balanceService,
-  }) : _balanceService = balanceService;
+    this._appStore,
+    this._balanceService,
+  );
 
   /// Generates a fresh bip39 mnemonic and returns a [SoftwareWallet] that
   /// is **not yet persisted** — `id` is the `0` sentinel and no row has
@@ -253,19 +256,33 @@ class WalletService {
   /// Owning the lifecycle here — instead of behind a callback wired onto
   /// [AppStore] — keeps the latter as a pure state container.
   ///
-  /// Every call increments [_activeUnlockHolders]; callers must pair with
-  /// exactly one [lockCurrentWallet] in a finally so concurrent sign flows
-  /// don't tear the unlocked state out from under each other.
+  /// Every call that returns normally increments [_activeUnlockHolders];
+  /// callers must pair it with exactly one [lockCurrentWallet] in a finally so
+  /// concurrent sign flows don't tear the unlocked state out from under each
+  /// other. A call that throws gives its slot back before rethrowing, so the
+  /// caller holds nothing and must not call [lockCurrentWallet] for it.
   Future<void> ensureCurrentWalletUnlocked() async {
-    // Checked before the holder is counted, so a refused caller owes no
-    // release.
-    if (_deleting) throw StateError('The wallet is being deleted');
     _activeUnlockHolders++;
+    try {
+      await _unlockForHolder();
+    } catch (_) {
+      if (_activeUnlockHolders > 0) _activeUnlockHolders--;
+      rethrow;
+    }
+  }
+
+  Future<void> _unlockForHolder() async {
     // Tracks whether THIS call's unlock landed in [AppStore.wallet]. When
     // the lock-during-flight invalidates the slot, the write is skipped and
     // arming the post-unlock timer would just point at a [SoftwareViewWallet]
     // — `_lockWalletInPlace` would safely no-op via `is! SoftwareWallet`, so
     // it's dead work, not a correctness bug. Skip the arm in that case.
+    // No unlock may start while the wallet is being deleted; the throw gives
+    // the slot back in [ensureCurrentWalletUnlocked].
+    if (_deleting) throw StateError('The wallet is being deleted');
+    // A force lock during this unlock moves this caller's slot into
+    // [_droppedHolderReleases]; see the catch below.
+    final forceLocksBefore = _forceLockCount;
     var landedInStore = false;
     if (_appStore.wallet is SoftwareViewWallet) {
       // Coalesce overlapping unlocks onto a single in-flight future so we
@@ -281,6 +298,15 @@ class WalletService {
           _appStore.wallet = unlocked;
           landedInStore = true;
         }
+      } catch (_) {
+        // The unlock failed after a force lock had already moved this slot
+        // into [_droppedHolderReleases]. This caller will not release, so
+        // move the slot back; [ensureCurrentWalletUnlocked] then gives it up.
+        if (_forceLockCount != forceLocksBefore && _droppedHolderReleases > 0) {
+          _droppedHolderReleases--;
+          _activeUnlockHolders++;
+        }
+        rethrow;
       } finally {
         // Only the caller that started the unlock clears the slot; later
         // joiners observe the field already nulled and skip the clear.
@@ -327,15 +353,20 @@ class WalletService {
     _lockWalletInPlace();
   }
 
-  /// Drops the in-memory mnemonic now, whatever the number of active holders.
-  /// Used when the app goes to the background, when the wallet is deleted and
-  /// by the 60 s safety net: no sign flow may keep the key resident then.
-  /// Every holder is dropped, a pending unlock is discarded so it cannot write
-  /// the unlocked wallet back, and the post-unlock timer is cancelled. The
-  /// dropped holders' later [lockCurrentWallet] calls are absorbed, so they do
-  /// not lock the wallet under a holder that unlocked after this call; a
-  /// dropped holder that still signs finds the wallet locked and fails.
+  /// Replaces the unlocked wallet held in [AppStore.wallet] with its view
+  /// form now, whatever the number of active holders. Used when the app goes
+  /// to the background, when the wallet is deleted and by the 60 s safety
+  /// net. A pending unlock is discarded so it cannot write the unlocked
+  /// wallet back, and the post-unlock timer is cancelled.
+  ///
+  /// It does not reach copies made before the call: a sign flow that already
+  /// took its credentials from the wallet keeps them until it finishes, and
+  /// the recovery-phrase page keeps the phrase it shows while it is open.
+  /// Holders that unlock afterwards see the locked wallet and unlock again.
+  /// The dropped holders' later [lockCurrentWallet] calls are absorbed, so
+  /// they do not lock the wallet under a holder that unlocked after this call.
   void forceLockCurrentWallet() {
+    _forceLockCount++;
     _droppedHolderReleases += _activeUnlockHolders;
     _activeUnlockHolders = 0;
     _releaseUnlockState();
@@ -371,14 +402,21 @@ class WalletService {
   Future<void> deleteCurrentWallet() async {
     final id = _settingsRepository.currentWalletId!;
     _deleting = true;
+    final syncedAddress = _appStore.isWalletLoaded ? _appStore.primaryAddress : null;
     try {
       // The deleted wallet's balance must not be fetched or stored again.
-      if (_appStore.isWalletLoaded) _balanceService?.stopSync(_appStore.primaryAddress);
+      if (syncedAddress != null) _balanceService.stopSync(syncedAddress);
       // The mnemonic of a wallet that is being deleted must not stay in memory.
       forceLockCurrentWallet();
       // Full purge (seed row + mnemonic key), not an account-only delete — so
       // no recoverable seed survives delete.
-      await _repository.purgeWallet(id);
+      try {
+        await _repository.purgeWallet(id);
+      } catch (_) {
+        // The wallet is still there: keep its balance up to date.
+        if (syncedAddress != null) _balanceService.startSync(syncedAddress);
+        rethrow;
+      }
       await _settingsRepository.removeCurrentWalletId();
     } finally {
       _deleting = false;

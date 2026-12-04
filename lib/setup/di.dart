@@ -193,7 +193,7 @@ void setupServices() {
       getIt<WalletRepository>(),
       getIt<SettingsRepository>(),
       getIt<AppStore>(),
-      balanceService: getIt<BalanceService>(),
+      getIt<BalanceService>(),
     ),
   );
   getIt.registerFactory(
