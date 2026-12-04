@@ -4,15 +4,35 @@ name: Handbook reusable CI/CD
 # Docker Hub, and tells the target server to pull + recreate the container.
 #
 # Caller (handbook-deploy.yaml) provides the PRD parameters (source ref,
-# tag, smoke URL, deploy secrets) so the deploy logic itself lives in
-# exactly one place. handbook-deploy.yaml deploys staging directly to PRD
-# (handbook.realunit.app; that deploy is currently paused, see its header);
-# the former DEV instance is retired. There is no
-# DEV→PRD `needs:` ordering here — the PR check (handbook-build-check.yaml)
-# gates handbook CONTENT (screenshot-assembly, store-listing sync,
-# legal-sync, image build + container smoke) before a change can reach
-# staging; it does not exercise this reusable workflow's deploy WIRING
-# itself (SSH, secrets, server rollout) — see handbook-deploy.yaml header.
+# pinned source commits, tag, smoke URL, deploy secrets) so the deploy logic
+# itself lives in exactly one place. handbook-deploy.yaml deploys staging
+# directly to PRD (handbook.realunit.app; that deploy is currently paused,
+# see its header); the former DEV instance is retired. The PR check
+# (handbook-build-check.yaml) gates handbook CONTENT (screenshot-assembly,
+# store-listing sync, legal-sync, image build + container smoke) before a
+# change can reach staging; it does not exercise this reusable workflow's
+# deploy WIRING itself (SSH, secrets, server rollout) — see
+# handbook-deploy.yaml header.
+#
+# Three jobs, so that code from other repositories never runs next to the
+# deploy credentials:
+#
+#   api-content  Checks out DFXswiss/api at the pinned commit `api_sha`,
+#                runs its mail-preview generator with the handlebars version
+#                locked in scripts/handbook-mail-previews/package-lock.json
+#                (`npm ci --ignore-scripts`), and hands on ONLY the generated
+#                HTML and the committed example PDFs as an artifact. Its only
+#                secret is the read-only checkout key for DFXswiss/api.
+#   image        No secrets. Checks the api-content artifact (regular files,
+#                expected names and counts), stages the RealUnitCH/web
+#                baselines at the pinned commit `web_sha`, builds the image
+#                and hands it on as an artifact together with its SHA-256.
+#   deploy       Holds the registry and server credentials. Runs no
+#                repository code and no third-party action: it verifies the
+#                image archive's SHA-256, loads it, pushes it with the docker
+#                CLI, and triggers the server rollout over SSH.
+#
+# Moving `api_sha` or `web_sha` is a reviewed change to handbook-deploy.yaml.
 #
 # Mirrors the shared SSH-deploy workflow templates from the internal ops repo.
 
@@ -25,6 +45,14 @@ on:
         type: string
       ref:
         description: "Git ref of THIS repo to build the handbook from — staging (the sole deploy source; DEV is retired). Determines the deployed handbook 'Stand'."
+        required: true
+        type: string
+      api_sha:
+        description: "Full 40-character commit SHA of DFXswiss/api to take the mail previews and example PDFs from"
+        required: true
+        type: string
+      web_sha:
+        description: "Full 40-character commit SHA of RealUnitCH/web to take the web e2e baselines from"
         required: true
         type: string
       docker_tag:
@@ -52,8 +80,7 @@ on:
         required: true
 
 # Reusable workflows do NOT inherit `permissions` from the caller — GITHUB_TOKEN
-# scopes are resolved per-workflow. Mirror the `contents: read` floor that both
-# callers set so the reusable behaves identically to the pre-extract setup.
+# scopes are resolved per-workflow.
 permissions:
   contents: read
 
@@ -61,77 +88,92 @@ env:
   DEPLOY_SERVICE: realunit-app-handbook
 
 jobs:
-  build-and-deploy:
-    name: Build and deploy to ${{ inputs.environment }}
+  api-content:
+    name: Mail previews and example PDFs from DFXswiss/api
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # Build the handbook from staging — the only branch that deploys
-          # now (passed by handbook-deploy.yaml as the fixed `staging` ref; the
-          # former develop-triggered DEV/PRD split is retired). This ref
-          # governs the deployed handbook content; the DFXswiss/api checkout
-          # below is a SEPARATE, intentionally develop-pinned source for the
-          # mail previews and does not vary with this input.
-          ref: ${{ inputs.ref }}
+      - name: Require pinned source commits
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+        run: |
+          set -euo pipefail
+          for pair in "api_sha=${API_SHA}" "web_sha=${WEB_SHA}"; do
+            if ! printf '%s\n' "${pair#*=}" | grep -Eq '^[0-9a-f]{40}$'; then
+              echo "::error::${pair%%=*} must be a full 40-character commit SHA (set it in handbook-deploy.yaml)."
+              exit 1
+            fi
+          done
 
-      # RealUnit mail previews are the single source of truth in DFXswiss/api
-      # (scripts/generate-realunit-previews.js). We pull them in at build time
-      # instead of checking them into this repo, so a change to a template or
-      # i18n string in the api repo flows into the handbook image on the next
-      # build without a manual sync PR. A run of handbook-deploy.yaml on
-      # staging in this repo (currently paused, see its header) rebuilds the
-      # image and re-pulls api@develop here — so mail-template changes in
-      # the api repo only flow in after such a run in this repo. There is
-      # NO auto-dispatch from the api repo. The api ref
-      # stays `develop` regardless of the handbook's own deploy branch.
       - name: Require mail-preview source checkout key
         env:
           HANDBOOK_API_CHECKOUT_SSH_KEY: ${{ secrets.HANDBOOK_API_CHECKOUT_SSH_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${HANDBOOK_API_CHECKOUT_SSH_KEY}" ]; then
-            echo "::error::HANDBOOK_API_CHECKOUT_SSH_KEY is empty — set the repo secret (read-only deploy key for the mail-preview source)."
+            echo "::error::HANDBOOK_API_CHECKOUT_SSH_KEY is empty — set the secret (read-only deploy key for the mail-preview source)."
             exit 1
           fi
 
-      - name: Check out DFXswiss/api at develop into _api-checkout/
-        uses: actions/checkout@v4
+      # Only for the lockfile of the generator's runtime dependency.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # RealUnit mail previews are the single source of truth in DFXswiss/api
+      # (scripts/generate-realunit-previews.js). They are generated at build
+      # time from the pinned commit instead of being checked in here.
+      - name: Check out DFXswiss/api at the pinned commit into _api-checkout/
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Cross-org clone: the default GITHUB_TOKEN cannot read DFXswiss/api.
           # HANDBOOK_API_CHECKOUT_SSH_KEY is a read-only deploy key on that repo.
           repository: DFXswiss/api
-          ref: develop
+          ref: ${{ inputs.api_sha }}
           path: _api-checkout
           ssh-key: ${{ secrets.HANDBOOK_API_CHECKOUT_SSH_KEY }}
           persist-credentials: false
 
+      - name: Verify the DFXswiss/api commit
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git -C _api-checkout rev-parse HEAD)"
+          if [ "${HEAD_SHA}" != "${API_SHA}" ]; then
+            echo "::error::_api-checkout is at ${HEAD_SHA}, expected ${API_SHA}."
+            exit 1
+          fi
+
       - name: Set up Node.js for mail-preview generator
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # api repo currently does not pin a node version in package.json#engines
-          # or .nvmrc — its CI workflows use NODE_VERSION='20.x' (see
-          # DFXswiss/api/.github/workflows/api-pr.yaml). Mirror that exact string
-          # so a future api-side bump (e.g. to '22.x') stays a one-place change
-          # to track.
+          # or .nvmrc — its CI workflows use NODE_VERSION='20.x'. Mirror that
+          # exact string so a future api-side bump stays a one-place change.
           node-version: '20.x'
+
+      # The generator only requires 'handlebars' at runtime. It is installed
+      # from this repository's lockfile (exact version and integrity hash),
+      # without install scripts, instead of the api repo's full dependency
+      # tree.
+      - name: Install the locked generator dependency
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/handbook-mail-previews
 
       - name: Generate RealUnit mail previews from api repo
         env:
           API_DIR: _api-checkout
-          HANDLEBARS_PREFIX: _handlebars-only
+          OUT: _api-content
           # Exact expected mail-preview file count: 20 standalone add() mails
-          # + 3 pendingTypes expansions + 1 index = 24. The two recommendation
-          # mails are no longer part of the RealUnit handbook. `-ne` below makes ANY
+          # + 3 pendingTypes expansions + 1 index = 24. `-ne` below makes ANY
           # drift (drop OR addition) fail the build — adding a new mail
-          # upstream therefore requires an explicit edit here, which is the
-          # whole point: a silently-added (or silently-removed) mail must
-          # never reach the handbook image undetected. When you legitimately
-          # add/remove a mail in DFXswiss/api/scripts/generate-realunit-previews.js,
-          # bump this number in the SAME PR as the api-side change-PR (or
-          # its follow-up). The exact count is computed as:
+          # upstream therefore requires an explicit edit here (and a new
+          # api_sha in handbook-deploy.yaml), which is the whole point: a
+          # silently-added (or silently-removed) mail must never reach the
+          # handbook image undetected. The exact count is computed as:
           #   N(standalone add() calls in the generator; the loop template
           #     is not counted here)
           #   + N(pendingTypes entries the for-loop expands)
@@ -140,263 +182,270 @@ jobs:
         run: |
           set -euo pipefail
 
-          # The generator script only requires 'handlebars' at runtime (verified
-          # via `grep require ${API_DIR}/scripts/generate-realunit-previews.js`).
-          # We deliberately AVOID `npm ci` against the api package-lock — that
-          # would install ~2400 packages (5+ min wall-clock) just to run a
-          # single 600-line script. Installing handlebars into an isolated
-          # prefix outside the api tree keeps `_api-checkout/` clean (its
-          # package.json/lockfile must remain untouched so a future
-          # `git status` on the api checkout would still be "clean") and the
-          # NODE_PATH override below makes `require('handlebars')` resolve
-          # against the isolated install.
-          npm install --prefix "./${HANDLEBARS_PREFIX}" --no-save --no-audit --no-fund handlebars
-
-          # Defensive cleanup of any prior staging dir (no-op on ephemeral CI
-          # runners, but matters when this step is reproduced locally — see
-          # docs/handbook/README.md → "E-Mail Previews → Lokal regenerieren").
-          # Without this, a stale html in docs/handbook/mails/ from a previous
-          # run would survive into the build context and end up shipped in the
-          # image even though the upstream generator no longer produces it.
-          rm -rf docs/handbook/mails
-          mkdir -p docs/handbook/mails
-
           # Run the generator. Output goes to ${API_DIR}/scripts/email-previews/realunit/
           # (path baked into the script). We `tee` stdout+stderr into a log so the
-          # next step can grep for the script's own `console.warn` output —
+          # next check can grep for the script's own `console.warn` output —
           # specifically the "[trigger] Missing explanation for ..." warning,
           # which the script emits (NOT throws) when a mail file stem has no
-          # entry in the `triggers` map. The script lives in the api repo and
-          # we cannot upgrade that warning to a throw from here, so the grep
-          # below is our only line of defence against silently shipping the
-          # handbook with mails that have no trigger-explanation card.
-          #
-          # `pipefail` is already on from `set -euo pipefail`, so a non-zero
-          # exit from `node` here fails the step — `tee` does not mask it.
+          # entry in the `triggers` map.
           LOG_FILE="$(mktemp)"
-          NODE_PATH="./${HANDLEBARS_PREFIX}/node_modules" \
+          NODE_PATH="./scripts/handbook-mail-previews/node_modules" \
             node "${API_DIR}/scripts/generate-realunit-previews.js" 2>&1 \
             | tee "${LOG_FILE}"
 
           # Cross-repo coupling check: the generator only warns; we promote it
-          # to an error so the build fails fast. Anchor `^` so a future log
-          # line that happens to contain the substring "[trigger] Missing"
-          # somewhere mid-line does not trip the check.
+          # to an error so the build fails fast.
           if grep -q '^\[trigger\] Missing' "${LOG_FILE}"; then
             echo "::error::Generator emitted a '[trigger] Missing explanation for …' warning — see log above. Add the missing entry to the triggers map in DFXswiss/api/scripts/generate-realunit-previews.js."
             exit 1
           fi
 
-          OUT_DIR="${API_DIR}/scripts/email-previews/realunit"
-
-          # Explicit existence check for OUT_DIR so we emit a friendly
-          # `::error::` annotation pointing at the generator, instead of dying
-          # one line later with a raw bash pipeline-failure trace from
-          # `ls "${OUT_DIR}"/*.html | wc -l | tr -d ' '` when the directory is
-          # missing. The count check below would also catch this, but this
-          # early-exit gives a clearer signal in the CI log.
-          if [ ! -d "${OUT_DIR}" ]; then
-            echo "::error::Generator did not create ${OUT_DIR} — it likely crashed before writing any output. See generator log above."
+          GEN_DIR="${API_DIR}/scripts/email-previews/realunit"
+          if [ ! -d "${GEN_DIR}" ]; then
+            echo "::error::Generator did not create ${GEN_DIR} — it likely crashed before writing any output. See generator log above."
             exit 1
           fi
 
-          # Exact-match check (see EXPECTED_HTML_COUNT comment at env: above).
-          HTML_COUNT=$(ls "${OUT_DIR}"/*.html 2>/dev/null | wc -l | tr -d ' ')
+          HTML_COUNT=$(find "${GEN_DIR}" -maxdepth 1 -type f -name '*.html' | wc -l | tr -d ' ')
           if [ "${HTML_COUNT}" -ne "${EXPECTED_HTML_COUNT}" ]; then
-            echo "::error::Expected exactly ${EXPECTED_HTML_COUNT} mail preview HTML files in ${OUT_DIR}, got ${HTML_COUNT}. If this drift is intentional (mail added/removed upstream), update EXPECTED_HTML_COUNT in this workflow in the same PR."
+            echo "::error::Expected exactly ${EXPECTED_HTML_COUNT} mail preview HTML files in ${GEN_DIR}, got ${HTML_COUNT}. If this drift is intentional (mail added/removed upstream), update EXPECTED_HTML_COUNT in this workflow in the same PR."
             exit 1
           fi
-          if [ ! -s "${OUT_DIR}/00_index.html" ]; then
-            echo "::error::Mail preview index ${OUT_DIR}/00_index.html is missing or empty"
+          if [ ! -s "${GEN_DIR}/00_index.html" ]; then
+            echo "::error::Mail preview index ${GEN_DIR}/00_index.html is missing or empty"
             exit 1
           fi
 
-          # Stage the generated files into docs/handbook/mails/ so the Docker
-          # build context picks them up (Dockerfile.handbook does
+          rm -rf "${OUT}"
+          mkdir -p "${OUT}/mails"
+          find "${GEN_DIR}" -maxdepth 1 -type f -name '*.html' -exec cp {} "${OUT}/mails/" \;
+          echo "Generated ${HTML_COUNT} mail preview files"
+
+      - name: Stage RealUnit receipt and balance examples from api repo
+        env:
+          API_DIR: _api-checkout
+          OUT: _api-content
+        run: |
+          set -euo pipefail
+
+          # These PDFs are already committed in the api repo (rendered by the
+          # api-side example specs), so they are only copied. The image job
+          # checks their names and counts.
+          for pair in "realunit-receipt=receipts" "realunit-statement=balance"; do
+            SRC_DIR="${API_DIR}/docs/examples/${pair%%=*}"
+            if [ ! -d "${SRC_DIR}" ]; then
+              echo "::error::${SRC_DIR} not found in the api checkout — the committed examples are missing upstream."
+              exit 1
+            fi
+            mkdir -p "${OUT}/${pair#*=}"
+            find "${SRC_DIR}" -maxdepth 1 -type f -name '*.pdf' -exec cp {} "${OUT}/${pair#*=}/" \;
+          done
+
+      - name: Upload api content
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: handbook-api-content
+          path: _api-content/
+          if-no-files-found: error
+          retention-days: 1
+
+  image:
+    name: Build handbook image
+    needs: api-content
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    outputs:
+      image_sha256: ${{ steps.save.outputs.image_sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Build the handbook from staging — the only branch that deploys
+          # now (passed by handbook-deploy.yaml as the fixed `staging` ref).
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Download api content
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: handbook-api-content
+          path: ${{ runner.temp }}/api-content
+
+      - name: Stage api content
+        env:
+          SRC: ${{ runner.temp }}/api-content
+          # 24 mail previews (see the api-content job), sixteen example
+          # receipt PDFs (transaction-{confirmation,confirmation-sale,history,
+          # transfer}-{de,en}.pdf, exchange-zchf-{chf,eur}-{de,en}.pdf,
+          # payment-merchant-{de,en,fr,it}.pdf) and two portfolio statements
+          # (vermoegensuebersicht-{de,en}.pdf). `-ne` below fails the build on
+          # ANY drift, so a change upstream requires an explicit bump here.
+          EXPECTED_HTML_COUNT: 24
+          EXPECTED_RECEIPT_COUNT: 16
+          EXPECTED_BALANCE_COUNT: 2
+        run: |
+          set -euo pipefail
+
+          # Only the three directories and regular files with plain names and
+          # the expected extension enter the build context.
+          declare -A COUNT=([mails]=0 [receipts]=0 [balance]=0)
+          while IFS= read -r -d '' ENTRY; do
+            REL="${ENTRY#"${SRC}/"}"
+            if [[ "${REL}" =~ ^(mails|receipts|balance)$ ]] && [ -d "${ENTRY}" ] && [ ! -L "${ENTRY}" ]; then
+              continue
+            fi
+            if [[ "${REL}" =~ ^(mails/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.html|(receipts|balance)/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.pdf)$ ]] \
+              && [ -f "${ENTRY}" ] && [ ! -L "${ENTRY}" ]; then
+              KEY="${REL%%/*}"
+              COUNT[${KEY}]=$(( ${COUNT[${KEY}]} + 1 ))
+              continue
+            fi
+            echo "::error::Unexpected entry in the api content artifact: ${REL}"
+            exit 1
+          done < <(find "${SRC}" -mindepth 1 -print0)
+          for pair in "mails=${EXPECTED_HTML_COUNT}" "receipts=${EXPECTED_RECEIPT_COUNT}" "balance=${EXPECTED_BALANCE_COUNT}"; do
+            DIR="${pair%%=*}"
+            if [ "${COUNT[${DIR}]}" -ne "${pair#*=}" ]; then
+              echo "::error::Expected exactly ${pair#*=} files in ${DIR}/, got ${COUNT[${DIR}]}. If this drift is intentional (example added/removed upstream), update the count in this workflow in the same PR."
+              exit 1
+            fi
+          done
+          if [ ! -s "${SRC}/mails/00_index.html" ]; then
+            echo "::error::Mail preview index 00_index.html is missing or empty"
+            exit 1
+          fi
+
+          # Fresh staging dirs so a stale file from a previous local run
+          # cannot survive into the build context (Dockerfile.handbook does
           # `COPY docs/handbook/ /usr/share/nginx/html/`).
-          cp "${OUT_DIR}"/*.html docs/handbook/mails/
+          for dir in mails receipts balance; do
+            rm -rf "docs/handbook/${dir}"
+            mkdir -p "docs/handbook/${dir}"
+            cp "${SRC}/${dir}/"* "docs/handbook/${dir}/"
+          done
 
-          # nginx has `index index.html` (handbook.nginx.conf line 15) and
-          # `try_files $uri $uri/ =404` (line 82). A request for /mails/ would
-          # therefore look up /mails/index.html and 404 because the generator
-          # names its index `00_index.html` (so it sorts first in a directory
-          # listing). Duplicating the index as `index.html` lets `/mails/`
-          # resolve directly without adding a per-location nginx rule.
+          # nginx has `index index.html` and `try_files $uri $uri/ =404`. The
+          # generator names its index `00_index.html` (so it sorts first), so a
+          # copy as `index.html` lets `/mails/` resolve directly.
           cp docs/handbook/mails/00_index.html docs/handbook/mails/index.html
 
-          # Final verify (visible in CI log so a future regression is grepable).
-          ls -la docs/handbook/mails/ | head -40
-          echo "Generated $(ls docs/handbook/mails/*.html | wc -l | tr -d ' ') mail preview files"
-
-      - name: Stage RealUnit receipt examples from api repo
-        env:
-          API_DIR: _api-checkout
-          # The api repo commits sixteen example receipt PDFs under
-          # docs/examples/realunit-receipt/:
-          # transaction-{confirmation,confirmation-sale,history,transfer}-{de,en}.pdf,
-          # exchange-zchf-{chf,eur}-{de,en}.pdf and
-          # payment-merchant-{de,en,fr,it}.pdf.
-          # `-ne` below fails the build on ANY drift (add OR remove) so a change to
-          # the committed set upstream requires an explicit bump here in the SAME
-          # PR — same guard rationale as EXPECTED_HTML_COUNT above.
-          EXPECTED_PDF_COUNT: 16
-        run: |
-          set -euo pipefail
-
-          # Unlike the mail previews, these PDFs are already committed in the api
-          # repo (rendered from SwissQRService: the eight transaction-*.pdf and
-          # four payment-merchant-*.pdf files by the api-side spec
-          # realunit-receipt-example.spec.ts, and the four exchange-zchf-*.pdf
-          # files by realunit-exchange-receipt-example.spec.ts),
-          # so no generator / npm run is needed here — we only copy them into the
-          # build context. Reuses the same _api-checkout/ from the mail step above.
-          SRC_DIR="${API_DIR}/docs/examples/realunit-receipt"
-          if [ ! -d "${SRC_DIR}" ]; then
-            echo "::error::${SRC_DIR} not found in the api checkout — the committed example receipts are missing upstream (DFXswiss/api docs/examples/realunit-receipt/)."
-            exit 1
-          fi
-
-          PDF_COUNT=$(ls "${SRC_DIR}"/*.pdf 2>/dev/null | wc -l | tr -d ' ')
-          if [ "${PDF_COUNT}" -ne "${EXPECTED_PDF_COUNT}" ]; then
-            echo "::error::Expected exactly ${EXPECTED_PDF_COUNT} receipt PDFs in ${SRC_DIR}, got ${PDF_COUNT}. If this drift is intentional (example added/removed upstream), update EXPECTED_PDF_COUNT in this workflow in the same PR."
-            exit 1
-          fi
-
-          # Fresh staging dir (defensive, mirrors the mail step) so a stale PDF
-          # from a previous local run cannot survive into the build context.
-          rm -rf docs/handbook/receipts
-          mkdir -p docs/handbook/receipts
-          cp "${SRC_DIR}"/*.pdf docs/handbook/receipts/
-
-          ls -la docs/handbook/receipts/ | head -20
-          echo "Staged $(ls docs/handbook/receipts/*.pdf | wc -l | tr -d ' ') receipt example PDFs"
-
-      - name: Stage RealUnit balance examples from api repo
-        env:
-          API_DIR: _api-checkout
-          # The api repo commits two example portfolio-statement (Vermögensübersicht)
-          # PDFs under docs/examples/realunit-statement/: vermoegensuebersicht-{de,en}.pdf.
-          # `-ne` below fails the build on ANY drift (add OR remove) so a change to
-          # the committed set upstream requires an explicit bump here in the SAME
-          # PR — same guard rationale as the receipt step above.
-          EXPECTED_PDF_COUNT: 2
-        run: |
-          set -euo pipefail
-
-          # Like the receipt examples, these PDFs are already committed in the api
-          # repo (rendered by BalancePdfService via the api-side spec
-          # realunit-statement-example.spec.ts), so no generator / npm run is needed
-          # here — we only copy them into the build context. Reuses the same
-          # _api-checkout/ from the mail step above. NOTE the SEPARATE dest dir
-          # (docs/handbook/balance/, not receipts/) so the receipt step's
-          # `rm -rf docs/handbook/receipts` cannot wipe these, and vice versa.
-          SRC_DIR="${API_DIR}/docs/examples/realunit-statement"
-          if [ ! -d "${SRC_DIR}" ]; then
-            echo "::error::${SRC_DIR} not found in the api checkout — the committed example balance statements are missing upstream (DFXswiss/api docs/examples/realunit-statement/)."
-            exit 1
-          fi
-
-          PDF_COUNT=$(ls "${SRC_DIR}"/*.pdf 2>/dev/null | wc -l | tr -d ' ')
-          if [ "${PDF_COUNT}" -ne "${EXPECTED_PDF_COUNT}" ]; then
-            echo "::error::Expected exactly ${EXPECTED_PDF_COUNT} balance PDFs in ${SRC_DIR}, got ${PDF_COUNT}. If this drift is intentional (example added/removed upstream), update EXPECTED_PDF_COUNT in this workflow in the same PR."
-            exit 1
-          fi
-
-          # Fresh staging dir (defensive, mirrors the receipt step) so a stale PDF
-          # from a previous local run cannot survive into the build context.
-          rm -rf docs/handbook/balance
-          mkdir -p docs/handbook/balance
-          cp "${SRC_DIR}"/*.pdf docs/handbook/balance/
-
-          ls -la docs/handbook/balance/ | head -20
-          echo "Staged $(ls docs/handbook/balance/*.pdf | wc -l | tr -d ' ') balance example PDFs"
+          for dir in mails receipts balance; do
+            echo "Staged $(find "docs/handbook/${dir}" -type f | wc -l | tr -d ' ') files in docs/handbook/${dir}/"
+          done
 
       # RealUnit web e2e visual baselines are the single source of truth in
       # RealUnitCH/web (tests/__screenshots__/), committed there and enforced by
-      # that repo's Playwright visual-regression CI. Like the api mail/receipt/
-      # balance artifacts above, we pull them in at build time instead of
-      # committing them here, so a re-accepted web baseline flows into the
-      # handbook image on the next build without a manual sync PR. The web ref
-      # stays `develop` regardless of the handbook's single deploy branch
-      # (`staging`) — mirroring the api@develop pin above: develop is
-      # RealUnitCH/web's integration branch, i.e. the latest accepted baselines.
-      # RealUnitCH/web is a PUBLIC repo, so the runner's default GITHUB_TOKEN is
-      # enough to clone it (no cross-repo PAT). If it is ever flipped to private,
-      # this checkout starts failing with HTTP 404; the fix is then a PAT secret
-      # wired through as `token:` here (and through the secrets: block of this
-      # reusable workflow + the handbook-deploy.yaml caller).
-      - name: Check out RealUnitCH/web at develop into _web-checkout/
-        uses: actions/checkout@v4
+      # that repo's Playwright visual-regression CI. They are taken from the
+      # pinned commit `web_sha`. RealUnitCH/web is a PUBLIC repo, so the
+      # runner's default GITHUB_TOKEN is enough to clone it.
+      - name: Check out RealUnitCH/web at the pinned commit into _web-checkout/
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: RealUnitCH/web
-          ref: develop
+          ref: ${{ inputs.web_sha }}
           path: _web-checkout
+          persist-credentials: false
 
       - name: Stage web e2e baselines from web repo
         env:
           WEB_DIR: _web-checkout
+          WEB_SHA: ${{ inputs.web_sha }}
         run: |
           set -euo pipefail
 
-          # Already committed in the web repo (generated by its Playwright visual
-          # suite in the pinned Linux container), so no generator / npm run is
-          # needed here — we only copy them into the build context. SEPARATE dest
-          # dir (docs/handbook/web/, not the api dirs) so the other staging steps'
-          # `rm -rf` cannot wipe these, and vice versa.
-          # The handbook cards name every expected PNG. A new or removed baseline
-          # is a card edit in docs/handbook/de/index.html, not a change here.
+          HEAD_SHA="$(git -C "${WEB_DIR}" rev-parse HEAD)"
+          if [ "${HEAD_SHA}" != "${WEB_SHA}" ]; then
+            echo "::error::${WEB_DIR} is at ${HEAD_SHA}, expected ${WEB_SHA}."
+            exit 1
+          fi
+
+          # Already committed in the web repo, so they are only copied.
+          # The handbook cards name every expected PNG. A new or removed
+          # baseline is a card edit in docs/handbook/de/index.html.
           SRC_DIR="${WEB_DIR}/tests/__screenshots__"
           scripts/check-web-baselines.sh "${SRC_DIR}" docs/handbook/de/index.html
 
-          # Fresh staging dir (defensive, mirrors the api steps) so a stale PNG
-          # from a previous local run cannot survive into the build context.
-          # `cp -R …/.` preserves the three viewport subdirs so the handbook
+          # `cp -R …/.` preserves the viewport subdirs so the handbook
           # <img> paths (../web/<project>/<name>.png) resolve.
           rm -rf docs/handbook/web
           mkdir -p docs/handbook/web
           cp -R "${SRC_DIR}"/. docs/handbook/web/
 
-          find docs/handbook/web -type f -name '*.png' | sort
           echo "Staged $(find docs/handbook/web -type f -name '*.png' | wc -l | tr -d ' ') web baseline PNGs"
 
-      # Cleanup runs even when the generator step above (or any other step
-      # between staging and `docker build`) fails. Without `if: always()`, a
-      # crash mid-pipeline would leave _api-checkout/ + _handlebars-only/ +
-      # _web-checkout/ in the workspace, and the subsequent `docker build`
-      # (context: .) would ship them to BuildKit — bloating the build context
-      # with ~hundreds of MB of api/web source the image does not need
-      # (Dockerfile only `COPY docs/handbook/`, so the files would not enter the
-      # image itself, but they'd still slow every cached/uncached build).
-      - name: Drop api + web checkouts + handlebars install from build context
+      # Keeps the web checkout out of the docker build context.
+      - name: Drop web checkout from build context
         if: always()
+        run: rm -rf ./_web-checkout
+
+      # No push and no Actions cache: the image leaves this job only as the
+      # archive below.
+      - name: Build handbook image
         env:
-          API_DIR: _api-checkout
-          HANDLEBARS_PREFIX: _handlebars-only
-          WEB_DIR: _web-checkout
+          DOCKER_TAG: ${{ inputs.docker_tag }}
+        run: docker build --platform linux/arm64 -f Dockerfile.handbook -t "${DOCKER_TAG}" .
+
+      - name: Save handbook image
+        id: save
+        env:
+          DOCKER_TAG: ${{ inputs.docker_tag }}
         run: |
           set -euo pipefail
-          rm -rf "./${API_DIR}" "./${HANDLEBARS_PREFIX}" "./${WEB_DIR}"
+          mkdir -p "${RUNNER_TEMP}/handbook-image"
+          docker save -o "${RUNNER_TEMP}/handbook-image/handbook-image.tar" "${DOCKER_TAG}"
+          SUM="$(sha256sum "${RUNNER_TEMP}/handbook-image/handbook-image.tar" | cut -d' ' -f1)"
+          echo "image_sha256=${SUM}" >> "$GITHUB_OUTPUT"
+          echo "Image archive SHA-256: ${SUM}"
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      - name: Upload handbook image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          name: handbook-image
+          path: ${{ runner.temp }}/handbook-image/handbook-image.tar
+          if-no-files-found: error
+          retention-days: 1
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Build and push handbook image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Download handbook image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          context: .
-          file: Dockerfile.handbook
-          push: true
-          tags: ${{ inputs.docker_tag }}
-          platforms: linux/arm64
-          # No Actions cache: this job pushes the production image with the
-          # registry and deploy credentials in reach, so it builds from
-          # scratch instead of restoring layers another run could have written.
+          name: handbook-image
+          path: ${{ runner.temp }}/handbook-image
+
+      - name: Verify and load handbook image
+        env:
+          DOCKER_TAG: ${{ inputs.docker_tag }}
+          IMAGE_SHA256: ${{ needs.image.outputs.image_sha256 }}
+        run: |
+          set -euo pipefail
+          ARCHIVE="${RUNNER_TEMP}/handbook-image/handbook-image.tar"
+          if ! printf '%s\n' "${IMAGE_SHA256}" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::The image job reported no image checksum."
+            exit 1
+          fi
+          echo "${IMAGE_SHA256}  ${ARCHIVE}" | sha256sum -c -
+          docker load -i "${ARCHIVE}"
+          ARCH="$(docker image inspect --format '{{.Architecture}}' "${DOCKER_TAG}")"
+          if [ "${ARCH}" != "arm64" ]; then
+            echo "::error::Loaded image ${DOCKER_TAG} is ${ARCH}, expected arm64."
+            exit 1
+          fi
+
+      - name: Push handbook image
+        env:
+          DOCKER_TAG: ${{ inputs.docker_tag }}
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${DOCKER_PASSWORD}" | docker login --username "${DOCKER_USERNAME}" --password-stdin
+          docker push "${DOCKER_TAG}"
+          docker logout
 
       - name: Install cloudflared
         env:
@@ -404,46 +453,41 @@ jobs:
           CLOUDFLARED_SHA256: "2561391ee9abdc828afcc52f5ac314b6551a9a6a31ff59cbc64efc63aec04615"
         run: |
           set -euo pipefail
-          curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-arm64" -o /usr/local/bin/cloudflared
-          echo "${CLOUDFLARED_SHA256}  /usr/local/bin/cloudflared" | sha256sum -c -
-          chmod +x /usr/local/bin/cloudflared
+          curl -fsSL "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-arm64" -o "${RUNNER_TEMP}/cloudflared"
+          echo "${CLOUDFLARED_SHA256}  ${RUNNER_TEMP}/cloudflared" | sha256sum -c -
+          sudo install -m 0755 "${RUNNER_TEMP}/cloudflared" /usr/local/bin/cloudflared
 
       # Deploy via SSH through Cloudflare Tunnel. The `IdentitiesOnly=yes`
       # and `IdentityAgent=none` options pin SSH to ONLY the explicit
       # `deploy_key` and disable ssh-agent lookup — without them,
       # OpenSSH probes default keys + agent identities first and may
-      # exhaust the server's MaxAuthTries before reaching deploy_key,
-      # producing intermittent "Permission denied … Too many
-      # authentication failures" on otherwise-healthy runs (root cause
-      # for the apparent smoke-test flakiness originally tracked in
-      # #487, now closed).
+      # exhaust the server's MaxAuthTries before reaching deploy_key.
+      # The server keeps the handbook access file outside the image and
+      # mounts it into the container (see handbook.nginx.conf).
       - name: Deploy to server
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          echo "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy_key \
             -o IdentitiesOnly=yes \
             -o IdentityAgent=none \
-            -o ProxyCommand="cloudflared access ssh --hostname ${{ secrets.DEPLOY_HOST }}" \
-            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "${{ env.DEPLOY_SERVICE }}"
+            -o ProxyCommand="cloudflared access ssh --hostname ${DEPLOY_HOST}" \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "${DEPLOY_SERVICE}"
+          rm -f ~/.ssh/deploy_key
 
       # Post-deploy smoke test: poll the public endpoint until the nginx
-      # container answers 200, or give up. Without this step a "green"
-      # deploy can lie — a misconfigured nginx leaves the container
-      # Up-but-unresponsive while the workflow reports success. Failing
-      # this step blocks the auto-release PR from collecting a green
-      # check and surfaces the regression in CI. Mirrors the pattern
-      # from zkcoins/server `deploy-dev.yaml`.
-      #
-      # Callers point smoke_url at the unauthenticated /healthz endpoint
-      # so the test stays trivial (200 without password) — handbook
-      # content itself sits behind Basic Auth and the credentials must
-      # never land in this public workflow file. The handbook nginx
-      # config keeps /healthz outside auth_basic specifically for this.
+      # container answers 200, or give up. Callers point smoke_url at the
+      # unauthenticated /healthz endpoint; handbook content itself sits
+      # behind Basic Auth.
       - name: Smoke test public endpoint
         env:
           SMOKE_URL: ${{ inputs.smoke_url }}

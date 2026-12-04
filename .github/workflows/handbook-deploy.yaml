@@ -24,10 +24,15 @@ name: Handbook CI/CD
 # are replaced: the `if: false` below keeps even a manual dispatch from
 # deploying, and the automatic deploy on every push to `staging` is gone.
 # Restore `if: github.ref_name == 'staging'` and the
-# `push: branches: [staging]` trigger only together with the new target,
-# the new credentials in a protected environment, and a build that no
-# longer runs the mail-preview generator (code from another repository) in
-# the same job as those credentials.
+# `push: branches: [staging]` trigger only together with the new target and
+# the new credentials in a protected environment. The reusable workflow runs
+# the mail-preview generator (code from another repository) in a job without
+# deploy credentials, at the pinned commit `api_sha` below.
+#
+# `api_sha` and `web_sha` pin the DFXswiss/api and RealUnitCH/web commits the
+# handbook content is taken from. Moving either is a reviewed change to this
+# file. `api_sha` is empty until a reviewed DFXswiss/api commit is set; the
+# build fails until then.
 
 on:
   workflow_dispatch:
@@ -54,6 +59,8 @@ jobs:
     with:
       environment: PRD
       ref: staging
+      api_sha: ""
+      web_sha: 54bf0992a050e9ab21b5a0139ad304b2d065a9fd
       docker_tag: dfxswiss/realunit-app-handbook:latest
       smoke_url: https://handbook.realunit.app/healthz
     secrets:
