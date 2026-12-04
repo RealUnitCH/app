@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 class _MockWalletRepository extends Mock implements WalletRepository {}
@@ -302,7 +303,7 @@ void main() {
       test('restoreWallet throws and writes nothing', () async {
         await expectLater(
           () => service.restoreWallet('Restored', _testMnemonic),
-          throwsA(isA<StateError>()),
+          throwsA(isA<WalletAlreadyExistsException>()),
         );
         verifyNever(() => repo.createWallet(any(), any(), any(), any()));
         verifyNever(() => settings.saveCurrentWalletId(any()));
@@ -313,7 +314,7 @@ void main() {
 
         await expectLater(
           () => service.commitGeneratedWallet(draft),
-          throwsA(isA<StateError>()),
+          throwsA(isA<WalletAlreadyExistsException>()),
         );
         verifyNever(() => repo.createWallet(any(), any(), any(), any()));
       });
@@ -321,7 +322,7 @@ void main() {
       test('createInitialBitboxWallet throws before it talks to the device', () async {
         await expectLater(
           () => service.createInitialBitboxWallet('Hardware'),
-          throwsA(isA<StateError>()),
+          throwsA(isA<WalletAlreadyExistsException>()),
         );
         verifyNever(() => bitbox.getEthAddress());
         verifyNever(() => repo.createViewWallet(any(), any(), any()));

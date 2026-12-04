@@ -6,6 +6,7 @@ import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:web3dart/web3dart.dart';
 
@@ -70,7 +71,7 @@ class WalletService {
   /// wallet) — surfaced via [assert] in dev and tolerated in release by
   /// re-using the draft's seed.
   ///
-  /// Throws a [StateError] and writes nothing while a current wallet exists:
+  /// Throws a [WalletAlreadyExistsException] and writes nothing while a current wallet exists:
   /// a new wallet is only set up after the existing one was removed.
   Future<SoftwareWallet> commitGeneratedWallet(SoftwareWallet draft) async {
     assert(draft.id == 0,
@@ -80,11 +81,9 @@ class WalletService {
     return _persistSoftwareWallet(draft.name, draft.seed);
   }
 
-  /// Throws a [StateError] while a current wallet exists.
+  /// Throws a [WalletAlreadyExistsException] while a current wallet exists.
   void _ensureNoCurrentWallet() {
-    if (hasWallet()) {
-      throw StateError('A wallet is already set up on this device');
-    }
+    if (hasWallet()) throw const WalletAlreadyExistsException();
   }
 
   /// Generate-and-commit convenience for callers that persist immediately
@@ -98,7 +97,7 @@ class WalletService {
   }
 
   /// [createBitboxWallet] for the first wallet of the app (the pairing on the
-  /// welcome screen). Throws a [StateError] and does not talk to the device
+  /// welcome screen). Throws a [WalletAlreadyExistsException] and does not talk to the device
   /// while a current wallet exists.
   Future<BitboxWallet> createInitialBitboxWallet(String name) async {
     _ensureNoCurrentWallet();
@@ -178,7 +177,7 @@ class WalletService {
   /// behind. Deferring would not help: the seed is already known and the
   /// user expects to land on the dashboard on `restore` success.
   ///
-  /// Throws a [StateError] and writes nothing while a current wallet exists.
+  /// Throws a [WalletAlreadyExistsException] and writes nothing while a current wallet exists.
   Future<SoftwareWallet> restoreWallet(String name, String seed) async {
     _ensureNoCurrentWallet();
     final wallet = await _persistSoftwareWallet(name, seed);

@@ -7,6 +7,7 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/utils/device_info.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 part 'connect_bitbox_state.dart';
@@ -196,6 +197,12 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
         return;
       }
       await _acquireWalletAndConnect();
+    } on WalletAlreadyExistsException catch (e) {
+      // The host takes over the stored wallet; pairing again cannot succeed.
+      developer.log(e.toString(), name: '$ConnectBitboxCubit');
+      _releasePendingInit();
+      if (isClosed) return;
+      emit(BitboxNotConnected());
     } catch (e) {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       _releasePendingInit();
@@ -254,6 +261,10 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
       if (isClosed) return;
       emit(BitboxPairing(currentState.device));
       await _acquireWalletAndConnect();
+    } on WalletAlreadyExistsException catch (e) {
+      developer.log(e.toString(), name: '$ConnectBitboxCubit');
+      if (isClosed) return;
+      emit(BitboxNotConnected());
     } catch (e) {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       if (isClosed) return;
