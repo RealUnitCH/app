@@ -1,3 +1,5 @@
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/zchf_transfers_dto.dart';
+
 class Eip7702DelegationDto {
   final String delegate;
   final String delegator;
@@ -57,15 +59,21 @@ class Eip7702ConfirmDto {
   final Eip7702DelegationDto delegation;
   final Eip7702AuthorizationDto authorization;
 
+  /// The ZCHF transfers the signed delegation allows, sent back unchanged.
+  final ZchfTransfersDto? transfers;
+
   Eip7702ConfirmDto({
     required this.delegation,
     required this.authorization,
+    this.transfers,
   });
 
   Map<String, dynamic> toJson() {
+    final transfers = this.transfers;
     return {
       'delegation': delegation.toJson(),
       'authorization': authorization.toJson(),
+      if (transfers != null) 'transfers': transfers.toJson(),
     };
   }
 }

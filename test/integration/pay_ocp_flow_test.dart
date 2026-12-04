@@ -66,8 +66,7 @@ const _swapPath = '/v1/realunit/swap';
 const _payConfirmPath = '/v1/realunit/pay/99/confirm';
 const _payStatusPath = '/v1/realunit/pay/pl_realunit_ocp_1eur/status';
 
-const _testPrivateKeyHex =
-    'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701b5e12680e612';
+const _testPrivateKeyHex = 'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701b5e12680e612';
 final _softwareKey = EthPrivateKey.fromHex(_testPrivateKeyHex);
 
 Map<String, dynamic> _delegationJson() => {
@@ -88,8 +87,7 @@ Map<String, dynamic> _delegationJson() => {
   'message': {
     'delegate': '0x1111111111111111111111111111111111111111',
     'delegator': _softwareKey.address.hexEip55.toLowerCase(),
-    'authority':
-        '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+    'authority': '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
     'caveats': <dynamic>[],
     'salt': 1,
   },
@@ -112,6 +110,17 @@ Map<String, dynamic> _delegationJsonForOneShare() {
     },
   ];
   json['message'] = message;
+  // The transfers of the `boundPayWrapperAmount1` vector: the 0.95 ZCHF bill and the 0.10 ZCHF rest.
+  json['transfers'] = {
+    'payout': {
+      'recipient': '0x3333333333333333333333333333333333333333',
+      'amountWei': '950000000000000000',
+    },
+    'fee': {
+      'recipient': '0x1111111111111111111111111111111111111111',
+      'amountWei': '100000000000000000',
+    },
+  };
   return json;
 }
 
@@ -123,26 +132,7 @@ String _oneShareSellWrapper() {
             ).readAsStringSync(),
           )
           as Map<String, dynamic>;
-  final amountTwo = _hexBytes(decoded['sellWrapperAmount2'] as String);
-  final amountHundred = _hexBytes(decoded['sellWrapperAmount100'] as String);
-  if (amountTwo.length != amountHundred.length) {
-    throw StateError('sell wrapper vectors differ in length');
-  }
-  var amountIndex = -1;
-  for (var i = 0; i < amountTwo.length; i++) {
-    if (amountTwo[i] == amountHundred[i]) {
-      continue;
-    }
-    if (amountIndex != -1) {
-      throw StateError('sell wrapper amount is not a single byte');
-    }
-    amountIndex = i;
-  }
-  if (amountIndex < 0 || amountTwo[amountIndex] != 2 || amountHundred[amountIndex] != 100) {
-    throw StateError('sell wrapper amount byte is not 2 versus 100');
-  }
-  amountTwo[amountIndex] = 1;
-  return _hex(amountTwo);
+  return decoded['boundPayWrapperAmount1'] as String;
 }
 
 String _timestampTerms(DateTime now) {
@@ -154,18 +144,6 @@ String _timestampTerms(DateTime now) {
     value >>= 8;
   }
   return _hex(bytes);
-}
-
-Uint8List _hexBytes(String hex) {
-  final body = hex.startsWith('0x') ? hex.substring(2) : hex;
-  if (body.length.isOdd) {
-    throw StateError('hex length is odd');
-  }
-  final bytes = Uint8List(body.length ~/ 2);
-  for (var i = 0; i < bytes.length; i++) {
-    bytes[i] = int.parse(body.substring(i * 2, i * 2 + 2), radix: 16);
-  }
-  return bytes;
 }
 
 String _hex(Uint8List bytes) {
@@ -180,9 +158,7 @@ Map<String, dynamic> _lnurlpJson() => {
   'requestedAmount': {'asset': 'EUR', 'amount': 1},
   'quote': {
     'id': 'plq_1eur',
-    'expiration': DateTime.now()
-        .add(const Duration(minutes: 5))
-        .toIso8601String(),
+    'expiration': DateTime.now().add(const Duration(minutes: 5)).toIso8601String(),
   },
   'transferAmounts': [
     {
@@ -294,6 +270,7 @@ void main() {
           expect(state.zchfAmount, 0.95);
           expect(state.swap.amount, 1);
           expect(state.swap.estimatedAmount, 1.05);
+          expect(state.swap.billZchf, 0.95);
           expect(state.swap.id, 99);
           expect(state.swap.ethereumTransactionFeeChf, 0.05);
           expect(state.swap.ethereumTransactionFeeRealu, 0.01234567);
@@ -301,6 +278,7 @@ void main() {
           expect(swapBody, isNotNull);
           expect(swapBody!['targetAmount'], 0.95);
           expect(swapBody!.containsKey('amount'), isFalse);
+          expect(swapBody!['boundTransfers'], isTrue);
 
           await cubit.close();
         },
@@ -406,6 +384,7 @@ void main() {
                 requiredGasEth: 0.01,
                 isValid: true,
                 eip7702: Eip7702Data.fromJson(_delegationJsonForOneShare()),
+                billZchf: 0.95,
               ),
             );
             cubit.start();

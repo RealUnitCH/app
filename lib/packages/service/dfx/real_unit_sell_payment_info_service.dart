@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:realunit_wallet/packages/config/api_config.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
@@ -22,15 +23,12 @@ import 'package:realunit_wallet/styles/currency.dart';
 class RealUnitSellPaymentInfoService extends DFXAuthService {
   static const _sellPaymentInfoPath = '/v1/realunit/sell';
   static String _confirmPaymentPath(int id) => '/v1/realunit/sell/$id/confirm';
-  static String _unsignedTxsPath(int id) =>
-      '/v1/realunit/sell/$id/unsigned-transactions';
+  static String _unsignedTxsPath(int id) => '/v1/realunit/sell/$id/unsigned-transactions';
   static String _broadcastPath(int id) => '/v1/realunit/sell/$id/broadcast';
 
   // MetaMask Delegation Framework v1.3.0, CREATE2 — identical on all EVM chains
-  static const _metaMaskDelegatorAddress =
-      '0x63c0c19a282a1b52b07dd5a65b58948a07dae32b';
-  static const _delegationManagerAddress =
-      '0xdb9b1e94b5b69df7e401ddbede43491141047db3';
+  static const _metaMaskDelegatorAddress = '0x63c0c19a282a1b52b07dd5a65b58948a07dae32b';
+  static const _delegationManagerAddress = '0xdb9b1e94b5b69df7e401ddbede43491141047db3';
 
   final DelegationSigner _signer;
 
@@ -119,11 +117,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     await walletService.ensureCurrentWalletUnlocked();
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
-      _validateEip7702Data(
-        paymentInfo.eip7702,
-        credentials.address.hexEip55,
-        paymentInfo.amount,
-      );
+      _validateEip7702Data(paymentInfo, credentials.address.hexEip55);
 
       final delegationSignature = await _signer.signDelegation(
         credentials: credentials,
@@ -152,6 +146,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
               s: '0x${authorizationSignature.s.toRadixString(16).padLeft(64, '0')}',
               yParity: authorizationSignature.yParity,
             ),
+            transfers: paymentInfo.eip7702.transfers,
           ),
         ),
       );
@@ -228,8 +223,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
         httpStatusCode: response.statusCode,
       );
       // 409 "already confirmed": an earlier confirm landed but its response was lost.
-      if (error.statusCode == 409 &&
-          error.message.toLowerCase().contains('already confirmed')) {
+      if (error.statusCode == 409 && error.message.toLowerCase().contains('already confirmed')) {
         throw AlreadyConfirmedException(
           statusCode: error.statusCode,
           code: error.code,
@@ -240,11 +234,9 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     }
   }
 
-  void _validateEip7702Data(
-    Eip7702Data data,
-    String walletAddress,
-    int userAmount,
-  ) {
+  void _validateEip7702Data(SellPaymentInfo paymentInfo, String walletAddress) {
+    final Eip7702Data data = paymentInfo.eip7702;
+    final userAmount = paymentInfo.amount;
     final expectedChainId = appStore.apiConfig.asset.chainId;
 
     // Pin signed contract addresses against known constants
@@ -253,14 +245,12 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
         'EIP-7702 delegator address does not match expected MetaMask Delegator contract',
       );
     }
-    if (data.delegationManagerAddress.toLowerCase() !=
-        _delegationManagerAddress) {
+    if (data.delegationManagerAddress.toLowerCase() != _delegationManagerAddress) {
       throw Exception(
         'EIP-7702 delegation manager address does not match expected contract',
       );
     }
-    if (data.domain.verifyingContract.toLowerCase() !=
-        _delegationManagerAddress) {
+    if (data.domain.verifyingContract.toLowerCase() != _delegationManagerAddress) {
       throw Exception(
         'EIP-7702 verifying contract does not match expected DelegationManager',
       );
@@ -285,32 +275,38 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     }
 
     // Cross-check signed delegate against response metadata
-    if (data.message.delegate.toLowerCase() !=
-        data.relayerAddress.toLowerCase()) {
+    if (data.message.delegate.toLowerCase() != data.relayerAddress.toLowerCase()) {
       throw Exception(
         'EIP-7702 message delegate does not match relayer address',
       );
     }
 
     // Validate unsigned metadata for consistency
-    if (data.tokenAddress.toLowerCase() !=
-        appStore.apiConfig.asset.address.toLowerCase()) {
+    if (data.tokenAddress.toLowerCase() != appStore.apiConfig.asset.address.toLowerCase()) {
       throw Exception('EIP-7702 token address does not match RealUnit token');
     }
     final expectedWei =
-        BigInt.from(userAmount) *
-        BigInt.from(10).pow(appStore.apiConfig.asset.decimals);
+        BigInt.from(userAmount) * BigInt.from(10).pow(appStore.apiConfig.asset.decimals);
     final actualWei = BigInt.tryParse(data.amountWei);
     if (actualWei == null || actualWei != expectedWei) {
       throw Exception(
         'EIP-7702 amount mismatch: expected $expectedWei, got ${data.amountWei}',
       );
     }
+    checkSellZchfTransfers(
+      transfers: data.transfers,
+      depositAddress: paymentInfo.depositAddress,
+      relayerAddress: data.relayerAddress,
+      zchfAmount: paymentInfo.zchfAmount,
+      feeChf: paymentInfo.ethereumTransactionFeeChf,
+    );
     checkDelegationCaveats(
       caveats: DelegationCaveatDto.listFrom(data.message.caveats),
       kind: DelegationCaveatKind.brokerbotSell,
       tokenAddress: data.tokenAddress,
       amountWei: expectedWei,
+      transfers: data.transfers,
+      salt: data.message.salt,
       testnet: appStore.apiConfig.networkMode.isTestnet,
     );
   }

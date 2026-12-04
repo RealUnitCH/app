@@ -89,24 +89,36 @@ Map<String, dynamic> _delegationJson({
     'delegate': '0x1111111111111111111111111111111111111111',
     'delegator': delegator ?? _privKey.address.hexEip55.toLowerCase(),
     'authority': '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-    'caveats': _sellCaveats('sellWrapperAmount2'),
+    'caveats': _sellCaveats('boundPayWrapperAmount2'),
     'salt': 1,
   },
   'tokenAddress': '0x553C7f9C780316FC1D34b8e14ac2465Ab22a090B',
   'amountWei': amountWei,
   'depositAddress': '',
+  'transfers': {
+    'payout': {'recipient': _paymentDeposit, 'amountWei': '2000000000000000000'},
+    'fee': {
+      'recipient': '0x1111111111111111111111111111111111111111',
+      'amountWei': '400000000000000000',
+    },
+  },
 };
 
-SwapPaymentInfo _swap({Eip7702Data? eip7702, double amount = 2}) => SwapPaymentInfo(
-  id: 99,
-  amount: amount,
-  estimatedAmount: 2.4,
-  targetAsset: 'ZCHF',
-  ethBalance: 0,
-  requiredGasEth: 0.01,
-  isValid: true,
-  eip7702: eip7702,
-);
+// The payment deposit address and bill of the `boundPayWrapperAmount2` vector.
+const _paymentDeposit = '0x3333333333333333333333333333333333333333';
+
+SwapPaymentInfo _swap({Eip7702Data? eip7702, double amount = 2, double? billZchf = 2}) =>
+    SwapPaymentInfo(
+      id: 99,
+      amount: amount,
+      estimatedAmount: 2.4,
+      targetAsset: 'ZCHF',
+      ethBalance: 0,
+      requiredGasEth: 0.01,
+      isValid: true,
+      eip7702: eip7702,
+      billZchf: billZchf,
+    );
 
 void main() {
   late _MockAppStore appStore;
@@ -169,6 +181,8 @@ void main() {
         (body!['eip7702'] as Map<String, dynamic>)['authorization'] as Map<String, dynamic>;
     expect(delegation['signature'], startsWith('0x'));
     expect(authorization['yParity'], isA<int>());
+    // The signed transfers go back unchanged.
+    expect((body!['eip7702'] as Map<String, dynamic>)['transfers'], _delegationJson()['transfers']);
     verify(() => walletService.lockCurrentWallet()).called(1);
   });
 
@@ -192,7 +206,11 @@ void main() {
           quoteId: 'quote_xyz',
         ),
         throwsA(
-          isA<PayConfirmNotSubmittedException>().having((e) => e.message, 'message', contains(reason)),
+          isA<PayConfirmNotSubmittedException>().having(
+            (e) => e.message,
+            'message',
+            contains(reason),
+          ),
         ),
       );
       expect(requests, 0, reason: 'no confirm request may be sent');
@@ -233,6 +251,59 @@ void main() {
         (json) => (json['message'] as Map<String, dynamic>)['delegate'] =
             '0x0000000000000000000000000000000000000002',
         'delegate does not match relayer',
+      );
+    });
+
+    test('a quote without bound transfers', () async {
+      await expectRejected((json) => json.remove('transfers'), 'no bound ZCHF transfers');
+    });
+
+    test('a relayer share to another address', () async {
+      await expectRejected(
+        (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['fee']
+                    as Map<String, dynamic>)['recipient'] =
+                _paymentDeposit,
+        'fee recipient is not the relayer',
+      );
+    });
+
+    test('a payout other than the bill', () async {
+      await expectRejected(
+        (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['payout']
+                    as Map<String, dynamic>)['amountWei'] =
+                '1999999999999999999',
+        'is not the bill',
+      );
+    });
+
+    test('transfers above the quoted proceeds', () async {
+      await expectRejected(
+        (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['fee']
+                    as Map<String, dynamic>)['amountWei'] =
+                '400000000001000001',
+        'exceeds the quoted proceeds',
+      );
+    });
+
+    test('the open ZCHF wrapper', () async {
+      await expectRejected(
+        (json) => (json['message'] as Map<String, dynamic>)['caveats'] = _sellCaveats(
+          'sellWrapperAmount2',
+        ),
+        'EIP-7702 caveats',
+      );
+    });
+
+    test('a payout recipient the wrapper does not sign', () async {
+      await expectRejected(
+        (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['payout']
+                    as Map<String, dynamic>)['recipient'] =
+                '0x4444444444444444444444444444444444444444',
+        'EIP-7702 caveats',
       );
     });
 

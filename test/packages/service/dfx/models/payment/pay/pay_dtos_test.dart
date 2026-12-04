@@ -173,7 +173,11 @@ void main() {
     });
 
     final info = SwapPaymentInfo.fromDto(dto);
+    final billed = SwapPaymentInfo.fromDto(dto, billZchf: 950.5);
 
+    expect(info.billZchf, isNull);
+    expect(billed.billZchf, 950.5);
+    expect(billed, isNot(info));
     expect(info.id, 5);
     expect(info.estimatedAmount, 960);
     expect(info.ethBalance, 0.4);

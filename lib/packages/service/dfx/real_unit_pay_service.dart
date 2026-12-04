@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:realunit_wallet/packages/config/api_config.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
@@ -83,7 +84,7 @@ class RealUnitPayService extends DFXAuthService {
     final responseDto = RealUnitSwapPaymentInfoDto.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
     );
-    return SwapPaymentInfo.fromDto(responseDto);
+    return SwapPaymentInfo.fromDto(responseDto, billZchf: dto.targetAmount);
   }
 
   Future<RealUnitSwapUnsignedTransactionDto> createSwapUnsignedTransaction(
@@ -177,7 +178,7 @@ class RealUnitPayService extends DFXAuthService {
     final Eip7702ConfirmDto signed;
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
-      _validateEip7702Data(data, credentials.address.hexEip55, swap.amount);
+      _validateEip7702Data(swap, data, credentials.address.hexEip55);
       final delegationSignature = await _signer.signDelegation(
         credentials: credentials,
         eip7702Data: data,
@@ -202,6 +203,7 @@ class RealUnitPayService extends DFXAuthService {
           s: '0x${authorizationSignature.s.toRadixString(16).padLeft(64, '0')}',
           yParity: authorizationSignature.yParity,
         ),
+        transfers: data.transfers,
       );
     } on PayConfirmNotSubmittedException {
       rethrow;
@@ -262,10 +264,11 @@ class RealUnitPayService extends DFXAuthService {
   }
 
   void _validateEip7702Data(
+    SwapPaymentInfo swap,
     Eip7702Data data,
     String walletAddress,
-    double shares,
   ) {
+    final shares = swap.amount;
     final asset = appStore.apiConfig.asset;
     if (data.delegatorAddress.toLowerCase() != _metaMaskDelegatorAddress) {
       throw const PayConfirmNotSubmittedException(
@@ -320,11 +323,19 @@ class RealUnitPayService extends DFXAuthService {
         domainVersion: data.domain.version,
         authority: data.message.authority,
       );
+      checkPayZchfTransfers(
+        transfers: data.transfers,
+        relayerAddress: data.relayerAddress,
+        billZchf: swap.billZchf,
+        proceedsZchf: swap.estimatedAmount,
+      );
       checkDelegationCaveats(
         caveats: DelegationCaveatDto.listFrom(data.message.caveats),
         kind: DelegationCaveatKind.brokerbotSell,
         tokenAddress: data.tokenAddress,
         amountWei: expectedWei,
+        transfers: data.transfers,
+        salt: data.message.salt,
         testnet: appStore.apiConfig.networkMode.isTestnet,
       );
     } on Exception catch (e) {
