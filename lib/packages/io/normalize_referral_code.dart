@@ -271,9 +271,10 @@ String? _referralCodeFromPathRemainderStep(String? rest) {
   if (decoded.isNotEmpty &&
       (_isPastedReferralUrl(decoded) || _embeddedReferralUrl(decoded) != null)) {
     final fromDecoded = referralCodeFromInput(decoded);
-    if (fromDecoded != null) return fromDecoded;
+    // The same value again would give the same answer: no second attempt.
+    if (fromDecoded != null || decoded == value) return fromDecoded;
   }
-  if (decoded != value && (_isPastedReferralUrl(value) || _embeddedReferralUrl(value) != null)) {
+  if (_isPastedReferralUrl(value) || _embeddedReferralUrl(value) != null) {
     return referralCodeFromInput(value);
   }
   final token = decoded.isNotEmpty ? decoded : value;
