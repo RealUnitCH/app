@@ -228,9 +228,11 @@ void main() {
         final router = buildRouter(kycBuilder: (_, _) => kycWith(cubit));
         await pumpRouter(tester, router);
         unawaited(router.pushNamed(AppRoutes.kyc));
-        await tester.pumpAndSettle();
+        // The loading spinner and KycCompletedPage animate, so step with
+        // fixed pumps here.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
 
-        // KycCompletedPage animates, so step with fixed pumps here.
         states.add(const KycCompleted());
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
