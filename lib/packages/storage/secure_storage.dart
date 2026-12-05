@@ -43,6 +43,10 @@ class SecureStorage {
   static const _pinFailedAttemptsKey = 'pin.failedAttempts';
   static const _pinLockedUntilKey = 'pin.lockedUntil';
   static const _walletWipePendingKey = 'wallet.wipePending';
+  // The seed key bound to the PIN and the device (see SeedKeyService). The
+  // staged entry holds the binding to a new PIN while a PIN change is running.
+  static const _boundMnemonicKey = 'wallet.mnemonic.key.bound.v1';
+  static const _stagedBoundMnemonicKey = 'wallet.mnemonic.key.bound.v1.staged';
 
   final FlutterSecureStorage _secureStorage;
 
@@ -289,6 +293,32 @@ class SecureStorage {
   // iOS Keychain) over a platform channel; real keystore removal is only
   // verifiable on-device — the unit test mocks the plugin.
   Future<void> deleteMnemonicKey() => _secureStorage.delete(key: _mnemonicEncryptionKey);
+
+  /// The unbound seed key, or null. Unlike [getOrCreateMnemonicKey] it never
+  /// creates one.
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<Uint8List?> readMnemonicKey() async {
+    final existing = await _secureStorage.read(key: _mnemonicEncryptionKey);
+    return existing == null ? null : base64.decode(existing);
+  }
+
+  // @no-integration-test: forwards to FlutterSecureStorage over a platform
+  // channel; the unit test mocks the plugin.
+  Future<String?> readBoundMnemonicKey({bool staged = false}) =>
+      _secureStorage.read(key: staged ? _stagedBoundMnemonicKey : _boundMnemonicKey);
+
+  // @no-integration-test: forwards to FlutterSecureStorage over a platform
+  // channel; the unit test mocks the plugin.
+  Future<void> writeBoundMnemonicKey(String value, {bool staged = false}) => _secureStorage.write(
+    key: staged ? _stagedBoundMnemonicKey : _boundMnemonicKey,
+    value: value,
+  );
+
+  // @no-integration-test: forwards to FlutterSecureStorage over a platform
+  // channel; the unit test mocks the plugin.
+  Future<void> deleteBoundMnemonicKey({bool staged = false}) =>
+      _secureStorage.delete(key: staged ? _stagedBoundMnemonicKey : _boundMnemonicKey);
 
   static String encryptSeed(Uint8List key, String plaintext) {
     final iv = _secureRandomBytes(12);

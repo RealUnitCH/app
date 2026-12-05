@@ -32,13 +32,13 @@ import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
-import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/packages/storage/wallet_storage.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _MockSecureStorage extends Mock implements SecureStorage {}
+class _MockSeedKeyService extends Mock implements SeedKeyService {}
 
 class _MockAppStore extends Mock implements AppStore {}
 
@@ -51,7 +51,7 @@ void main() {
   late BitboxUsbPlatform previousPlatform;
   late SimulatedBitboxPlatform platform;
   late AppDatabase db;
-  late _MockSecureStorage secureStorage;
+  late _MockSeedKeyService seedKeys;
   late WalletRepository walletRepository;
   late SettingsRepository settingsRepository;
   late BitboxService bitboxService;
@@ -78,8 +78,8 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
 
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    secureStorage = _MockSecureStorage();
-    walletRepository = WalletRepository(db, secureStorage);
+    seedKeys = _MockSeedKeyService();
+    walletRepository = WalletRepository(db, seedKeys);
     settingsRepository = SettingsRepository(prefs);
     // Real BitboxService — connectionStatusInterval is irrelevant here,
     // we never arm the observer in these tests.
@@ -87,7 +87,7 @@ void main() {
     appStore = _MockAppStore();
     service = WalletService(bitboxService, walletRepository, settingsRepository, appStore);
 
-    when(() => secureStorage.getOrCreateMnemonicKey()).thenAnswer((_) async => mnemonicKey);
+    when(() => seedKeys.keyForNewSeed()).thenAnswer((_) async => mnemonicKey);
   });
 
   tearDown(() async {
@@ -140,7 +140,7 @@ void main() {
         );
         // Encryption key must NOT be touched — BitBox rows carry no seed
         // and have no use for the AES-GCM key the software path relies on.
-        verifyNever(() => secureStorage.getOrCreateMnemonicKey());
+        verifyNever(() => seedKeys.keyForNewSeed());
       },
     );
 
@@ -194,13 +194,13 @@ void main() {
         appStore.wallet = created;
         verify(() => appStore.wallet = created).called(1);
 
-        // Cold-load: fresh service instance, fresh mock secure storage so
-        // any stray `getOrCreateMnemonicKey()` call would be observable
+        // Cold-load: fresh service instance, fresh mock seed-key service so
+        // any stray `keyForDecrypt()` call would be observable
         // (mocktail returns null for unstubbed methods → would crash the
         // decrypt path). Reuse the same DB and SharedPreferences so the
         // persisted state survives the "restart".
-        final coldSecureStorage = _MockSecureStorage();
-        final coldRepo = WalletRepository(db, coldSecureStorage);
+        final coldSeedKeys = _MockSeedKeyService();
+        final coldRepo = WalletRepository(db, coldSeedKeys);
         final coldBitbox = BitboxService();
         final coldService = WalletService(
           coldBitbox,
@@ -230,7 +230,7 @@ void main() {
         // that doesn't exist. The bitbox branch in getWalletById bypasses
         // the secure storage entirely; this verifies that contract through
         // the *real* DB row, not a stubbed WalletInfo.
-        verifyNever(() => coldSecureStorage.getOrCreateMnemonicKey());
+        verifyNever(() => coldSeedKeys.keyForDecrypt());
       },
     );
   });
