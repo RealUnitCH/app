@@ -66,7 +66,7 @@ feature/* ──(PR)──> develop ──(release PR)──> staging ──(rel
 
 Any other pull request whose base is `staging` or `main` fails the `Release base guard` check ([`pr-base.yaml`](.github/workflows/pr-base.yaml)), including while it is a draft. Only a same-repo `develop` may target `staging`, and only a same-repo `staging` may target `main`; a fork branch with one of those names is not a release.
 
-The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They run no pull-request CI of their own: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks and for a person's approval. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
+The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They do not start `RealUnit Build`: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks and for a person's approval. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
 
 ## A38
 

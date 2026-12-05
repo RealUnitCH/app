@@ -58,7 +58,7 @@
     {
       "workflow": ".github/workflows/handbook-deploy.yaml",
       "job": "deploy-prd",
-      "reason": "Deploys the handbook from the develop branch. It is a publication path, not an author-measured test."
+      "reason": "Deploys the handbook from the main branch. It is a publication path, not an author-measured test."
     },
     {
       "workflow": ".github/workflows/handbook.yaml",
