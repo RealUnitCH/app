@@ -1244,10 +1244,10 @@
             <p>
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
-              <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>staging</code>
+              <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>develop</code>
               und assembliert die 463 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
-              <code>staging</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
+              <code>develop</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
             </p>
           </div>
