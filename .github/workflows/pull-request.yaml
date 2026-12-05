@@ -125,17 +125,20 @@ jobs:
           if-no-files-found: error
 
   # Collects the unit-test shards into the required `Analyze & Test` check.
-  # `if: !cancelled()` is load-bearing: GitHub treats a skipped required check
-  # as passed, so this job must run and fail itself when any shard did not
-  # pass. Only a run that a newer push cancelled (concurrency above) skips it;
-  # that run belongs to an outdated head, whose checks no longer count.
-  # It also requires `Analyze`: only `Analyze & Test`, `Visual Regression` and
-  # `Coverage Floor Gate` are required checks, and `flutter analyze` used to
-  # run inside this job.
+  # `if: always()` is load-bearing: GitHub treats a skipped required check as
+  # passed, so this job must run and fail itself whenever a shard did not
+  # pass, also when the run was cancelled (by hand, by a runner outage or by a
+  # newer push). A cancelled run therefore ends with this check failed, never
+  # skipped. When a newer push cancels a run (concurrency above), this job
+  # still starts briefly and fails on the outdated SHA; that is harmless,
+  # because the checks of the new head are the ones that count.
+  # It also requires `Analyze`: branch protection requires only `Analyze &
+  # Test`, `Visual Regression` and `Coverage Floor Gate`, and `flutter analyze`
+  # used to run inside this job.
   build:
     name: Analyze & Test
     needs: [analyze, unit-tests]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -175,6 +178,7 @@ jobs:
       - name: Merge shard coverage
         run: |
           set -euo pipefail
+          sudo apt-get update -qq >/dev/null
           sudo apt-get install -y -qq lcov >/dev/null
           count="$(find coverage/shards -name lcov.info | wc -l)"
           shards="$(ls shard-files | wc -l)"
@@ -288,9 +292,8 @@ jobs:
   # Lives in its own job (not inline in `Analyze & Test`) so it can be set
   # as a separately required status check in branch protection — a single
   # job name on `Analyze & Test` would let the floor regress without
-  # blocking merge if it stayed inline. The job graph is:
-  #   build  ─►  coverage-floor       (sequential; needs the summary artifact)
-  #   build  ║   bitbox-audit          (parallel; informational only)
+  # blocking merge if it stayed inline. It runs after `build` and needs its
+  # summary artifact; the full job graph is at the top of `jobs`.
   #
   # Ratchet protocol (also documented under README "Coverage infrastructure
   # roadmap"):
@@ -319,7 +322,7 @@ jobs:
   # On the missing `coverage/lcov.summary` path:
   #   the gate fails CLOSED with `exit 1`. Previously this was a silent
   #   `exit 0` warning, which made the gate effectively advisory — a broken
-  #   upstream filter (e.g. lcov.info missing, brew install failure) would
+  #   upstream filter (e.g. lcov.info missing, lcov install failure) would
   #   skip the gate without anyone noticing. The new behaviour is: if
   #   `Analyze & Test` did not produce a summary, the gate is red, the PR
   #   is blocked, and the reviewer sees exactly where the pipeline broke.
@@ -470,12 +473,13 @@ jobs:
           if-no-files-found: ignore
 
   # Collects the golden shards into the required `Visual Regression` check.
-  # `if: !cancelled()`: a skipped required check would count as passed, so it
-  # runs whenever the run was not cancelled by a newer push (see `build`).
+  # `if: always()`: a skipped required check would count as passed, so it runs
+  # in every case, also in a cancelled run, and fails unless every shard
+  # passed (see `build`).
   golden-tests:
     name: Visual Regression
     needs: golden-shards
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
