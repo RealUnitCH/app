@@ -1,19 +1,24 @@
 name: Staging CI Router
 
 # A staging push normally produces a `synchronize` event on the open
-# staging → develop promotion PR. That PR run owns the canonical required
-# checks. If the PR is missing, stale, or cannot be queried, this
-# workflow dispatches the canonical RealUnit Build as a fail-safe.
-# A draft promotion PR owns those checks too: draft pull requests run CI.
+# staging → develop promotion PR, and that PR's `pull_request` run of
+# RealUnit Build owns the canonical required checks. This workflow skips its
+# fallback only when such a run exists for the pushed SHA and is not held for
+# an approval (status or conclusion `action_required`, status `waiting`): a
+# held run produces no checks, and one stayed held for about 10 hours. In
+# every other case - no run, only held runs, or a failed lookup - it
+# dispatches RealUnit Build on staging as a fail-safe. It waits up to 90 s
+# for the PR run to appear first, so one push never starts both a PR run and
+# a fallback run. A draft promotion PR runs CI too.
 on:
   push:
     branches: [staging]
   workflow_dispatch:
 
 permissions:
+  # read: list the runs of pull-request.yaml; write: dispatch the fallback.
   actions: write
   contents: read
-  pull-requests: read
 
 # Only the newest staging SHA needs routing. This group is deliberately
 # isolated from RealUnit Build, so it can never cancel required PR checks.
@@ -25,7 +30,7 @@ jobs:
   route:
     name: Route staging CI
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
       - name: Use PR CI or dispatch fail-safe CI
         env:
@@ -36,28 +41,67 @@ jobs:
           SHOULD_DISPATCH=true
           REASON="manual routing request"
 
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            REASON="promotion PR lookup failed"
-            if PULLS_JSON="$(
-              gh api --method GET "/repos/${GITHUB_REPOSITORY}/pulls" \
-                -f state=open \
-                -f base=develop \
-                -f head="${GITHUB_REPOSITORY_OWNER}:staging" \
+          # The pull_request runs of RealUnit Build for this SHA from this
+          # repository's staging branch. 0: one of them is not held for an
+          # approval and owns canonical CI; 1: none exists; 3: all of them are
+          # held; 2: the lookup failed or returned something unreadable.
+          pr_run_at_sha() {
+            local runs state
+            runs="$(
+              gh api --method GET \
+                "/repos/${GITHUB_REPOSITORY}/actions/workflows/pull-request.yaml/runs" \
+                -f event=pull_request \
+                -f head_sha="${GITHUB_SHA}" \
                 -f per_page=100
-            )"; then
-              if jq -e \
+            )" || return 2
+            state="$(
+              jq -r \
                 --arg repo "${GITHUB_REPOSITORY}" \
                 --arg sha "${GITHUB_SHA}" \
-                'any(.[]; .head.repo.full_name == $repo and .head.sha == $sha)' \
-                <<<"${PULLS_JSON}" >/dev/null; then
+                '[.workflow_runs[]
+                  | select(.event == "pull_request"
+                      and .head_sha == $sha
+                      and .head_branch == "staging"
+                      and .head_repository.full_name == $repo)]
+                 | if length == 0 then "none"
+                   elif any(.[]; (.status | IN("action_required", "waiting") | not)
+                                 and .conclusion != "action_required") then "active"
+                   else "held" end' \
+                <<<"${runs}"
+            )" || return 2
+            case "${state}" in
+              active) return 0 ;;
+              none) return 1 ;;
+              held) return 3 ;;
+              *) return 2 ;;
+            esac
+          }
+
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            # Auto Staging PR opens the promotion PR on the same push, and an
+            # open PR is updated to the new SHA a few seconds after the push.
+            # Both then start the PR run. Looking only once raced them and
+            # started a second, duplicate run, so wait up to 90 s for the run.
+            for attempt in 1 2 3 4 5 6 7; do
+              status=0
+              pr_run_at_sha || status=$?
+              if [ "${status}" -eq 0 ]; then
                 SHOULD_DISPATCH=false
-                REASON="promotion PR at this SHA owns canonical CI"
-              else
-                REASON="no promotion PR at this SHA"
+                REASON="the promotion PR run at this SHA owns canonical CI"
+                break
               fi
-            else
-              echo "::warning::Could not query the staging promotion PR; dispatching fail-safe CI"
-            fi
+              if [ "${status}" -eq 2 ]; then
+                REASON="the run lookup failed"
+                echo "::warning::Could not query the runs of RealUnit Build; dispatching fail-safe CI"
+                break
+              fi
+              if [ "${status}" -eq 3 ]; then
+                REASON="the promotion PR run at this SHA is still held for approval after 90 s"
+              else
+                REASON="no pull_request run of RealUnit Build at this SHA after 90 s"
+              fi
+              if [ "${attempt}" -lt 7 ]; then sleep 15; fi
+            done
           fi
 
           if [ "${SHOULD_DISPATCH}" = "true" ]; then

@@ -15,7 +15,7 @@ name: Golden Regenerate
 # `golden-baselines` artifact so the user can rsync them onto a feature
 # branch manually.
 #
-# Setup steps mirror the `golden-tests` job in `pull-request.yaml` 1:1.
+# Setup steps mirror the `golden-shards` job in `pull-request.yaml` 1:1.
 # Keep them in sync — a divergence here would mean the regenerated
 # baselines render under a different toolchain than the one that validates
 # them on PRs, defeating the whole render-determinism story.
@@ -43,15 +43,16 @@ permissions:
 jobs:
   regenerate:
     name: Regenerate golden baselines
-    # Same pinned image as `golden-tests` in `pull-request.yaml`. Move this
+    # Same pinned image as `golden-shards` in `pull-request.yaml`. Move this
     # label only together with that job and a regeneration.
     runs-on: macos-15
-    # Same time zone as `golden-tests`: some baselines render timestamps in
+    # Same time zone as `golden-shards`: some baselines render timestamps in
     # the runner's local time, and GitHub runners default to UTC.
     env:
       TZ: Europe/Zurich
-    # Same workload as `golden-tests` plus a commit+push. Keep the two jobs'
-    # timeouts in sync, like the rest of their setup.
+    # The whole golden workload of the three `golden-shards` in one job plus
+    # a commit+push. It is a manual maintenance run, not pull request CI, so
+    # it keeps the longer limit.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

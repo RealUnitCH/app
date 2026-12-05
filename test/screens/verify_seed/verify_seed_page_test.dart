@@ -227,8 +227,13 @@ void main() {
 
         // The page must dispatch `LoadWalletEvent` (so `HomeBloc` sets
         // `hasWallet: true` and `main.dart` routes onboarding forward) with
-        // the *committed* wallet — not the draft (`id == 0`).
-        verify(() => homeBloc.add(LoadWalletEvent(committed))).called(1);
+        // the *committed* wallet — not the draft (`id == 0`). It is the one
+        // path that created the wallet, so it marks it new: the first
+        // dashboard landing then opens the KYC flow.
+        verify(
+          () => homeBloc.add(LoadWalletEvent(committed, isNewWallet: true)),
+        ).called(1);
+        verifyNever(() => homeBloc.add(LoadWalletEvent(committed)));
       });
     });
   });

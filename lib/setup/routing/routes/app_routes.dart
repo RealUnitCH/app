@@ -34,3 +34,19 @@ abstract final class AppRoutes {
 Map<String, String> kycRouteQuery(String? kycContext) => {
   if (kycContext != null && kycContext.isNotEmpty) 'context': kycContext,
 };
+
+/// Query key and value that mark the [AppRoutes.kyc] entry the app opens by
+/// itself right after a newly created wallet finished onboarding (see
+/// `takeKycAfterOnboarding` in `onboarding_kyc.dart`). The user did not ask for
+/// this entry, so a first KYC check that fails (offline, API error) closes the
+/// route back to the dashboard instead of showing the failure page. Like the
+/// context it rides in the URL, so a restore by bare path keeps it.
+const kycEntryQueryKey = 'entry';
+const kycEntryOnboarding = 'onboarding';
+
+/// The query of the post-onboarding [AppRoutes.kyc] entry: unscoped (the API
+/// attached no context to it) plus the [kycEntryOnboarding] marker.
+Map<String, String> kycOnboardingRouteQuery() => {
+  ...kycRouteQuery(null),
+  kycEntryQueryKey: kycEntryOnboarding,
+};
