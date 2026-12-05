@@ -56,7 +56,7 @@ New `QrScannerView` consumer without catalog entry + `pushThenRearm` + double-ca
 
 Three branches participate in the release lane:
 
-- `develop` — integration branch and test environment. **All pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal (see *Release Versioning* below). An AI agent may merge its own pull request into `develop` without a human review once the reviews this file requires (see *A38*) are done on the current head and its CI is fully green.
+- `develop` — integration branch and test environment. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal (see *Release Versioning* below). An AI agent may merge its own pull request into `develop` without a human review once the reviews this file requires (see *A38*) passed on the current head without a blocking defect and its CI is fully green.
 - `staging` — release candidate. Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. A person merges it.
 - `main` — production. Receives changes only through the release PR `staging → main`, which [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml) opens on every push to `staging`. A person merges it.
 
