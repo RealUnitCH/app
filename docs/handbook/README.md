@@ -138,9 +138,10 @@ divergieren Image-Stand und Source-of-Truth.
 ### Trigger
 
 Der Handbook-Deploy läuft in genau ein Environment (PRD) und deployt
-`handbook.realunit.app` (Image `:latest`) aus `staging`. Er ist zurzeit ganz
+`handbook.realunit.app` (Image `:latest`) aus `main`, dem
+Produktions-Branch. Er ist zurzeit ganz
 pausiert, bis Deploy-Ziel und Zugangsdaten ersetzt sind: Weder ein `push` auf
-`staging` noch ein manueller `workflow_dispatch` auf `handbook-deploy.yaml`
+`main` noch ein manueller `workflow_dispatch` auf `handbook-deploy.yaml`
 deployt (Header von `handbook-deploy.yaml`). Die frühere separate
 DEV-Instanz (`dev-handbook.realunit.app`, Image `:beta`) ist stillgelegt und
 wird nicht mehr bespielt; das Sicherheitsnetz für Handbook-INHALTE ist jetzt
@@ -157,7 +158,7 @@ ins Handbook. Danach genügt ein manueller Start im realunit-app-Repo (kein
 Commit nötig):
 
 ```bash
-gh workflow run handbook-deploy.yaml --ref staging
+gh workflow run handbook-deploy.yaml --ref main
 ```
 
 ### Lokal regenerieren
@@ -257,7 +258,7 @@ Handbook-Build eingezogen: der Step "Stage web e2e baselines from web repo" in
 `tests/__screenshots__/{desktop-chromium,tablet-chromium,mobile-safari}/` nach
 `docs/handbook/web/` (gitignored). Single Source of Truth ist das web-Repo; die
 Ref bleibt — wie der api-Checkout — auf `develop` gepinnt (Integrations-Branch =
-aktuell akzeptierte Baselines), unabhängig vom Deploy-Branch `staging`.
+aktuell akzeptierte Baselines), unabhängig vom Deploy-Branch `main` dieses Repos.
 
 Kommt im web-Repo eine View hinzu oder weg, failt der Build: die Bild-Karten
 in `#spec-web` (`docs/handbook/de/index.html`) müssen dieselben Pfade sein wie

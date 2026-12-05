@@ -5,13 +5,13 @@ name: Handbook reusable CI/CD
 #
 # Caller (handbook-deploy.yaml) provides the PRD parameters (source ref,
 # tag, smoke URL, deploy secrets) so the deploy logic itself lives in
-# exactly one place. handbook-deploy.yaml deploys staging directly to PRD
+# exactly one place. handbook-deploy.yaml deploys main (production) to PRD
 # (handbook.realunit.app; that deploy is currently paused, see its header);
 # the former DEV instance is retired. There is no
 # DEV→PRD `needs:` ordering here — the PR check (handbook-build-check.yaml)
 # gates handbook CONTENT (screenshot-assembly, store-listing sync,
 # legal-sync, image build + container smoke) before a change can reach
-# staging; it does not exercise this reusable workflow's deploy WIRING
+# develop; it does not exercise this reusable workflow's deploy WIRING
 # itself (SSH, secrets, server rollout) — see handbook-deploy.yaml header.
 #
 # Mirrors the shared SSH-deploy workflow templates from the internal ops repo.
@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       ref:
-        description: "Git ref of THIS repo to build the handbook from — staging (the sole deploy source; DEV is retired). Determines the deployed handbook 'Stand'."
+        description: "Git ref of THIS repo to build the handbook from — main (the sole deploy source; DEV is retired). Determines the deployed handbook 'Stand'."
         required: true
         type: string
       docker_tag:
@@ -69,9 +69,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Build the handbook from staging — the only branch that deploys
-          # now (passed by handbook-deploy.yaml as the fixed `staging` ref; the
-          # former develop-triggered DEV/PRD split is retired). This ref
+          # Build the handbook from main — the only branch that deploys
+          # now (passed by handbook-deploy.yaml as the fixed `main` ref; the
+          # former DEV/PRD split is retired). This ref
           # governs the deployed handbook content; the DFXswiss/api checkout
           # below is a SEPARATE, intentionally develop-pinned source for the
           # mail previews and does not vary with this input.
@@ -82,7 +82,7 @@ jobs:
       # instead of checking them into this repo, so a change to a template or
       # i18n string in the api repo flows into the handbook image on the next
       # build without a manual sync PR. A run of handbook-deploy.yaml on
-      # staging in this repo (currently paused, see its header) rebuilds the
+      # main in this repo (currently paused, see its header) rebuilds the
       # image and re-pulls api@develop here — so mail-template changes in
       # the api repo only flow in after such a run in this repo. There is
       # NO auto-dispatch from the api repo. The api ref
@@ -318,7 +318,7 @@ jobs:
       # committing them here, so a re-accepted web baseline flows into the
       # handbook image on the next build without a manual sync PR. The web ref
       # stays `develop` regardless of the handbook's single deploy branch
-      # (`staging`) — mirroring the api@develop pin above: develop is
+      # (`main`) — mirroring the api@develop pin above: develop is
       # RealUnitCH/web's integration branch, i.e. the latest accepted baselines.
       # RealUnitCH/web is a PUBLIC repo, so the runner's default GITHUB_TOKEN is
       # enough to clone it (no cross-repo PAT). If it is ever flipped to private,
