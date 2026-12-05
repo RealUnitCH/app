@@ -239,11 +239,22 @@ class WalletService {
   /// Owning the lifecycle here — instead of behind a callback wired onto
   /// [AppStore] — keeps the latter as a pure state container.
   ///
-  /// Every call increments [_activeUnlockHolders]; callers must pair with
-  /// exactly one [lockCurrentWallet] in a finally so concurrent sign flows
-  /// don't tear the unlocked state out from under each other.
+  /// Every call that returns normally increments [_activeUnlockHolders];
+  /// callers must pair it with exactly one [lockCurrentWallet] in a finally so
+  /// concurrent sign flows don't tear the unlocked state out from under each
+  /// other. A call that throws gives its slot back before rethrowing, so the
+  /// caller holds nothing and must not call [lockCurrentWallet] for it.
   Future<void> ensureCurrentWalletUnlocked() async {
     _activeUnlockHolders++;
+    try {
+      await _unlockForHolder();
+    } catch (_) {
+      if (_activeUnlockHolders > 0) _activeUnlockHolders--;
+      rethrow;
+    }
+  }
+
+  Future<void> _unlockForHolder() async {
     // Tracks whether THIS call's unlock landed in [AppStore.wallet]. When
     // the lock-during-flight invalidates the slot, the write is skipped and
     // arming the post-unlock timer would just point at a [SoftwareViewWallet]

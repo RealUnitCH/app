@@ -58,6 +58,13 @@ const _emptySessionJson = {
   'kycSteps': <Map<String, dynamic>>[],
 };
 
+/// The error the API client raises for an unusable response
+/// (`ApiException.fromBody` with a non-JSON body): code `UNKNOWN`, no message.
+final _unusableResponse = isA<ApiException>()
+    .having((e) => e.runtimeType, 'runtimeType', ApiException)
+    .having((e) => e.code, 'code', 'UNKNOWN')
+    .having((e) => e.message, 'message', '');
+
 void main() {
   late _MockAppStore appStore;
   late _MockWalletService walletService;
@@ -69,8 +76,7 @@ void main() {
     sessionCache = SessionCache(_MockCacheRepository());
     sessionCache.setAuthToken('jwt-1');
     when(() => appStore.sessionCache).thenReturn(sessionCache);
-    when(() => appStore.apiConfig)
-        .thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
+    when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
     when(() => appStore.wallet).thenReturn(_StubWallet());
     when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
     when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
@@ -161,11 +167,11 @@ void main() {
         });
 
         await build(client).setData(
-          'https://kyc.example/session/abc',
+          'https://api.dfx.swiss/v1/kyc/session/abc',
           {'firstName': 'A', 'lastName': 'B'},
         );
 
-        expect(uri!.toString(), 'https://kyc.example/session/abc');
+        expect(uri!.toString(), 'https://api.dfx.swiss/v1/kyc/session/abc');
         expect(body!['firstName'], 'A');
         expect(body!['lastName'], 'B');
         expect(headers!['x-kyc-code'], 'kyc-hash-123');
@@ -178,7 +184,7 @@ void main() {
         });
 
         expect(
-          () => build(client).setData('https://kyc.example/x', {'k': 'v'}),
+          () => build(client).setData('https://api.dfx.swiss/v1/kyc/x', {'k': 'v'}),
           throwsA(isA<ApiException>()),
         );
       });
@@ -202,7 +208,7 @@ void main() {
         });
 
         final data = await build(client).getFinancialData(
-          'https://kyc.example/financial/abc',
+          'https://api.dfx.swiss/v1/kyc/financial/abc',
           language: Language.en,
         );
 
@@ -226,7 +232,7 @@ void main() {
           );
         });
 
-        await build(client).getFinancialData('https://kyc.example/financial/abc');
+        await build(client).getFinancialData('https://api.dfx.swiss/v1/kyc/financial/abc');
 
         expect(uri!.queryParameters['lang'], 'de');
       });
@@ -238,7 +244,7 @@ void main() {
         });
 
         expect(
-          () => build(client).getFinancialData('https://kyc.example/x'),
+          () => build(client).getFinancialData('https://api.dfx.swiss/v1/kyc/x'),
           throwsA(isA<ApiException>()),
         );
       });
@@ -258,14 +264,14 @@ void main() {
         });
 
         await build(client).setFinancialData(
-          'https://kyc.example/financial/abc',
+          'https://api.dfx.swiss/v1/kyc/financial/abc',
           const [
             KycFinancialResponse(key: 'q1', value: 'a1'),
             KycFinancialResponse(key: 'q2', value: 'a2'),
           ],
         );
 
-        expect(uri!.toString(), 'https://kyc.example/financial/abc');
+        expect(uri!.toString(), 'https://api.dfx.swiss/v1/kyc/financial/abc');
         expect(headers!['x-kyc-code'], 'kyc-hash-123');
         final responses = body!['responses'] as List<dynamic>;
         expect(responses, hasLength(2));
@@ -280,11 +286,99 @@ void main() {
 
         expect(
           () => build(client).setFinancialData(
-            'https://kyc.example/x',
+            'https://api.dfx.swiss/v1/kyc/x',
             const [KycFinancialResponse(key: 'k', value: 'v')],
           ),
           throwsA(isA<ApiException>()),
         );
+      });
+    });
+
+    group('session URL', () {
+      const rejected = [
+        'https://other.example/v1/kyc/data/personal/1',
+        'http://api.dfx.swiss/v1/kyc/data/personal/1',
+        'https://api.dfx.swiss:8443/v1/kyc/data/personal/1',
+        'https://user@api.dfx.swiss/v1/kyc/data/personal/1',
+        'https://api.dfx.swiss.other.example/v1/kyc/data/personal/1',
+        'https://dev.api.dfx.swiss/v1/kyc/data/personal/1',
+        '/v1/kyc/data/personal/1',
+        'not a url',
+      ];
+
+      for (final url in rejected) {
+        test('rejects $url before any request', () async {
+          var requests = 0;
+          final client = MockClient((request) async {
+            requests++;
+            return http.Response('{}', 200);
+          });
+          final service = build(client);
+
+          await expectLater(
+            service.setData(url, {'k': 'v'}),
+            throwsA(_unusableResponse),
+          );
+          await expectLater(
+            service.getFinancialData(url),
+            throwsA(_unusableResponse),
+          );
+          await expectLater(
+            service.setFinancialData(url, const []),
+            throwsA(_unusableResponse),
+          );
+          expect(requests, 0);
+        });
+      }
+
+      test('accepts the testnet API host in testnet mode', () async {
+        when(
+          () => appStore.apiConfig,
+        ).thenReturn(const ApiConfig(networkMode: NetworkMode.testnet));
+        Uri? uri;
+        final client = MockClient((request) async {
+          if (request.url.path == '/v2/user') return userResp();
+          uri = request.url;
+          return http.Response('{}', 201);
+        });
+
+        await build(client).setData('https://dev.api.dfx.swiss/v1/kyc/data/personal/1', {});
+
+        expect(uri.toString(), 'https://dev.api.dfx.swiss/v1/kyc/data/personal/1');
+      });
+
+      test('the refusal is the error of an unusable API response', () {
+        final unusable = ApiException.fromBody('<html>', httpStatusCode: 502);
+        expect(unusable.code, 'UNKNOWN');
+        expect(unusable.message, '');
+        expect(
+          const ApiException(code: 'UNKNOWN', message: ''),
+          _unusableResponse,
+        );
+      });
+
+      test('getFinancialData adds lang to an existing query', () async {
+        Uri? uri;
+        final client = MockClient((request) async {
+          if (request.url.path == '/v2/user') return userResp();
+          uri = request.url;
+          return http.Response(
+            jsonEncode({
+              'questions': <Map<String, dynamic>>[],
+              'responses': <Map<String, dynamic>>[],
+            }),
+            200,
+          );
+        });
+
+        await build(client).getFinancialData(
+          'https://api.dfx.swiss/v1/kyc/financial/abc?step=1',
+          language: Language.en,
+        );
+
+        expect(uri!.host, 'api.dfx.swiss');
+        expect(uri!.path, '/v1/kyc/financial/abc');
+        expect(uri!.queryParameters, {'step': '1', 'lang': 'en'});
       });
     });
   });

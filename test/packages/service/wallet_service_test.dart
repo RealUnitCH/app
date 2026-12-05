@@ -617,6 +617,35 @@ void main() {
 
         verifyNever(() => repo.getUnlockedWalletById(any()));
       });
+
+      test('a failed unlock gives its slot back, so the next flow locks on release', () async {
+        final stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => settings.currentWalletId).thenReturn(7);
+        when(() => repo.getUnlockedWalletById(7)).thenThrow(StateError('decrypt failed'));
+
+        await expectLater(service.ensureCurrentWalletUnlocked(), throwsStateError);
+        expect(stored.last, isA<SoftwareViewWallet>());
+
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        await service.lockCurrentWallet();
+        expect(
+          stored.last,
+          isA<SoftwareViewWallet>(),
+          reason: 'the only holder released, so the mnemonic is dropped at once',
+        );
+      });
     });
 
     group('lockCurrentWallet', () {

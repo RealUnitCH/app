@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
@@ -15,6 +16,25 @@ class DfxKycService extends DFXAuthService {
   static const _kycPath = 'v2/kyc';
 
   DfxKycService(super.appStore, super.walletService);
+
+  /// Parses a session URL from `startStep()` / `continueKyc()` and accepts it
+  /// only when its scheme and authority match the configured API host, so the
+  /// authenticated request stays on that host; any other URL is treated like
+  /// an unusable API response. [queryParams] are merged into
+  /// the existing query with the URI builder.
+  Uri _sessionUri(String url, [Map<String, String>? queryParams]) {
+    final uri = Uri.tryParse(url);
+    final api = buildUri(host, '');
+    if (uri == null || uri.scheme != api.scheme || uri.authority != api.authority) {
+      developer.log('KYC session URL is not on the configured API host', name: 'DfxKycService');
+      // The same error an unusable API response raises (see
+      // ApiException.fromBody), so the KYC and settings screens show what they
+      // already show for that case.
+      throw const ApiException(code: 'UNKNOWN', message: '');
+    }
+    if (queryParams == null) return uri;
+    return uri.replace(queryParameters: {...uri.queryParameters, ...queryParams});
+  }
 
   Future<UserDto> getUser() async {
     final uri = buildUri(host, _userPath);
@@ -120,9 +140,9 @@ class DfxKycService extends DFXAuthService {
 
   /// similar to `updateUser()` but is used to set/update data of a user by using the provided session url from `startStep()` or `continueKyc()`
   Future<void> setData(String url, Map<String, dynamic> body) async {
+    final uri = _sessionUri(url);
     final user = await getUser();
 
-    final uri = Uri.parse(url);
     final response = await authenticatedPut(
       uri,
       headers: {
@@ -182,9 +202,9 @@ class DfxKycService extends DFXAuthService {
     String url, {
     Language language = Language.de,
   }) async {
+    final uri = _sessionUri(url, {'lang': language.code});
     final user = await getUser();
 
-    final uri = Uri.parse('$url?lang=${language.code}');
     final response = await authenticatedGet(
       uri,
       headers: {
@@ -203,9 +223,9 @@ class DfxKycService extends DFXAuthService {
   }
 
   Future<void> setFinancialData(String url, List<KycFinancialResponse> responses) async {
+    final uri = _sessionUri(url);
     final user = await getUser();
 
-    final uri = Uri.parse(url);
     final response = await authenticatedPut(
       uri,
       headers: {
