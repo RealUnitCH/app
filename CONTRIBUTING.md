@@ -106,6 +106,10 @@ Do not ask a maintainer to approve workflow runs. Post the light A38 report
 on the current head. Every new head needs a new report. Authors with write
 access to `RealUnitCH/app` do not need a report.
 
+## CI security
+
+Workflow changes follow [`docs/ci-security.md`](docs/ci-security.md): GitHub-hosted runners only, no pull request code in `pull_request_target` / `issue_comment` / `workflow_run` jobs, secrets only in deployment environments, and every action and tool in a job with credentials pinned to a full commit SHA, exact version or lockfile, with the exceptions named in `docs/ci-security.md`.
+
 ## API Access — CRITICAL
 
 - The app is **only allowed to talk to the DFX API**: `api.dfx.swiss` (mainnet) and `dev.api.dfx.swiss` (testnet/Sepolia). No other hosts.
