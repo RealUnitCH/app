@@ -112,6 +112,18 @@
                     android:path="/promo"/>
             </intent-filter>
         </activity>
+        <!-- Shares only the PDFs in the documents directory of the cache
+             (lib/packages/io/pdf_document.dart). MainActivity grants read
+             access to one file per intent; nothing else is shared. -->
+        <provider
+            android:name=".DocumentFileProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/document_paths"/>
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
