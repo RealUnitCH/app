@@ -21,6 +21,8 @@ class _MockCacheRepository extends Mock implements CacheRepository {}
 class _MockWalletService extends Mock implements WalletService {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWalletService walletService;
   late SessionCache sessionCache;
@@ -32,8 +34,10 @@ void main() {
     when(() => appStore.sessionCache).thenReturn(sessionCache);
     when(() => appStore.apiConfig)
         .thenReturn(const ApiConfig(networkMode: NetworkMode.testnet));
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   DfxFaucetService build(http.Client client) {

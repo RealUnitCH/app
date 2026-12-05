@@ -280,6 +280,110 @@ void main() {
         });
       });
 
+      group('stopSync (deleted wallet)', () {
+        test('stops the periodic and blocks direct updates for that address', () {
+          fakeAsync((async) {
+            final addresses = <String>[];
+            final appStore = buildAppStore((request) async {
+              addresses.add(request.url.pathSegments.last);
+              return http.Response(jsonEncode({'balance': '1'}), 200);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.startSync('0xDeleted');
+            async.elapse(const Duration(seconds: 10));
+            async.flushMicrotasks();
+            expect(addresses, ['0xDeleted']);
+            clearInteractions(balanceRepository);
+
+            service.stopSync('0xDELETED');
+            async.elapse(const Duration(minutes: 5));
+            // App resume calls updateBalance directly with the address still
+            // held in memory.
+            service.updateBalance('0xDeleted');
+            async.flushMicrotasks();
+
+            expect(addresses, ['0xDeleted'], reason: 'no request after the stop');
+            verifyNever(() => balanceRepository.saveBalance(any()));
+          });
+        });
+
+        test('drops a response that arrives after the stop', () {
+          fakeAsync((async) {
+            final response = Completer<http.Response>();
+            final appStore = buildAppStore((_) => response.future);
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.updateBalance('0xDeleted');
+            async.flushMicrotasks();
+            service.stopSync('0xDeleted');
+            response.complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            async.flushMicrotasks();
+
+            verifyNever(() => balanceRepository.saveBalance(any()));
+          });
+        });
+
+        test('other addresses still update, and startSync lifts the stop', () {
+          fakeAsync((async) {
+            final addresses = <String>[];
+            final appStore = buildAppStore((request) async {
+              addresses.add(request.url.pathSegments.last);
+              return http.Response(jsonEncode({'balance': '1'}), 200);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.stopSync('0xDeleted');
+            service.updateBalance('0xNext');
+            async.flushMicrotasks();
+            expect(addresses, ['0xNext']);
+
+            service.startSync('0xDeleted');
+            service.updateBalance('0xDeleted');
+            async.flushMicrotasks();
+            expect(addresses, ['0xNext', '0xDeleted']);
+            verify(() => balanceRepository.saveBalance(any())).called(2);
+
+            service.cancelSync();
+          });
+        });
+
+        test('starting the next wallet keeps the stop of the deleted one', () {
+          fakeAsync((async) {
+            final pending = <String, Completer<http.Response>>{};
+            final appStore = buildAppStore((request) {
+              final completer = Completer<http.Response>();
+              pending[request.url.pathSegments.last] = completer;
+              return completer.future;
+            });
+            final saved = <String>[];
+            when(() => balanceRepository.saveBalance(any())).thenAnswer((inv) async {
+              saved.add((inv.positionalArguments.single as Balance).walletAddress);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            // A's request is in flight when A is deleted and B starts.
+            service.updateBalance('0xA');
+            async.flushMicrotasks();
+            service.stopSync('0xA');
+            service.startSync('0xB');
+            service.updateBalance('0xB');
+            async.flushMicrotasks();
+
+            pending['0xA']!.complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            pending['0xB']!.complete(http.Response(jsonEncode({'balance': '7'}), 200));
+            async.flushMicrotasks();
+
+            expect(saved, ['0xB'], reason: "A's late response must not be stored");
+            service.updateBalance('0xA');
+            async.flushMicrotasks();
+            expect(pending.length, 2, reason: 'no new request for A while B runs');
+
+            service.cancelSync();
+          });
+        });
+      });
+
       // A wallet with no RealUnit account 404s on every probe; the poll must stop
       // hitting the endpoint after the first 404 instead of hammering it every 10s.
       group('no RealUnit account (404)', () {

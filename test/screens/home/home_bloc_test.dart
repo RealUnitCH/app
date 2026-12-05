@@ -168,8 +168,12 @@ void main() {
           expect(bloc.state.openWallet, same(wallet));
           expect(bloc.state.isLoadingWallet, isFalse);
           verify(() => appStore.wallet = wallet).called(1);
-          verify(() => balanceService.updateBalance(_primary)).called(1);
-          verify(() => balanceService.startSync(_primary)).called(1);
+          // startSync first: it lifts the stop a deleted wallet with the same
+          // address left behind, so the eager fetch is not skipped.
+          verifyInOrder([
+            () => balanceService.startSync(_primary),
+            () => balanceService.updateBalance(_primary),
+          ]);
           verify(() => transactionHistoryService.apiBasedSync()).called(1);
         },
       );
@@ -330,8 +334,10 @@ void main() {
         expect(bloc.state.openWallet, same(wallet));
         expect(bloc.state.isLoadingWallet, isFalse);
         verify(() => appStore.wallet = wallet).called(1);
-        verify(() => balanceService.updateBalance(_primary)).called(1);
-        verify(() => balanceService.startSync(_primary)).called(1);
+        verifyInOrder([
+          () => balanceService.startSync(_primary),
+          () => balanceService.updateBalance(_primary),
+        ]);
         verify(() => transactionHistoryService.apiBasedSync()).called(1);
       });
 

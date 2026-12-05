@@ -90,8 +90,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return;
     }
 
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync first: it lifts a stop left by deleting a wallet with the same
+    // address, so the eager fetch of a re-imported wallet is not skipped.
     _balanceService.startSync(_appStore.primaryAddress);
+    _balanceService.updateBalance(_appStore.primaryAddress);
     _syncHistory();
   }
 
@@ -162,8 +164,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   void _updateWallet(AWallet wallet) {
     _appStore.wallet = wallet;
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync first, see _onLoadCurrentWallet.
     _balanceService.startSync(_appStore.primaryAddress);
+    _balanceService.updateBalance(_appStore.primaryAddress);
     _syncHistory();
   }
 
