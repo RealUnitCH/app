@@ -2,14 +2,16 @@ name: RealUnit Build
 
 # Trigger model:
 #  - `pull_request` fires on every PR regardless of target branch,
-#    EXCEPT PRs targeting `main`. Stacked PRs (feature → integration
-#    → develop) need their own CI run so a regression is caught at
-#    the lowest possible level, not only after the stack has been
-#    collapsed to a develop PR. Release PRs (develop → main, opened
-#    automatically by `auto-release-pr.yaml`) are deliberately
-#    excluded: `push: develop` already covered the same SHA when the
-#    commit landed, and concurrency groups don't dedupe across
-#    push-vs-pull_request events, so allowing both would double
+#    EXCEPT the release PRs into `staging` and `main`. Feature PRs
+#    target `develop`; stacked PRs (feature → integration → develop)
+#    need their own CI run so a regression is caught at the lowest
+#    possible level, not only after the stack has been collapsed to a
+#    develop PR. Release PRs (develop → staging, opened by
+#    `auto-staging-pr.yaml`, and staging → main, opened by
+#    `auto-release-pr.yaml`) are deliberately excluded: the head of a
+#    release PR is the tip of `develop` or `staging`, and the push run
+#    below already covered that SHA. Concurrency groups don't dedupe
+#    across push-vs-pull_request events, so allowing both would double
 #    macOS-runner load on the release lane for no signal.
 #  - Draft pull requests run these jobs. Marking a pull request ready
 #    does not start CI. `ready_for_review` is not a trigger, so leaving
@@ -17,23 +19,22 @@ name: RealUnit Build
 #  - `labeled` / `unlabeled` are intentionally omitted: realunit-app has
 #    no label-gated heavy job here (Tier 3 has its own workflow).
 #  - `push: develop` keeps post-merge verification as an authoritative
-#    source of truth. Staging fallback routing lives in the separate
-#    `staging-ci-fallback.yaml` workflow: it dispatches this workflow
-#    only when no open staging → develop PR owns CI for the pushed SHA.
+#    source of truth and provides the required checks of the
+#    develop → staging release PR. `push: staging` does the same for the
+#    staging → main release PR: merging a release PR into `staging`
+#    creates a new commit that no pull request run has seen.
 #  - `workflow_dispatch` is kept as a manual override.
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
+    branches: [develop, staging]
   pull_request:
-    branches-ignore: [main]
+    branches-ignore: [main, staging]
     types: [opened, synchronize, reopened]
 
 # Group PR runs by PR number, and push/dispatch runs by ref. A new SHA
-# cancels work for the outdated SHA in the same lane. Staging push
-# routing is isolated in `staging-ci-fallback.yaml`; it either relies on
-# this PR workflow or dispatches this workflow as a fallback, but never
-# shares a concurrency group with the PR run.
+# cancels work for the outdated SHA in the same lane. Push runs of
+# `develop` and `staging` never share a group with a PR run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

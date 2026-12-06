@@ -56,15 +56,17 @@ New `QrScannerView` consumer without catalog entry + `pushThenRearm` + double-ca
 
 Three branches participate in the release lane:
 
-- `staging` — integration branch. **All feature PRs target `staging`**, not `develop`. Same protections as `develop`: 1 approval + `Analyze & Test` + `Visual Regression` + `Coverage Floor Gate`.
-- `develop` — pre-release. Receives changes via [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml), which opens a `staging → develop` PR on every push to `staging`. Any other pull request whose base is `develop` fails the `Develop base guard` check, including while it is a draft. A fork branch named `staging` is not that promotion.
-- `main` — production. Receives changes via [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml), which opens a `develop → main` PR on every push to `develop`.
+- `develop` — integration branch and test environment. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal (see *Release Versioning* below). An AI agent may merge its own pull request into `develop` without a human review once the reviews this file requires (see *A38*) passed on the current head without a blocking defect and its CI is fully green.
+- `staging` — release candidate. Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. A person merges it.
+- `main` — production. Receives changes only through the release PR `staging → main`, which [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml) opens on every push to `staging`. A person merges it.
 
 ```
-feature/* ──(PR)──> staging ──(auto-PR)──> develop ──(auto-PR)──> main
+feature/* ──(PR)──> develop ──(release PR)──> staging ──(release PR)──> main
 ```
 
-The auto-opened promotion PRs are idempotent — only one is open per branch pair at any time. Each one waits for the same review + CI gates as the underlying branch. They are not A38 pull requests. A38 applies to pull requests into `staging`. The guard does not comment on a promotion into `develop` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
+Any other pull request whose base is `staging` or `main` fails the `Release base guard` check ([`pr-base.yaml`](.github/workflows/pr-base.yaml)), including while it is a draft. Only a same-repo `develop` may target `staging`, and only a same-repo `staging` may target `main`; a fork branch with one of those names is not a release.
+
+The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They do not start `RealUnit Build`: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks and for a person's approval. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
 
 ## A38
 
@@ -255,7 +257,7 @@ This applies to `assets/languages/strings_de.arb`, `docs/handbook/de/`, and any 
 ## Release Versioning
 
 - Single source of truth for a published build: the git tag. Tags are plain SemVer `vX.Y.Z` — no pre-release suffix. The previous `vX.Y.Z-beta.N` schema has been retired and tags carrying any suffix are rejected by the generator.
-- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`. MINOR / MAJOR are manual tag pushes — they mark an App-Store-update candidate.
+- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`; the tag starts the internal release to the test tracks. MINOR / MAJOR are manual tag pushes — they mark an App-Store-update candidate.
 - Both release workflows ship to Test tracks only (TestFlight + Play Internal). Production promotion is done manually in the store backends, never by a tag push.
 - `tool/generate_release_info.dart` derives the in-app `releaseTag`, the platform-identical `versionCode` and the `marketingVersion` from the tag. Schema: `MAJOR * 10_000_000 + MINOR * 100_000 + PATCH * 1_000 + 999`. The fixed `+999` suffix keeps new build codes strictly above the legacy beta train (highest published was `v1.0.0-beta.14` → `10_000_014`).
 - Local builds carry `releaseTag = 'dev'` (versionCode `0`) so the settings footer reads `Version dev` instead of a stale pinned build number.
