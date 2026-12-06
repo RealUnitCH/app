@@ -29,14 +29,14 @@ name: bitbox-simulator
 
 on:
   pull_request:
-    # Fires on every PR except those targeting `main` — stacked PRs
-    # (feature → integration → develop) need their own firmware-simulator
-    # run so a BitBox regression is caught at the lowest possible level,
-    # not only after the stack has been collapsed to a develop PR. The
-    # release lane (develop → main) is skipped because the same SHA
-    # already ran on the develop PR. The `paths:` filter below is the
-    # real cost control on top of that.
-    branches-ignore: [main]
+    # Fires on every PR except the release PRs into `staging` and `main` —
+    # stacked PRs (feature → integration → develop) need their own
+    # firmware-simulator run so a BitBox regression is caught at the
+    # lowest possible level, not only after the stack has been collapsed
+    # to a develop PR. The release lane (develop → staging → main) is
+    # skipped because its changes already ran on their develop PRs. The
+    # `paths:` filter below is the real cost control on top of that.
+    branches-ignore: [main, staging]
     paths:
       - 'lib/packages/hardware_wallet/**'
       - 'lib/packages/wallet/**'
