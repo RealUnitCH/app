@@ -2,6 +2,7 @@ package swiss.realunit.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
@@ -12,9 +13,41 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
+// Schemes of the VIEW intent filters in AndroidManifest.xml.
+private val linkSchemes = setOf("realunit-wallet", "https")
+
 class MainActivity : FlutterFragmentActivity() {
     private val installReferrerChannel = "swiss.realunit.app/install_referrer"
     private val documentsChannel = "swiss.realunit.app/documents"
+
+    // The router gets the data of the opening intent as its location
+    // (flutter_deeplinking_enabled). It treats a location with a scheme as a
+    // link from outside the app (lib/setup/routing/routes/app_link_entry.dart)
+    // and a location without one as in-app navigation. Only links of the
+    // schemes this app declares reach the router; any other data is removed
+    // before the engine reads it, for the first intent and for later ones.
+    //
+    // @no-integration-test: intent delivery to the activity needs a device or
+    // an emulator, and no integration_test/ harness exists in this repo yet.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        keepDeclaredLinkOnly(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        keepDeclaredLinkOnly(intent)
+        super.onNewIntent(intent)
+    }
+
+    // The app always starts at the router's own entry, whatever the intent
+    // carries as an initial route.
+    override fun getInitialRoute(): String? = null
+
+    private fun keepDeclaredLinkOnly(intent: Intent) {
+        val data = intent.data ?: return
+        val scheme = data.scheme?.lowercase()
+        if (scheme == null || scheme !in linkSchemes) intent.data = null
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
