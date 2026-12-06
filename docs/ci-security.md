@@ -30,7 +30,7 @@ from credentials and from machines we operate.
 - `tagging` (`auto-tag.yaml`): runs only on `develop`.
 - `handbook-source` (read-only checkout key of the mail-preview source) and
   `handbook` (registry and server credentials) for `handbook.yaml`: both
-  admit only `staging`.
+  admit only `main`.
 - A job that holds credentials or a write token restores no Actions cache
   and runs actions, `actions/*` included, only by full commit SHA with the
   version as a comment. Its tools and dependencies are pinned as listed under
@@ -92,7 +92,7 @@ These settings are required and are kept by the repository admins:
   named release maintainers.
 - The `store` environment admits only branch `main` and tags `v*`; the
   `tagging` environment only `develop`; `handbook-source` and `handbook` only
-  `staging`.
+  `main`.
 - The handbook secrets live in the `handbook-source` and `handbook`
   environments, the store and signing secrets in `store`, the tag key in
   `tagging`; none as a repository or organization secret.

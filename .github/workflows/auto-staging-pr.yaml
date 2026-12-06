@@ -1,8 +1,12 @@
 name: Auto Staging PR
 
+# First release step: every push to `develop` makes sure one release pull
+# request `develop → staging` is open. A person merges it. The second
+# release step (`staging → main`) is opened by auto-release-pr.yaml.
+
 on:
   push:
-    branches: [staging]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -23,17 +27,18 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Fetch develop branch
-        run: git fetch origin develop
+      - name: Fetch staging branch
+        run: git fetch origin staging
 
       - name: Check for existing PR
         id: check-pr
         run: |
           set -euo pipefail
-          PR_COUNT=$(gh pr list --base develop --head staging --state open --json number --jq 'length')
+          PR_COUNT=$(gh pr list --base staging --head develop --state open --json number --jq 'length')
           echo "pr_exists=$([[ $PR_COUNT -gt 0 ]] && echo 'true' || echo 'false')" >> $GITHUB_OUTPUT
-          echo "::notice::Open PRs from staging to develop: $PR_COUNT"
+          echo "::notice::Open PRs from develop to staging: $PR_COUNT"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -42,10 +47,10 @@ jobs:
         if: steps.check-pr.outputs.pr_exists == 'false'
         run: |
           set -euo pipefail
-          DIFF_COUNT=$(git rev-list --count origin/develop..origin/staging)
+          DIFF_COUNT=$(git rev-list --count origin/staging..origin/develop)
           echo "has_changes=$([[ $DIFF_COUNT -gt 0 ]] && echo 'true' || echo 'false')" >> $GITHUB_OUTPUT
           echo "commit_count=$DIFF_COUNT" >> $GITHUB_OUTPUT
-          echo "::notice::Commits ahead of develop: $DIFF_COUNT"
+          echo "::notice::Commits ahead of staging: $DIFF_COUNT"
 
       - name: Create Staging PR
         if: steps.check-pr.outputs.pr_exists == 'false' && steps.check-diff.outputs.has_changes == 'true'
@@ -55,20 +60,20 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' \
-            "## Automatic Staging PR" \
+            "## Automatic Release PR" \
             "" \
-            "This PR was automatically created after changes were pushed to staging." \
+            "This PR was automatically created after changes were pushed to develop." \
             "" \
             "**Commits:** ${COMMIT_COUNT} new commit(s)" \
             "" \
             "### Checklist" \
             "- [ ] Review all changes" \
             "- [ ] Verify CI passes" \
-            "- [ ] Approve and merge to promote into develop" \
+            "- [ ] Approve and merge to release into staging" \
             > /tmp/pr-body.md
 
           gh pr create \
-            --base develop \
-            --head staging \
-            --title "Promote: staging -> develop" \
+            --base staging \
+            --head develop \
+            --title "Release: develop -> staging" \
             --body-file /tmp/pr-body.md

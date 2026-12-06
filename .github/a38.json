@@ -47,7 +47,7 @@
     },
     {
       "workflow": ".github/workflows/pr-base.yaml",
-      "job": "develop-base",
+      "job": "release-base",
       "reason": "GitHub-only check that the pull request base is allowed. It performs no author-measurable test."
     },
     {
@@ -58,7 +58,7 @@
     {
       "workflow": ".github/workflows/handbook-deploy.yaml",
       "job": "deploy-prd",
-      "reason": "Deploys the handbook from the staging branch. It is a publication path, not an author-measured test."
+      "reason": "Deploys the handbook from the main branch. It is a publication path, not an author-measured test."
     },
     {
       "workflow": ".github/workflows/handbook.yaml",
@@ -101,19 +101,14 @@
       "reason": "Manual job that rewrites screenshot baselines and commits them. It is not an author-measured test."
     },
     {
-      "workflow": ".github/workflows/staging-ci-fallback.yaml",
-      "job": "route",
-      "reason": "Routes staging pushes onto an existing pull request run or a fail-safe dispatch. It performs no author-measurable test."
-    },
-    {
       "workflow": ".github/workflows/auto-staging-pr.yaml",
       "job": "create-staging-pr",
-      "reason": "Housekeeping bot that opens the staging to develop promotion pull request and performs no author-measurable testing."
+      "reason": "Housekeeping bot that opens the develop to staging release pull request and performs no author-measurable testing."
     },
     {
       "workflow": ".github/workflows/auto-release-pr.yaml",
       "job": "create-release-pr",
-      "reason": "Housekeeping bot that opens the develop to main release pull request and performs no author-measurable testing."
+      "reason": "Housekeeping bot that opens the staging to main release pull request and performs no author-measurable testing."
     },
     {
       "workflow": ".github/workflows/auto-tag.yaml",

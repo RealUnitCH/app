@@ -6,12 +6,13 @@ name: Handbook reusable CI/CD
 # Caller (handbook-deploy.yaml) provides the PRD parameters (source ref,
 # pinned source commits, tag, smoke URL) so the deploy logic itself lives in
 # exactly one place. The secrets come from the `handbook-source` and
-# `handbook` environments the jobs below are bound to. handbook-deploy.yaml deploys staging
-# directly to PRD (handbook.realunit.app; that deploy is currently paused,
-# see its header); the former DEV instance is retired. The PR check
-# (handbook-build-check.yaml) gates handbook CONTENT (screenshot-assembly,
-# store-listing sync, legal-sync, image build + container smoke) before a
-# change can reach staging; it does not exercise this reusable workflow's
+# `handbook` environments the jobs below are bound to. handbook-deploy.yaml
+# deploys main (production) to PRD (handbook.realunit.app; that deploy is
+# currently paused, see its header); the former DEV instance is retired. The
+# PR check (handbook-build-check.yaml) gates handbook CONTENT
+# (screenshot-assembly, store-listing sync, legal-sync, image build +
+# container smoke) before a change can reach develop; it does not exercise
+# this reusable workflow's
 # deploy WIRING itself (SSH, secrets, server rollout) — see
 # handbook-deploy.yaml header.
 #
@@ -47,7 +48,7 @@ on:
         required: true
         type: string
       ref:
-        description: "Git ref of THIS repo to build the handbook from — staging (the sole deploy source; DEV is retired). Determines the deployed handbook 'Stand'."
+        description: "Git ref of THIS repo to build the handbook from — main (the sole deploy source; DEV is retired). Determines the deployed handbook 'Stand'."
         required: true
         type: string
       api_sha:
@@ -256,8 +257,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Build the handbook from staging — the only branch that deploys
-          # now (passed by handbook-deploy.yaml as the fixed `staging` ref).
+          # Build the handbook from main — the only branch that deploys
+          # now (passed by handbook-deploy.yaml as the fixed `main` ref).
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
