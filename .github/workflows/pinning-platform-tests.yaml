@@ -13,7 +13,7 @@ name: Pinning platform tests
 # change. Manual runs via workflow_dispatch.
 on:
   pull_request:
-    branches-ignore: [main]
+    branches-ignore: [main, staging]
     paths:
       - 'lib/packages/service/dfx/pinning/**'
       - 'lib/packages/service/dfx/api_client.dart'
