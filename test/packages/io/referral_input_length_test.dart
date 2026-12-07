@@ -124,6 +124,32 @@ void main() {
     });
   });
 
+  group('nested links whose code decodes to nothing', () {
+    // The decoded remainder differs from the raw one, gives no code, and the
+    // raw remainder is parsed once more as a link.
+    final empty = <String>[
+      'https://realunit.app/invite/%20',
+      'https://realunit.app/invite/%2F',
+      'https://realunit.app/invite/%3F',
+      'https://realunit.app/invite/%E2%80%8B',
+      'realunit-wallet://invite/%20',
+      'https://realunit.app/invite?code=%20',
+    ];
+
+    for (final remainder in empty) {
+      test(remainder, () {
+        expect(referralCodeFromPathRemainder(remainder), isNull);
+        expect(referralParseStepsTaken, lessThanOrEqualTo(kReferralParseStepBudget));
+      });
+    }
+
+    test('the same links with a code keep it', () {
+      expect(referralCodeFromPathRemainder('https://realunit.app/invite/AB12CD%20'), 'AB12CD');
+      expect(referralCodeFromPathRemainder('https://realunit.app/invite/AB12CD%2Fx'), 'AB12CD');
+      expect(referralCodeFromPathRemainder('realunit-wallet://invite/AB12CD%20x'), 'AB12CD');
+    });
+  });
+
   group('trailing characters at the input limit', () {
     test('a long run that is not at the end is kept', () {
       expect(normalizeReferralCode('${'.' * 2000}X'), '.' * kReferralCodeMaxLength);
