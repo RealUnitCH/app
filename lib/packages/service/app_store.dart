@@ -26,8 +26,9 @@ class AppStore {
   /// setter (`LoadCurrentWalletEvent` for an existing wallet,
   /// `LoadWalletEvent` for a freshly created/restored one), plus the entire
   /// onboarding flow until that happens. Lets services
-  /// (`WalletService.lockCurrentWallet`) early-return defensively from
-  /// app-lifecycle hooks that fire before any wallet exists.
+  /// (`WalletService.forceLockCurrentWallet` from the background lock,
+  /// `WalletService.lockCurrentWallet`, `WalletService.deleteCurrentWallet`)
+  /// skip the wallet when none has been loaded yet.
   ///
   /// Named distinctly from `WalletService.hasWallet()` — that one checks
   /// persisted state (`SettingsRepository.currentWalletId`), this one checks

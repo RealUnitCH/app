@@ -92,7 +92,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return;
     }
 
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }
@@ -194,7 +194,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   void _updateWallet(AWallet wallet) {
     _appStore.wallet = wallet;
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }
