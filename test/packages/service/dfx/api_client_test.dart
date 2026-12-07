@@ -3,9 +3,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/release_info.dart';
+import 'package:realunit_wallet/packages/config/api_config.dart';
+import 'package:realunit_wallet/packages/config/network_mode.dart';
+import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/session_cache.dart';
+import 'package:realunit_wallet/screens/pay/pay_locations.dart';
+
+class _MockSessionCache extends Mock implements SessionCache {}
 
 void main() {
   group('RealUnitApiClient', () {
@@ -84,6 +92,7 @@ void main() {
             426,
           );
         }),
+        () => _apiHost,
       );
       client.onUpgradeRequired = (error) {
         calls += 1;
@@ -133,6 +142,7 @@ void main() {
         MockClient((request) async {
           return http.Response('', 426);
         }),
+        () => _apiHost,
       );
       client.onUpgradeRequired = (error) => seen = error;
 
@@ -145,8 +155,67 @@ void main() {
       expect(seen, isNotNull);
       expect(seen!.minSupportedVersion, isNull);
     });
+
+    group('only the DFX API host decides the client policy', () {
+      for (final url in [
+        payLocationsPlacesUrl,
+        'https://api.opencryptopay.io/map/places/npub1abc',
+        'https://api.dfx.swiss/v1/realunit/price',
+        'https://dev.api.dfx.swiss:8443/v1/realunit/price',
+        'https://example.invalid/v1/realunit/price',
+      ]) {
+        test('a 426 from $url does not fire onUpgradeRequired', () async {
+          var calls = 0;
+          final client = RealUnitApiClient(
+            MockClient((request) async => http.Response('', 426)),
+            () => _apiHost,
+          );
+          client.onUpgradeRequired = (_) => calls += 1;
+
+          final response = await client.get(Uri.parse(url));
+
+          expect(response.statusCode, 426);
+          expect(response.body, isEmpty);
+          expect(calls, 0);
+        });
+      }
+
+      test('without a policy host no 426 fires onUpgradeRequired', () async {
+        var calls = 0;
+        final client = RealUnitApiClient(
+          MockClient((request) async => http.Response('', 426)),
+        );
+        client.onUpgradeRequired = (_) => calls += 1;
+
+        await client.get(Uri.parse('https://dev.api.dfx.swiss/v1/realunit/price'));
+
+        expect(calls, 0);
+      });
+
+      test('the policy host follows the network of the AppStore', () async {
+        var network = NetworkMode.testnet;
+        final store = AppStore(
+          () => ApiConfig(networkMode: network),
+          _MockSessionCache(),
+          MockClient((request) async => http.Response('', 426)),
+        );
+        final seen = <String>[];
+        store.httpClient.onUpgradeRequired = (_) => seen.add(network.name);
+
+        await store.httpClient.get(Uri.parse(payLocationsPlacesUrl));
+        await store.httpClient.get(Uri.parse('https://api.dfx.swiss/v1/realunit/price'));
+        await store.httpClient.get(Uri.parse('https://dev.api.dfx.swiss/v1/realunit/price'));
+        network = NetworkMode.mainnet;
+        await store.httpClient.get(Uri.parse('https://dev.api.dfx.swiss/v1/realunit/price'));
+        await store.httpClient.get(Uri.parse('https://api.dfx.swiss/v1/realunit/price'));
+
+        expect(seen, [NetworkMode.testnet.name, NetworkMode.mainnet.name]);
+      });
+    });
   });
 }
+
+const _apiHost = 'dev.api.dfx.swiss';
 
 class _CloseTrackingClient extends http.BaseClient {
   _CloseTrackingClient(this._onClose);

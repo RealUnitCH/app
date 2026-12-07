@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 part 'restore_wallet_state.dart';
@@ -42,6 +43,9 @@ class RestoreWalletCubit extends Cubit<RestoreWalletState> {
           wallet: wallet,
         ),
       );
+    } on WalletAlreadyExistsException {
+      if (isClosed) return;
+      emit(const RestoreWalletState(walletAlreadySetUp: true));
     } catch (e, stackTrace) {
       // A persist/crypto/storage failure used to escape as an unhandled async
       // error, stranding the UI on a permanent spinner with no retry

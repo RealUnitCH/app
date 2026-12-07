@@ -318,6 +318,19 @@ void main() {
         ).called(1);
       });
 
+      testWidgets('lets HomeBloc take over a wallet that is already stored', (tester) async {
+        whenListen(
+          restoreWalletCubit,
+          Stream.fromIterable([const RestoreWalletState(walletAlreadySetUp: true)]),
+          initialState: const RestoreWalletState(),
+        );
+
+        await tester.pumpApp(buildSubject(const RestoreWalletView()));
+        await tester.pump();
+
+        verify(() => homeBloc.add(const CheckWalletExistsEvent())).called(1);
+      });
+
       testWidgets('sends $HomeEvent when $RestoreWalletState has wallet restored', (tester) async {
         final wallet = MockWallet();
 
