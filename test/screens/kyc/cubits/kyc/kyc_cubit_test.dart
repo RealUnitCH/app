@@ -1753,6 +1753,50 @@ void main() {
       },
     );
 
+    // The refresh may already have received the status again before a later
+    // request hangs. While that status is still MergeProcessing, the watchdog
+    // keeps the waiting state; only a newer non-merge status (next test)
+    // turns the timeout into KycFailure.
+    test(
+      'stays on KycMergeProcessing when a refresh receives MergeProcessing again and a later request exceeds the timeout',
+      () {
+        fakeAsync((async) {
+          when(() => kycService.getKycStatus()).thenAnswer(
+            (_) async => _kycStatus(
+              level: KycLevel.level20,
+              processStatus: KycProcessStatus.mergeProcessing,
+            ),
+          );
+          when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+
+          when(() => legalService.getLegalInfo()).thenAnswer(
+            (_) => Completer<RealUnitLegalInfoDto>().future,
+          );
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 31));
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      },
+    );
+
     test(
       'does not restore KycMergeProcessing when a refresh receives a non-merge status before timing out',
       () {
