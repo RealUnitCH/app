@@ -14,23 +14,21 @@ class PendingTransactionsCubit extends Cubit<List<TransactionDto>> {
 
   Future<void> reload() => _loadPendingTransactions();
 
-  /// Drops a quote from the local list after a successful cancel on the
-  /// detail page, so a failed reload cannot bring the cancelled row back.
-  void drop(String idOrUid) {
-    if (idOrUid.isEmpty) return;
-    emit(state.where((t) => (t.id?.toString() ?? t.uid) != idOrUid).toList());
-  }
-
-  /// Applies the detail-page pop result. Safe after the list view unmounts
-  /// because the cubit lives on [DashboardPage].
-  Future<void> applyDetailReturn(String? idOrUid) async {
+  /// Called when the detail page of a pending transaction closes.
+  /// [cancelledQuoteId] is the buy quote the customer cancelled there; its row
+  /// leaves the list at once, so a failed reload cannot bring it back.
+  Future<void> applyDetailReturn(String? cancelledQuoteId) async {
     if (isClosed) return;
-    if (idOrUid != null && idOrUid.isNotEmpty) {
-      drop(idOrUid);
+    if (cancelledQuoteId != null) {
+      emit(
+        state.where((t) => (t.id?.toString() ?? t.uid) != cancelledQuoteId).toList(),
+      );
     }
     await reload();
   }
 
+  /// A failed load keeps the rows already shown. Only the newest load may
+  /// emit, so a slow earlier answer cannot restore a cancelled row.
   Future<void> _loadPendingTransactions() async {
     final generation = ++_loadGeneration;
     try {
@@ -39,8 +37,6 @@ class PendingTransactionsCubit extends Cubit<List<TransactionDto>> {
       emit(transactions);
     } catch (e) {
       developer.log('Failed to load pending transactions: $e', name: '$PendingTransactionsCubit');
-      if (isClosed || generation != _loadGeneration) return;
-      if (state.isEmpty) emit([]);
     }
   }
 }

@@ -13,6 +13,7 @@ import 'package:realunit_wallet/packages/repository/balance_repository.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/utils/default_assets.dart';
 
@@ -29,7 +30,7 @@ class TestAppStore extends AppStore {
     : super(apiConfig, SessionCache(cacheRepository));
 
   @override
-  http.Client get httpClient => client;
+  RealUnitApiClient get httpClient => RealUnitApiClient(client);
 }
 
 void main() {
@@ -188,7 +189,7 @@ void main() {
     // from coverage's POV. fake_async drives virtual time so we can assert the
     // tick cadence without a wall-clock sleep that would flake CI.
     group('startSync', () {
-      test('runs updateBalance once per 10-second tick of the periodic timer', () {
+      test('fetches at once and then once per 10-second tick of the periodic timer', () {
         // Each tick must hit the network with the same address — proves the
         // periodic body is bound to the address arg passed to startSync, not
         // to an arbitrary captured one.
@@ -201,21 +202,23 @@ void main() {
           final service = BalanceService(balanceRepository, appStore);
 
           service.startSync('0xPeriodic');
+          async.flushMicrotasks();
+          expect(addresses, ['0xPeriodic'], reason: 'the eager fetch of startSync');
 
-          // Just before the first tick — no network call yet (Timer.periodic
-          // does not fire on T+0).
+          // Just before the first tick — no further call (Timer.periodic does
+          // not fire on T+0).
           async.elapse(const Duration(seconds: 9));
-          expect(addresses, isEmpty);
+          expect(addresses, ['0xPeriodic']);
 
           // One tick lands at T=10.
           async.elapse(const Duration(seconds: 1));
           async.flushMicrotasks();
-          expect(addresses, ['0xPeriodic']);
+          expect(addresses, ['0xPeriodic', '0xPeriodic']);
 
           // Two more ticks at T=20 and T=30.
           async.elapse(const Duration(seconds: 20));
           async.flushMicrotasks();
-          expect(addresses, ['0xPeriodic', '0xPeriodic', '0xPeriodic']);
+          expect(addresses, List.filled(4, '0xPeriodic'));
 
           // Cancel so the fake_async zone doesn't complain about pending timers.
           service.cancelSync();
@@ -237,6 +240,10 @@ void main() {
           service.startSync('0xOld');
           async.elapse(const Duration(seconds: 5));
           service.startSync('0xNew');
+          async.flushMicrotasks();
+          // The eager fetch of each startSync.
+          expect(addresses, ['0xOld', '0xNew']);
+          addresses.clear();
 
           // From T=5 the only active periodic targets 0xNew, so the next tick
           // — at T=15 from the new periodic's start at T=5 — fires for 0xNew.
@@ -269,13 +276,116 @@ void main() {
           async.elapse(const Duration(seconds: 10));
           async.flushMicrotasks();
           final callsAtCancel = calls;
-          expect(callsAtCancel, 1);
+          expect(callsAtCancel, 2, reason: 'the eager fetch and the tick at T=10');
 
           service.cancelSync();
           async.elapse(const Duration(minutes: 5));
           async.flushMicrotasks();
 
           expect(calls, callsAtCancel, reason: 'cancelled timer must not tick again');
+        });
+      });
+
+      group('stopSync (deleted wallet)', () {
+        test('stops the periodic and blocks direct updates for that address', () {
+          fakeAsync((async) {
+            final addresses = <String>[];
+            final appStore = buildAppStore((request) async {
+              addresses.add(request.url.pathSegments.last);
+              return http.Response(jsonEncode({'balance': '1'}), 200);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.startSync('0xDeleted');
+            async.elapse(const Duration(seconds: 10));
+            async.flushMicrotasks();
+            expect(addresses, ['0xDeleted', '0xDeleted']);
+            clearInteractions(balanceRepository);
+
+            service.stopSync('0xDELETED');
+            async.elapse(const Duration(minutes: 5));
+            // App resume calls updateBalance directly with the address still
+            // held in memory.
+            service.updateBalance('0xDeleted');
+            async.flushMicrotasks();
+
+            expect(addresses, ['0xDeleted', '0xDeleted'], reason: 'no request after the stop');
+            verifyNever(() => balanceRepository.saveBalance(any()));
+          });
+        });
+
+        test('drops a response that arrives after the stop', () {
+          fakeAsync((async) {
+            final response = Completer<http.Response>();
+            final appStore = buildAppStore((_) => response.future);
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.updateBalance('0xDeleted');
+            async.flushMicrotasks();
+            service.stopSync('0xDeleted');
+            response.complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            async.flushMicrotasks();
+
+            verifyNever(() => balanceRepository.saveBalance(any()));
+          });
+        });
+
+        test('other addresses still update, and startSync lifts the stop', () {
+          fakeAsync((async) {
+            final addresses = <String>[];
+            final appStore = buildAppStore((request) async {
+              addresses.add(request.url.pathSegments.last);
+              return http.Response(jsonEncode({'balance': '1'}), 200);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.stopSync('0xDeleted');
+            service.updateBalance('0xNext');
+            async.flushMicrotasks();
+            expect(addresses, ['0xNext']);
+
+            // The eager fetch of startSync runs for the re-imported wallet.
+            service.startSync('0xDeleted');
+            async.flushMicrotasks();
+            expect(addresses, ['0xNext', '0xDeleted']);
+            verify(() => balanceRepository.saveBalance(any())).called(2);
+
+            service.cancelSync();
+          });
+        });
+
+        test('starting the next wallet keeps the stop of the deleted one', () {
+          fakeAsync((async) {
+            final pending = <String, Completer<http.Response>>{};
+            final appStore = buildAppStore((request) {
+              final completer = Completer<http.Response>();
+              pending[request.url.pathSegments.last] = completer;
+              return completer.future;
+            });
+            final saved = <String>[];
+            when(() => balanceRepository.saveBalance(any())).thenAnswer((inv) async {
+              saved.add((inv.positionalArguments.single as Balance).walletAddress);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            // A's request is in flight when A is deleted and B starts.
+            service.updateBalance('0xA');
+            async.flushMicrotasks();
+            service.stopSync('0xA');
+            service.startSync('0xB');
+            async.flushMicrotasks();
+
+            pending['0xA']!.complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            pending['0xB']!.complete(http.Response(jsonEncode({'balance': '7'}), 200));
+            async.flushMicrotasks();
+
+            expect(saved, ['0xB'], reason: "A's late response must not be stored");
+            service.updateBalance('0xA');
+            async.flushMicrotasks();
+            expect(pending.length, 2, reason: 'no new request for A while B runs');
+
+            service.cancelSync();
+          });
         });
       });
 
@@ -300,15 +410,16 @@ void main() {
 
             service.startSync('0xNoAccount');
 
-            // First tick at T=10 hits the network once and gets a 404.
+            // The eager fetch and the first tick at T=10 each get a 404; the
+            // tick's 404 belongs to the current sync and latches the gate.
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 1);
+            expect(calls, 2);
 
             // Every later tick must be a no-op — no more 404 spam.
             async.elapse(const Duration(minutes: 5));
             async.flushMicrotasks();
-            expect(calls, 1, reason: 'after a 404 the poll must stop hitting the endpoint');
+            expect(calls, 2, reason: 'after a 404 the poll must stop hitting the endpoint');
 
             service.cancelSync();
           });
@@ -326,14 +437,14 @@ void main() {
             service.startSync('0xAddr');
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 1);
+            expect(calls, 2, reason: 'eager fetch and the latching tick');
 
             // Onboarding / app-resume re-runs startSync, which must clear the
             // missing-account flag and probe again (the account may now exist).
             service.startSync('0xAddr');
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 2, reason: 'startSync must reset the flag and re-probe');
+            expect(calls, 4, reason: 'startSync must reset the flag and re-probe');
 
             service.cancelSync();
           });
@@ -353,11 +464,16 @@ void main() {
             service.startSync('0xAddr');
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 1);
+            expect(calls, 2);
+
+            // Gated now.
+            async.elapse(const Duration(seconds: 30));
+            async.flushMicrotasks();
+            expect(calls, 2);
 
             service.updateBalance('0xAddr');
             async.flushMicrotasks();
-            expect(calls, 2, reason: 'direct calls must bypass the missing-account gate');
+            expect(calls, 3, reason: 'direct calls must bypass the missing-account gate');
 
             service.cancelSync();
           });
@@ -378,33 +494,59 @@ void main() {
             service.startSync('0xAddr');
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 1);
+            expect(calls, 2);
 
             // Ticks are gated while the account is missing.
             async.elapse(const Duration(seconds: 30));
             async.flushMicrotasks();
-            expect(calls, 1);
+            expect(calls, 2);
 
             // Account gets created out-of-band; a direct probe (app resume)
             // sees the 200 and must re-enable the periodic poll.
             accountExists = true;
             service.updateBalance('0xAddr');
             async.flushMicrotasks();
-            expect(calls, 2);
+            expect(calls, 3);
 
             async.elapse(const Duration(seconds: 20));
             async.flushMicrotasks();
-            expect(calls, 4, reason: 'ticks must resume once a probe confirmed the account');
+            expect(calls, 5, reason: 'ticks must resume once a probe confirmed the account');
 
             service.cancelSync();
           });
         });
 
-        // Reproduces the real re-arm sequence from HomeBloc._updateWallet: an
-        // unawaited updateBalance fired immediately before startSync. That eager
-        // probe's response resolves AFTER startSync's synchronous reset, so a 404
-        // from it must not re-latch the flag and gate the just-armed poll.
-        test('a re-arm (eager updateBalance then startSync) survives the eager 404', () {
+        // The real re-arm sequence: HomeBloc (wallet load, registration, link
+        // wallet) calls only startSync, whose eager probe resolves AFTER the
+        // synchronous reset. A 404 from it must not latch the flag and gate the
+        // just-armed poll: the tick at T=10 still probes.
+        test("startSync's eager 404 does not gate the freshly armed poll", () {
+          fakeAsync((async) {
+            var calls = 0;
+            final appStore = buildAppStore((_) async {
+              calls++;
+              return http.Response('{"error": "Not Found"}', 404);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.startSync('0xAddr');
+            async.flushMicrotasks();
+            expect(calls, 1, reason: 'the eager probe got its 404');
+
+            async.elapse(const Duration(seconds: 10));
+            async.flushMicrotasks();
+            expect(calls, 2, reason: 'the eager 404 must not gate the freshly armed poll');
+
+            // The tick's own 404 latches the gate as usual.
+            async.elapse(const Duration(minutes: 1));
+            async.flushMicrotasks();
+            expect(calls, 2);
+
+            service.cancelSync();
+          });
+        });
+
+        test('a re-arm keeps polling once the account exists after the eager 404', () {
           fakeAsync((async) {
             var calls = 0;
             var accountExists = false;
@@ -416,14 +558,11 @@ void main() {
             });
             final service = BalanceService(balanceRepository, appStore);
 
-            // Same order as _updateWallet: eager probe (still 404) then startSync.
-            service.updateBalance('0xAddr');
             service.startSync('0xAddr');
             async.flushMicrotasks();
             expect(calls, 1, reason: 'only the eager probe has run so far');
 
-            // Account now exists; the armed poll must probe again at T=10 — the
-            // stale eager 404 must not have gated it.
+            // Account now exists; the armed poll must probe again at T=10.
             accountExists = true;
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
@@ -433,6 +572,30 @@ void main() {
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
             expect(calls, 3);
+
+            service.cancelSync();
+          });
+        });
+
+        // An updateBalance fired just before startSync (app resume racing a
+        // re-arm) belongs to the old generation as well.
+        test('a probe fired just before startSync cannot gate the poll with its 404', () {
+          fakeAsync((async) {
+            var calls = 0;
+            final appStore = buildAppStore((_) async {
+              calls++;
+              return http.Response('{"error": "Not Found"}', 404);
+            });
+            final service = BalanceService(balanceRepository, appStore);
+
+            service.updateBalance('0xAddr');
+            service.startSync('0xAddr');
+            async.flushMicrotasks();
+            expect(calls, 2);
+
+            async.elapse(const Duration(seconds: 10));
+            async.flushMicrotasks();
+            expect(calls, 3, reason: 'neither earlier 404 may gate the armed poll');
 
             service.cancelSync();
           });
@@ -456,16 +619,16 @@ void main() {
 
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 1, reason: 'first tick hits a 500');
+            expect(calls, 2, reason: 'eager fetch and first tick hit a 500');
 
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 2, reason: 'a 5xx must not latch — the next tick keeps probing');
+            expect(calls, 3, reason: 'a 5xx must not latch — the next tick keeps probing');
 
             failing = false;
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 3, reason: 'poll recovers to 200 without any restart');
+            expect(calls, 4, reason: 'poll recovers to 200 without any restart');
 
             service.cancelSync();
           });
@@ -489,25 +652,29 @@ void main() {
             async.flushMicrotasks();
             expect(pending.length, 1);
 
-            // A fresh startSync bumps the generation, resets the flag, arms the poll.
+            // A fresh startSync fires its eager probe R2, then bumps the
+            // generation, resets the flag and arms the poll.
             service.startSync('0xAddr');
+            async.flushMicrotasks();
+            expect(pending.length, 2);
 
-            // The stale R1 now resolves 404 — from the old generation, so it must
-            // be ignored and must NOT re-latch the flag.
+            // The stale R1 now resolves 404, then R2 — both from the old
+            // generation, so they must be ignored and must NOT re-latch the flag.
             pending[0].complete(http.Response('{"error": "Not Found"}', 404));
+            pending[1].complete(http.Response('{"error": "Not Found"}', 404));
             async.flushMicrotasks();
 
             // The armed poll must still probe at T=10 (flag was not re-latched).
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(pending.length, 2, reason: 'a stale 404 must not gate the armed poll');
-            pending[1].complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            expect(pending.length, 3, reason: 'a stale 404 must not gate the armed poll');
+            pending[2].complete(http.Response(jsonEncode({'balance': '5'}), 200));
             async.flushMicrotasks();
 
             // Account confirmed by the in-generation 200 — polling keeps running.
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(pending.length, 3);
+            expect(pending.length, 4);
 
             service.cancelSync();
           });
@@ -532,18 +699,18 @@ void main() {
             // While the account exists the poll keeps ticking (200 clears the flag).
             async.elapse(const Duration(seconds: 20));
             async.flushMicrotasks();
-            expect(calls, 2, reason: 'poll keeps ticking while the account exists');
+            expect(calls, 3, reason: 'eager fetch and two ticks while the account exists');
 
             // Account removed server-side: the next tick 404s and must re-latch.
             accountExists = false;
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(calls, 3, reason: 'the 404 tick still fires');
+            expect(calls, 4, reason: 'the 404 tick still fires');
 
             // Now gated again — no further probes.
             async.elapse(const Duration(minutes: 5));
             async.flushMicrotasks();
-            expect(calls, 3, reason: 'a 404 after a 200 must re-latch and stop the poll');
+            expect(calls, 4, reason: 'a 404 after a 200 must re-latch and stop the poll');
 
             service.cancelSync();
           });
@@ -568,24 +735,26 @@ void main() {
             async.flushMicrotasks();
             expect(pending.length, 1);
 
-            // A fresh startSync bumps the generation and arms the poll.
+            // A fresh startSync fires its eager probe R2 (old generation too),
+            // then bumps the generation and arms the poll.
             service.startSync('0xAddr');
 
             // The armed poll's first tick (new generation) 404s and latches.
             async.elapse(const Duration(seconds: 10));
             async.flushMicrotasks();
-            expect(pending.length, 2);
-            pending[1].complete(http.Response('{"error": "Not Found"}', 404));
+            expect(pending.length, 3);
+            pending[2].complete(http.Response('{"error": "Not Found"}', 404));
             async.flushMicrotasks();
 
-            // Now the stale R1 resolves 200 — from the OLD generation, so it must
-            // NOT clear the flag. The poll must stay gated.
+            // Now the stale R1 and R2 resolve 200 — from the OLD generation, so
+            // they must NOT clear the flag. The poll must stay gated.
             pending[0].complete(http.Response(jsonEncode({'balance': '5'}), 200));
+            pending[1].complete(http.Response(jsonEncode({'balance': '5'}), 200));
             async.flushMicrotasks();
 
             async.elapse(const Duration(minutes: 5));
             async.flushMicrotasks();
-            expect(pending.length, 2, reason: 'a stale 200 must not un-gate the re-latched poll');
+            expect(pending.length, 3, reason: 'a stale 200 must not un-gate the re-latched poll');
 
             service.cancelSync();
           });

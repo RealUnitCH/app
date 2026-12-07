@@ -33,19 +33,80 @@ The app must stay fully usable on every **standard phone** we support (smallest 
 
 New sticky-CTA UI without `ScrollableActionsLayout` + matrix entry is a **blocking** review finding.
 
+## Scanner navigation — CRITICAL
+
+[`QrScannerView`](lib/widgets/scanner/qr_scanner_view.dart) / `MobileScanner` forwards **every camera frame** while a barcode is in view — it is not a one-shot capture.
+
+**Navigation rule**
+
+- Navigating from a scan result in the same turn as `cubit.reset()` is **forbidden**: it drops the cubit's "already decoded" / Valid guard, so the next frame pushes a second copy of the next route. The user ends up on two stacked amount (or quote) screens and cannot leave cleanly.
+- Production contract: every `QrScannerView` consumer uses [`pushThenRearm`](lib/widgets/scanner/push_then_rearm.dart) to push the next route. Rearm / `reset` runs after `Route.completed` (the outgoing animation is gone) or immediately if the push throws — **never** in the same listener turn. In this app a scanner that does not push a route is not a valid consumer — add it to the catalog with `pushThenRearm` or do not construct `QrScannerView`.
+- Cubit `onCodeDetected` must ignore further detections while the decoded/valid state is held. That guard is **necessary and not sufficient** — without `pushThenRearm`, an early `reset()` makes it a no-op.
+
+**Test rule (gate for this bug class)**
+
+- Catalog: [`test/helper/scanner_navigation_catalog.dart`](test/helper/scanner_navigation_catalog.dart).
+- Self-test: [`scanner_navigation_catalog_test.dart`](test/helper/scanner_navigation_catalog_test.dart) — every catalogued production + regression path exists; production files contain `QrScannerView(` **and** `pushThenRearm(`; regression files fire `BarcodeCapture` and assert the destination `findsOne`; **discovery** walks `lib/` and fails if any `QrScannerView(` consumer is missing from the catalog (skipping the widget definition file itself).
+- Each surface has a real-cubit widget test that fires **two** `BarcodeCapture`s and expects the destination `findsOne`, then pop, then a third capture is accepted again. Mocking the cubit / `whenListen` of a single Valid/Decoded state cannot catch this bug class.
+- Details and PR checklist: [`docs/testing.md`](docs/testing.md) § *Scanner navigation*.
+
+New `QrScannerView` consumer without catalog entry + `pushThenRearm` + double-capture test is a **blocking** review finding.
+
 ## Branch Flow
 
 Three branches participate in the release lane:
 
-- `staging` — integration branch. **All feature PRs target `staging`**, not `develop`. Same protections as `develop`: 1 approval + `Analyze & Test` + `Visual Regression` + `Coverage Floor Gate`.
-- `develop` — pre-release. Receives changes via [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml), which opens a `staging → develop` PR on every push to `staging`.
-- `main` — production. Receives changes via [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml), which opens a `develop → main` PR on every push to `develop`.
+- `develop` — integration branch and test environment. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal (see *Release Versioning* below). An AI agent may merge its own pull request into `develop` without a human review once the reviews this file requires (see *A38*) passed on the current head without a blocking defect and its CI is fully green.
+- `staging` — release candidate. Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. A person merges it.
+- `main` — production. Receives changes only through the release PR `staging → main`, which [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml) opens on every push to `staging`. A person merges it.
 
 ```
-feature/* ──(PR)──> staging ──(auto-PR)──> develop ──(auto-PR)──> main
+feature/* ──(PR)──> develop ──(release PR)──> staging ──(release PR)──> main
 ```
 
-The auto-opened promotion PRs are idempotent — only one is open per branch pair at any time. Each one waits for the same review + CI gates as the underlying branch. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
+Any other pull request whose base is `staging` or `main` fails the `Release base guard` check ([`pr-base.yaml`](.github/workflows/pr-base.yaml)), including while it is a draft. Only a same-repo `develop` may target `staging`, and only a same-repo `staging` may target `main`; a fork branch with one of those names is not a release.
+
+The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They do not start `RealUnit Build`: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks and for a person's approval. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
+
+## A38
+
+This repository requires A38 according to the canonical A38 standard in
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38.md)
+at commit `3528240c62d72e8f50f8ec5ddda0c4d213f0f04a`. Repo job selection:
+`.github/a38.json`. Target-branch applicability and fork workflow approval:
+`.github/pr-guard.json`. `dfx pr guard` is
+[wired in](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
+
+This is a **public** repository. GitHub-hosted runners execute
+the heavy suite (unit and widget tests, the coverage floor, visual regression,
+the handbook image, and the BitBox simulator). A38 does not replace those
+GitHub checks. The author report only covers the light local job in
+`.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
+localization generation, release-info generation, and `build_runner`). Do not
+run `flutter test` or the visual-regression suite locally for A38.
+
+Draft pull requests run the GitHub CI jobs. GitHub holds fork runs from
+external contributors as `action_required`. Ready does not start CI. After a
+fresh A38 enforce pass on the current head, `dfx pr guard` approves those
+waiting initial runs, then sets Ready when the review rule below is met, the
+required GitHub jobs are green, and the PR is mergeable.
+A draft that a person sets stays draft until a person marks the pull request
+Ready or a first-run review comment posted after that draft names the current head.
+
+Two reviews are required before Ready. One review is enough only when the
+pull request opener is listed in one_review_authors in the trusted
+.github/pr-guard.json on the default branch. A missing file, a missing key,
+or an empty list keeps two reviews required. An entry that exists only on
+the pull request head does not count.
+
+The newest well-formed second review comment that
+covers the current head returns a Ready pull request to draft when its
+`blocks_merge` is true and it counts at least one defect; a newer well-formed
+second review with `blocks_merge` false clears that. The merger does not click
+Approve and run workflows.
+Do not ask a maintainer to approve workflow runs. Post the light A38 report
+on the current head. Every new head needs a new report. Authors with write
+access to `RealUnitCH/app` do not need a report.
 
 ## API Access — CRITICAL
 
@@ -54,6 +115,7 @@ The auto-opened promotion PRs are idempotent — only one is open per branch pai
 - If a feature needs on-chain data (e.g. native ETH balance, transaction status, token balance), add a new endpoint to [`DFXswiss/api`](https://github.com/DFXswiss/api) and let the app call that endpoint. The API is the single gateway.
 - All network calls must go through `AppStore.httpClient` with `buildUri(_host, …)` — `_host` resolves to the DFX API host via `ApiConfig`. Do not instantiate `http.Client`/`Dio`/`Web3Client` against other hosts.
 - **One scoped exception — crash reporting.** Builds that inject `--dart-define=SENTRY_DSN=...` deliver crash reports to the company-operated crash-reporting service ([`lib/setup/error_handling/crash_reporting.dart`](lib/setup/error_handling/crash_reporting.dart)). This is first-party infrastructure telemetry, not a third-party service: without an injected DSN (all local and test builds) the SDK never starts and produces no network traffic, and the delivered data is limited to error events — no PII, no screenshots, no performance tracing, no session telemetry (the exact pinned option surface lives in `crash_reporting.dart`). Widening what is sent (breadcrumbs with request URLs, user context, attachments) is a review-blocking change, not a config tweak.
+- **One scoped exception — OpenCryptoPay place list.** The pay-locations screen may GET exactly `https://api.opencryptopay.io/map/places?blockchain=Ethereum&asset=ZCHF`. RealUnit pays only with ZCHF on Ethereum, so that pair is fixed and the screen shows no chain or asset choice. It must not request the place list without that pair. Production sends that GET through `AppStore.httpClient` as an absolute URI, not through `buildUri`, and it loads the map style `https://tiles.openfreemap.org/styles/liberty`. The same client may GET `https://api.opencryptopay.io/map/places/` plus an identifier that starts with `npub1`, and `https://api.opencryptopay.io/map/photos/` plus 64 lowercase hexadecimal digits and one of `.jpg`, `.png`, or `.webp`, with no userinfo, query, or fragment. Place photos are the response bytes from that client. The screen does not load any other image URL. A failure of that request is an error and does not request an unfiltered list. A returned place with no supports field is shown. A returned place whose supports list does not contain Ethereum and ZCHF is not shown. Overlapping shops are grouped, and the screen lists the shop names. Widget tests may pass an `http.Client` so they do not touch GetIt. Widget tests cannot host the street map, so they draw a fixed OpenFreeMap Liberty snapshot of that country camera and the same markers.
 
 ## API as Decision Authority — CRITICAL
 
@@ -65,6 +127,7 @@ Network access is one half of the gateway rule. **Business decisions are the oth
 - **The app does not interpret status strings into business meaning.** It renders what the API returns as `currentStep` / `nextAction` / `state`.
 - **The app does not duplicate backend sets/enums as gating logic.** DTO mirroring for type safety is fine; local `_requiredStepNames`, `actionableStatuses`, `_minLevelForActions`, `_minAmountChf` constants are not.
 - **Prompts to the user fire only when the API requests them.** "Please verify yourself" appears only when the API signals a pending KYC step — never because the app inferred something from a level number or expired timestamp.
+- **The app must not invent a hard update from a local major-version bump.** min, latest and severity come from `GET /v1/realunit/client-policy`.
 
 ### The test (Wer entscheidet?)
 
@@ -166,10 +229,34 @@ lib/
 - Before adding a new key: search existing keys first — reuse where possible.
 - Avoid using `S.current` (no context) in cubits/blocs. Prefer emitting typed states and resolving localization in the UI via `S.of(context)`. When localization is needed in functions, pass `BuildContext` rather than `S`.
 
+### German forms of address
+
+German product copy that names a person uses two forms. The rule applies to every German noun that names a person, not to one role. The examples show the pattern. They are not a list of the nouns it covers.
+
+- A group: the feminine plural and the masculine plural, written out (`Aktionärinnen und Aktionäre`, `Anlegerinnen und Anleger`).
+- One person whose gender is not known: the feminine singular or the masculine singular, in the grammatical case of the sentence (`eine Aktionärin oder ein Aktionär`, `einer Anlegerin oder einem Anleger`).
+- One identified person: the form that matches that person.
+
+Do not mark gender inside a word with an interior capital (`AktionärIn`, `AnlegerInnen`), a gender star, a colon, or an underscore (`Aktionär:innen`, `Aktionär*innen`, `Aktionär_innen`). Do not use the masculine alone as a stand-in for unknown people.
+
+Leave these unchanged:
+
+- Proper names, including company names such as Aktionariat.
+- Compounds that name a thing rather than a person (`Aktionärsrechte`, `Aktionärsdaten`, `Aktionärsdokumente`, `Aktienbuch`).
+- Wording that reproduces a legal source, such as a registration agreement, a prospectus, or a statute. Change that only when the source changes.
+
+If a label is too short for the full form, rewrite the sentence so the full form fits and the grammar agrees. Do not shorten it.
+
+In the Aktionariat flow, German copy addresses the user formally with `Sie` / `Ihr` (`Bitte lesen und bestätigen Sie die folgenden Dokumente der Aktionariat AG`), never with `du` / `dein`. In the app, this flow is the legal disclaimer step with the Aktionariat AG documents and the Aktionariat page under the legal documents in the settings. The rule also covers any copy added to this flow later. In the same flow, English copy addresses the user as `you` / `your`.
+
+English uses the ordinary English word (`shareholder`, `shareholders`). Do not build a German-style pair in English.
+
+This applies to `assets/languages/strings_de.arb`, `docs/handbook/de/`, and any other German product wording the app shows. A pull request that adds or changes such wording and breaks this rule is a blocking review finding. Wording the pull request does not touch stays as it is.
+
 ## Release Versioning
 
 - Single source of truth for a published build: the git tag. Tags are plain SemVer `vX.Y.Z` — no pre-release suffix. The previous `vX.Y.Z-beta.N` schema has been retired and tags carrying any suffix are rejected by the generator.
-- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`. MINOR / MAJOR are manual tag pushes — they mark an App-Store-update candidate.
+- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`; the tag starts the internal release to the test tracks. MINOR / MAJOR are manual tag pushes — they mark an App-Store-update candidate.
 - Both release workflows ship to Test tracks only (TestFlight + Play Internal). Production promotion is done manually in the store backends, never by a tag push.
 - `tool/generate_release_info.dart` derives the in-app `releaseTag`, the platform-identical `versionCode` and the `marketingVersion` from the tag. Schema: `MAJOR * 10_000_000 + MINOR * 100_000 + PATCH * 1_000 + 999`. The fixed `+999` suffix keeps new build codes strictly above the legacy beta train (highest published was `v1.0.0-beta.14` → `10_000_014`).
 - Local builds carry `releaseTag = 'dev'` (versionCode `0`) so the settings footer reads `Version dev` instead of a stale pinned build number.
@@ -230,8 +317,13 @@ The app supports three wallet modes (`software`, `bitbox`, `debug`) with differe
     ```bash
     rg "^//\s*@no-integration-test:" lib/
     ```
-- Visual-regression Goldens under `test/goldens/screens/` are also the source of the 26 screenshots served at `handbook.realunit.app`. When you add a handbook page, you MUST add a matching Golden test AND a row in the mapping table at `scripts/assemble-handbook-screenshots.sh` — the handbook will not pick up a Maestro-captured PNG anymore. The `Handbook Build Check` workflow on every PR runs the assembly script and fails loudly if a mapped Golden is missing.
-  - Why: single source of truth — a UI regression that breaks a Golden also breaks the handbook image before either ships; eliminates the previous "two pipelines, two truths" problem.
+- Every screen, every popup, and every error message needs its own baseline image, and that image is the handbook screenshot. The same rule covers every dialog, every bottom sheet, every banner, every snackbar, every empty state, and every loading state. Each distinct wording is its own picture. A different message, a different button, or a different error is a different surface. There is no exception for a rare path, a small copy change, a state that looks similar, or a screenshot that already exists nearby. Reusing one image for two surfaces is not coverage. An unmapped golden is not coverage.
+  Adding or changing such a surface is incomplete unless the same change includes all three of the following:
+  1. A golden test under `test/goldens/` whose PNG shows that exact surface. Do not generate the PNG on a laptop; `golden-regenerate.yaml` commits it. Fork authors without write access ask a maintainer, who takes the change over before regenerating it; see [`docs/visual-regression-tests.md`](docs/visual-regression-tests.md), "Fork pull requests".
+  2. A row in `scripts/assemble-handbook-screenshots.sh`.
+  3. A block in `docs/handbook/de/index.html` that shows that PNG and quotes the visible title or the visible error text.
+  The in-app web view's page body is the external site. The app chrome around it still needs its own baseline, and the handbook text says the page body is not part of that picture. These baselines are the screenshots served at `handbook.realunit.app`, one per mapping row. The Handbook Build Check fails if a mapped PNG is missing. A pull request that leaves any of the three out is not ready for review.
+  - Why: a screen, a popup, or an error message that the handbook does not show is invisible until a person happens to open it. One baseline per surface is what makes the gap fail in review instead of in production.
   - See: [`docs/visual-regression-tests.md`](docs/visual-regression-tests.md) section "Handbook screenshots are sourced from Goldens".
 
 [^integration-test]: Activates once an `integration_test/` directory exists in the repo; until then, treat option 1 as N/A and the `// @no-integration-test:` annotation as the documenting form.

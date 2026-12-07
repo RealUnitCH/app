@@ -90,7 +90,7 @@ void main() {
 
       expect(cubit.state, isA<TransactionHistoryMultiReceiptSuccess>());
       final success = cubit.state as TransactionHistoryMultiReceiptSuccess;
-      expect(success.receiptPath, '${tempDir.path}/receipt.pdf');
+      expect(success.receiptPath, '${tempDir.path}/documents/receipt.pdf');
       expect(File(success.receiptPath).existsSync(), isTrue);
       expect(File(success.receiptPath).readAsBytesSync(), pdfBytes);
       expect(directoryPort.calls, 1);

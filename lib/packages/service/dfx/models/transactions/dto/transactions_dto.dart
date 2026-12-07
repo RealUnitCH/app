@@ -2,8 +2,7 @@ enum TransactionType {
   buy('Buy'),
   sell('Sell'),
   swap('Swap'),
-  referral('Referral')
-  ;
+  referral('Referral');
 
   final String value;
   const TransactionType(this.value);
@@ -11,9 +10,9 @@ enum TransactionType {
   static TransactionType? fromString(String? value) {
     if (value == null) return null;
     return TransactionType.values.cast<TransactionType?>().firstWhere(
-      (e) => e?.value == value,
-      orElse: () => null,
-    );
+          (e) => e?.value == value,
+          orElse: () => null,
+        );
   }
 }
 
@@ -32,8 +31,7 @@ enum TransactionState {
   returnPending('ReturnPending'),
   returned('Returned'),
   unassigned('Unassigned'),
-  waitingForPayment('WaitingForPayment')
-  ;
+  waitingForPayment('WaitingForPayment');
 
   final String value;
   const TransactionState(this.value);
@@ -41,9 +39,9 @@ enum TransactionState {
   static TransactionState? fromString(String? value) {
     if (value == null) return null;
     return TransactionState.values.cast<TransactionState?>().firstWhere(
-      (e) => e?.value == value,
-      orElse: () => null,
-    );
+          (e) => e?.value == value,
+          orElse: () => null,
+        );
   }
 
   bool get isPending => this != completed && this != failed && this != returned;
@@ -105,6 +103,7 @@ class TransactionDto {
 
   bool belongsToWallet(String walletAddress) {
     final address = walletAddress.toLowerCase();
-    return sourceAccount?.toLowerCase() == address || targetAccount?.toLowerCase() == address;
+    return sourceAccount?.toLowerCase() == address ||
+        targetAccount?.toLowerCase() == address;
   }
 }

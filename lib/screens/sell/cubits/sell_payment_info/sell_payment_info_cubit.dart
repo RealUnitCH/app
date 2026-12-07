@@ -9,6 +9,7 @@ import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/buy_exce
 import 'package:realunit_wallet/packages/service/dfx/models/payment/payment_info_error.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_sell_payment_info_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/sell_quote_amount.dart';
 import 'package:realunit_wallet/packages/utils/fiat_amount.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/styles/currency.dart';
@@ -42,7 +43,7 @@ class SellPaymentInfoCubit extends Cubit<SellPaymentInfoState> {
       emit(const SellPaymentInfoLoading());
 
       final paymentInfo = await _sellPaymentInfoService.getPaymentInfo(
-        chargedFiatAmount(amount),
+        chargedFiatAmount(amount).round(),
         iban,
         currency: currency,
       );
@@ -61,12 +62,7 @@ class SellPaymentInfoCubit extends Cubit<SellPaymentInfoState> {
           );
           return;
         }
-        emit(
-          SellPaymentInfoFailure(
-            PaymentInfoError.unknown,
-            message: paymentInfo.error ?? '',
-          ),
-        );
+        emit(const SellPaymentInfoFailure(PaymentInfoError.unknown));
         return;
       }
 
@@ -77,7 +73,7 @@ class SellPaymentInfoCubit extends Cubit<SellPaymentInfoState> {
       emit(
         SellPaymentInfoFailure(
           PaymentInfoError.kycRequired,
-          message: e.toString(),
+          message: e.message,
           requiredLevel: e.requiredLevel,
           context: e.context,
         ),
@@ -87,7 +83,7 @@ class SellPaymentInfoCubit extends Cubit<SellPaymentInfoState> {
       emit(
         SellPaymentInfoFailure(
           PaymentInfoError.registrationRequired,
-          message: e.toString(),
+          message: e.message,
           context: e.context,
         ),
       );
@@ -99,6 +95,9 @@ class SellPaymentInfoCubit extends Cubit<SellPaymentInfoState> {
           message: e.toString(),
         ),
       );
+    } on SellShareCountMismatchException {
+      if (isClosed) return;
+      emit(const SellPaymentInfoFailure(PaymentInfoError.shareCountMismatch));
     } on ApiException catch (e) {
       // 503 / PRICE_SOURCE_UNAVAILABLE = external price provider (Aktionariat)
       // down → no quote possible. Must stay below the KYC/Registration clauses
@@ -117,18 +116,13 @@ class SellPaymentInfoCubit extends Cubit<SellPaymentInfoState> {
       emit(
         SellPaymentInfoFailure(
           PaymentInfoError.unknown,
-          message: e.toString(),
+          message: e.message,
         ),
       );
     } catch (e) {
       developer.log(e.toString());
       if (isClosed) return;
-      emit(
-        SellPaymentInfoFailure(
-          PaymentInfoError.unknown,
-          message: e.toString(),
-        ),
-      );
+      emit(const SellPaymentInfoFailure(PaymentInfoError.unknown));
     }
   }
 }

@@ -10,7 +10,8 @@ part 'create_wallet_state.dart';
 
 class CreateWalletCubit extends Cubit<CreateWalletState> {
   CreateWalletCubit(this._service, this._authService) : super(const CreateWalletState()) {
-    // Onboarding-equivalent of `WalletService.lockCurrentWallet()` for the
+    // Onboarding-equivalent of the background lock
+    // (`WalletService.forceLockCurrentWallet()`) for the
     // freshly generated mnemonic. While the user is on the create-wallet
     // screen, the mnemonic lives in `CreateWalletState.wallet` — not in
     // `AppStore.wallet` — so the service-level lock is a no-op for this

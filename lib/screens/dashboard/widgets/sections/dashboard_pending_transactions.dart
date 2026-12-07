@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
 import 'package:realunit_wallet/screens/dashboard/bloc/pending_transactions_cubit.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_row.dart';
-import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 
 class DashboardPendingTransactionsView extends StatelessWidget {
@@ -39,15 +38,13 @@ class DashboardPendingTransactionsView extends StatelessWidget {
                 children: transactions
                     .map(
                       (t) => PendingTransactionRow(
-                        key: ValueKey('pendingTx-${t.id?.toString() ?? t.uid}'),
                         transaction: t,
                         onTap: () async {
+                          // Read before the await: the list can unmount while
+                          // the detail page is open, the cubit outlives it.
                           final pending = context.read<PendingTransactionsCubit>();
-                          final removed = await context.pushNamed<String>(
-                            AppRoutes.pendingTransaction,
-                            extra: t,
-                          );
-                          await pending.applyDetailReturn(removed);
+                          final cancelledQuoteId = await openPendingTransactionDetail(context, t);
+                          await pending.applyDetailReturn(cancelledQuoteId);
                         },
                       ),
                     )

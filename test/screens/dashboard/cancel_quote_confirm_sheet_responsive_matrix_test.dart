@@ -1,14 +1,14 @@
 // Responsive matrix gate for CancelQuoteConfirmSheet.
 //
 // Proves both sheet CTAs stay fully tappable across the full device ×
-// text-scale matrix when presented via showModalBottomSheet(
-// isScrollControlled: true). The page matrix only taps the page CTA;
+// text-scale matrix when the sheet is opened the way the app opens it
+// (showCancelQuoteConfirmSheet). The page matrix only taps the page CTA;
 // this file is the catalog entry for the sheet itself.
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
-import 'package:realunit_wallet/screens/dashboard/pending_transaction_detail_page.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
 import '../../helper/helper.dart';
@@ -37,15 +37,7 @@ void main() {
               builder: (context) => Center(
                 child: ElevatedButton(
                   key: _openSheetKey,
-                  onPressed: () {
-                    showModalBottomSheet<bool>(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (_) => CancelQuoteConfirmSheet(
-                        strings: S.of(context),
-                      ),
-                    );
-                  },
+                  onPressed: () => showCancelQuoteConfirmSheet(context),
                   child: const Text('open'),
                 ),
               ),
@@ -80,7 +72,7 @@ void main() {
             tester,
             find.byType(AppFilledButton).first,
             within: find.byType(CancelQuoteConfirmSheet),
-            reason: 'CancelQuoteConfirmSheet / ${cell.label}: cancel CTA not tappable',
+            reason: 'CancelQuoteConfirmSheet / ${cell.label}: confirm CTA not tappable',
           );
 
           await expectNoLayoutOverflow(
@@ -93,7 +85,7 @@ void main() {
             tester,
             find.byType(AppFilledButton).last,
             within: find.byType(CancelQuoteConfirmSheet),
-            reason: 'CancelQuoteConfirmSheet / ${cell.label}: confirm CTA not tappable',
+            reason: 'CancelQuoteConfirmSheet / ${cell.label}: keep CTA not tappable',
           );
         });
       });

@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
 import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
-import 'package:realunit_wallet/screens/dashboard/pending_transaction_detail_page.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 
 import '../../../helper/helper.dart';
 
@@ -14,63 +14,185 @@ class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
     implements PendingTransactionDetailCubit {}
 
 void main() {
-  late _MockDetailCubit cubit;
+  // This test does not commit a PNG; the regenerate workflow writes it.
 
-  const buyWaiting = TransactionDto(
-    id: 1,
+  final buy = TransactionDto(
     type: TransactionType.buy,
-    state: TransactionState.waitingForPayment,
-    inputAmount: 500,
+    inputAmount: 5000,
     inputAsset: 'CHF',
-    date: null,
+    outputAmount: 50,
+    outputAsset: 'REALU',
+    state: TransactionState.processing,
+    date: DateTime.utc(2026, 5, 15, 10),
+    sourceAccount: 'CH9300762011623852957',
+    targetAccount: '0x1111111111111111111111111111111111111111',
   );
 
-  const sellProcessing = TransactionDto(
-    id: 2,
+  final sell = TransactionDto(
     type: TransactionType.sell,
-    state: TransactionState.processing,
     inputAmount: 30,
     inputAsset: 'REALU',
-    date: null,
+    outputAmount: 2970,
+    outputAsset: 'CHF',
+    state: TransactionState.waitingForPayment,
+    date: DateTime.utc(2026, 5, 20, 12),
+    sourceAccount: 'CH9300762011623852957',
+    targetAccount: '0x1111111111111111111111111111111111111111',
   );
+
+  final buyWaitingForPayment = TransactionDto(
+    uid: 'Q7B2K9',
+    type: TransactionType.buy,
+    inputAmount: 5000,
+    inputAsset: 'CHF',
+    outputAmount: 50,
+    outputAsset: 'REALU',
+    state: TransactionState.waitingForPayment,
+    date: DateTime.utc(2026, 5, 15, 10),
+    sourceAccount: 'CH9300762011623852957',
+    targetAccount: '0x1111111111111111111111111111111111111111',
+  );
+
+  goldenTest(
+    'pending transaction detail',
+    fileName: 'pending_transaction_detail',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      expect(find.text('Kauf'), findsOneWidget);
+      expect(find.text('5000.00 CHF'), findsOneWidget);
+      expect(find.text('In Bearbeitung'), findsOneWidget);
+      expect(find.text('Betrag in REALU'), findsOneWidget);
+      expect(find.text('ca. 50.00'), findsOneWidget);
+      expect(find.text('CH9300762011623852957'), findsNothing);
+      expect(find.text('IBAN'), findsNothing);
+      expect(
+        find.text('0x1111111111111111111111111111111111111111'),
+        findsNothing,
+      );
+    },
+    builder: () => wrapForGolden(
+      PendingTransactionDetailPage(
+        args: PendingTransactionDetailArgs(transaction: buy),
+      ),
+    ),
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending sell transaction detail',
+    fileName: 'pending_transaction_detail_sell',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      expect(find.text('Verkauf'), findsOneWidget);
+      expect(find.text('30.00 REALU'), findsOneWidget);
+      expect(find.text('Warte auf REALU'), findsOneWidget);
+      expect(find.text('Warte auf Zahlung'), findsNothing);
+      expect(find.text('Auszahlung in CHF'), findsOneWidget);
+      expect(find.text('ca. 2970.00'), findsOneWidget);
+      expect(find.text('CH9300762011623852957'), findsNothing);
+      expect(find.text('IBAN'), findsNothing);
+      expect(
+        find.text('0x1111111111111111111111111111111111111111'),
+        findsNothing,
+      );
+      expect(find.text('Beleg'), findsNothing);
+      expect(find.text('RealUnit-Verkauf'), findsNothing);
+    },
+    builder: () => wrapForGolden(
+      PendingTransactionDetailPage(
+        args: PendingTransactionDetailArgs(transaction: sell),
+      ),
+    ),
+  );
+
+  late _MockDetailCubit detailCubit;
 
   setUp(() {
-    cubit = _MockDetailCubit();
-    when(() => cubit.state).thenReturn(const PendingTransactionDetailInitial());
-    when(() => cubit.deactivate(any())).thenAnswer((_) async {});
+    detailCubit = _MockDetailCubit();
+    when(() => detailCubit.state).thenReturn(const PendingTransactionDetailInitial());
   });
 
-  setUpAll(() {
-    registerFallbackValue(buyWaiting);
-  });
-
-  Widget buildSubject(TransactionDto tx) => BlocProvider<PendingTransactionDetailCubit>.value(
-    value: cubit,
-    child: PendingTransactionDetailView(transaction: tx),
+  Widget waitingForPaymentPage() => BlocProvider<PendingTransactionDetailCubit>.value(
+    value: detailCubit,
+    child: PendingTransactionDetailPage(
+      args: PendingTransactionDetailArgs(transaction: buyWaitingForPayment),
+    ),
   );
 
-  group('$PendingTransactionDetailView', () {
-    goldenTest(
-      'buy waiting for payment — fields + cancel CTA',
-      fileName: 'pending_transaction_detail_buy_waiting',
-      constraints: phoneConstraints,
-      builder: () => wrapForGolden(buildSubject(buyWaiting)),
-    );
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending buy transaction detail waiting for payment',
+    fileName: 'pending_transaction_detail_waiting_for_payment',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      expect(find.text('Kauf'), findsOneWidget);
+      expect(find.text('5000.00 CHF'), findsOneWidget);
+      expect(find.text('Warte auf Zahlung'), findsOneWidget);
+      expect(find.text('Warte auf REALU'), findsNothing);
+      expect(find.text('Betrag in REALU'), findsOneWidget);
+      expect(find.text('ca. 50.00'), findsOneWidget);
+      expect(find.text('Angebot stornieren'), findsOneWidget);
+    },
+    builder: () => wrapForGolden(waitingForPaymentPage()),
+  );
 
-    goldenTest(
-      'deactivate confirm sheet',
-      fileName: 'pending_transaction_detail_deactivate_overlay',
-      constraints: phoneConstraints,
-      builder: () => wrapForGolden(
-        CancelQuoteConfirmSheet(strings: S.current),
-      ),
-    );
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'cancel quote confirm sheet over the pending buy',
+    fileName: 'pending_transaction_detail_cancel_confirm_sheet',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      await tester.tap(find.text('Angebot stornieren'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CancelQuoteConfirmSheet), findsOneWidget);
+      expect(find.text('Dieses ausstehende Kaufangebot stornieren?'), findsOneWidget);
+      expect(find.text('Abbrechen'), findsOneWidget);
+    },
+    builder: () => wrapForGolden(waitingForPaymentPage()),
+  );
 
-    goldenTest(
-      'sell / not cancellable — no cancel CTA',
-      fileName: 'pending_transaction_detail_not_cancellable',
-      constraints: phoneConstraints,
-      builder: () => wrapForGolden(buildSubject(sellProcessing)),
-    );
-  });
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending buy transaction detail while the quote is being cancelled',
+    fileName: 'pending_transaction_detail_cancelling',
+    constraints: phoneConstraints,
+    // The loading button hosts a CupertinoActivityIndicator; freeze it on the
+    // first frame instead of letting pumpAndSettle time out.
+    pumpBeforeTest: pumpOnce,
+    builder: () {
+      when(() => detailCubit.state).thenReturn(const PendingTransactionDetailLoading());
+      return wrapForGolden(waitingForPaymentPage());
+    },
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending buy transaction detail when the quote could not be cancelled',
+    fileName: 'pending_transaction_detail_cancel_failed',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump(); // deliver the whenListen emission to the listener
+      await tester.pumpAndSettle(); // run the SnackBar entrance to completion
+      expect(
+        find.text(
+          'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
+        ),
+        findsOneWidget,
+      );
+    },
+    builder: () {
+      whenListen(
+        detailCubit,
+        Stream<PendingTransactionDetailState>.value(
+          const PendingTransactionDetailFailure(message: ''),
+        ),
+        initialState: const PendingTransactionDetailInitial(),
+      );
+      return wrapForGolden(waitingForPaymentPage());
+    },
+  );
 }

@@ -53,7 +53,8 @@ dependencies:
   equatable: ^2.0.0
   fl_chart: 1.0.0
   flutter_bloc: ^9.0.0
-  flutter_idensic_mobile_sdk_plugin: ^1.42.0
+  flutter_idensic_mobile_sdk_plugin:
+    path: third_party/flutter_idensic_mobile_sdk_plugin
   image_picker: ^1.1.2
   flutter_inappwebview: ^6.1.5
   flutter_markdown_plus: ^1.0.7
@@ -65,6 +66,7 @@ dependencies:
   http: ^1.1.0
   intl: any
   local_auth: ^3.0.0
+  maplibre_gl: ^0.27.1
   mobile_scanner: ^7.4.0
   no_screenshot: ^1.1.0
   open_file: ^3.5.11
@@ -73,6 +75,7 @@ dependencies:
   pointycastle: ^3.9.1
   qr_flutter: ^4.1.0
   sentry_flutter: ^9.25.0
+  share_plus: ^11.0.0
   shared_preferences: ^2.5.2
   sqlite3: ^3.3.0
   url_launcher: ^6.3.1
@@ -81,7 +84,7 @@ dependencies:
   bitbox_flutter:
     git:
       url: https://github.com/DFXswiss/bitbox_flutter.git
-      ref: v0.0.10
+      ref: 09cb2afc8502b2ac75383a81e6b025b40f3ee6e8
 
 dev_dependencies:
   flutter_test:

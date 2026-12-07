@@ -2,39 +2,39 @@ name: RealUnit Build
 
 # Trigger model:
 #  - `pull_request` fires on every PR regardless of target branch,
-#    EXCEPT PRs targeting `main`. Stacked PRs (feature → integration
-#    → develop) need their own CI run so a regression is caught at
-#    the lowest possible level, not only after the stack has been
-#    collapsed to a develop PR. Release PRs (develop → main, opened
-#    automatically by `auto-release-pr.yaml`) are deliberately
-#    excluded: `push: develop` already covered the same SHA when the
-#    commit landed, and concurrency groups don't dedupe across
-#    push-vs-pull_request events, so allowing both would double
+#    EXCEPT the release PRs into `staging` and `main`. Feature PRs
+#    target `develop`; stacked PRs (feature → integration → develop)
+#    need their own CI run so a regression is caught at the lowest
+#    possible level, not only after the stack has been collapsed to a
+#    develop PR. Release PRs (develop → staging, opened by
+#    `auto-staging-pr.yaml`, and staging → main, opened by
+#    `auto-release-pr.yaml`) are deliberately excluded: the head of a
+#    release PR is the tip of `develop` or `staging`, and the push run
+#    below already covered that SHA. Concurrency groups don't dedupe
+#    across push-vs-pull_request events, so allowing both would double
 #    macOS-runner load on the release lane for no signal.
-#  - `ready_for_review` makes the workflow fire the moment a draft PR
-#    is marked ready — drafts themselves skip via the `if:` guard
-#    below (saves macOS-runner minutes while work is still in progress).
+#  - Draft pull requests run these jobs. Marking a pull request ready
+#    does not start CI. `ready_for_review` is not a trigger, so leaving
+#    draft does not run these jobs a second time.
 #  - `labeled` / `unlabeled` are intentionally omitted: realunit-app has
 #    no label-gated heavy job here (Tier 3 has its own workflow).
 #  - `push: develop` keeps post-merge verification as an authoritative
-#    source of truth. Staging fallback routing lives in the separate
-#    `staging-ci-fallback.yaml` workflow: it dispatches this workflow
-#    only when no ready staging → develop PR owns CI for the pushed SHA.
-#  - `workflow_dispatch` is kept as a manual override and is NOT
-#    draft-gated (see the job `if:` guard below).
+#    source of truth and provides the required checks of the
+#    develop → staging release PR. `push: staging` does the same for the
+#    staging → main release PR: merging a release PR into `staging`
+#    creates a new commit that no pull request run has seen.
+#  - `workflow_dispatch` is kept as a manual override.
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
+    branches: [develop, staging]
   pull_request:
-    branches-ignore: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    branches-ignore: [main, staging]
+    types: [opened, synchronize, reopened]
 
 # Group PR runs by PR number, and push/dispatch runs by ref. A new SHA
-# cancels work for the outdated SHA in the same lane. Staging push
-# routing is isolated in `staging-ci-fallback.yaml`; it either relies on
-# this PR workflow or dispatches this workflow as a fallback, but never
-# shares a concurrency group with the PR run.
+# cancels work for the outdated SHA in the same lane. Push runs of
+# `develop` and `staging` never share a group with a PR run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -43,18 +43,13 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Analyze & Test
-    # Skip on draft PRs (matches our `gh pr create --draft` workflow).
-    # `push` (post-merge gate) and `workflow_dispatch` (manual override)
-    # always run — the condition is "anything that isn't a PR, or a PR
-    # that isn't a draft".
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: macos-latest
+  analyze:
+    name: Analyze
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
@@ -64,9 +59,32 @@ jobs:
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
       - run: flutter analyze
+
+  build:
+    name: Analyze & Test
+    runs-on: macos-latest
+    # Pay OCP integration + coverage regularly hits ~26–30 min on
+    # macos-latest; 30 cancelled the suite mid `flutter test --coverage`.
+    # In November 2026 the job took 20–42 min on hosted macos-latest
+    # (test step 17–39 min), and 45 cancelled it in its post steps after
+    # all tests had passed, so 60 leaves room for slow hosted machines.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
+      - run: flutter pub get
+      - run: dart run tool/generate_localization.dart
+      - run: dart run tool/generate_release_info.dart
+      - run: flutter pub run build_runner build
+      - run: bash scripts/run-handbook-flows.sh --matcher-self-test
+      - run: flutter analyze
       # Excludes the `golden` tag: visual-regression tests live under
-      # `test/goldens/` and are validated on the self-hosted runner
-      # in the parallel `golden-tests` job (Hardware-Determinismus, see
+      # `test/goldens/` and are validated on the pinned `macos-15` image
+      # in the parallel `golden-tests` job (render determinism, see
       # `docs/visual-regression-tests.md`). Running them here too would
       # both duplicate work and erroneously red this job on macos-latest
       # where the Skia/font-rendering does not match the committed
@@ -250,10 +268,6 @@ jobs:
   coverage-floor:
     name: Coverage Floor Gate
     needs: build
-    # Same draft guard as `build`: skip drafts, always run on push/dispatch.
-    # `build` already enforces this, but mirroring it here keeps the gate's
-    # behaviour locally readable instead of inferred from `needs:`.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -322,48 +336,46 @@ jobs:
           set -euo pipefail
           bash scripts/check-coverage-visibility.sh coverage/lcov.info .coverage-visibility-allowlist
 
-  # Visual regression tests on the self-hosted runner. Goldens live
+  # Visual regression tests on a GitHub-hosted macOS runner. Goldens live
   # under `test/goldens/` and are validated pixel-for-pixel against committed
-  # baselines under `test/goldens/screens/**/goldens/macos/`. The Mac Studio
-  # M3 Ultra is the authoritative render target — its baselines are committed,
-  # and PRs that drift from them fail this job. Bootstrap and re-generation
-  # is documented in `docs/visual-regression-tests.md`.
+  # baselines under `test/goldens/screens/**/goldens/macos/`. The pinned
+  # `macos-15` image is the authoritative render target — its baselines are
+  # committed, and PRs that drift from them fail this job. Bootstrap and
+  # re-generation is documented in `docs/visual-regression-tests.md`.
   #
   # Runs parallel to `build` (which uses GitHub-hosted macos-latest). The
   # separation is intentional:
   #  * `build` covers analyze + unit/widget tests + coverage — needs no
-  #    hardware determinism.
-  #  * `golden-tests` covers pixel-exact rendering — must run on the self-hosted runner so
-  #    baselines and validation use identical Skia/font-rendering state.
+  #    render determinism.
+  #  * `golden-tests` covers pixel-exact rendering — it runs on the same
+  #    pinned image and time zone as `golden-regenerate.yaml`, so baselines
+  #    and validation use identical Skia/font-rendering state.
   #
-  # On self-hosted runner outage: temporarily flip `runs-on:` to `macos-15` and regenerate
-  # baselines in the same PR (see `docs/visual-regression-tests.md`).
+  # This repository uses no self-hosted runners: pull request code, including
+  # code from forks, only ever runs on fresh GitHub-hosted machines.
   golden-tests:
     name: Visual Regression
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: [self-hosted, macOS, ARM64, m3-ultra, realunit-app]
-    # 30 was sized for the era when `subosito/flutter-action@v2` still pulled
-    # the SDK through the Actions cache and burned ~18 minutes on a stalled
-    # restore plus the trailing cache-save. Without that overhead the job
-    # finishes in ~1 minute, so 15 is generous headroom — it still covers the
-    # worst normal case, where the SDK is absent from the runner's persistent
-    # tool cache and has to be downloaded from scratch. The lower ceiling is
-    # what matters here: the self-hosted runner has exactly ONE slot for this
-    # repo, so a wedged job blocks every other PR until it is killed. 15 hands
-    # the slot back twice as fast as 30.
-    timeout-minutes: 15
+    # Pinned image instead of `macos-latest`: an image bump changes Skia or
+    # CoreText slightly and would drift every baseline at once. Move this
+    # label only together with `golden-regenerate.yaml` and a regeneration.
+    runs-on: macos-15
+    # Some baselines render timestamps in the runner's local time. GitHub
+    # runners default to UTC; the baselines are rendered in Europe/Zurich.
+    # Keep this in sync with `golden-regenerate.yaml`.
+    env:
+      TZ: Europe/Zurich
+    # The SDK is downloaded on every run (no Actions cache, see below), and a
+    # hosted macOS machine renders slower than a dedicated one; 30 leaves room
+    # for both.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
-          # Self-hosted runner already keeps the Flutter SDK persistently
-          # under `_work/_tool` across runs. The Actions cache restore on
-          # this runner stalls at 0.5-0.8 MB/s, times out after the 10
-          # minute segment timeout, falls back to a cache miss anyway,
-          # then burns ~8 minutes on a cache-save — ~18 minutes of pure
-          # overhead that returns nothing useful here.
+          # Same setup as `golden-regenerate.yaml`, which holds a write token
+          # and therefore restores no cache. Keep both jobs identical.
           cache: false
       - run: flutter pub get
       - run: dart run tool/generate_localization.dart
@@ -385,8 +397,6 @@ jobs:
   # and not part of required_status_checks — purely informational.
   bitbox-audit:
     name: BitBox quirks audit
-    # Same guard pattern as `build`: skip drafts, always run on push/dispatch.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

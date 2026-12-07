@@ -7,7 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
 import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
-import 'package:realunit_wallet/screens/dashboard/pending_transaction_detail_page.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/styles/themes.dart';
 
 import '../../helper/helper.dart';
@@ -41,13 +41,15 @@ Future<void> _pumpScreen(WidgetTester tester, MatrixCell cell, Widget child) asy
 }
 
 void main() {
-  const buyWaiting = TransactionDto(
+  final buyWaiting = TransactionDto(
     id: 1,
     type: TransactionType.buy,
     state: TransactionState.waitingForPayment,
-    inputAmount: 500,
+    inputAmount: 5000,
     inputAsset: 'CHF',
-    date: null,
+    outputAmount: 50,
+    outputAsset: 'REALU',
+    date: DateTime.utc(2026, 5, 15, 10),
   );
 
   late _MockDetailCubit cubit;
@@ -58,31 +60,28 @@ void main() {
     when(() => cubit.deactivate(any())).thenAnswer((_) async {});
   });
 
-  setUpAll(() {
-    registerFallbackValue(buyWaiting);
-  });
-
-  group('PendingTransactionDetailView responsive matrix (full device x textScale)', () {
+  group('PendingTransactionDetailPage responsive matrix (full device x textScale)', () {
     for (final cell in kFullResponsiveMatrix) {
       testWidgets(cell.id, (tester) async {
         await withTargetPlatform(cell.device.platform, () async {
           final subject = BlocProvider<PendingTransactionDetailCubit>.value(
             value: cubit,
-            child: const PendingTransactionDetailView(transaction: buyWaiting),
+            child: PendingTransactionDetailPage(
+              args: PendingTransactionDetailArgs(transaction: buyWaiting),
+            ),
           );
 
           await expectNoLayoutOverflow(
             tester,
             () => _pumpScreen(tester, cell, subject),
-            reason: 'PendingTransactionDetailView overflow / ${cell.label}',
+            reason: 'PendingTransactionDetailPage overflow / ${cell.label}',
           );
 
           await expectFullyTappable(
             tester,
-            find.text(S.current.pendingTransactionDeactivate),
-            within: find.byType(PendingTransactionDetailView),
-            reason:
-                'PendingTransactionDetailView / ${cell.label}: deactivate CTA not tappable',
+            find.text('Angebot stornieren'),
+            within: find.byType(PendingTransactionDetailPage),
+            reason: 'PendingTransactionDetailPage / ${cell.label}: cancel CTA not tappable',
           );
         });
       });
