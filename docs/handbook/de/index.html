@@ -1063,7 +1063,7 @@
               <a href="#spec-55"><span class="spec-num">55</span>KYC — Finanzdaten</a>
             </li>
             <li>
-              <a href="#spec-56"><span class="spec-num">56</span>KYC — Identitätsprüfung und Wallet-Verknüpfung</a>
+              <a href="#spec-56"><span class="spec-num">56</span>KYC — Identitätsprüfung, Wallet-Verknüpfung und Namenssignatur</a>
             </li>
             <li>
               <a href="#spec-57"><span class="spec-num">57</span>KYC — Status- und Ergebnisseiten</a>
@@ -1096,7 +1096,7 @@
               <a href="#spec-66"><span class="spec-num">66</span>Nutzerdaten — Übersicht</a>
             </li>
             <li>
-              <a href="#spec-67"><span class="spec-num">67</span>Nutzerdaten — Laden und Fehler</a>
+              <a href="#spec-67"><span class="spec-num">67</span>Nutzerdaten — weitere Zustände</a>
             </li>
             <li>
               <a href="#spec-68"><span class="spec-num">68</span>Daten bearbeiten — Formulare</a>
@@ -1191,21 +1191,21 @@
             Visual-Regression-Golden-Baseline aus <code>test/goldens/screens/</code> bzw.
             <code>test/goldens/widgets/</code> — eine
             pixel-genaue Aufnahme des Page-Widgets, validiert vor jedem Merge auf dem
-            self-hosted Hardware-Runner. Wenn das Handbook aktuell aussieht, ist die App es auch —
+            gepinnten CI-Image <code>macos-15</code>. Wenn das Handbook aktuell aussieht, ist die App es auch —
             und umgekehrt.
           </p>
           <div class="meta">
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 429 Visual-Regression Goldens (429 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 463 Visual-Regression Goldens (463 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 429 App-Screenshots dieser Seite sind Goldens aus
+            Die 463 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1243,11 +1243,12 @@
           <div class="callout info">
             <p>
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
-              auf dem self-hosted Runner (Hardware-Determinismus) → neue Baseline committen →
-              <code>handbook-deploy.yaml</code> baut das Docker-Image aus dem gepushten Branch
-              und assembliert die 429 Slots aus <code>test/goldens/</code> → Push auf
-              <code>staging</code> deployt das Handbook-Image nach Produktion, via
-              Cloudflare Tunnel.
+              auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
+              <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
+              und assembliert die 463 Slots aus <code>test/goldens/</code> →
+              <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
+              <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
+              ist zurzeit pausiert.
             </p>
           </div>
         </section>
@@ -1616,6 +1617,19 @@
             primären <b>RealUnit kaufen</b>-CTA. Der Backend-Roundtrip nach dem
             Onboarding-Skip ist asynchron — der Wrapper wartet bis der Kauf-CTA gerendert
             ist, damit das Screenshot kein Loading-State ist.
+          </p>
+          <p class="spec-intro">
+            Nach einer <b>neu erstellten</b> Wallet öffnet die App beim ersten Landen auf
+            dem Dashboard (nach der PIN-Einrichtung) den Eröffnungsprozess direkt über dem
+            Dashboard, auf demselben Weg wie <b>Kaufen</b> und <b>Verkaufen</b>: Die API
+            bestimmt den Schritt, für eine frische Wallet ist das
+            <a href="#148-kyc-email-page-default"><b>E-Mail registrieren</b></a>. Der
+            Zurück-Pfeil führt auf das Dashboard; später bleibt der Prozess über Kaufen und
+            Verkaufen erreichbar. Scheitert die erste Abfrage (offline, API-Fehler),
+            schliesst sich der Prozess ohne Fehlerseite und das Dashboard bleibt sichtbar.
+            Eine wiederhergestellte Wallet, eine BitBox und jeder spätere App-Start landen
+            direkt auf dem Dashboard. Der Flow <code>11-dashboard</code> schliesst den
+            Prozess mit dem Zurück-Pfeil, bevor er auf das Dashboard wartet.
           </p>
 
           <div class="tests cols-1">
@@ -2373,7 +2387,9 @@
             </div>
           </summary>
           <p class="spec-intro">
-            KYC-Onboarding für Buy/Sell — Pflicht ab definierten Volumen-Schwellen. Der
+            KYC-Onboarding für Buy/Sell — Pflicht ab definierten Volumen-Schwellen. Nach
+            einer neu erstellten Wallet öffnet die App den Prozess zusätzlich von selbst
+            über dem Dashboard (siehe <a href="#spec-05">Dashboard</a>). Der
             Registrierungs-Wizard umfasst vier Schritte: Empfehlungscode (optional, siehe
             277), persönliche Daten, Adresse und als finalen Schritt die
             Steueransässigkeit; der Submit der KYC-Anfrage an das DFX-Backend erfolgt
@@ -4600,15 +4616,15 @@
                 Die Detailseite einer Zahlung mit der Bezahlfunktion zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Abschnitt <b>Belege</b> und zwei Buttons. <b>RealUnit-Verkauf</b> öffnet die RealUnit-Transaktionsbestätigung des Verkaufs, denselben Beleg wie bei einem Verkauf. <b>Zahlungsbeleg</b> öffnet die Zahlungsbestätigung: Zahlung an den Händler, Netzwerkgebühr und Aufrundung auf ganze Aktien, Zahlungsempfänger und Rechnungsbetrag sowie der Vermerk, dass die Kontoinhaberin bzw. der Kontoinhaber die Token eigenverantwortlich aus einer selbst verwahrten Wallet übertragen hat. Es gibt keinen Button <b>Auszahlung (DFX AG)</b>, weil DFX dem Kunden nichts auszahlt: der Erlös hat die Rechnung bezahlt.
               </div>
             </div>
-            <div class="test" id="444-transaction-detail-payment-no-quote">
+            <div class="test" id="458-transaction-detail-payment-no-quote">
               <div class="head">
-                <a class="name permalink" href="#444-transaction-detail-payment-no-quote">444-transaction-detail-payment-no-quote</a>
-                <button class="copy-link" type="button" data-target="444-transaction-detail-payment-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#458-transaction-detail-payment-no-quote">458-transaction-detail-payment-no-quote</a>
+                <button class="copy-link" type="button" data-target="458-transaction-detail-payment-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_no_quote.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/444-transaction-detail-payment-no-quote.png"
+                  src="../screenshots/458-transaction-detail-payment-no-quote.png"
                   alt="Verkauf und Zahlung ohne gespeicherte Quote"
                 />
               </div>
@@ -4616,15 +4632,15 @@
                 Die Detailseite einer Zahlung ohne gespeicherte Quote zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b> und den Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b>. Sie zeigt weder <b>Empfänger</b> noch <b>Geforderter Betrag</b>.
               </div>
             </div>
-            <div class="test" id="446-transaction-detail-payment-hidden">
+            <div class="test" id="459-transaction-detail-payment-hidden">
               <div class="head">
-                <a class="name permalink" href="#446-transaction-detail-payment-hidden">446-transaction-detail-payment-hidden</a>
-                <button class="copy-link" type="button" data-target="446-transaction-detail-payment-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#459-transaction-detail-payment-hidden">459-transaction-detail-payment-hidden</a>
+                <button class="copy-link" type="button" data-target="459-transaction-detail-payment-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_hidden.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/446-transaction-detail-payment-hidden.png"
+                  src="../screenshots/459-transaction-detail-payment-hidden.png"
                   alt="Verkauf und Zahlung mit ausgeblendeten Beträgen"
                 />
               </div>
@@ -4632,15 +4648,15 @@
                 Die Detailseite einer Zahlung mit gespeicherter Quote und ausgeblendeten Beträgen zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- ***.**</b>, den Empfänger <b>Café Zürich</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b> mit <b>***.**</b>. Der Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> bleibt. Sie zeigt keinen Button <b>Zurück zum Hauptscreen</b>.
               </div>
             </div>
-            <div class="test" id="447-transaction-detail-back-to-main-hidden">
+            <div class="test" id="460-transaction-detail-back-to-main-hidden">
               <div class="head">
-                <a class="name permalink" href="#447-transaction-detail-back-to-main-hidden">447-transaction-detail-back-to-main-hidden</a>
-                <button class="copy-link" type="button" data-target="447-transaction-detail-back-to-main-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#460-transaction-detail-back-to-main-hidden">460-transaction-detail-back-to-main-hidden</a>
+                <button class="copy-link" type="button" data-target="460-transaction-detail-back-to-main-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_detail_back_to_main_hidden.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/447-transaction-detail-back-to-main-hidden.png"
+                  src="../screenshots/460-transaction-detail-back-to-main-hidden.png"
                   alt="Verkauf und Zahlung mit Rückkehr und ausgeblendeten Beträgen"
                 />
               </div>
@@ -4648,15 +4664,15 @@
                 Dieselbe Zahlung mit dem Button <b>Zurück zum Hauptscreen</b> und ausgeblendeten Beträgen zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- ***.**</b> und die Quote-Zeilen mit <b>***.**</b>. Der Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> bleibt.
               </div>
             </div>
-            <div class="test" id="448-transaction-detail-sale-no-receipt-back-to-main-hidden">
+            <div class="test" id="461-transaction-detail-sale-no-receipt-back-to-main-hidden">
               <div class="head">
-                <a class="name permalink" href="#448-transaction-detail-sale-no-receipt-back-to-main-hidden">448-transaction-detail-sale-no-receipt-back-to-main-hidden</a>
-                <button class="copy-link" type="button" data-target="448-transaction-detail-sale-no-receipt-back-to-main-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#461-transaction-detail-sale-no-receipt-back-to-main-hidden">461-transaction-detail-sale-no-receipt-back-to-main-hidden</a>
+                <button class="copy-link" type="button" data-target="461-transaction-detail-sale-no-receipt-back-to-main-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_detail_sale_no_receipt_back_to_main_hidden.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/448-transaction-detail-sale-no-receipt-back-to-main-hidden.png"
+                  src="../screenshots/461-transaction-detail-sale-no-receipt-back-to-main-hidden.png"
                   alt="Zahlung ohne Hash mit ausgeblendeten Beträgen"
                 />
               </div>
@@ -4664,15 +4680,15 @@
                 Die Detailseite nach dem Bezahlen ohne Transaktions-Hash und mit ausgeblendeten Beträgen zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- ***.**</b>, den Empfänger <b>Café Zürich</b>, die Quote-Zeilen mit <b>***.**</b> und den Button <b>Zurück zum Hauptscreen</b>. Sie zeigt keinen Abschnitt <b>Belege</b>.
               </div>
             </div>
-            <div class="test" id="449-transaction-detail-payment-no-merchant">
+            <div class="test" id="462-transaction-detail-payment-no-merchant">
               <div class="head">
-                <a class="name permalink" href="#449-transaction-detail-payment-no-merchant">449-transaction-detail-payment-no-merchant</a>
-                <button class="copy-link" type="button" data-target="449-transaction-detail-payment-no-merchant" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#462-transaction-detail-payment-no-merchant">462-transaction-detail-payment-no-merchant</a>
+                <button class="copy-link" type="button" data-target="462-transaction-detail-payment-no-merchant" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_no_merchant.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/449-transaction-detail-payment-no-merchant.png"
+                  src="../screenshots/462-transaction-detail-payment-no-merchant.png"
                   alt="Zahlung ohne Empfänger"
                 />
               </div>
@@ -4680,15 +4696,15 @@
                 Die Detailseite einer Zahlung mit gespeicherter Quote ohne Empfänger zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b>. Sie zeigt kein Feld <b>Empfänger</b>.
               </div>
             </div>
-            <div class="test" id="450-transaction-detail-payment-no-fee">
+            <div class="test" id="463-transaction-detail-payment-no-fee">
               <div class="head">
-                <a class="name permalink" href="#450-transaction-detail-payment-no-fee">450-transaction-detail-payment-no-fee</a>
-                <button class="copy-link" type="button" data-target="450-transaction-detail-payment-no-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#463-transaction-detail-payment-no-fee">463-transaction-detail-payment-no-fee</a>
+                <button class="copy-link" type="button" data-target="463-transaction-detail-payment-no-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_no_fee.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/450-transaction-detail-payment-no-fee.png"
+                  src="../screenshots/463-transaction-detail-payment-no-fee.png"
                   alt="Zahlung ohne Gebühr"
                 />
               </div>
@@ -7231,11 +7247,11 @@
           <summary>
             <div class="spec-head">
               <div class="lhs">
-                <h2><span class="num">56</span>KYC — Identitätsprüfung und Wallet-Verknüpfung</h2>
+                <h2><span class="num">56</span>KYC — Identitätsprüfung, Wallet-Verknüpfung und Namenssignatur</h2>
                 <div class="file">test/goldens/screens/kyc/</div>
               </div>
               <div class="rhs">
-                <b>13 Screens</b>
+                <b>23 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/kyc"
@@ -7246,7 +7262,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Nach der Registrierung folgen die Identitätsprüfung und die Verknüpfung der Wallet mit dem Konto. Diese Einträge decken die Ident-Zustände (Start, Fehler, endgültige Ablehnung), die Wallet-Verknüpfung samt BitBox und die Sonderseite für nicht signierfähige Debug-Wallets ab.
+            Nach der Registrierung folgen die Identitätsprüfung und die Verknüpfung der Wallet mit dem Konto. Diese Einträge decken die Ident-Zustände (Start, Fehler, endgültige Ablehnung), die Wallet-Verknüpfung samt BitBox und die Sonderseite für nicht signierfähige Debug-Wallets ab. Ergänzend wird das Signieren des genehmigten Namens dokumentiert, mit dem Sie die Aktualisierung des Aktienbuchs auslösen.
           </p>
 
           <div class="tests cols-2">
@@ -7426,6 +7442,166 @@
               </div>
               <div class="desc">
                 Defensive Auffangseite, wenn die erwarteten Nutzerdaten <b>fehlen</b>: sie zeigt den Lade-Fehlertext mit einem Aktualisieren-Button, um den Schritt neu zu laden.
+              </div>
+            </div>
+            <div class="test" id="444-kyc-update-share-register-name-page-default">
+              <div class="head">
+                <a class="name permalink" href="#444-kyc-update-share-register-name-page-default">444-kyc-update-share-register-name-page-default</a>
+                <button class="copy-link" type="button" data-target="444-kyc-update-share-register-name-page-default" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_default.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/444-kyc-update-share-register-name-page-default.png"
+                  alt="Genehmigten Namen signieren — bereit"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Genehmigten Namen signieren</b>. Sie erscheint, wenn die API meldet, dass im Aktienbuch noch der alte Name steht – zum Beispiel nach dem Start, sobald das Dashboard sichtbar ist (nicht über einer bereits geöffneten anderen Seite wie einer Zahlung), über die Kontodaten oder wenn ein Kauf oder Verkauf in die Kontoeröffnung führt. Darüber steht <b>Der genehmigte Name muss signiert werden, damit das Aktienbuch aktualisiert werden kann.</b> Darunter der freigegebene Name und der Button <b>Namen signieren</b>.
+              </div>
+            </div>
+            <div class="test" id="446-kyc-update-share-register-name-page-missing-data">
+              <div class="head">
+                <a class="name permalink" href="#446-kyc-update-share-register-name-page-missing-data">446-kyc-update-share-register-name-page-missing-data</a>
+                <button class="copy-link" type="button" data-target="446-kyc-update-share-register-name-page-missing-data" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_missing_data.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/446-kyc-update-share-register-name-page-missing-data.png"
+                  alt="Genehmigten Namen signieren — Angaben fehlen"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Genehmigten Namen signieren</b>, wenn die Angaben zum Signieren fehlen. Sichtbar sind <b>Fehler beim Laden</b> und der Button <b>Aktualisieren</b>.
+              </div>
+            </div>
+            <div class="test" id="447-kyc-update-share-register-name-page-failure">
+              <div class="head">
+                <a class="name permalink" href="#447-kyc-update-share-register-name-page-failure">447-kyc-update-share-register-name-page-failure</a>
+                <button class="copy-link" type="button" data-target="447-kyc-update-share-register-name-page-failure" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_failure.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/447-kyc-update-share-register-name-page-failure.png"
+                  alt="Genehmigten Namen signieren — Aktienbuch hat nicht angenommen"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar: <b>Das Aktienbuch hat die Aktualisierung nicht angenommen. Bitte versuchen Sie es erneut.</b> Der Button <b>Namen signieren</b> bleibt benutzbar.
+              </div>
+            </div>
+            <div class="test" id="448-kyc-update-share-register-name-page-rejection">
+              <div class="head">
+                <a class="name permalink" href="#448-kyc-update-share-register-name-page-rejection">448-kyc-update-share-register-name-page-rejection</a>
+                <button class="copy-link" type="button" data-target="448-kyc-update-share-register-name-page-rejection" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_rejection.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/448-kyc-update-share-register-name-page-rejection.png"
+                  alt="Genehmigten Namen signieren — Ablehnungssatz"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar mit einem anderen Satz als dem generischen Fehler. Im Golden: <b>Der Name stimmt nicht mit dem genehmigten Eintrag überein.</b>
+              </div>
+            </div>
+            <div class="test" id="449-kyc-update-share-register-name-page-registration-date-unavailable">
+              <div class="head">
+                <a class="name permalink" href="#449-kyc-update-share-register-name-page-registration-date-unavailable">449-kyc-update-share-register-name-page-registration-date-unavailable</a>
+                <button class="copy-link" type="button" data-target="449-kyc-update-share-register-name-page-registration-date-unavailable" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_registration_date_unavailable.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/449-kyc-update-share-register-name-page-registration-date-unavailable.png"
+                  alt="Genehmigten Namen signieren — Registrierungsdatum nicht verfügbar"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar: <b>Das Registrierungsdatum konnte nicht geladen werden. Es wurde nichts signiert. Bitte versuchen Sie es erneut.</b>
+              </div>
+            </div>
+            <div class="test" id="450-kyc-update-share-register-name-page-signing-cancelled">
+              <div class="head">
+                <a class="name permalink" href="#450-kyc-update-share-register-name-page-signing-cancelled">450-kyc-update-share-register-name-page-signing-cancelled</a>
+                <button class="copy-link" type="button" data-target="450-kyc-update-share-register-name-page-signing-cancelled" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_signing_cancelled.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/450-kyc-update-share-register-name-page-signing-cancelled.png"
+                  alt="Genehmigten Namen signieren — Signatur abgebrochen"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar: <b>Signatur abgebrochen — bitte BitBox erneut bestätigen</b>
+              </div>
+            </div>
+            <div class="test" id="454-kyc-update-share-register-name-page-success">
+              <div class="head">
+                <a class="name permalink" href="#454-kyc-update-share-register-name-page-success">454-kyc-update-share-register-name-page-success</a>
+                <button class="copy-link" type="button" data-target="454-kyc-update-share-register-name-page-success" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_success.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/454-kyc-update-share-register-name-page-success.png"
+                  alt="Genehmigten Namen signieren — Erfolg"
+                />
+              </div>
+              <div class="desc">
+                Nach dem erfolgreichen Signieren steht ein zentrierter Ladekreis, während der nächste Schritt ermittelt wird.
+              </div>
+            </div>
+            <div class="test" id="455-kyc-update-share-register-name-page-send-failed">
+              <div class="head">
+                <a class="name permalink" href="#455-kyc-update-share-register-name-page-send-failed">455-kyc-update-share-register-name-page-send-failed</a>
+                <button class="copy-link" type="button" data-target="455-kyc-update-share-register-name-page-send-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_send_failed.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/455-kyc-update-share-register-name-page-send-failed.png"
+                  alt="Genehmigten Namen signieren — Aktualisierung nicht gesendet"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar: <b>Die Aktualisierung konnte nicht gesendet werden. Bitte versuchen Sie es erneut.</b> Der Button <b>Namen signieren</b> bleibt benutzbar.
+              </div>
+            </div>
+            <div class="test" id="456-kyc-update-share-register-name-page-submitting">
+              <div class="head">
+                <a class="name permalink" href="#456-kyc-update-share-register-name-page-submitting">456-kyc-update-share-register-name-page-submitting</a>
+                <button class="copy-link" type="button" data-target="456-kyc-update-share-register-name-page-submitting" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_submitting.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/456-kyc-update-share-register-name-page-submitting.png"
+                  alt="Genehmigten Namen signieren — Button lädt"
+                />
+              </div>
+              <div class="desc">
+                Dieselbe Seite <b>Genehmigten Namen signieren</b>, während der Button <b>Namen signieren</b> lädt.
+              </div>
+            </div>
+            <div class="test" id="457-kyc-update-share-register-name-page-bitbox-required">
+              <div class="head">
+                <a class="name permalink" href="#457-kyc-update-share-register-name-page-bitbox-required">457-kyc-update-share-register-name-page-bitbox-required</a>
+                <button class="copy-link" type="button" data-target="457-kyc-update-share-register-name-page-bitbox-required" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_update_share_register_name_page_bitbox_required.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/457-kyc-update-share-register-name-page-bitbox-required.png"
+                  alt="Genehmigten Namen signieren — BitBox verbinden"
+                />
+              </div>
+              <div class="desc">
+                Über der Seite <b>Genehmigten Namen signieren</b> liegt das Sheet <b>BitBox verbinden</b>. Der Text lautet <b>Bitte verbinden Sie Ihre BitBox mit Ihrem Smartphone.</b> Die Signierseite bleibt darunter.
               </div>
             </div>
             <div class="test" id="203-kyc-signature-unsupported-page-default">
@@ -8251,11 +8427,11 @@
           <summary>
             <div class="spec-head">
               <div class="lhs">
-                <h2><span class="num">67</span>Nutzerdaten — Laden und Fehler</h2>
+                <h2><span class="num">67</span>Nutzerdaten — weitere Zustände</h2>
                 <div class="file">test/goldens/screens/settings_user_data/</div>
               </div>
               <div class="rhs">
-                <b>3 Screens</b>
+                <b>6 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/settings_user_data"
@@ -8266,7 +8442,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Solange die Angaben noch geladen werden oder das Laden scheitert, zeigt die Seite statt der Liste einen Platzhalter- oder Fehlerzustand. Bei BitBox-Wallets kommt ein zusätzlicher Hardware-Sonderfall hinzu.
+            Solange die Angaben noch geladen werden oder das Laden scheitert, zeigt die Seite statt der Liste einen Platzhalter- oder Fehlerzustand. Bei BitBox-Wallets kommt ein zusätzlicher Hardware-Sonderfall hinzu. Ist eine Namenssignatur offen, erscheint zusätzlich der Signier-Knopf — auch in den reduzierten E-Mail- und Leerzuständen.
           </p>
 
           <div class="tests cols-2">
@@ -8316,6 +8492,54 @@
               </div>
               <div class="desc">
                 Sonderfall bei einer BitBox-Wallet, deren Hardware getrennt ist: Titel <b>BitBox ist nicht verbunden</b>, eine kurze Erklärung und der blaue Button <b>BitBox erneut verbinden</b>. Über den Button startet der Nutzer den Wiederverbindungs-Dialog, danach werden die Daten neu geladen.
+              </div>
+            </div>
+            <div class="test" id="451-settings-user-data-page-name-update">
+              <div class="head">
+                <a class="name permalink" href="#451-settings-user-data-page-name-update">451-settings-user-data-page-name-update</a>
+                <button class="copy-link" type="button" data-target="451-settings-user-data-page-name-update" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_user_data_page_name_update.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/451-settings-user-data-page-name-update.png"
+                  alt="Nutzerdaten mit Button Namen signieren"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Nutzerdaten</b> mit der Datenspalte und dem Button <b>Namen signieren</b>.
+              </div>
+            </div>
+            <div class="test" id="452-settings-user-data-page-email-only-name-update">
+              <div class="head">
+                <a class="name permalink" href="#452-settings-user-data-page-email-only-name-update">452-settings-user-data-page-email-only-name-update</a>
+                <button class="copy-link" type="button" data-target="452-settings-user-data-page-email-only-name-update" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_user_data_page_email_only_name_update.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/452-settings-user-data-page-email-only-name-update.png"
+                  alt="Nur E-Mail und Button Namen signieren"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Nutzerdaten</b> zeigt nur die Zeile <b>E-Mail</b> und den Button <b>Namen signieren</b>.
+              </div>
+            </div>
+            <div class="test" id="453-settings-user-data-page-empty-name-update">
+              <div class="head">
+                <a class="name permalink" href="#453-settings-user-data-page-empty-name-update">453-settings-user-data-page-empty-name-update</a>
+                <button class="copy-link" type="button" data-target="453-settings-user-data-page-empty-name-update" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_user_data_page_empty_name_update.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/453-settings-user-data-page-empty-name-update.png"
+                  alt="Keine Nutzerdaten und Button Namen signieren"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Nutzerdaten</b> mit dem Hinweis <b>Zu dieser Wallet sind keine Nutzerdaten hinterlegt.</b> und dem Button <b>Namen signieren</b>.
               </div>
             </div>
           </div>
@@ -13357,9 +13581,8 @@
             Eine Änderung an der Website im
             <a href="https://github.com/RealUnitCH/web">RealUnitCH/web</a>-Repo löst
             hier <b>keinen</b> automatischen Rebuild aus. Die neuen Baselines werden
-            mit dem nächsten Handbook-Deploy (Push auf <code>staging</code> → PRD,
-            oder manueller <code>workflow_dispatch --ref staging</code> auf
-            <code>handbook-deploy.yaml</code> im realunit-app-Repo) reingezogen.
+            mit dem nächsten Handbook-Deploy (<code>handbook-deploy.yaml</code> im
+            realunit-app-Repo, zurzeit pausiert) reingezogen.
             Kommt im web-Repo eine View hinzu oder weg, failt der Handbook-Build,
             bis die Karte hier denselben Pfad trägt. Die Anzahl steht nicht im
             Deploy-Workflow.
@@ -14520,9 +14743,8 @@
             Eine Änderung an Mail-Vorlage, i18n-Übersetzung oder
             Generator-Skript im api-Repo löst hier <b>keinen</b> automatischen
             Rebuild aus. Die neue Version wird mit dem nächsten
-            Handbook-Deploy (Push auf <code>staging</code> → PRD, oder
-            manueller <code>workflow_dispatch --ref staging</code> auf
-            <code>handbook-deploy.yaml</code> im realunit-app-Repo) reingezogen.
+            Handbook-Deploy (<code>handbook-deploy.yaml</code> im realunit-app-Repo,
+            zurzeit pausiert) reingezogen.
           </p>
         </details>
 
@@ -14551,7 +14773,8 @@
             Verkaufstransaktion) und die <b>Übertragung</b> (Einzelbeleg für eine
             Wallet-zu-Wallet-Übertragung). Ein Verkauf hat zusätzlich den
             <b>DFX-Beleg</b> «Auszahlung (DFX AG)» für den Tausch von ZCHF in CHF
-            oder EUR. Der
+            oder EUR. Der <b>Shop-Zahlungsbeleg</b> beschreibt eine Zahlung in
+            ZCHF in einem Shop. Der
             Renderer lebt im
             <a href="https://github.com/DFXswiss/api">DFXswiss/api</a>-Repo;
             die verlinkten Muster-PDFs liegen dort als
@@ -14688,6 +14911,58 @@
                 <span class="doc-title">Payout (DFX AG), ZCHF to EUR</span>
                 <a class="dl-btn" href="../receipts/exchange-zchf-eur-en.pdf" target="_blank" rel="noopener">Ansehen ↗</a>
                 <a class="dl-btn" href="../receipts/exchange-zchf-eur-en.pdf" download>PDF</a>
+              </div>
+            </div>
+          </div>
+
+          <h3>Zahlung im Shop <a class="src" href="https://github.com/DFXswiss/api/tree/develop/docs/examples/realunit-receipt" title="Quelle: docs/examples/realunit-receipt/">↗</a></h3>
+          <div class="tests cols-2">
+            <div class="test legal-doc" id="receipt-payment-merchant-de">
+              <div class="head">
+                <a class="name permalink" href="#receipt-payment-merchant-de">payment_merchant_de</a>
+                <button class="copy-link" type="button" data-target="receipt-payment-merchant-de" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">de</span>
+              </div>
+              <div class="downloads">
+                <span class="doc-title">Zahlung im Shop, ZCHF (Einzelbeleg)</span>
+                <a class="dl-btn" href="../receipts/payment-merchant-de.pdf" target="_blank" rel="noopener">Ansehen ↗</a>
+                <a class="dl-btn" href="../receipts/payment-merchant-de.pdf" download>PDF</a>
+              </div>
+            </div>
+            <div class="test legal-doc" id="receipt-payment-merchant-en">
+              <div class="head">
+                <a class="name permalink" href="#receipt-payment-merchant-en">payment_merchant_en</a>
+                <button class="copy-link" type="button" data-target="receipt-payment-merchant-en" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">en</span>
+              </div>
+              <div class="downloads">
+                <span class="doc-title">Payment to merchant, ZCHF</span>
+                <a class="dl-btn" href="../receipts/payment-merchant-en.pdf" target="_blank" rel="noopener">Ansehen ↗</a>
+                <a class="dl-btn" href="../receipts/payment-merchant-en.pdf" download>PDF</a>
+              </div>
+            </div>
+            <div class="test legal-doc" id="receipt-payment-merchant-fr">
+              <div class="head">
+                <a class="name permalink" href="#receipt-payment-merchant-fr">payment_merchant_fr</a>
+                <button class="copy-link" type="button" data-target="receipt-payment-merchant-fr" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">fr</span>
+              </div>
+              <div class="downloads">
+                <span class="doc-title">Paiement au commerçant, ZCHF</span>
+                <a class="dl-btn" href="../receipts/payment-merchant-fr.pdf" target="_blank" rel="noopener">Ansehen ↗</a>
+                <a class="dl-btn" href="../receipts/payment-merchant-fr.pdf" download>PDF</a>
+              </div>
+            </div>
+            <div class="test legal-doc" id="receipt-payment-merchant-it">
+              <div class="head">
+                <a class="name permalink" href="#receipt-payment-merchant-it">payment_merchant_it</a>
+                <button class="copy-link" type="button" data-target="receipt-payment-merchant-it" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">it</span>
+              </div>
+              <div class="downloads">
+                <span class="doc-title">Pagamento al commerciante, ZCHF</span>
+                <a class="dl-btn" href="../receipts/payment-merchant-it.pdf" target="_blank" rel="noopener">Ansehen ↗</a>
+                <a class="dl-btn" href="../receipts/payment-merchant-it.pdf" download>PDF</a>
               </div>
             </div>
           </div>

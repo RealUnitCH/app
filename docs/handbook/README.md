@@ -25,7 +25,7 @@ Es gibt keinen separaten Regeneration-Schritt: Die Handbook-Screenshots
 sind direkt die Golden-Baselines unter `test/goldens/` (gemappt in
 `scripts/assemble-handbook-screenshots.sh`). Eine UI-Änderung an einer der
 gemappten Pages produziert beim `flutter test test/goldens` einen Diff —
-diesen via `golden-regenerate.yaml` auf dem self-hosted Runner regenerieren lassen, und der
+diesen via `golden-regenerate.yaml` auf dem gepinnten Image `macos-15` regenerieren lassen, und der
 nächste Handbook-Deploy zeigt das aktualisierte Bild.
 
 Workflow:
@@ -33,11 +33,11 @@ Workflow:
 1. Page in `lib/screens/**/*_page.dart` ändern
 2. `flutter test test/goldens/screens/<feature>` läuft rot mit Diff-Artefakt
 3. `gh workflow run golden-regenerate.yaml --ref <branch>` — der Workflow
-   regeneriert auf dem self-hosted Runner und committet die neuen PNGs als
+   regeneriert auf dem gepinnten Image `macos-15` und committet die neuen PNGs als
    `github-actions[bot]` zurück auf den Branch (siehe
    [`../visual-regression-tests.md`](../visual-regression-tests.md))
-4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline automatisch
-   (Push auf `staging` → PRD).
+4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline
+   (`handbook-deploy.yaml`, zurzeit pausiert).
 
 ## Selektive Läufe (Teilmenge)
 
@@ -110,7 +110,9 @@ auf `https://api.dfx.swiss/v1/country`; eine lokale HTML-Vorschau fällt auf die
      wo der vorherige Flow ihn hingelegt hat.
    - Beende mit `assertVisible` oder `extendedWaitUntil`, damit die Assertion
      stabil ist (sonst trifft Maestro mitten in der Transition).
-2. Lauf: `scripts/run-handbook-flows.sh` (lokal) bzw. Tier-3-CI auf PR.
+2. Lauf: `scripts/run-handbook-flows.sh` (lokal) bzw. in CI von Hand mit
+   `gh workflow run tier3-handbook.yaml --ref <branch>` (kein Lauf bei
+   Pull Requests oder Pushes).
 
 ## E-Mail Previews
 
@@ -135,11 +137,12 @@ divergieren Image-Stand und Source-of-Truth.
 
 ### Trigger
 
-Der Handbook-Deploy läuft in genau ein Environment (PRD): jeder `push` auf
-`staging` deployt `handbook.realunit.app` (Image `:latest`) — es gibt keinen
-Pfad-Filter mehr, jeder Merge nach `staging` löst den Deploy aus, unabhängig
-davon, welche Dateien er ändert. Alternativ per manuellem `workflow_dispatch`
-auf `handbook-deploy.yaml` in **diesem** Repo. Die frühere separate
+Der Handbook-Deploy läuft in genau ein Environment (PRD) und deployt
+`handbook.realunit.app` (Image `:latest`) aus `main`, dem
+Produktions-Branch. Er ist zurzeit ganz
+pausiert, bis Deploy-Ziel und Zugangsdaten ersetzt sind: Weder ein `push` auf
+`main` noch ein manueller `workflow_dispatch` auf `handbook-deploy.yaml`
+deployt (Header von `handbook-deploy.yaml`). Die frühere separate
 DEV-Instanz (`dev-handbook.realunit.app`, Image `:beta`) ist stillgelegt und
 wird nicht mehr bespielt; das Sicherheitsnetz für Handbook-INHALTE ist jetzt
 der PR-Check `handbook-build-check.yaml`, der bei jedem handbook-relevanten
@@ -150,18 +153,12 @@ reine Mail-Template-, i18n- oder Generator-Änderung im api-Repo löst
 **keinen** automatischen Rebuild aus — sie fliesst erst mit dem nächsten
 Handbook-Deploy hier rein.
 
-Wer eine reine Mail-Änderung sofort live haben will, hat zwei Optionen
-im realunit-app-Repo:
+Solange der Deploy pausiert ist, kommt auch eine reine Mail-Änderung nicht
+ins Handbook. Danach genügt ein manueller Start im realunit-app-Repo (kein
+Commit nötig):
 
 ```bash
-# Variante A: No-op-Touch, dann push auf staging — es gibt keinen
-# Pfad-Filter mehr, jeder Push auf staging löst den Deploy aus.
-touch docs/handbook/.sync && git add docs/handbook/.sync \
-  && git commit -m "chore(handbook): pull latest mail templates from api" \
-  && git push origin staging
-
-# Variante B: manuell dispatchen (kein Commit nötig)
-gh workflow run handbook-deploy.yaml --ref staging
+gh workflow run handbook-deploy.yaml --ref main
 ```
 
 ### Lokal regenerieren
@@ -197,14 +194,16 @@ Vorab-Anschauen während eines Template-Refactors.)
 
 ## Transaktionsbelege
 
-Die Sektion **B — Transaktionsbelege** verlinkt zwölf Muster-PDFs, die das
+Die Sektion **B — Transaktionsbelege** verlinkt sechzehn Muster-PDFs, die das
 Backend erzeugt — Transaktionshistorie, Transaktionsbestätigung,
 Verkauf-Bestätigung und Übertragung, jeweils in DE und EN, sowie den
 DFX-Beleg für den Tausch von ZCHF in CHF und von ZCHF in EUR, jeweils DE
-und EN.
+und EN, und den Zahlungsbeleg für eine Zahlung in einem Shop (DE, EN, FR, IT).
 Anders als die Mail-Previews werden diese PDFs **nicht** hier generiert — sie
 liegen bereits committet im api-Repo unter `docs/examples/realunit-receipt/`
-(die acht `transaction-*.pdf` gerendert vom `SwissQRService` via `realunit-receipt-example.spec.ts`, die vier `exchange-zchf-*.pdf` via `realunit-exchange-receipt-example.spec.ts`) und
+(die acht `transaction-*.pdf` und vier `payment-merchant-*.pdf` gerendert vom
+`SwissQRService` via `realunit-receipt-example.spec.ts`, die vier
+`exchange-zchf-*.pdf` via `realunit-exchange-receipt-example.spec.ts`) und
 werden beim Handbook-Build nur ins Image kopiert (Step "Stage RealUnit receipt
 examples from api repo" in `handbook.yaml`; Zielverzeichnis
 `docs/handbook/receipts/` ist gitignored). Single Source of Truth ist das
@@ -259,7 +258,7 @@ Handbook-Build eingezogen: der Step "Stage web e2e baselines from web repo" in
 `tests/__screenshots__/{desktop-chromium,tablet-chromium,mobile-safari}/` nach
 `docs/handbook/web/` (gitignored). Single Source of Truth ist das web-Repo; die
 Ref bleibt — wie der api-Checkout — auf `develop` gepinnt (Integrations-Branch =
-aktuell akzeptierte Baselines), unabhängig vom Deploy-Branch `staging`.
+aktuell akzeptierte Baselines), unabhängig vom Deploy-Branch `main` dieses Repos.
 
 Kommt im web-Repo eine View hinzu oder weg, failt der Build: die Bild-Karten
 in `#spec-web` (`docs/handbook/de/index.html`) müssen dieselben Pfade sein wie
@@ -267,8 +266,7 @@ die PNGs unter `tests/__screenshots__/`. Die Karte wird im selben Zug ergänzt
 oder entfernt. Die Anzahl steht nicht in `handbook.yaml`. Eine reine
 Website-Änderung im web-Repo löst hier **keinen**
 automatischen Rebuild aus — sie fliesst erst mit dem nächsten Handbook-Deploy
-rein (Push auf `staging` → PRD, oder manueller `workflow_dispatch --ref staging`
-auf `handbook-deploy.yaml`).
+rein (`handbook-deploy.yaml`, zurzeit pausiert).
 
 ### Lokal ansehen
 

@@ -21,4 +21,13 @@ void main() {
       expect(kycRouteQuery(''), isEmpty);
     });
   });
+
+  group('kycOnboardingRouteQuery', () {
+    // The post-onboarding entry has no API context, so it stays unscoped and
+    // only carries the marker that makes a failing first check leave quietly.
+    test('is unscoped and carries only the onboarding entry marker', () {
+      expect(kycOnboardingRouteQuery(), {kycEntryQueryKey: kycEntryOnboarding});
+      expect(kycOnboardingRouteQuery().containsKey('context'), isFalse);
+    });
+  });
 }

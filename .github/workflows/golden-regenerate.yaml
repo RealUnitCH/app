@@ -1,14 +1,14 @@
 name: Golden Regenerate
 
-# On-demand visual-regression baseline regeneration on the self-hosted
-# runner. Replaces the previous pattern of introducing/removing a temporary
-# `golden-bootstrap.yaml` per regen cycle.
+# On-demand visual-regression baseline regeneration on the pinned
+# GitHub-hosted `macos-15` image. Replaces the previous pattern of
+# introducing/removing a temporary `golden-bootstrap.yaml` per regen cycle.
 #
 # Usage:
 #   gh workflow run golden-regenerate.yaml --ref <feature-branch>
 #
 # The workflow checks out the dispatched ref, runs `flutter test
-# test/goldens --update-goldens` on the self-hosted runner, then commits the regenerated PNGs
+# test/goldens --update-goldens` on `macos-15`, then commits the regenerated PNGs
 # back to that same ref as `github-actions[bot]`. If the ref is protected
 # (e.g. `develop`/`main`), the push fails cleanly — by design, no force-push
 # or bypass. In that case the regenerated baselines are still uploaded as a
@@ -18,10 +18,14 @@ name: Golden Regenerate
 # Setup steps mirror the `golden-tests` job in `pull-request.yaml` 1:1.
 # Keep them in sync — a divergence here would mean the regenerated
 # baselines render under a different toolchain than the one that validates
-# them on PRs, defeating the whole hardware-determinism story.
-# The slash workflow file repeats Flutter version, the four
-# preparation commands, `flutter test test/goldens --update-goldens`
-# and the commit message; both files must stay the same.
+# them on PRs, defeating the whole render-determinism story.
+#
+# Only people with write access can dispatch this workflow, and only on a
+# branch of this repository. There is deliberately no comment command.
+# A dispatch runs this file from the dispatched branch with a write token
+# and every repository and organization secret available to this
+# repository, so dispatch only on a branch whose
+# whole content you have reviewed, never on unreviewed fork code.
 on:
   workflow_dispatch:
 
@@ -39,14 +43,16 @@ permissions:
 jobs:
   regenerate:
     name: Regenerate golden baselines
-    runs-on: [self-hosted, macOS, ARM64, m3-ultra, realunit-app]
-    # Same reasoning as `golden-tests` in `pull-request.yaml`: the old 30 was
-    # sized for the cache era (~18 minutes of stalled Actions-cache overhead).
-    # Regeneration is that same workload plus a commit+push, so 15 minutes
-    # still leaves room for a cold Flutter SDK download, and it frees this
-    # repo's single self-hosted slot far sooner when a run wedges. Keep the
-    # two jobs' timeouts in sync, like the rest of their setup.
-    timeout-minutes: 15
+    # Same pinned image as `golden-tests` in `pull-request.yaml`. Move this
+    # label only together with that job and a regeneration.
+    runs-on: macos-15
+    # Same time zone as `golden-tests`: some baselines render timestamps in
+    # the runner's local time, and GitHub runners default to UTC.
+    env:
+      TZ: Europe/Zurich
+    # Same workload as `golden-tests` plus a commit+push. Keep the two jobs'
+    # timeouts in sync, like the rest of their setup.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,23 +60,19 @@ jobs:
           # this, checkout still works but the remote is configured with no
           # credential helper and the push fails with HTTP 403.
           token: ${{ secrets.GITHUB_TOKEN }}
-          # Single-slot runner can start minutes after dispatch. Default
+          # A queued runner can start minutes after dispatch. Default
           # checkout pins github.sha (stale by then); render against that
           # tree and the later push is rejected because the branch tip has
           # moved. Checkout the live head instead (github.ref_name — the
           # dispatched branch; workflow_dispatch always runs with --ref
           # <branch>) so baselines match the tree they get committed to.
           ref: ${{ github.ref_name }}
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
-          # Self-hosted runner already keeps the Flutter SDK persistently
-          # under `_work/_tool` across runs. The Actions cache restore on
-          # this runner stalls at 0.5-0.8 MB/s, times out after the 10
-          # minute segment timeout, falls back to a cache miss anyway,
-          # then burns ~8 minutes on a cache-save — ~18 minutes of pure
-          # overhead that returns nothing useful here.
+          # This job holds a write token, so it restores no Actions cache
+          # that another run could have written.
           cache: false
       - run: flutter pub get
       - run: dart run tool/generate_localization.dart
@@ -96,7 +98,7 @@ jobs:
             echo "No baseline changes detected — nothing to commit."
             exit 0
           fi
-          git commit -m "test(goldens): regenerate baselines on the self-hosted runner"
+          git commit -m "test(goldens): regenerate baselines on macos-15"
           # Protected branches (develop/main): fails by design — no force-push,
           # no bypass. Feature branches: after the ref: fix above this should
           # normally succeed. If the branch still moves between checkout and

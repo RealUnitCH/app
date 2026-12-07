@@ -23,6 +23,10 @@ concurrency:
   group: store-metadata-${{ github.ref }}
   cancel-in-progress: false   # never abort an in-flight upload
 
+# Store credentials live only in the `store` environment (admits `main` and
+# `v*` tags, see release.yaml). A dispatch from any other branch fails at the
+# environment gate instead of reading them.
+
 jobs:
   preflight:
     runs-on: ubuntu-latest
@@ -36,15 +40,22 @@ jobs:
     needs: preflight
     if: ${{ github.event_name == 'push' || github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both' }}
     runs-on: macos-latest
+    environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
       - name: Setup Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: '3.4'
-          bundler-cache: true
+          # "Install gems" below installs the bundle from the lockfile
+          # (BUNDLE_FROZEN above); no cache next to store credentials.
+          bundler-cache: false
           working-directory: ios
 
       - name: Install matching bundler
@@ -81,15 +92,22 @@ jobs:
     needs: preflight
     if: ${{ github.event_name == 'push' || github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both' }}
     runs-on: ubuntu-latest
+    environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
       - name: Setup Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: '3.4'
-          bundler-cache: true
+          # "Install gems" below installs the bundle from the lockfile
+          # (BUNDLE_FROZEN above); no cache next to store credentials.
+          bundler-cache: false
           working-directory: android
 
       - name: Install matching bundler
