@@ -32,6 +32,7 @@ import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/storage/wallet_storage.dart';
@@ -41,6 +42,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _MockSeedKeyService extends Mock implements SeedKeyService {}
 
 class _MockAppStore extends Mock implements AppStore {}
+
+class _MockBalanceService extends Mock implements BalanceService {}
 
 // SimulatedBitboxPlatform's default ETH address. The simulator always
 // returns this string from getETHAddress regardless of the chainId / path,
@@ -85,7 +88,13 @@ void main() {
     // we never arm the observer in these tests.
     bitboxService = BitboxService();
     appStore = _MockAppStore();
-    service = WalletService(bitboxService, walletRepository, settingsRepository, appStore);
+    service = WalletService(
+      bitboxService,
+      walletRepository,
+      settingsRepository,
+      appStore,
+      _MockBalanceService(),
+    );
 
     when(() => seedKeys.keyForNewSeed()).thenAnswer((_) async => mnemonicKey);
   });
@@ -207,6 +216,7 @@ void main() {
           coldRepo,
           settingsRepository,
           _MockAppStore(),
+          _MockBalanceService(),
         );
 
         final reloaded = await coldService.getWalletById(created.id);

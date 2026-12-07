@@ -64,6 +64,8 @@ class _BitboxAuthService extends DFXAuthService {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   group('DFXAuthService.getAuthToken × BitboxCredentials sign ceremony', () {
     late _MockAppStore appStore;
     late _MockWalletService walletService;
@@ -95,8 +97,10 @@ void main() {
       // Software-wallet unlock/lock are no-ops on a BitBox path — every sign
       // crosses BLE/USB, never the local AES-GCM mnemonic store. Stubbing
       // them lets the production `getSignature` finally-block run unchanged.
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _BitboxAuthService buildService(http.Client client) {
@@ -180,7 +184,7 @@ void main() {
         // The cancel path still walks the unlock/lock finally — verify the
         // lock fires exactly once so a future refactor can't leak an unlocked
         // software-wallet state on the BitBox path.
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
 
@@ -219,7 +223,7 @@ void main() {
           // The unlock/lock finally MUST run even on timeout — otherwise a
           // hung BitBox would leak the decrypted-mnemonic state on the
           // software-wallet side of the same code path.
-          verify(() => walletService.lockCurrentWallet()).called(1);
+          verify(() => walletService.lockCurrentWallet(any())).called(1);
         });
       },
     );

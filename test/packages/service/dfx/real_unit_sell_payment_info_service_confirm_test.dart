@@ -130,6 +130,8 @@ SellPaymentInfo _info({int amount = 100, Map<String, dynamic>? eip7702Json}) {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -152,8 +154,10 @@ void main() {
     // Wallet is already a full SoftwareWallet in this fixture —
     // ensureCurrentWalletUnlocked is a no-op for non-view wallets, but
     // mocktail still needs a stub.
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitSellPaymentInfoService build(http.Client client) {

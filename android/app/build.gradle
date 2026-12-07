@@ -69,6 +69,7 @@ flutter {
 dependencies {
     // Same version local_auth_android already ships; used directly by SeedKeyChannel.
     implementation "androidx.biometric:biometric:1.1.0"
+    implementation "androidx.core:core:1.13.1"
     implementation "com.android.installreferrer:installreferrer:2.2"
     // Same artifact version as flutter_idensic_mobile_sdk_plugin 1.42.0.
     implementation "com.sumsub.sns:idensic-mobile-sdk-videoident:1.42.0"
