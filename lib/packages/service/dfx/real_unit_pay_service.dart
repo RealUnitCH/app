@@ -174,7 +174,7 @@ class RealUnitPayService extends DFXAuthService {
         'Payment quote is missing the sell delegation',
       );
     }
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     final Eip7702ConfirmDto signed;
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
@@ -210,7 +210,7 @@ class RealUnitPayService extends DFXAuthService {
     } catch (e) {
       throw PayConfirmNotSubmittedException(e.toString());
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
 
     final uri = buildUri(host, _payConfirmPath(swap.id));

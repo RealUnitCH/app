@@ -122,6 +122,8 @@ SwapPaymentInfo _swap({Eip7702Data? eip7702, double amount = 2, double? billZchf
     );
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -145,8 +147,8 @@ void main() {
     when(() => account.primaryAddress).thenReturn(_privKey);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
-    ).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitPayService build(http.Client client) {
@@ -190,7 +192,7 @@ void main() {
         'amountWei': '400000000000000000',
       },
     });
-    verify(() => walletService.lockCurrentWallet()).called(1);
+    verify(() => walletService.lockCurrentWallet(any())).called(1);
   });
 
   group('rejects a delegation that differs from the pinned values before signing', () {
@@ -373,7 +375,7 @@ void main() {
         ),
         throwsA(isA<PayConfirmNotSubmittedException>()),
       );
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     },
   );
 

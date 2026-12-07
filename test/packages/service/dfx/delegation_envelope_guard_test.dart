@@ -181,6 +181,8 @@ void _setDomainVersion(Map<String, dynamic> json) =>
     (json['domain'] as Map<String, dynamic>)['version'] = '2';
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWalletService walletService;
   late List<http.Request> requests;
@@ -208,8 +210,10 @@ void main() {
         }),
       ),
     );
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   /// Defines the control case and one rejection case per mutation for a flow.

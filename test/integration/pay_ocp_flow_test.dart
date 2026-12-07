@@ -196,6 +196,8 @@ Map<String, dynamic> _swapInfoJson({
 };
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockWalletAccount account;
@@ -225,8 +227,8 @@ void main() {
     when(() => account.primaryAddress).thenReturn(creds);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
-    ).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   // Build a real [RealUnitPayService] backed by [client]. The cubits talk to
