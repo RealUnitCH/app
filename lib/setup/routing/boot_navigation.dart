@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/setup/routing/effective_location.dart';
 import 'package:realunit_wallet/setup/routing/gate_locations.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
@@ -57,7 +58,22 @@ final class BootNavStay extends BootNavAction {
 /// should store: gate locations map to null so a nested re-lock — backgrounded
 /// again while the PIN gate is showing — keeps the earlier in-flight capture
 /// instead of clobbering it with the gate.
-String? resumeCaptureFor(String location) => isGateLocation(location) ? null : location;
+///
+/// The post-onboarding KYC marker (`entry=onboarding`, see
+/// `kycOnboardingRouteQuery`) is dropped from the capture once that entry has
+/// shown the user a real step ([onboardingKycStepShown]): the user was then
+/// working in the flow, so a failing check after the restore shows the failure
+/// page like every other entry. Backgrounded while the first check still ran,
+/// the marker stays, and a failing check after the unlock still closes quietly.
+String? resumeCaptureFor(String location) {
+  if (isGateLocation(location)) return null;
+  final uri = Uri.parse(location);
+  final isOnboardingKyc =
+      uri.path == '/kyc' && uri.queryParameters[kycEntryQueryKey] == kycEntryOnboarding;
+  if (!isOnboardingKyc || !onboardingKycStepShown()) return location;
+  final query = Map.of(uri.queryParameters)..remove(kycEntryQueryKey);
+  return Uri(path: uri.path, queryParameters: query.isEmpty ? null : query).toString();
+}
 
 /// Non-gate locations safe to restore after a resume / re-lock: they rebuild
 /// from a bare path (no required `extra`) and sit behind no secondary PIN gate.
@@ -216,6 +232,28 @@ void applyBootNavAction(
       if (routeName == AppRoutes.dashboard) {
         onClearResume();
         final payload = takePendingPaymentDeeplink();
+        if (takeKycAfterOnboarding()) {
+          // First landing after a newly created wallet finished onboarding
+          // (seed verified, PIN set): open the KYC flow on top of the
+          // dashboard, entered the way Buy/Sell enter it, so the API-driven
+          // KycCubit picks the step and every exit pops back to the
+          // dashboard. A stashed payment deeplink stays the user's latest
+          // intent and goes on top. No dashboard-landing referral bind or
+          // name prompt here: the bind is deferred while /kyc is in the
+          // stack and runs when the KYC route leaves it
+          // (BindReferralOnKycExit); the name prompt only opens /kyc itself.
+          router.goNamed(routeName);
+          unawaited(
+            router.pushNamed(
+              AppRoutes.kyc,
+              queryParameters: kycOnboardingRouteQuery(),
+            ),
+          );
+          if (payload != null) {
+            unawaited(router.pushNamed(AppRoutes.pay, extra: payload));
+          }
+          return;
+        }
         if (payload != null) {
           router.goNamed(routeName);
           unawaited(router.pushNamed(AppRoutes.pay, extra: payload));
@@ -254,8 +292,10 @@ void applyBootNavAction(
       // capture so a later emission can't re-restore. Then, if a payment
       // deeplink was stashed while locked, replay it as an imperative /pay
       // push on top of the restored location (same post-unlock terminal
-      // consumption as the dashboard branch).
+      // consumption as the dashboard branch). The post-onboarding KYC marker
+      // belongs to the first terminal landing only; a restore drops it.
       onClearResume();
+      clearKycAfterOnboarding();
       final restorePath = Uri.parse(location).path;
       if (restorePath == '/dashboard') {
         router.go(location);
@@ -290,8 +330,10 @@ void applyBootNavAction(
       // Already on a valid non-gate route — discard any stale resume capture.
       // Hard-allowed locations must not replay /pay on top of receive / seed /
       // pinGate / updateRequired; drop the stash instead. Elsewhere this is a
-      // post-unlock terminal landing and replays like today.
+      // post-unlock terminal landing and replays like today. Like a restore,
+      // a stay drops an unused post-onboarding KYC marker.
       onClearResume();
+      clearKycAfterOnboarding();
       final path = Uri.parse(
         effectiveLocation(router.routerDelegate.currentConfiguration),
       ).path;
