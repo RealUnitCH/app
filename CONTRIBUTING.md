@@ -89,7 +89,7 @@ request follows the same split: an unprivileged `pull_request` part and a
 privileged `workflow_run` part that never checks out or runs pull request code.
 
 Two gaps remain, as described in
-[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/bbd6f3caf471220046a11dc9e4d449f1a2110729/docs/a38-guard.md#statuses-and-events):
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/123929c2a72120ca01288924ab982d92da5211a4/docs/a38-guard.md#statuses-and-events):
 
 - GitHub starts no `pull_request` workflow while a pull request has a merge
   conflict, so `a38 pr event` does not run and sends no signal.
