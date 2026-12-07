@@ -68,6 +68,31 @@ Any other pull request whose base is `staging` or `main` fails the `Release base
 
 The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They do not start `RealUnit Build`: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks and for a person's approval. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
 
+## Development and release workflow
+
+The DFX team rule set makes the rule "DFX – Verbindlicher Entwicklungs- und Freigabeworkflow" (skill `entwicklungs-und-freigabeworkflow` of the team plugin `dfx`) binding for this repository. Its core:
+
+- Development, deployment and the activation of a feature are separate steps.
+- Every new feature is defined explicitly in the versioned feature configuration below: enabled in Develop, disabled in Staging and Production. A missing value is not allowed. Staging and Production have the same configuration; they differ only for a while during a release a person ordered explicitly, to test the coming change on Staging.
+- A feature must be safe to merge and deploy while it is disabled, in the app and in everything it calls. Existing behaviour must not change unintentionally.
+- An agent develops and tests locally, merges into Develop and tests the feature there, promotes to Staging and tests there that the feature is really off and has no side effects, runs regression tests, and then reports to a person that the change is ready for Production. After a failed test it does not promote and does not report a release as ready.
+- Activating or deactivating an existing feature is a pull request of its own that changes only the feature configuration: no code, no fixes, no refactorings, no unrelated configuration. An agent prepares it only after an explicit order from a person and never decides an activation itself.
+- Only a person merges into Production.
+
+Where this rule and the existing rules of this file differ, the existing rule stays in force until the owner decides. In particular, *Branch Flow* reserves the merge of the release PRs into `staging` and `main` for a person: an agent stops before them and reports, and a person merges.
+
+**Feature configuration.** One file per environment: [`develop_features.dart`](lib/packages/config/features/develop_features.dart), [`staging_features.dart`](lib/packages/config/features/staging_features.dart) and [`production_features.dart`](lib/packages/config/features/production_features.dart); the features and the possible values are in [`feature_config.dart`](lib/packages/config/features/feature_config.dart). Each file sets every `AppFeature` in an exhaustive `switch`, so a feature without a value in one environment does not compile, and [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) fails when a feature switch of `SettingsRepository` or an Insider toggle is missing from the configuration. The switches that existed before the configuration (pay, send, promo code, referral, network options) are `runtime` in every environment: they are still decided exactly as before, so pay, send, promo code and referral are on when the value the app fetches from the DFX API is on (once on, it stays on) or the local Insider toggle is on, and network options only by the Insider toggle. No code reads a value of the configuration yet, because no build knows its environment (see below).
+
+**Environments today.** The branches deploy as follows. This differs from the rule, which assumes one deployed environment per branch:
+
+| Environment | Branch | What deploys it today |
+| --- | --- | --- |
+| Develop | `develop` | Every push creates a patch tag ([`auto-tag.yaml`](.github/workflows/auto-tag.yaml)); [`release.yaml`](.github/workflows/release.yaml) ships that build to TestFlight and the Play Store test track. |
+| Staging | `staging` | Nothing. There is no Staging build and no Staging deployment. |
+| Production | `main` | No app build. `main` syncs the store listings ([`store-metadata.yaml`](.github/workflows/store-metadata.yaml)). The production app is a build from the test tracks that a person promotes by hand in the store backends; `release.yaml` builds every `v*` tag, including the manual `vX.Y.0` tags, for the test tracks only. |
+
+A build carries no environment of its own: apart from the crash-reporting environment name, which `release.yaml` derives from the tag, the build a person promotes to Production is the one the test tracks received, and what it shows differs only at runtime, by the DFX API values above, the Insider toggles and the network switch (mainnet or testnet).
+
 ## A38
 
 This repository requires A38 according to the canonical A38 standard in
