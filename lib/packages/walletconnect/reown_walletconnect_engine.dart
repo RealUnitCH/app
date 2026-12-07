@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:reown_walletkit/reown_walletkit.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_config.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_engine.dart';
@@ -269,9 +270,36 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       clean = false;
     }
 
+    await _shutDown(walletKit);
     _walletKit = null;
     _requestTopics.clear();
     _proposalPairings.clear();
     return clean;
+  }
+
+  /// Stops everything a dropped WalletKit instance would keep doing: its
+  /// reconnects on app resume, on a network change and on the heartbeat, its
+  /// events, and the relay connection itself. Without this the relay stays
+  /// connected with zero sessions for the rest of the process.
+  Future<void> _shutDown(ReownWalletKit walletKit) async {
+    WidgetsBinding.instance.removeObserver(walletKit);
+    walletKit.onSessionProposal.unsubscribeAll();
+    walletKit.onSessionRequest.unsubscribeAll();
+    walletKit.onSessionDelete.unsubscribeAll();
+    try {
+      await walletKit.core.connectivity.dispose();
+    } catch (_) {
+      // Already disposed.
+    }
+    try {
+      walletKit.core.heartbeat.stop();
+    } catch (_) {
+      // Not started.
+    }
+    try {
+      await walletKit.core.relayClient.disconnect();
+    } catch (_) {
+      // Not connected.
+    }
   }
 }

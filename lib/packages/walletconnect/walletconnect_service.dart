@@ -90,6 +90,7 @@ class WalletConnectService {
   final _errors = StreamController<WalletConnectServiceError>.broadcast();
 
   Future<void>? _initialization;
+  Future<void>? _resetting;
   bool _initialized = false;
   bool _sessionLive = false;
   bool _usedInMemory = false;
@@ -159,12 +160,22 @@ class WalletConnectService {
     });
   }
 
-  Future<void> ensureInitialized() {
-    if (_initialized) return Future.value();
-    if (_appStore != null && !_appStore.isWalletLoaded) return Future.value();
-    return _initialization ??= _initialize().whenComplete(() {
+  Future<void> ensureInitialized() async {
+    // A reset that is still disconnecting must finish first: it drops the
+    // WalletKit instance a pairing started now would otherwise land on.
+    final resetting = _resetting;
+    if (resetting != null) {
+      try {
+        await resetting;
+      } catch (_) {
+        // The reset reports its own failure to its caller.
+      }
+    }
+    if (_initialized) return;
+    if (_appStore != null && !_appStore.isWalletLoaded) return;
+    await (_initialization ??= _initialize().whenComplete(() {
       _initialization = null;
-    });
+    }));
   }
 
   /// True once WalletKit was started and may hold persisted sessions.
@@ -178,7 +189,10 @@ class WalletConnectService {
   /// Tears down active WalletConnect sessions/pairings so a new wallet can
   /// re-init after Delete Wallet / Forgot PIN. A device on which WalletKit
   /// never started has nothing to disconnect and does not open it.
-  Future<void> reset() async {
+  Future<void> reset() =>
+      _resetting ??= _reset().whenComplete(() => _resetting = null);
+
+  Future<void> _reset() async {
     _sessionLive = false;
     _initialized = false;
     _initialization = null;
@@ -264,7 +278,10 @@ class WalletConnectService {
         _sessionLive = true;
         await _handleRequest(incoming);
       case WalletConnectSessionDeleted():
-        _approvedTopics.remove(incoming.topic);
+        // WalletKit also reports the sessions the app disconnects itself (a
+        // restored or refused one). Only the end of an approved session ends
+        // what the user sees.
+        if (!_approvedTopics.remove(incoming.topic)) return;
         _sessionLive = false;
         _errors.add(
           const WalletConnectServiceError(

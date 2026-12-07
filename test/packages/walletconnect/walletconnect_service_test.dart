@@ -1305,6 +1305,58 @@ void main() {
     expect(errors.single.type, WalletConnectServiceErrorType.unsupportedMethod);
   });
 
+  test('a pairing that starts during an unfinished reset waits for it', () async {
+    await service.pair(pairing);
+    engine.resetHold = Completer<void>();
+
+    final resetting = service.reset();
+    final pairingAgain = service.pair(pairing);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(engine.pairCalls, 1, reason: 'must not pair on the instance the reset drops');
+
+    engine.resetHold!.complete();
+    await resetting;
+    await pairingAgain;
+
+    expect(engine.resetCalls, 1);
+    expect(engine.pairCalls, 2);
+  });
+
+  test('two resets at the same time run the engine reset once', () async {
+    await service.pair(pairing);
+    engine.resetHold = Completer<void>();
+
+    final first = service.reset();
+    final second = service.reset();
+    engine.resetHold!.complete();
+    await Future.wait([first, second]);
+
+    expect(engine.resetCalls, 1);
+  });
+
+  test('the end of a session the app refused does not end the approved one', () async {
+    engine.emit(personalSign('hello', topic: 'restored-topic'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    engine.emit(const WalletConnectSessionDeleted(topic: 'restored-topic'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(errors, isEmpty);
+
+    engine.emit(personalSign('still here', id: 501));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await service.approvePrompt(prompts.single);
+
+    expect(engine.approvedRequests[501], 'sig:still here');
+  });
+
+  test('the end of the approved session is reported once', () async {
+    engine.emit(const WalletConnectSessionDeleted(topic: 'topic'));
+    engine.emit(const WalletConnectSessionDeleted(topic: 'topic'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(errors.map((e) => e.type), [WalletConnectServiceErrorType.sessionEnded]);
+  });
+
   test('a reset that leaves sessions behind is repeated by the next reset', () async {
     engine.resetClean = false;
     await service.reset();
