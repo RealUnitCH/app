@@ -9,8 +9,11 @@ name: Pinning platform tests
 # app with copies of only the pinning library and this test (kept in sync by
 # tool/pinning_probe/sync.sh); the Android job runs it in the app itself.
 #
-# Path-filtered: runs only when the pinning code, its tests or this workflow
-# change. Manual runs via workflow_dispatch.
+# Path-filtered: pull requests run the Android job when the pinning code, its
+# tests or this workflow change. The iOS job runs only on manual dispatch
+# (`gh workflow run pinning-platform-tests.yaml --ref <branch>`): a cold macOS
+# runner needs more than the 10 minutes a pull request run may take (see
+# docs/testing.md, CI).
 on:
   pull_request:
     branches-ignore: [main, staging]
@@ -40,8 +43,9 @@ env:
 jobs:
   ios:
     name: Pinning on iOS simulator
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       # Boots while Flutter and the dependencies are set up; the test step
@@ -75,9 +79,8 @@ jobs:
           flutter-version: "3.41.6"
           channel: "stable"
           cache: true
-      # Builds only the probe, not the whole wallet, so a cold runner fits the
-      # job limit without a build cache. The iOS runner of the probe is
-      # generated here and not kept in the repository.
+      # Builds only the probe, not the whole wallet. The iOS runner of the
+      # probe is generated here and not kept in the repository.
       - name: Create the iOS runner of the probe
         working-directory: ${{ env.PROBE_DIR }}
         run: flutter create --platforms=ios --org swiss.realunit --project-name pinning_probe --no-pub .
@@ -91,7 +94,7 @@ jobs:
       - name: Wait for the simulator
         run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
       - name: Run the pinning test
-        timeout-minutes: 9
+        timeout-minutes: 25
         working-directory: ${{ env.PROBE_DIR }}
         run: flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$GITHUB_WORKSPACE/$PKI_FILE"
 
@@ -101,6 +104,10 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      # Here and not only in the iOS job, so every pull request run checks
+      # that the probe copies match the app and do not import the app package.
+      - name: Check the pinning probe copies
+        run: bash tool/pinning_probe/sync.sh --check
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
