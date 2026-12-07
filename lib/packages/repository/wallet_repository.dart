@@ -53,6 +53,14 @@ class WalletRepository {
     await _seedKeys.deleteAll();
   }
 
+  /// Removes seed-key material left behind without any wallet that holds a
+  /// seed (for example the keychain entries after an iOS reinstall). The key of
+  /// an existing software wallet is never touched: its row holds the seed.
+  Future<void> discardOrphanedSeedKeys() async {
+    if (await _appDatabase.hasSeedWallet) return;
+    await _seedKeys.discardOrphanedBinding();
+  }
+
   Future<WalletInfo> _decryptWalletInfo(WalletInfo info) async {
     final key = await _seedKeys.keyForDecrypt();
     final decryptedSeed = SecureStorage.decryptSeed(key, info.seed);

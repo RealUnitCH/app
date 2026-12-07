@@ -251,6 +251,17 @@ class SeedKeyService {
   /// Drops the released key (PIN re-lock).
   void lock() => _sessionKey = null;
 
+  /// Removes a stored binding that no wallet needs any more, together with
+  /// every other copy of the seed key. A binding survives where the app data
+  /// does not (on iOS the keychain outlives an uninstall); without this, a new
+  /// seed or a new PIN would be refused as locked. Call it only when no stored
+  /// wallet holds a seed. Returns whether a binding was removed.
+  Future<bool> discardOrphanedBinding() async {
+    if (!await _hasBinding()) return false;
+    await deleteAll();
+    return true;
+  }
+
   /// Removes every copy of the seed key (delete, wipe).
   Future<void> deleteAll() async {
     _sessionKey = null;

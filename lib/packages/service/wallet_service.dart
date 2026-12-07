@@ -345,5 +345,9 @@ class WalletService {
 
   bool hasWallet() => _settingsRepository.currentWalletId != null;
 
+  /// Removes seed-key material that no stored wallet needs (see
+  /// [WalletRepository.discardOrphanedSeedKeys]).
+  Future<void> discardOrphanedSeedKeys() => _repository.discardOrphanedSeedKeys();
+
   bool validateSeed(String seed) => bip39.validateMnemonic(seed);
 }

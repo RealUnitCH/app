@@ -67,6 +67,9 @@ void main() {
       stored.remove(_mnemonicKey);
       walletPresent = false;
     });
+    when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async {
+      events.add('discardOrphanedSeedKeys');
+    });
   });
 
   WalletWipeService service() => WalletWipeService(secureStorage, walletService, settings);
@@ -154,7 +157,16 @@ void main() {
       expect(walletPresent, isTrue);
       expect(await secureStorage.hasPinHash(), isTrue);
       verifyNever(() => walletService.deleteCurrentWallet());
-      expect(events, isEmpty);
+      expect(events, ['discardOrphanedSeedKeys']);
+    });
+
+    test('discards seed-key material no wallet needs, after a pending wipe', () async {
+      stored[_wipePendingKey] = 'true';
+
+      await service().finishPending();
+
+      expect(events.last, 'discardOrphanedSeedKeys');
+      expect(events.indexOf('deleteWallet'), lessThan(events.indexOf('discardOrphanedSeedKeys')));
     });
   });
 }

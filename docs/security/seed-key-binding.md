@@ -33,6 +33,11 @@ Code: `lib/packages/security/seed_key_service.dart`, `SeedKeyStore.kt` / `SeedKe
   needs the PIN once after the update, which also writes the biometric copy.
 - **Delete / wipe.** Every copy (unbound, bound, staged, biometric) and both hardware keys are
   removed.
+- **Reinstall (iOS).** The keychain entries outlive an uninstall, the wallet database does not.
+  At every start, before the PIN state and the wallet are read, a stored binding is removed
+  together with every other copy and both hardware keys when no stored wallet holds a seed
+  (`WalletRepository.discardOrphanedSeedKeys`). A software wallet can then be created or
+  restored again. The binding of a wallet that still exists is never touched.
 - **Device backup restored on another device.** The device key does not move with a backup, so
   the restored binding does not open there (`SeedKeyUnavailableException`). After the correct
   PIN the lock screen shows the existing "PIN cannot be verified" state: the number pad is
@@ -90,3 +95,7 @@ Run on one Android device and one iPhone, each with a screen lock and an enrolle
 11. Restore a device backup of the phone onto a second phone, start the app and enter the PIN.
     Expected: the PIN screen shows the "PIN cannot be verified" message with "Forgot PIN?";
     after "Forgot PIN?" and restoring the 12 words the same address appears.
+12. iPhone only: with a wallet and a PIN set, uninstall the app and install this build again.
+    Start it. Expected: onboarding; creating a new wallet works (repeat with a restore of the
+    12 words: the same address); the PIN step that follows works and the dashboard opens;
+    after a restart the PIN unlocks the wallet and the recovery phrase can be shown.

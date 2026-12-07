@@ -37,6 +37,12 @@ extension WalletStorage on AppDatabase {
   });
 
   Future<bool> get hasWallet => select(walletInfos).get().then((result) => result.isNotEmpty);
+
+  /// Whether any stored wallet holds an encrypted seed (a software wallet). A
+  /// view or BitBox wallet stores an empty seed.
+  Future<bool> get hasSeedWallet => (select(
+    walletInfos,
+  )..where((row) => row.seed.equals('').not())).get().then((result) => result.isNotEmpty);
 }
 
 // The schema getters below are read by `drift_dev` at codegen time and the

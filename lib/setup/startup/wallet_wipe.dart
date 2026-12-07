@@ -33,9 +33,12 @@ class WalletWipeService {
     await _secureStorage.clearWalletWipePending();
   }
 
-  /// Completes a wipe that an earlier run started and did not finish. Runs at
-  /// app start before the PIN state and the wallet are read.
+  /// Completes a wipe that an earlier run started and did not finish, and
+  /// removes seed-key material that no stored wallet needs (on iOS the keychain
+  /// outlives an uninstall, the wallet database does not). Runs at app start
+  /// before the PIN state and the wallet are read.
   Future<void> finishPending() async {
     if (await _secureStorage.isWalletWipePending()) await wipe();
+    await _walletService.discardOrphanedSeedKeys();
   }
 }
