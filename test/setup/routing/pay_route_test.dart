@@ -185,7 +185,7 @@ void main() {
     await pumpRouter(tester);
     when(() => homeBloc.state).thenReturn(HomeState(hasWallet: true, openWallet: _softwareWallet));
 
-    routerConfig.pushNamed(AppRoutes.pay, extra: 'not-a-payment-link');
+    unawaited(routerConfig.pushNamed(AppRoutes.pay, extra: 'not-a-payment-link'));
     await tester.pump();
     await tester.pump();
 

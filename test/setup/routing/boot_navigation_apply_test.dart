@@ -1065,7 +1065,7 @@ void main() {
         expect(bindStarted.isCompleted, isTrue);
 
         var firstBindDone = false;
-        firstBind.then((_) => firstBindDone = true);
+        unawaited(firstBind.then((_) => firstBindDone = true));
 
         applyBootNavAction(
           const BootNavGoNamed(AppRoutes.dashboard),

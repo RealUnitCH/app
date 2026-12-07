@@ -385,6 +385,8 @@ class RealUnitRegistrationService extends DFXAuthService {
       throw error;
     }
 
-    return RealUnitRegistrationResponseDto.fromJson(jsonDecode(response.body));
+    return RealUnitRegistrationResponseDto.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
   }
 }

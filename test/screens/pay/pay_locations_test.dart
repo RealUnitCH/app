@@ -730,7 +730,7 @@ void main() {
     expect(photos.last.height, isNull);
     expect(payLocationPhotos(null), isEmpty);
     expect(payLocationPhotos(<String, Object>{}), isEmpty);
-    expect(payLocationPhotos({'place': {}}), isEmpty);
+    expect(payLocationPhotos({'place': <String, Object?>{}}), isEmpty);
     expect(payLocationPhotoUrl('https://example.com/cover.jpg'), isNull);
   });
 
