@@ -5,7 +5,7 @@ import 'package:realunit_wallet/packages/config/features/develop_features.dart';
 import 'package:realunit_wallet/packages/config/features/feature_config.dart';
 import 'package:realunit_wallet/packages/config/features/production_features.dart';
 import 'package:realunit_wallet/packages/config/features/staging_features.dart';
-import 'package:realunit_wallet/screens/settings/bloc/settings_event.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 
 const _settingsRepositoryPath = 'lib/packages/repository/settings_repository.dart';
 
