@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/transaction.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/utils/default_assets.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/transaction_history/cubits/receipt/transaction_history_receipt_cubit.dart';
@@ -36,6 +37,30 @@ Transaction _tx() => Transaction(
   type: TransactionTypes.tokenTransfer,
   note: '',
   data: null,
+  timestamp: DateTime.utc(2026, 8, 24, 10),
+);
+
+// The tallest content of this surface: a payment with a stored quote shows the
+// recipient, four quote rows, both receipt buttons and the return button.
+Transaction _paymentWithQuote() => Transaction(
+  height: 0,
+  txId: '0xpay',
+  chainId: realUnitAsset.chainId,
+  senderAddress: '0x1111111111111111111111111111111111111111',
+  receiverAddress: '0x2222222222222222222222222222222222222222',
+  amount: BigInt.from(3),
+  asset: realUnitAsset,
+  type: TransactionTypes.tokenTransfer,
+  category: TransferCategory.payment,
+  note: '',
+  data: const PayQuoteDto(
+    merchantName: 'Café Zürich',
+    billChf: 2,
+    shares: 3,
+    proceedsChf: 3.6,
+    feeChf: 0.05,
+    feeRealu: 0.05 / 1.2,
+  ).encode(),
   timestamp: DateTime.utc(2026, 8, 24, 10),
 );
 
@@ -81,8 +106,9 @@ void main() {
 
   Future<void> pumpScreen(
     WidgetTester tester,
-    MediaQueryData mediaQuery,
-  ) async {
+    MediaQueryData mediaQuery, {
+    Transaction? transaction,
+  }) async {
     await tester.binding.setSurfaceSize(mediaQuery.size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final router = GoRouter(
@@ -134,7 +160,7 @@ void main() {
     router.goNamed(
       AppRoutes.transactionDetail,
       extra: TransactionDetailArgs(
-        transaction: _tx(),
+        transaction: transaction ?? _tx(),
         walletAddress: '0x1111111111111111111111111111111111111111',
         returnToDashboard: true,
       ),
@@ -154,6 +180,34 @@ void main() {
             reason: 'overflow on ${cell.label}',
           );
 
+          await expectFullyTappable(
+            tester,
+            find.text('Zurück zum Hauptscreen'),
+            within: find.byType(TransactionDetailView),
+            reason: '${cell.label}: CTA not tappable',
+          );
+        });
+      });
+    }
+  });
+
+  group('TransactionDetailView payment with a stored quote (full device × textScale)', () {
+    for (final cell in kFullResponsiveMatrix) {
+      testWidgets(cell.id, (tester) async {
+        await withTargetPlatform(cell.device.platform, () async {
+          await expectNoLayoutOverflow(
+            tester,
+            () async {
+              await pumpScreen(
+                tester,
+                cell.mediaQuery,
+                transaction: _paymentWithQuote(),
+              );
+            },
+            reason: 'overflow on ${cell.label}',
+          );
+
+          expect(find.text('Geforderter Betrag'), findsOneWidget);
           await expectFullyTappable(
             tester,
             find.text('Zurück zum Hauptscreen'),
