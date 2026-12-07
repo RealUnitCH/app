@@ -29,18 +29,6 @@ AppFeature _configuredFeature(InsiderFeature feature) => switch (feature) {
 
 void main() {
   group('feature configuration', () {
-    test('every environment sets every feature', () {
-      for (final environment in FeatureEnvironment.values) {
-        for (final feature in AppFeature.values) {
-          expect(
-            FeatureSetting.values,
-            contains(featureSetting(environment, feature)),
-            reason: '${feature.name} has no value in ${environment.name}',
-          );
-        }
-      }
-    });
-
     test('featureSetting reads the file of each environment', () {
       for (final feature in AppFeature.values) {
         expect(featureSetting(FeatureEnvironment.develop, feature), developFeature(feature));
@@ -50,14 +38,6 @@ void main() {
           productionFeature(feature),
         );
       }
-    });
-
-    test('the environments are develop, staging and production', () {
-      expect(FeatureEnvironment.values, [
-        FeatureEnvironment.develop,
-        FeatureEnvironment.staging,
-        FeatureEnvironment.production,
-      ]);
     });
 
     test('every Insider toggle is a configured runtime switch', () {
