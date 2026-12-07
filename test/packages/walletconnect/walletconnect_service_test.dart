@@ -466,6 +466,28 @@ void main() {
     expect(engine.pairCalls, 2);
   });
 
+  test('reset does not open the engine when WalletConnect was never started', () async {
+    final freshEngine = _FakeEngine();
+    final fresh = WalletConnectService.forTesting(
+      engine: freshEngine,
+      address: address,
+      signMessage: (message) async => 'sig:$message',
+    );
+
+    await fresh.reset();
+
+    expect(freshEngine.resetCalls, 0);
+  });
+
+  test('reset opens the engine once after a start and not again afterwards', () async {
+    await service.pair(pairing);
+
+    await service.reset();
+    await service.reset();
+
+    expect(engine.resetCalls, 1);
+  });
+
   test('incoming during reset does not re-arm the session', () async {
     // Incoming during reset is dropped because _handleIncoming returns when
     // !_initialized.

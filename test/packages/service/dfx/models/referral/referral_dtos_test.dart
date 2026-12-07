@@ -44,6 +44,42 @@ void main() {
       });
       expect(dto.sharePrice, 1.38);
       expect(dto.tileChf, 55.2);
+      expect(dto.tileEur, isNull);
+    });
+
+    test('tileEur uses the stored euro sum or the euro share price', () {
+      final stored = ReferralSummaryDto.fromJson({
+        'eligible': true,
+        'termsAccepted': true,
+        'openCount': 0,
+        'creditedCount': 1,
+        'realuSum': 0,
+        'chfSum': 10,
+        'eurSum': 9.2,
+      });
+      expect(stored.tileEur, 9.2);
+
+      final priced = ReferralSummaryDto.fromJson({
+        'eligible': true,
+        'termsAccepted': true,
+        'openCount': 0,
+        'creditedCount': 2,
+        'realuSum': 40,
+        'chfSum': 512.4,
+        'sharePriceEur': 1.1,
+      });
+      expect(priced.tileEur, 44);
+
+      const fractional = ReferralSummaryDto(
+        eligible: true,
+        termsAccepted: true,
+        openCount: 0,
+        creditedCount: 1,
+        realuSum: 40.9,
+        chfSum: 10,
+        sharePriceEur: 1.1,
+      );
+      expect(fractional.tileEur, 44);
     });
 
     test('coerces eligible and termsAccepted from 1/true strings', () {
@@ -515,6 +551,48 @@ void main() {
       expect(blank.guestName, isEmpty);
     });
 
+    test('parses kind and prizeCount and does not throw when they are absent', () {
+      final omitted = ReferralInviteDto.fromJson({
+        'id': 1,
+        'code': 'AB12',
+        'url': 'https://realunit.app/invite/AB12',
+        'guestName': 'Alice',
+        'status': 'Open',
+        'created': '2026-08-24T10:00:00Z',
+      });
+      expect(omitted.kind, 'Personal');
+      expect(omitted.prizeCount, 0);
+      expect(omitted.isImpersonal, isFalse);
+
+      final impersonal = ReferralInviteDto.fromJson({
+        'id': 2,
+        'code': 'CD34',
+        'url': 'https://realunit.app/invite/CD34',
+        'guestName': 'Hidden',
+        'status': 'Open',
+        'created': '2026-08-24T10:00:00Z',
+        'kind': 'Impersonal',
+        'prizeCount': 2,
+      });
+      expect(impersonal.kind, 'Impersonal');
+      expect(impersonal.prizeCount, 2);
+      expect(impersonal.isImpersonal, isTrue);
+      expect(impersonal.guestName, 'Hidden');
+
+      expect(
+        ReferralInviteDto.fromJson({
+          'id': 3,
+          'code': 'EF56',
+          'url': 'https://realunit.app/invite/EF56',
+          'status': 'Open',
+          'created': '2026-08-24T10:00:00Z',
+          'kind': 'Impersonal',
+          'prizeCount': 0,
+        }).isImpersonal,
+        isTrue,
+      );
+    });
+
     test('keeps an open invite when created is missing', () {
       final dto = ReferralInviteDto.fromJson({
         'id': 1,
@@ -932,6 +1010,28 @@ void main() {
       });
       expect(dto.guestName, isEmpty);
       expect(dto.code, 'AB12');
+    });
+
+    test('parses kind and prizeCount and does not throw when they are absent', () {
+      final omitted = ReferralCreatedInviteDto.fromJson({
+        'code': 'AB12',
+        'url': 'https://realunit.app/invite/AB12',
+        'guestName': 'Alice',
+      });
+      expect(omitted.kind, 'Personal');
+      expect(omitted.prizeCount, 0);
+      expect(omitted.isImpersonal, isFalse);
+
+      final impersonal = ReferralCreatedInviteDto.fromJson({
+        'code': 'IMP1',
+        'url': 'https://realunit.app/invite/IMP1',
+        'kind': 'Impersonal',
+        'prizeCount': 3,
+      });
+      expect(impersonal.kind, 'Impersonal');
+      expect(impersonal.prizeCount, 3);
+      expect(impersonal.isImpersonal, isTrue);
+      expect(impersonal.guestName, isEmpty);
     });
 
     test('fills https://realunit.app/invite/{code} when url is relative or missing', () {

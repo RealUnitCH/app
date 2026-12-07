@@ -43,6 +43,7 @@ class SecureStorage {
   static const _biometricEnabledKey = 'biometric.enabled';
   static const _pinFailedAttemptsKey = 'pin.failedAttempts';
   static const _pinLockedUntilKey = 'pin.lockedUntil';
+  static const _walletWipePendingKey = 'wallet.wipePending';
 
   final FlutterSecureStorage _secureStorage;
   final bool _isolateFromWalletKit;
@@ -89,6 +90,7 @@ class SecureStorage {
     _biometricEnabledKey,
     _pinFailedAttemptsKey,
     _pinLockedUntilKey,
+    _walletWipePendingKey,
   ];
 
   /// One-shot copy from the un-namespaced store (the one WalletKit shares)
@@ -97,6 +99,14 @@ class SecureStorage {
   /// The migration flag is written only after every key that needed a copy
   /// succeeded (write + read-back). A failed copy aborts without the flag so
   /// the next boot can retry; boot itself must not crash.
+  ///
+  /// A `null` read from the old store is not proof that the entry is missing:
+  /// on Apple platforms the plugin also answers `null` when the keychain query
+  /// failed (for example while the device is locked). The migration therefore
+  /// stops without the flag while protected data is unavailable or while the
+  /// old store still reports an entry it could not read. Until the flag is
+  /// written, [isEncryptionKeyAbsent] never reports the database key as absent,
+  /// so an unfinished migration cannot lead into a wallet reset.
   // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
   // iOS Keychain) over a platform channel; real keystore migration is only
   // verifiable on-device — the unit test mocks the plugin.
@@ -114,10 +124,28 @@ class SecureStorage {
       );
       return;
     }
+    try {
+      if (await legacy.isCupertinoProtectedDataAvailable() == false) return;
+    } catch (error, stackTrace) {
+      developer.log(
+        'SecureStorage namespaced migrate: protected-data check failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return;
+    }
     for (final key in _legacyKeysToMigrate) {
       try {
         final value = await legacy.read(key: key);
-        if (value == null) continue;
+        if (value == null) {
+          if (await legacy.containsKey(key: key)) {
+            developer.log(
+              'SecureStorage namespaced migrate: $key exists but is not readable',
+            );
+            return;
+          }
+          continue;
+        }
         final dest = await _secureStorage.read(key: key);
         if (dest == value) continue;
         await _secureStorage.write(key: key, value: value);
@@ -154,6 +182,17 @@ class SecureStorage {
     }
   }
 
+  /// Whether the one-shot copy into the isolated namespace has finished. While
+  /// it has not, an entry missing from this store may still wait in the old
+  /// one, so nothing may be treated as absent. Always true for
+  /// [SecureStorage.withStorage] without isolation.
+  // @no-integration-test: forwards to FlutterSecureStorage over a platform
+  // channel; the unit test mocks the plugin.
+  Future<bool> isNamespaceMigrationComplete() async {
+    if (!_isolateFromWalletKit) return true;
+    return await _secureStorage.read(key: _namespaceMigrationKey) == '1';
+  }
+
   // Database
 
   static String getNewEncryptionKey({int keySize = 32}) {
@@ -165,6 +204,30 @@ class SecureStorage {
 
   Future<void> setEncryptionKey(String key) =>
       _secureStorage.write(key: _databaseEncryptionKey, value: key);
+
+  /// Whether protected data is currently available on Apple platforms; `null` on
+  /// platforms without the concept.
+  // @no-integration-test: the difference between an absent entry and a failed
+  // keychain query can only be observed on a real device; the unit tests mock
+  // the plugin.
+  Future<bool?> isProtectedDataAvailable() => _secureStorage.isCupertinoProtectedDataAvailable();
+
+  /// Whether the database encryption key is verifiably absent from secure storage.
+  ///
+  /// A `null` read is not enough: on Apple platforms the plugin can return
+  /// `null` both when the item is missing and when a keychain query failed
+  /// (for example while the device is locked). This method therefore also
+  /// consults protected-data availability and `containsKey`; an exception from
+  /// `containsKey` propagates so the caller can treat it as unreadable.
+  // @no-integration-test: the difference between an absent entry and a failed
+  // keychain query can only be observed on a real device; the unit tests mock
+  // the plugin.
+  Future<bool> isEncryptionKeyAbsent() async {
+    if (await getEncryptionKey() != null) return false;
+    if (!await isNamespaceMigrationComplete()) return false;
+    if (await isProtectedDataAvailable() == false) return false;
+    return !await _secureStorage.containsKey(key: _databaseEncryptionKey);
+  }
 
   // Pin
 
@@ -329,18 +392,34 @@ class SecureStorage {
 
   Future<void> deleteBiometricEnabled() => _secureStorage.delete(key: _biometricEnabledKey);
 
+  // Wallet wipe
+
+  /// Records that a wipe of the wallet and its PIN has started. Written before
+  /// anything is deleted and removed by [clearWalletWipePending] only once
+  /// both are gone, so a wipe cut short can be finished on the next start.
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<void> setWalletWipePending() =>
+      _secureStorage.write(key: _walletWipePendingKey, value: 'true');
+
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<bool> isWalletWipePending() async =>
+      await _secureStorage.read(key: _walletWipePendingKey) != null;
+
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<void> clearWalletWipePending() => _secureStorage.delete(key: _walletWipePendingKey);
+
   // Mnemonic
 
   Future<Uint8List> getOrCreateMnemonicKey() async {
     final existing = await _secureStorage.read(key: _mnemonicEncryptionKey);
     if (existing != null) return base64.decode(existing);
-    if (_isolateFromWalletKit) {
-      final migrated = await _secureStorage.read(key: _namespaceMigrationKey);
-      if (migrated != '1') {
-        throw StateError(
-          'Mnemonic encryption key missing before namespaced migration completed.',
-        );
-      }
+    if (!await isNamespaceMigrationComplete()) {
+      throw StateError(
+        'Mnemonic encryption key missing before namespaced migration completed.',
+      );
     }
     final key = _secureRandomBytes(32);
     await _secureStorage.write(key: _mnemonicEncryptionKey, value: base64.encode(key));

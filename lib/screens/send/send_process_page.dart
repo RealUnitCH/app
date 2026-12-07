@@ -1,11 +1,16 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_transfer_service.dart';
 import 'package:realunit_wallet/screens/send/cubits/send_process/send_process_cubit.dart';
+import 'package:realunit_wallet/screens/transaction_history/completed_transaction.dart';
+import 'package:realunit_wallet/screens/transaction_history/transaction_detail_page.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/route_animation_gate.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
@@ -18,7 +23,11 @@ class SendProcessPage extends StatelessWidget {
   final String recipient;
   final int amount;
 
-  const SendProcessPage({super.key, required this.recipient, required this.amount});
+  const SendProcessPage({
+    super.key,
+    required this.recipient,
+    required this.amount,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +47,12 @@ class SendProcessPage extends StatelessWidget {
 }
 
 class SendProcessView extends StatelessWidget {
-  const SendProcessView({super.key});
+  const SendProcessView({
+    super.key,
+    this.resolveCompleted = resolveCompletedTransaction,
+  });
+
+  final CompletedTransactionResolver resolveCompleted;
 
   @override
   Widget build(BuildContext context) {
@@ -47,12 +61,25 @@ class SendProcessView extends StatelessWidget {
           current is SendProcessSuccess || current is SendProcessFailure,
       listener: (context, state) async {
         if (state is SendProcessSuccess) {
-          await _showResultSheet(
-            context,
-            icon: Icons.check_circle_rounded,
-            title: S.of(context).sendSuccess,
-            description: S.of(context).sendSuccessDescription,
+          final cubit = context.read<SendProcessCubit>();
+          final completed = await resolveCompleted(
+            CompletedTransactionRequest(
+              txHash: state.txHash,
+              amount: BigInt.from(cubit.amount),
+              receiverAddress: cubit.recipient,
+              category: TransferCategory.transferOut,
+            ),
           );
+          if (context.mounted) {
+            GoRouter.of(context).goNamed(
+              AppRoutes.transactionDetail,
+              extra: TransactionDetailArgs(
+                transaction: completed.transaction,
+                walletAddress: completed.walletAddress,
+                returnToDashboard: true,
+              ),
+            );
+          }
         } else if (state is SendProcessFailure) {
           await _showResultSheet(
             context,
@@ -64,9 +91,8 @@ class SendProcessView extends StatelessWidget {
         }
       },
       builder: (context, state) {
-        final canPop = state is SendProcessSuccess;
         return PopScope(
-          canPop: canPop,
+          canPop: false,
           child: Scaffold(
             appBar: AppBar(title: Text(S.of(context).sendProcessTitle)),
             body: SafeArea(
@@ -91,28 +117,44 @@ class SendProcessView extends StatelessWidget {
     );
   }
 
-  String _progressLabel(BuildContext context, SendProcessState state) => switch (state) {
-    SendProcessInitial() || SendProcessPreparing() => S.of(context).sendPreparing,
-    SendProcessSigning() => S.of(context).sendSigning,
+  String _progressLabel(
+    BuildContext context,
+    SendProcessState state,
+  ) => switch (state) {
+    SendProcessInitial() ||
+    SendProcessPreparing() => S.of(context).sendPreparing,
+    SendProcessSigning(:final networkFeeRealu) =>
+      networkFeeRealu > 0
+          ? '${S.of(context).sendSigning}\n${S.of(context).payQuoteRealuFees}: ${S.of(context).sendShares(networkFeeRealu.toString())}'
+          : S.of(context).sendSigning,
     SendProcessSuccess() => S.of(context).sendSuccess,
     SendProcessFailure() => S.of(context).sendFailureTitle,
   };
 
   String _failureMessage(BuildContext context, SendProcessFailure state) {
     final localized = switch (state.reason) {
-      SendProcessFailureReason.signatureUnsupported => S.of(context).sendFailureSignatureUnsupported,
-      SendProcessFailureReason.signatureCancelled => S.of(context).sendFailureSignatureCancelled,
-      SendProcessFailureReason.gasFundingUnavailable => S.of(context).sendFailureGasUnavailable,
-      SendProcessFailureReason.invalidRequest => S.of(context).sendFailureInvalidRequest,
+      SendProcessFailureReason.signatureUnsupported =>
+        S.of(context).sendFailureSignatureUnsupported,
+      SendProcessFailureReason.signatureCancelled =>
+        S.of(context).sendFailureSignatureCancelled,
+      SendProcessFailureReason.gasFundingUnavailable =>
+        S.of(context).sendFailureGasUnavailable,
+      SendProcessFailureReason.invalidRequest =>
+        S.of(context).sendFailureInvalidRequest,
+      SendProcessFailureReason.recipientNotRegistered =>
+        S.of(context).sendFailureRecipientNotRegistered,
       SendProcessFailureReason.registrationOrKycRequired =>
         S.of(context).sendFailureRegistrationOrKycRequired,
-      SendProcessFailureReason.confirmMismatch => S.of(context).sendFailureConfirmMismatch,
+      SendProcessFailureReason.confirmMismatch =>
+        S.of(context).sendFailureConfirmMismatch,
       SendProcessFailureReason.generic => S.of(context).sendFailureGeneric,
     };
 
     // Generic failures always use localized copy — never raw API/exception text
-    // (e.g. viem receipt-timeout strings stored as e.toString()).
-    if (state.reason == SendProcessFailureReason.generic) {
+    // (e.g. viem receipt-timeout strings stored as e.toString()). An
+    // unregistered recipient shows RealUnit's approved copy.
+    if (state.reason == SendProcessFailureReason.generic ||
+        state.reason == SendProcessFailureReason.recipientNotRegistered) {
       return localized;
     }
 
@@ -123,10 +165,10 @@ class SendProcessView extends StatelessWidget {
     return localized;
   }
 
-  /// Shows the terminal result sheet. Returns after the sheet is dismissed.
+  /// Shows the terminal failure sheet. Returns after the sheet is dismissed.
   ///
-  /// For success and non-retryable failures, Close pops the sheet then this
-  /// method pops the [SendProcessPage] route (today's behaviour).
+  /// For non-retryable failures, Close pops the sheet then this method pops
+  /// the [SendProcessPage] route.
   ///
   /// For retryable failures, Retry dismisses only the sheet and re-invokes
   /// [SendProcessCubit.retryConfirm] without popping the page — the stored
@@ -182,7 +224,8 @@ class _SendProcessResultSheet extends StatefulWidget {
   });
 
   @override
-  State<_SendProcessResultSheet> createState() => _SendProcessResultSheetState();
+  State<_SendProcessResultSheet> createState() =>
+      _SendProcessResultSheetState();
 }
 
 class _SendProcessResultSheetState extends State<_SendProcessResultSheet> {
@@ -207,7 +250,10 @@ class _SendProcessResultSheetState extends State<_SendProcessResultSheet> {
               spacing: 24,
               children: [
                 Icon(widget.icon, color: RealUnitColors.realUnitBlue, size: 64),
-                Text(widget.title, style: Theme.of(context).textTheme.headlineMedium),
+                Text(
+                  widget.title,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
                 Text(
                   widget.description,
                   textAlign: TextAlign.center,

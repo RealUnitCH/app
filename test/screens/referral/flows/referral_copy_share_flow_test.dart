@@ -93,10 +93,7 @@ void main() {
     await tester.tap(find.text('Einladungslink kopieren'));
     await tester.pump();
 
-    expect(
-      copied,
-      'Hey Alice, RealUnit lädt dich ein zu RealUnit: https://realunit.app/invite/AB12CD',
-    );
+    expect(copied, 'https://realunit.app/invite/AB12CD');
     expect(find.text('Kopiert'), findsOneWidget);
   });
 

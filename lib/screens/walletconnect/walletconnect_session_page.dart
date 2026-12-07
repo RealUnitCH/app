@@ -133,11 +133,11 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       if (identical(_prompt, prompt)) {
         Navigator.of(context).maybePop();
       }
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$error'),
+          content: Text(S.of(context).walletConnectApproveFailed),
           backgroundColor: RealUnitColors.status.red600,
         ),
       );
@@ -197,26 +197,25 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       case WalletConnectProposalPrompt():
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
             Text(
               S.of(context).walletConnectProposalTitle(prompt.proposal.proposerName),
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            const SizedBox(height: 12),
             Text(prompt.proposal.originUrl ?? ''),
           ],
         );
       case WalletConnectRequestPrompt():
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
             Text(
               S.of(context).walletConnectSignTitle,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            const SizedBox(height: 12),
             Text(prompt.originUrl ?? ''),
-            const SizedBox(height: 12),
             Text(prompt.messagePreview),
           ],
         );

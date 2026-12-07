@@ -145,7 +145,7 @@ void main() {
       expect(find.text('Persönlicher Einladungslink'), findsOneWidget);
       expect(
         find.text(
-          'Hey AliceShouldNotAppear, RealUnit lädt dich ein zu RealUnit: https://realunit.app/invite/AAAA',
+          'Hallo AliceShouldNotAppear\n\nKennst du die RealUnit App? Ich nutze RealUnit mit dem Ziel, mein Vermögen langfristig zu schützen. Mit dem Kauf von RealUnit-Aktientoken wirst du AktionärIn der RealUnit Schweiz AG, einer Schweizer Investmentgesellschaft, die u.a. in physisches Gold, Silber und Firmen investiert.\n\nGib bei der Registrierung meinen Code AAAA ein oder benutze für den App-Download am einfachsten diesen Link: https://realunit.app/invite/AAAA\n\nDieser Inhalt ist Werbung. Die genehmigten Prospekte zur RealUnit Schweiz AG sind abrufbar unter: https://realunit.ch/downloads/ (Schweiz) | https://realunit.de/downloads/ (Deutschland/EU). Ihre Genehmigung ist keine Befürwortung der Wertpapiere. Anlegern wird empfohlen, vor einer Anlageentscheidung den Prospekt zu lesen, um Risiken und Chancen zu verstehen.',
         ),
         findsOneWidget,
       );
@@ -415,7 +415,9 @@ void main() {
     expect(find.text('Einladungslink kopieren'), findsOneWidget);
     expect(find.text('Hey ,'), findsNothing);
     expect(
-      find.text('RealUnit lädt dich ein zu RealUnit: https://realunit.app/invite/AAAA'),
+      find.text(
+        'Hallo\n\nKennst du die RealUnit App? Ich nutze RealUnit mit dem Ziel, mein Vermögen langfristig zu schützen. Mit dem Kauf von RealUnit-Aktientoken wirst du AktionärIn der RealUnit Schweiz AG, einer Schweizer Investmentgesellschaft, die u.a. in physisches Gold, Silber und Firmen investiert.\n\nGib bei der Registrierung meinen Code AAAA ein oder benutze für den App-Download am einfachsten diesen Link: https://realunit.app/invite/AAAA\n\nDieser Inhalt ist Werbung. Die genehmigten Prospekte zur RealUnit Schweiz AG sind abrufbar unter: https://realunit.ch/downloads/ (Schweiz) | https://realunit.de/downloads/ (Deutschland/EU). Ihre Genehmigung ist keine Befürwortung der Wertpapiere. Anlegern wird empfohlen, vor einer Anlageentscheidung den Prospekt zu lesen, um Risiken und Chancen zu verstehen.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Wiederholen'), findsNothing);
@@ -574,13 +576,11 @@ void main() {
       ),
       findsNothing,
     );
+    await tester.ensureVisible(find.text('Einladungslink kopieren'));
     await tester.tap(find.text('Einladungslink kopieren'));
     await tester.pump();
 
-    expect(
-      copied,
-      'Hey Alice, RealUnit lädt dich ein zu RealUnit: https://realunit.app/invite/AAAA',
-    );
+    expect(copied, 'https://realunit.app/invite/AAAA');
     expect(find.text('Kopiert'), findsOneWidget);
     expect(find.text('In die Zwischenablage kopiert'), findsNothing);
     expect(
@@ -610,7 +610,7 @@ void main() {
     );
   });
 
-  testWidgets('copy fallback names the Empfehler from inviterName', (
+  testWidgets('copy writes only the invite URL when an inviter name is set', (
     tester,
   ) async {
     String? copied;
@@ -692,13 +692,11 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.ensureVisible(find.text('Einladungslink kopieren'));
     await tester.tap(find.text('Einladungslink kopieren'));
     await tester.pump();
 
-    expect(
-      copied,
-      'Hey Alice, Björn lädt dich ein zu RealUnit: https://realunit.app/invite/AAAA',
-    );
+    expect(copied, 'https://realunit.app/invite/AAAA');
   });
 
   testWidgets('overview title opens the Teilnahmebedingungen after accept', (
@@ -771,6 +769,154 @@ void main() {
     await tester.tap(find.text('Ihre Empfehlungen'));
     await tester.pumpAndSettle();
     expect(find.text('tb'), findsOneWidget);
+  });
+
+  testWidgets(
+    'min holding hint shows the API value and the terms link opens the terms',
+    (tester) async {
+      const summary = ReferralSummaryDto(
+        eligible: true,
+        termsAccepted: true,
+        minHolding: 70,
+        openCount: 0,
+        creditedCount: 0,
+        realuSum: 0,
+        chfSum: 0,
+      );
+      when(() => cubit.state).thenReturn(
+        const ReferralOverviewLoaded(summary: summary, invites: []),
+      );
+      whenListen(
+        cubit,
+        const Stream<ReferralState>.empty(),
+        initialState: const ReferralOverviewLoaded(
+          summary: summary,
+          invites: [],
+        ),
+      );
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => MultiBlocProvider(
+              providers: [
+                BlocProvider<ReferralCubit>.value(value: cubit),
+                BlocProvider<SettingsBloc>.value(value: settings),
+              ],
+              child: const ReferralOverviewPage(),
+            ),
+            routes: [
+              GoRoute(
+                name: SettingsRoutes.referralCreate,
+                path: 'create',
+                builder: (_, _) => const SizedBox.shrink(),
+              ),
+            ],
+          ),
+          GoRoute(
+            name: LegalRoutes.referralTerms,
+            path: '/referralTerms',
+            builder: (_, _) => const Text('tb'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: realUnitTheme,
+          locale: const Locale('de'),
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+          routerConfig: router,
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.text(
+          '20 REALU pro erfolgreicher Weiterempfehlung, sobald die eingeladene Person ihren ersten Kauf über den Mindestkauf gemäss Teilnahmebedingungen erfolgreich abgewickelt hat.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Voraussetzung: mindestens 70 REALU im eigenen Wallet, bei der Einladung und bei der Gutschrift.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Teilnahmebedingungen Referral-Programm'));
+      await tester.pumpAndSettle();
+      expect(find.text('tb'), findsOneWidget);
+    },
+  );
+
+  testWidgets('min holding hint is omitted when the API sends no minHolding', (
+    tester,
+  ) async {
+    const summary = ReferralSummaryDto(
+      eligible: true,
+      termsAccepted: true,
+      openCount: 0,
+      creditedCount: 0,
+      realuSum: 0,
+      chfSum: 0,
+    );
+    when(() => cubit.state).thenReturn(
+      const ReferralOverviewLoaded(summary: summary, invites: []),
+    );
+    whenListen(
+      cubit,
+      const Stream<ReferralState>.empty(),
+      initialState: const ReferralOverviewLoaded(
+        summary: summary,
+        invites: [],
+      ),
+    );
+
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => MultiBlocProvider(
+            providers: [
+              BlocProvider<ReferralCubit>.value(value: cubit),
+              BlocProvider<SettingsBloc>.value(value: settings),
+            ],
+            child: const ReferralOverviewPage(),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: realUnitTheme,
+        locale: const Locale('de'),
+        localizationsDelegates: const [
+          S.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: S.delegate.supportedLocales,
+        routerConfig: router,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Voraussetzung: mindestens'), findsNothing);
+    expect(find.text('Teilnahmebedingungen Referral-Programm'), findsOneWidget);
   });
 
   testWidgets('share uses the API copyText 1:1', (tester) async {
@@ -1635,6 +1781,190 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('create-form'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'impersonal invite shows prize count and hides the guest name',
+    (tester) async {
+      const summary = ReferralSummaryDto(
+        eligible: true,
+        termsAccepted: true,
+        openCount: 1,
+        creditedCount: 0,
+        realuSum: 0,
+        chfSum: 0,
+      );
+      final invites = [
+        ReferralInviteDto(
+          id: 1,
+          code: 'IMP1',
+          url: 'https://realunit.app/invite/IMP1',
+          guestName: 'Hidden',
+          status: 'Open',
+          created: DateTime.utc(2026, 8, 1),
+          kind: 'impersonal',
+          prizeCount: 2,
+        ),
+      ];
+      when(() => cubit.state).thenReturn(
+        ReferralOverviewLoaded(summary: summary, invites: invites),
+      );
+      whenListen(
+        cubit,
+        const Stream<ReferralState>.empty(),
+        initialState: ReferralOverviewLoaded(summary: summary, invites: invites),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: realUnitTheme,
+          locale: const Locale('de'),
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ReferralCubit>.value(value: cubit),
+              BlocProvider<SettingsBloc>.value(value: settings),
+            ],
+            child: const ReferralOverviewPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Unpersönlicher Einladungslink'), findsOneWidget);
+      expect(find.text('2 Prämien'), findsOneWidget);
+      expect(find.text('Hidden'), findsNothing);
+      expect(find.textContaining('Hidden'), findsNothing);
+      expect(find.text('Ihre Einladung für Hidden'), findsNothing);
+      expect(find.text('Einladungslink kopieren'), findsOneWidget);
+      expect(find.text('Einladungslink versenden'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'impersonal invite with one prize uses the singular label',
+    (tester) async {
+      const summary = ReferralSummaryDto(
+        eligible: true,
+        termsAccepted: true,
+        openCount: 1,
+        creditedCount: 0,
+        realuSum: 0,
+        chfSum: 0,
+      );
+      final invites = [
+        ReferralInviteDto(
+          id: 1,
+          code: 'IMP1',
+          url: 'https://realunit.app/invite/IMP1',
+          guestName: 'Hidden',
+          status: 'Open',
+          created: DateTime.utc(2026, 8, 1),
+          kind: 'impersonal',
+          prizeCount: 1,
+        ),
+      ];
+      when(() => cubit.state).thenReturn(
+        ReferralOverviewLoaded(summary: summary, invites: invites),
+      );
+      whenListen(
+        cubit,
+        const Stream<ReferralState>.empty(),
+        initialState: ReferralOverviewLoaded(summary: summary, invites: invites),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: realUnitTheme,
+          locale: const Locale('de'),
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ReferralCubit>.value(value: cubit),
+              BlocProvider<SettingsBloc>.value(value: settings),
+            ],
+            child: const ReferralOverviewPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('1 Prämie'), findsOneWidget);
+      expect(find.text('1 Prämien'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'impersonal invite with zero prizes hides the guest name',
+    (tester) async {
+      const summary = ReferralSummaryDto(
+        eligible: true,
+        termsAccepted: true,
+        openCount: 1,
+        creditedCount: 0,
+        realuSum: 0,
+        chfSum: 0,
+      );
+      final invites = [
+        ReferralInviteDto(
+          id: 1,
+          code: 'IMP1',
+          url: 'https://realunit.app/invite/IMP1',
+          guestName: 'Hidden',
+          status: 'Open',
+          created: DateTime.utc(2026, 8, 1),
+          kind: 'Impersonal',
+          prizeCount: 0,
+        ),
+      ];
+      when(() => cubit.state).thenReturn(
+        ReferralOverviewLoaded(summary: summary, invites: invites),
+      );
+      whenListen(
+        cubit,
+        const Stream<ReferralState>.empty(),
+        initialState: ReferralOverviewLoaded(summary: summary, invites: invites),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: realUnitTheme,
+          locale: const Locale('de'),
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ReferralCubit>.value(value: cubit),
+              BlocProvider<SettingsBloc>.value(value: settings),
+            ],
+            child: const ReferralOverviewPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Unpersönlicher Einladungslink'), findsOneWidget);
+      expect(find.text('0 Prämien'), findsOneWidget);
+      expect(find.text('Hidden'), findsNothing);
+      expect(find.textContaining('Hidden'), findsNothing);
     },
   );
 }

@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -8,6 +8,13 @@ import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:web3dart/crypto.dart';
 
 class _MockFlutterSecureStorage extends Mock implements FlutterSecureStorage {}
+
+// A legacy store that answers every query: protected data is available and no
+// entry exists unless a test stubs one.
+void _stubReadableLegacy(_MockFlutterSecureStorage legacy) {
+  when(() => legacy.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => true);
+  when(() => legacy.containsKey(key: any(named: 'key'))).thenAnswer((_) async => false);
+}
 
 void main() {
   late _MockFlutterSecureStorage mockStorage;
@@ -78,6 +85,102 @@ void main() {
       expect(
         SecureStorage.getNewEncryptionKey(),
         isNot(SecureStorage.getNewEncryptionKey()),
+      );
+    });
+
+    test('isProtectedDataAvailable forwards true from the plugin', () async {
+      when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => true);
+
+      expect(await secureStorage.isProtectedDataAvailable(), isTrue);
+      verify(() => mockStorage.isCupertinoProtectedDataAvailable()).called(1);
+    });
+
+    test('isProtectedDataAvailable forwards false from the plugin', () async {
+      when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => false);
+
+      expect(await secureStorage.isProtectedDataAvailable(), isFalse);
+    });
+
+    test('isProtectedDataAvailable forwards null from the plugin', () async {
+      when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => null);
+
+      expect(await secureStorage.isProtectedDataAvailable(), isNull);
+    });
+
+    test('isEncryptionKeyAbsent is false when the key is readable', () async {
+      when(
+        () => mockStorage.read(key: 'drift.encryption.password'),
+      ).thenAnswer((_) async => 'cafebabe');
+
+      expect(await secureStorage.isEncryptionKeyAbsent(), isFalse);
+      verifyNever(() => mockStorage.containsKey(key: any(named: 'key')));
+      verifyNever(() => mockStorage.isCupertinoProtectedDataAvailable());
+    });
+
+    test('isEncryptionKeyAbsent is false when protected data is unavailable', () async {
+      when(
+        () => mockStorage.read(key: 'drift.encryption.password'),
+      ).thenAnswer((_) async => null);
+      when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => false);
+
+      expect(await secureStorage.isEncryptionKeyAbsent(), isFalse);
+      verifyNever(() => mockStorage.containsKey(key: any(named: 'key')));
+    });
+
+    test('isEncryptionKeyAbsent is false when containsKey reports the entry exists', () async {
+      when(
+        () => mockStorage.read(key: 'drift.encryption.password'),
+      ).thenAnswer((_) async => null);
+      when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => true);
+      when(
+        () => mockStorage.containsKey(key: 'drift.encryption.password'),
+      ).thenAnswer((_) async => true);
+
+      expect(await secureStorage.isEncryptionKeyAbsent(), isFalse);
+    });
+
+    test(
+      'isEncryptionKeyAbsent is true when the entry is absent and protected data is true',
+      () async {
+        when(
+          () => mockStorage.read(key: 'drift.encryption.password'),
+        ).thenAnswer((_) async => null);
+        when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => true);
+        when(
+          () => mockStorage.containsKey(key: 'drift.encryption.password'),
+        ).thenAnswer((_) async => false);
+
+        expect(await secureStorage.isEncryptionKeyAbsent(), isTrue);
+      },
+    );
+
+    test(
+      'isEncryptionKeyAbsent is true when the entry is absent and protected data is null',
+      () async {
+        when(
+          () => mockStorage.read(key: 'drift.encryption.password'),
+        ).thenAnswer((_) async => null);
+        when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => null);
+        when(
+          () => mockStorage.containsKey(key: 'drift.encryption.password'),
+        ).thenAnswer((_) async => false);
+
+        expect(await secureStorage.isEncryptionKeyAbsent(), isTrue);
+      },
+    );
+
+    test('isEncryptionKeyAbsent propagates a containsKey PlatformException', () async {
+      when(
+        () => mockStorage.read(key: 'drift.encryption.password'),
+      ).thenAnswer((_) async => null);
+      when(() => mockStorage.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => true);
+      when(() => mockStorage.containsKey(key: 'drift.encryption.password')).thenThrow(
+        PlatformException(code: 'Unexpected security result code'),
+      );
+
+      await expectLater(
+        secureStorage.isEncryptionKeyAbsent(),
+        throwsA(isA<PlatformException>()),
       );
     });
   });
@@ -626,6 +729,7 @@ void main() {
       () async {
         final namespaced = _MockFlutterSecureStorage();
         final legacy = _MockFlutterSecureStorage();
+        _stubReadableLegacy(legacy);
         final store = <String, String>{};
 
         when(() => namespaced.read(key: any(named: 'key'))).thenAnswer((invocation) async {
@@ -665,6 +769,7 @@ void main() {
     test('second call after flag 1 is a no-op (no legacy reads)', () async {
       final namespaced = _MockFlutterSecureStorage();
       final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
 
       when(() => namespaced.read(key: any(named: 'key'))).thenAnswer((_) async => null);
       when(
@@ -696,6 +801,7 @@ void main() {
     test('overwrites a namespaced key that differs from the legacy value', () async {
       final namespaced = _MockFlutterSecureStorage();
       final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
       final store = <String, String>{
         'pin.credential': 'already:present',
       };
@@ -736,6 +842,7 @@ void main() {
     test('dest value that differs from legacy is overwritten', () async {
       final namespaced = _MockFlutterSecureStorage();
       final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
       final store = <String, String>{
         'wallet.mnemonic.encryption.key': 'minted-wrong',
       };
@@ -781,6 +888,7 @@ void main() {
       () async {
         final namespaced = _MockFlutterSecureStorage();
         final legacy = _MockFlutterSecureStorage();
+        _stubReadableLegacy(legacy);
 
         when(() => namespaced.read(key: any(named: 'key'))).thenAnswer((_) async => null);
         when(() => legacy.read(key: any(named: 'key'))).thenAnswer((_) async => null);
@@ -812,6 +920,7 @@ void main() {
     test('marker read throw does not propagate', () async {
       final namespaced = _MockFlutterSecureStorage();
       final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
 
       when(() => namespaced.read(key: any(named: 'key'))).thenAnswer((_) async => null);
       when(
@@ -844,6 +953,7 @@ void main() {
     test('marker write throw does not propagate', () async {
       final namespaced = _MockFlutterSecureStorage();
       final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
       final store = <String, String>{};
 
       when(() => namespaced.read(key: any(named: 'key'))).thenAnswer((invocation) async {
@@ -884,6 +994,7 @@ void main() {
     test('does not write the migration flag when read-back mismatches', () async {
       final namespaced = _MockFlutterSecureStorage();
       final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
       var pinReads = 0;
 
       when(() => namespaced.read(key: any(named: 'key'))).thenAnswer((invocation) async {
@@ -921,6 +1032,123 @@ void main() {
           value: any(named: 'value'),
         ),
       );
+    });
+
+    // Builds an isolated storage over an in-memory namespaced store.
+    (SecureStorage, Map<String, String>) isolatedStorage() {
+      final namespaced = _MockFlutterSecureStorage();
+      final store = <String, String>{};
+      when(() => namespaced.read(key: any(named: 'key'))).thenAnswer(
+        (invocation) async => store[invocation.namedArguments[#key] as String],
+      );
+      when(
+        () => namespaced.write(key: any(named: 'key'), value: any(named: 'value')),
+      ).thenAnswer((invocation) async {
+        store[invocation.namedArguments[#key] as String] =
+            invocation.namedArguments[#value] as String;
+      });
+      when(() => namespaced.containsKey(key: any(named: 'key'))).thenAnswer(
+        (invocation) async => store.containsKey(invocation.namedArguments[#key] as String),
+      );
+      when(() => namespaced.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => true);
+      return (SecureStorage.withStorage(namespaced, isolateFromWalletKit: true), store);
+    }
+
+    test('copies a pending wallet wipe marker from legacy', () async {
+      final (storage, store) = isolatedStorage();
+      final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
+      when(() => legacy.read(key: any(named: 'key'))).thenAnswer(
+        (invocation) async =>
+            invocation.namedArguments[#key] == 'wallet.wipePending' ? 'true' : null,
+      );
+
+      await storage.migrateFromUnnamespacedStoreIfNeeded(legacy: legacy);
+
+      expect(store['wallet.wipePending'], 'true');
+      expect(await storage.isWalletWipePending(), isTrue);
+      expect(store['secure.storage.namespaced'], '1');
+    });
+
+    test(
+      'does not finish while protected data is unavailable, and the database '
+      'key is then never reported absent',
+      () async {
+        final (storage, store) = isolatedStorage();
+        final legacy = _MockFlutterSecureStorage();
+        when(() => legacy.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => false);
+        when(() => legacy.read(key: any(named: 'key'))).thenAnswer((_) async => null);
+
+        await storage.migrateFromUnnamespacedStoreIfNeeded(legacy: legacy);
+
+        expect(store, isEmpty);
+        expect(await storage.isNamespaceMigrationComplete(), isFalse);
+        expect(await storage.isEncryptionKeyAbsent(), isFalse);
+        verifyNever(() => legacy.read(key: any(named: 'key')));
+      },
+    );
+
+    test('does not finish when the protected-data check throws', () async {
+      final (storage, store) = isolatedStorage();
+      final legacy = _MockFlutterSecureStorage();
+      when(
+        () => legacy.isCupertinoProtectedDataAvailable(),
+      ).thenThrow(PlatformException(code: 'keychain'));
+
+      await storage.migrateFromUnnamespacedStoreIfNeeded(legacy: legacy);
+
+      expect(store, isEmpty);
+      expect(await storage.isNamespaceMigrationComplete(), isFalse);
+    });
+
+    test(
+      'does not finish when legacy holds an entry it cannot read, and a later '
+      'run completes the copy',
+      () async {
+        final (storage, store) = isolatedStorage();
+        final legacy = _MockFlutterSecureStorage();
+        var readable = false;
+        when(() => legacy.isCupertinoProtectedDataAvailable()).thenAnswer((_) async => null);
+        when(() => legacy.read(key: any(named: 'key'))).thenAnswer(
+          (invocation) async =>
+              readable && invocation.namedArguments[#key] == 'drift.encryption.password'
+                  ? 'db-key'
+                  : null,
+        );
+        when(() => legacy.containsKey(key: any(named: 'key'))).thenAnswer(
+          (invocation) async => invocation.namedArguments[#key] == 'drift.encryption.password',
+        );
+
+        await storage.migrateFromUnnamespacedStoreIfNeeded(legacy: legacy);
+
+        expect(store, isEmpty);
+        expect(await storage.isEncryptionKeyAbsent(), isFalse);
+        await expectLater(storage.getOrCreateMnemonicKey(), throwsA(isA<StateError>()));
+
+        readable = true;
+        await storage.migrateFromUnnamespacedStoreIfNeeded(legacy: legacy);
+
+        expect(store['drift.encryption.password'], 'db-key');
+        expect(store['secure.storage.namespaced'], '1');
+        expect(await storage.getEncryptionKey(), 'db-key');
+      },
+    );
+
+    test('after a finished migration an empty store reports the database key absent', () async {
+      final (storage, store) = isolatedStorage();
+      final legacy = _MockFlutterSecureStorage();
+      _stubReadableLegacy(legacy);
+      when(() => legacy.read(key: any(named: 'key'))).thenAnswer((_) async => null);
+
+      await storage.migrateFromUnnamespacedStoreIfNeeded(legacy: legacy);
+
+      expect(store, {'secure.storage.namespaced': '1'});
+      expect(await storage.isNamespaceMigrationComplete(), isTrue);
+      expect(await storage.isEncryptionKeyAbsent(), isTrue);
+    });
+
+    test('isNamespaceMigrationComplete is true without isolation', () async {
+      expect(await SecureStorage.withStorage(mockStorage).isNamespaceMigrationComplete(), isTrue);
     });
   });
 

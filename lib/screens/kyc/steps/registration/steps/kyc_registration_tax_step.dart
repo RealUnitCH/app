@@ -7,12 +7,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/dto/real_unit_registration_request_dto.dart';
+import 'package:realunit_wallet/packages/utils/real_unit_faq_uri.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_submit/kyc_registration_submit_cubit.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/form/country_field.dart';
 import 'package:realunit_wallet/widgets/form/labeled_text_field.dart';
+import 'package:realunit_wallet/widgets/text_link_span.dart';
 
 /// Result of a completed tax-residence form. Mirrors the API contract:
 /// - [swissTaxResidence] is true when any declared tax country is CH
@@ -38,6 +40,9 @@ class KycTaxResidenceSeed {
 
   const KycTaxResidenceSeed({required this.country, required this.tin});
 }
+
+Uri kycTaxResidenceAiaFaqUri(Country? residenceCountry) =>
+    realUnitFaqUri(residenceCountry?.symbol, fragment: 'faqaia');
 
 /// Mirrors the API bounds so the user hits a clean UI limit instead of a server-side 400:
 /// `countryAndTINs` is capped at 10 entries and each TIN at 64 characters.
@@ -262,6 +267,32 @@ class _KycRegistrationTaxStepState extends State<KycRegistrationTaxStep> {
             child: Column(
               spacing: 16,
               children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        s.taxResidenceAiaNotice,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: RealUnitColors.neutral600,
+                            ),
+                      ),
+                      Text.rich(
+                        TextLinkSpan.link(
+                          context,
+                          text: s.taxResidenceAiaLink,
+                          uri: kycTaxResidenceAiaFaqUri(widget.residenceCountry),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: RealUnitColors.realUnitBlue,
+                                decoration: TextDecoration.underline,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 // The residence (address) country is hard-wired as a tax residence:
                 // it is always the first entry and, when known, cannot be removed or
                 // changed. Additional tax countries may be added; each non-CH entry

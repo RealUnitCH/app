@@ -94,11 +94,19 @@ bundled terms version matching the files (`2026-08-26`).
 
 ### `POST /v1/realunit/referral/invites`
 
-Body: `{ "guestName": "Alice" }`. Empty, whitespace-only, or
+Personal body: `{ "guestName": "Alice" }`. Empty, whitespace-only, or
 format-character-only names are **400** (`guestName required`). The
 server applies the same folds as the app (ZWSP/bidi stripped, Unicode
 spaces collapsed); the app caps the name at 80 characters, the API
 accepts up to 256.
+
+Impersonal body: `{ "kind": "Impersonal" }` with no `guestName`. The
+server returns the account's one open impersonal code (get-or-create).
+
+Response fields include `kind` (`Personal` or `Impersonal`) and
+`prizeCount` (integer, the owner's own credited prizes for that invite,
+not registrations). Absent `kind` means Personal. Absent `prizeCount`
+means 0. Empty `guestName` is valid.
 
 Response:
 
@@ -107,15 +115,22 @@ Response:
   "code": "AB12CD",
   "url": "https://realunit.app/invite/AB12CD",
   "guestName": "Alice",
-  "copyText": "Hey Alice, Björn lädt dich ein zu RealUnit: https://realunit.app/invite/AB12CD",
-  "copyTextEn": "Hey Alice, Björn invites you to RealUnit: https://realunit.app/invite/AB12CD",
+  "kind": "Personal",
+  "prizeCount": 0,
+  "copyText": "Hallo Alice\n\nKennst du die RealUnit App? … meinen Code AB12CD ein oder … diesen Link: https://realunit.app/invite/AB12CD\n\nDieser Inhalt ist Werbung. …",
+  "copyTextEn": "Hi Alice\n\nDo you know the RealUnit app? … my code AB12CD … this link to download the app: https://realunit.app/invite/AB12CD\n\nThis is an advertisement. …",
   "inviterName": "Björn"
 }
 ```
 
 The server generates code, URL, and share text. `inviterName` is the
-Empfehler display name so a missing `copyText` still shares
-«Hey Alice, Björn …» instead of «Hey Alice, RealUnit …». A later
+Empfehler display name. The share text is the wording approved by
+RealUnit legal on 28.09.2026: greeting («Hallo Alice», or just «Hallo»
+without a guest name), product description, invite code and link, and
+the advertising and prospectus note as a fixed part of the text. A
+missing `copyText` falls back to the same localised template (guest
+name, code and invite URL), not a host-named «lädt dich ein» sentence.
+A later
 `GET /v2/user/profile` firstName (or Kontozusammenführung) rewrites
 open-invite `copyText` / `inviterName` so a first invite created
 while the name was still the wallet address is not stuck as
@@ -137,8 +152,14 @@ accepts given-name autofill.
 ### `GET /v1/realunit/referral/invites`
 
 List of the current user's invites (bare array or `{ "invites": [...] }`).
-Each row includes `copyText` / `copyTextEn` / `inviterName` so copy/share
-on overview can name the Empfehler when the server omits share text.
+Each row includes `copyText` / `copyTextEn` / `inviterName`, `kind`
+(`Personal` or `Impersonal`) and `prizeCount` (integer, the owner's
+credited-prize count for that invite — not a list of people who
+registered). Absent `kind` means Personal. Absent `prizeCount` means 0.
+Empty `guestName` is valid. Personal and impersonal rows are listed
+together. When the
+server omits share text, overview copy/share uses the first-person
+fallback (guest name, code and invite URL), not a host-named sentence.
 The Empfehler list is **Open** or **Credited** only. Bound and Review
 are folded to Open server-side so the Empfehler cannot see the invitee’s
 registration or purchase progress (TB Ziff. 7). Admin relationships keep
@@ -439,7 +460,8 @@ row.
   If the navigator is not attached yet (dashboard boot bind), the promo,
   invalid, or unavailable dialog is shown on the next frame instead of
   dropped.
-  A second bind while the POST is in flight only stashes. A retryable
+  A second bind while the POST is in flight stashes its code, if any, and
+  waits for the running bind instead of starting another. A retryable
   bind failure does not overwrite a newer stashed code. A retryable bind
   (Dart timeout, transport error, 5xx, 401, 408, 429, 504, or an unmounted
   NestJS route) restashes the code and shows the unavailable copy once
@@ -460,6 +482,9 @@ row.
   apex/www) so Universal Links can be tested while production AASA is
   still 404. iOS Profile/Release use App Store signing without
   `?mode=developer`.
+  An invite or promo deeplink of any kind only hands over the code: it
+  never opens a screen, the running app stays where it is, and a cold start
+  runs the normal boot with the PIN prompt.
   Invite bind is silent on
   success; promo bind shows the campaign dialog (Close only,
   keyboard-focused), including when bind returns before the navigator

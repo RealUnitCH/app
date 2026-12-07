@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
+import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/eip712_signer.dart';
@@ -75,6 +76,7 @@ class WalletConnectService {
   final WalletConnectEngine _engine;
   final WalletService? _walletService;
   final AppStore? _appStore;
+  final SettingsRepository? _settingsRepository;
   final String? _testAddress;
   final WalletConnectMessageSigner? _testMessageSigner;
   final WalletConnectTypedDataSigner? _testTypedDataSigner;
@@ -86,6 +88,7 @@ class WalletConnectService {
   Future<void>? _initialization;
   bool _initialized = false;
   bool _sessionLive = false;
+  bool _usedInMemory = false;
 
   // Production ctor needs WalletService/AppStore; tests use forTesting.
   // coverage:ignore-start
@@ -93,9 +96,11 @@ class WalletConnectService {
     required WalletConnectEngine engine,
     required WalletService walletService,
     required AppStore appStore,
+    required SettingsRepository settingsRepository,
   })  : _engine = engine,
         _walletService = walletService,
         _appStore = appStore,
+        _settingsRepository = settingsRepository,
         _testAddress = null,
         _testMessageSigner = null,
         _testTypedDataSigner = null,
@@ -113,6 +118,7 @@ class WalletConnectService {
   })  : _engine = engine,
         _walletService = null,
         _appStore = null,
+        _settingsRepository = null,
         _testAddress = address,
         _testMessageSigner = signMessage,
         _testTypedDataSigner = signTypedData,
@@ -152,17 +158,29 @@ class WalletConnectService {
     });
   }
 
+  /// True once WalletKit was started and may hold persisted sessions.
+  bool get _used => _settingsRepository?.walletConnectUsed ?? _usedInMemory;
+
+  set _used(bool used) {
+    _usedInMemory = used;
+    _settingsRepository?.walletConnectUsed = used;
+  }
+
   /// Tears down active WalletConnect sessions/pairings so a new wallet can
-  /// re-init after Delete Wallet / Forgot PIN.
+  /// re-init after Delete Wallet / Forgot PIN. A device on which WalletKit
+  /// never started has nothing to disconnect and does not open it.
   Future<void> reset() async {
     _sessionLive = false;
     _initialized = false;
     _initialization = null;
+    if (!_used) return;
     await _engine.reset();
+    _used = false;
   }
 
   Future<void> _initialize() async {
     try {
+      _used = true;
       await _engine.init(
         address: _address,
         chainIds: WalletConnectConfig.chainIds,
@@ -399,11 +417,11 @@ class WalletConnectService {
 
     // Live wallet unlock/sign cannot run in flutter test without a real wallet.
     // coverage:ignore-start
-    await _walletService!.ensureCurrentWalletUnlocked();
+    final unlockHold = await _walletService!.ensureCurrentWalletUnlocked();
     try {
       return await _appStore!.wallet.currentAccount.signMessage(message);
     } finally {
-      await _walletService.lockCurrentWallet();
+      await _walletService.lockCurrentWallet(unlockHold);
     }
     // coverage:ignore-end
   }
@@ -414,7 +432,7 @@ class WalletConnectService {
 
     // Live EIP-712 sign cannot run in flutter test without a real wallet.
     // coverage:ignore-start
-    await _walletService!.ensureCurrentWalletUnlocked();
+    final unlockHold = await _walletService!.ensureCurrentWalletUnlocked();
     try {
       return await Eip712Signer.signTypedDataJson(
         credentials: _appStore!.wallet.currentAccount.primaryAddress,
@@ -422,7 +440,7 @@ class WalletConnectService {
         jsonData: jsonData,
       );
     } finally {
-      await _walletService.lockCurrentWallet();
+      await _walletService.lockCurrentWallet(unlockHold);
     }
     // coverage:ignore-end
   }

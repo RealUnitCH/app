@@ -105,6 +105,33 @@ void main() {
     });
   });
 
+  group('SetInsiderFeatureEnabledEvent', () {
+    test('same feature and enabled are equal and share hashCode', () {
+      const a = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+      const b = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, [InsiderFeature.pay, true]);
+    });
+
+    test('different enabled values are not equal', () {
+      const a = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+      const b = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, false);
+
+      expect(a, isNot(equals(b)));
+      expect(a.props, isNot(equals(b.props)));
+    });
+
+    test('different features are not equal', () {
+      const a = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+      const b = SetInsiderFeatureEnabledEvent(InsiderFeature.send, true);
+
+      expect(a, isNot(equals(b)));
+      expect(a.props, isNot(equals(b.props)));
+    });
+  });
+
   group('SettingsEvent (cross-subclass identity)', () {
     test('different subclasses are not equal even when props happen to match', () {
       // Two payload-less events from different subclasses must still compare
@@ -130,6 +157,7 @@ void main() {
       final toggle = ToggleHideAmountEvent();
       final unlock = UnlockInsiderFeaturesEvent();
       final clear = ClearAccountCurrencyEvent();
+      final feature = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
 
       expect(lang, equals(const SetLanguageEvent(Language.de)));
       expect(cur, equals(const SetCurrencyEvent(Currency.eur)));
@@ -137,6 +165,10 @@ void main() {
       expect(toggle, equals(const ToggleHideAmountEvent()));
       expect(unlock, equals(const UnlockInsiderFeaturesEvent()));
       expect(clear, equals(const ClearAccountCurrencyEvent()));
+      expect(
+        feature,
+        equals(const SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true)),
+      );
 
       expect(lang.props, [Language.de]);
       expect(cur.props, [Currency.eur]);
@@ -144,6 +176,7 @@ void main() {
       expect(toggle.props, isEmpty);
       expect(unlock.props, isEmpty);
       expect(clear.props, isEmpty);
+      expect(feature.props, [InsiderFeature.pay, true]);
     });
   });
 }

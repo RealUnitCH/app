@@ -2,6 +2,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/screens/walletconnect/cubits/walletconnect_scan/walletconnect_scan_cubit.dart';
 import 'package:realunit_wallet/screens/walletconnect/walletconnect_scan_page.dart';
 
 import '../../../helper/helper.dart';

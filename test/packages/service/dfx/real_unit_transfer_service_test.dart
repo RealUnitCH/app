@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +10,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/transfer_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/transfer/dto/real_unit_transfer_dto.dart';
@@ -32,15 +34,18 @@ class _MockWalletService extends Mock implements WalletService {}
 // Deterministic test private key — a real EthPrivateKey credential the
 // EIP-712 / EIP-7702 signers accept directly (they reject anything that isn't
 // BitboxCredentials or EthPrivateKey).
-const _testPrivateKeyHex = 'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701b5e12680e612';
+const _testPrivateKeyHex =
+    'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701b5e12680e612';
 
 final _privKey = EthPrivateKey.fromHex(_testPrivateKeyHex);
 final _walletAddress = _privKey.address.hexEip55;
 
 const _metaMaskDelegator = '0x63c0c19a282a1b52b07dd5a65b58948a07dae32b';
 const _delegationManager = '0xdb9b1e94b5b69df7e401ddbede43491141047db3';
+const _relayerAddress = '0x1111111111111111111111111111111111111111';
+const _authority = '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 
-const _confirmedRecipient = '0xRecipient';
+const _confirmedRecipient = '0x2222222222222222222222222222222222222222';
 const _confirmedAmount = 5;
 
 /// Debug-wallet style credential: it is neither BitboxCredentials nor
@@ -51,13 +56,51 @@ class _UnsupportedCreds extends Fake implements CredentialsWithKnownAddress {
   EthereumAddress get address => _privKey.address;
 }
 
-Map<String, dynamic> _eip7702Json({int chainId = 1, String recipient = _confirmedRecipient}) => {
-  'relayerAddress': '0xrelay',
+final Map<String, dynamic> _caveatVectors = _loadCaveatVectors();
+
+Map<String, dynamic> _loadCaveatVectors() {
+  final decoded = jsonDecode(
+    File('test/packages/service/dfx/delegation_caveat_vectors.json').readAsStringSync(),
+  );
+  if (decoded is! Map<String, dynamic>) {
+    throw StateError('caveat vectors are not a JSON object');
+  }
+  return decoded;
+}
+
+String _caveatVector(String key) {
+  final value = _caveatVectors[key];
+  if (value is! String) {
+    throw StateError('caveat vector $key is missing');
+  }
+  return value;
+}
+
+List<Map<String, dynamic>> _transferCaveats() => <Map<String, dynamic>>[
+  <String, dynamic>{
+    'enforcer': '0x146713078D39eCC1F5338309c28405ccf85Abfbb',
+    'terms': _caveatVector('transferAmount5Recipient2222'),
+  },
+  <String, dynamic>{
+    'enforcer': '0x04658B29F6b82ed55274221a06Fc97D318E25416',
+    'terms': _caveatVector('limited'),
+  },
+  <String, dynamic>{
+    'enforcer': '0x1046bb45C8d673d4ea75321280DB34899413c069',
+    'terms': _caveatVector('timestamp'),
+  },
+];
+
+Map<String, dynamic> _eip7702Json({
+  int chainId = 1,
+  String recipient = _confirmedRecipient,
+}) => {
+  'relayerAddress': _relayerAddress,
   'delegationManagerAddress': _delegationManager,
   'delegatorAddress': _metaMaskDelegator,
   'userNonce': 7,
   'domain': {
-    'name': 'RealUnit',
+    'name': 'DelegationManager',
     'version': '1',
     'chainId': chainId,
     'verifyingContract': _delegationManager,
@@ -67,10 +110,10 @@ Map<String, dynamic> _eip7702Json({int chainId = 1, String recipient = _confirme
     'Caveat': <Map<String, dynamic>>[],
   },
   'message': {
-    'delegate': '0xrelay',
+    'delegate': _relayerAddress,
     'delegator': _walletAddress,
-    'authority': '0xauth',
-    'caveats': <Map<String, dynamic>>[],
+    'authority': _authority,
+    'caveats': _transferCaveats(),
     'salt': 0,
   },
   // The asset address the mainnet RealUnit token resolves to in this fixture.
@@ -88,6 +131,7 @@ RealUnitTransferPaymentInfoDto _info({
   'uid': 'RTabc',
   'toAddress': toAddress,
   'amount': amount,
+  'networkFeeRealu': 1,
   'tokenAddress': '0xRealu',
   'chainId': 1,
   'eip7702': _eip7702Json(recipient: eip7702Recipient),
@@ -108,6 +152,8 @@ Future<String> _confirm(
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -122,174 +168,217 @@ void main() {
     session = SessionCache(_MockCacheRepository());
     session.setAuthToken('jwt-1');
 
-    when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
+    when(
+      () => appStore.apiConfig,
+    ).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
     when(() => appStore.sessionCache).thenReturn(session);
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.currentAccount).thenReturn(account);
     when(() => account.primaryAddress).thenReturn(_privKey);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitTransferService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return RealUnitTransferService(appStore, walletService);
   }
 
   group('prepareTransfer', () {
-    test('200 → parses the payment-info DTO and PUTs toAddress + amount', () async {
-      Uri? sentUri;
-      Map<String, dynamic>? body;
-      final client = MockClient((request) async {
-        sentUri = request.url;
-        body = jsonDecode(request.body) as Map<String, dynamic>;
-        return http.Response(
-          jsonEncode({
-            'id': 42,
-            'uid': 'RTabc',
-            'toAddress': '0xRecipient',
-            'amount': 5,
-            'tokenAddress': '0xRealu',
-            'chainId': 1,
-            'eip7702': _eip7702Json(),
-          }),
-          200,
-        );
-      });
+    test(
+      '200 → parses the payment-info DTO and PUTs toAddress + amount',
+      () async {
+        Uri? sentUri;
+        Map<String, dynamic>? body;
+        final client = MockClient((request) async {
+          sentUri = request.url;
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'id': 42,
+              'uid': 'RTabc',
+              'toAddress': '0x2222222222222222222222222222222222222222',
+              'amount': 5,
+              'networkFeeRealu': 1,
+              'tokenAddress': '0xRealu',
+              'chainId': 1,
+              'eip7702': _eip7702Json(),
+            }),
+            200,
+          );
+        });
 
-      final info = await build(client).prepareTransfer(
-        const RealUnitTransferDto(toAddress: '0xRecipient', amount: 5),
-      );
-
-      expect(sentUri!.path, '/v1/realunit/transfer');
-      expect(body, {'toAddress': '0xRecipient', 'amount': 5});
-      expect(info.id, 42);
-      expect(info.eip7702.recipient, '0xRecipient');
-    });
-
-    test('503 without message → gas-funding exception with no user-facing text', () async {
-      final client = MockClient(
-        (_) async => http.Response(jsonEncode({'statusCode': 503, 'code': 'X'}), 503),
-      );
-
-      expect(
-        () => build(client).prepareTransfer(
-          const RealUnitTransferDto(toAddress: '0xRecipient', amount: 5),
-        ),
-        throwsA(
-          isA<TransferGasFundingUnavailableException>().having(
-            (e) => e.detail,
-            'detail',
-            isNull,
+        final info = await build(client).prepareTransfer(
+          const RealUnitTransferDto(
+            toAddress: '0x2222222222222222222222222222222222222222',
+            amount: 5,
           ),
-        ),
-      );
-    });
+        );
+
+        expect(sentUri!.path, '/v1/realunit/transfer');
+        expect(body, {'toAddress': '0x2222222222222222222222222222222222222222', 'amount': 5});
+        expect(info.id, 42);
+        expect(info.eip7702.recipient, '0x2222222222222222222222222222222222222222');
+      },
+    );
+
+    test(
+      '503 without message → gas-funding exception with no user-facing text',
+      () async {
+        final client = MockClient(
+          (_) async =>
+              http.Response(jsonEncode({'statusCode': 503, 'code': 'X'}), 503),
+        );
+
+        expect(
+          () => build(client).prepareTransfer(
+            const RealUnitTransferDto(
+              toAddress: '0x2222222222222222222222222222222222222222',
+              amount: 5,
+            ),
+          ),
+          throwsA(
+            isA<TransferGasFundingUnavailableException>().having(
+              (e) => e.detail,
+              'detail',
+              isNull,
+            ),
+          ),
+        );
+      },
+    );
 
     test('503 → TransferGasFundingUnavailableException', () async {
       final client = MockClient(
         (_) async => http.Response(
-          jsonEncode({'statusCode': 503, 'message': 'W2W gas funding temporarily unavailable'}),
+          jsonEncode({
+            'statusCode': 503,
+            'message': 'W2W gas funding temporarily unavailable',
+          }),
           503,
         ),
       );
 
       expect(
         () => build(client).prepareTransfer(
-          const RealUnitTransferDto(toAddress: '0xRecipient', amount: 5),
+          const RealUnitTransferDto(
+            toAddress: '0x2222222222222222222222222222222222222222',
+            amount: 5,
+          ),
         ),
         throwsA(isA<TransferGasFundingUnavailableException>()),
       );
     });
 
-    test('400 (invalid recipient / insufficient REALU) → ApiException', () async {
-      final client = MockClient(
-        (_) async => http.Response(
-          jsonEncode({'statusCode': 400, 'code': 'X', 'message': 'Invalid recipient address'}),
-          400,
-        ),
-      );
+    test(
+      '400 (invalid recipient / insufficient REALU) → ApiException',
+      () async {
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'statusCode': 400,
+              'code': 'X',
+              'message': 'Invalid recipient address',
+            }),
+            400,
+          ),
+        );
 
-      expect(
-        () => build(client).prepareTransfer(
-          const RealUnitTransferDto(toAddress: 'bad', amount: 5),
-        ),
-        throwsA(isA<ApiException>()),
-      );
-    });
+        expect(
+          () => build(client).prepareTransfer(
+            const RealUnitTransferDto(toAddress: 'bad', amount: 5),
+          ),
+          throwsA(isA<ApiException>()),
+        );
+      },
+    );
   });
 
   group('confirmTransfer (software wallet happy path)', () {
-    test('signs delegation + authorization, PUTs the envelope, returns txHash', () async {
-      Uri? sentUri;
-      Map<String, dynamic>? body;
-      final client = MockClient((request) async {
-        sentUri = request.url;
-        body = jsonDecode(request.body) as Map<String, dynamic>;
-        return http.Response(jsonEncode({'txHash': '0xdeadbeef'}), 200);
-      });
+    test(
+      'signs delegation + authorization, PUTs the envelope, returns txHash',
+      () async {
+        Uri? sentUri;
+        Map<String, dynamic>? body;
+        final client = MockClient((request) async {
+          sentUri = request.url;
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'txHash': '0xdeadbeef'}), 200);
+        });
 
-      final txHash = await _confirm(build(client), _info());
+        final txHash = await _confirm(build(client), _info());
 
-      expect(txHash, '0xdeadbeef');
-      expect(sentUri!.path, '/v1/realunit/transfer/42/confirm');
+        expect(txHash, '0xdeadbeef');
+        expect(sentUri!.path, '/v1/realunit/transfer/42/confirm');
 
-      final envelope = body!;
-      expect(envelope.containsKey('delegation'), isTrue);
-      expect(envelope.containsKey('authorization'), isTrue);
+        final envelope = body!;
+        expect(envelope.containsKey('delegation'), isTrue);
+        expect(envelope.containsKey('authorization'), isTrue);
 
-      final delegation = envelope['delegation'] as Map<String, dynamic>;
-      expect(delegation['delegate'], '0xrelay');
-      expect(delegation['delegator'], _walletAddress);
-      expect(delegation['authority'], '0xauth');
-      expect(delegation['salt'], '0');
-      expect((delegation['signature'] as String).length, 132);
+        final delegation = envelope['delegation'] as Map<String, dynamic>;
+        expect(delegation['delegate'], _relayerAddress);
+        expect(delegation['delegator'], _walletAddress);
+        expect(delegation['authority'], _authority);
+        expect(delegation['salt'], '0');
+        expect((delegation['signature'] as String).length, 132);
 
-      final authorization = envelope['authorization'] as Map<String, dynamic>;
-      expect(authorization['chainId'], 1);
-      expect(authorization['address'], _metaMaskDelegator);
-      expect(authorization['nonce'], 7);
-      // r/s are always full 32-byte (64 hex char) big-endian values.
-      expect((authorization['r'] as String).substring(2).length, 64);
-      expect((authorization['s'] as String).substring(2).length, 64);
-      expect(authorization['yParity'], anyOf(0, 1));
-    });
+        final authorization = envelope['authorization'] as Map<String, dynamic>;
+        expect(authorization['chainId'], 1);
+        expect(authorization['address'], _metaMaskDelegator);
+        expect(authorization['nonce'], 7);
+        // r/s are always full 32-byte (64 hex char) big-endian values.
+        expect((authorization['r'] as String).substring(2).length, 64);
+        expect((authorization['s'] as String).substring(2).length, 64);
+        expect(authorization['yParity'], anyOf(0, 1));
+      },
+    );
 
     test('locks the wallet after signing (key never left resident)', () async {
-      final client = MockClient((_) async => http.Response(jsonEncode({'txHash': '0x1'}), 200));
+      final client = MockClient(
+        (_) async => http.Response(jsonEncode({'txHash': '0x1'}), 200),
+      );
 
       await _confirm(build(client), _info());
 
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
 
-    test('debug-wallet credentials → TransferSignatureUnsupportedException', () async {
-      when(() => account.primaryAddress).thenReturn(_UnsupportedCreds());
-      final client = MockClient((_) async => http.Response('{}', 200));
+    test(
+      'debug-wallet credentials → TransferSignatureUnsupportedException',
+      () async {
+        when(() => account.primaryAddress).thenReturn(_UnsupportedCreds());
+        final client = MockClient((_) async => http.Response('{}', 200));
 
-      expect(
-        () => _confirm(build(client), _info()),
-        throwsA(isA<TransferSignatureUnsupportedException>()),
-      );
-    });
+        expect(
+          () => _confirm(build(client), _info()),
+          throwsA(isA<TransferSignatureUnsupportedException>()),
+        );
+      },
+    );
 
-    test('503 on confirm without message → gas-funding exception with no user-facing text', () async {
-      final client = MockClient(
-        (_) async => http.Response(jsonEncode({'statusCode': 503, 'code': 'X'}), 503),
-      );
+    test(
+      '503 on confirm without message → gas-funding exception with no user-facing text',
+      () async {
+        final client = MockClient(
+          (_) async =>
+              http.Response(jsonEncode({'statusCode': 503, 'code': 'X'}), 503),
+        );
 
-      expect(
-        () => _confirm(build(client), _info()),
-        throwsA(
-          isA<TransferGasFundingUnavailableException>().having(
-            (e) => e.detail,
-            'detail',
-            isNull,
+        expect(
+          () => _confirm(build(client), _info()),
+          throwsA(
+            isA<TransferGasFundingUnavailableException>().having(
+              (e) => e.detail,
+              'detail',
+              isNull,
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
     test('503 on confirm → TransferGasFundingUnavailableException', () async {
       final client = MockClient(
@@ -304,8 +393,10 @@ void main() {
 
     test('4xx on confirm → ApiException', () async {
       final client = MockClient(
-        (_) async =>
-            http.Response(jsonEncode({'statusCode': 409, 'code': 'X', 'message': 'no'}), 409),
+        (_) async => http.Response(
+          jsonEncode({'statusCode': 409, 'code': 'X', 'message': 'no'}),
+          409,
+        ),
       );
 
       expect(
@@ -318,16 +409,18 @@ void main() {
     // sell software-confirm guard. Each case mutates one field of the otherwise
     // valid eip7702 payload and asserts validation throws WITHOUT any PUT.
     group('eip7702 validation pins (throw before any PUT)', () {
-      RealUnitTransferPaymentInfoDto infoWith(Map<String, dynamic> Function() mutate) =>
-          RealUnitTransferPaymentInfoDto.fromJson({
-            'id': 42,
-            'uid': 'RTabc',
-            'toAddress': _confirmedRecipient,
-            'amount': _confirmedAmount,
-            'tokenAddress': '0xRealu',
-            'chainId': 1,
-            'eip7702': mutate(),
-          });
+      RealUnitTransferPaymentInfoDto infoWith(
+        Map<String, dynamic> Function() mutate,
+      ) => RealUnitTransferPaymentInfoDto.fromJson({
+        'id': 42,
+        'uid': 'RTabc',
+        'toAddress': _confirmedRecipient,
+        'amount': _confirmedAmount,
+        'networkFeeRealu': 1,
+        'tokenAddress': '0xRealu',
+        'chainId': 1,
+        'eip7702': mutate(),
+      });
 
       Future<void> expectRejected(RealUnitTransferPaymentInfoDto info) async {
         var called = false;
@@ -336,16 +429,24 @@ void main() {
           return http.Response('{}', 200);
         });
         await expectLater(() => _confirm(build(client), info), throwsException);
-        expect(called, isFalse, reason: 'no PUT must happen when validation rejects the payload');
+        expect(
+          called,
+          isFalse,
+          reason: 'no PUT must happen when validation rejects the payload',
+        );
       }
 
       test('wrong delegator (MetaMask delegator) contract', () async {
-        await expectRejected(infoWith(() => _eip7702Json()..['delegatorAddress'] = '0xWrong'));
+        await expectRejected(
+          infoWith(() => _eip7702Json()..['delegatorAddress'] = '0xWrong'),
+        );
       });
 
       test('wrong delegation manager contract', () async {
         await expectRejected(
-          infoWith(() => _eip7702Json()..['delegationManagerAddress'] = '0xWrong'),
+          infoWith(
+            () => _eip7702Json()..['delegationManagerAddress'] = '0xWrong',
+          ),
         );
       });
 
@@ -353,7 +454,8 @@ void main() {
         await expectRejected(
           infoWith(() {
             final json = _eip7702Json();
-            (json['domain'] as Map<String, dynamic>)['verifyingContract'] = '0xWrong';
+            (json['domain'] as Map<String, dynamic>)['verifyingContract'] =
+                '0xWrong';
             return json;
           }),
         );
@@ -363,7 +465,8 @@ void main() {
         await expectRejected(
           infoWith(() {
             final json = _eip7702Json();
-            (json['message'] as Map<String, dynamic>)['delegator'] = '0xSomeoneElse';
+            (json['message'] as Map<String, dynamic>)['delegator'] =
+                '0xSomeoneElse';
             return json;
           }),
         );
@@ -377,22 +480,53 @@ void main() {
         await expectRejected(
           infoWith(() {
             final json = _eip7702Json();
-            (json['message'] as Map<String, dynamic>)['delegate'] = '0xOtherRelayer';
+            (json['message'] as Map<String, dynamic>)['delegate'] =
+                '0xOtherRelayer';
             return json;
           }),
         );
       });
 
       test('token address != RealUnit token', () async {
-        await expectRejected(infoWith(() => _eip7702Json()..['tokenAddress'] = '0xNotRealu'));
+        await expectRejected(
+          infoWith(() => _eip7702Json()..['tokenAddress'] = '0xNotRealu'),
+        );
       });
 
       test('amount-wei mismatch', () async {
-        await expectRejected(infoWith(() => _eip7702Json()..['amountWei'] = '6'));
+        await expectRejected(
+          infoWith(() => _eip7702Json()..['amountWei'] = '6'),
+        );
       });
 
       test('unparseable amount-wei', () async {
-        await expectRejected(infoWith(() => _eip7702Json()..['amountWei'] = 'not-a-number'));
+        await expectRejected(
+          infoWith(() => _eip7702Json()..['amountWei'] = 'not-a-number'),
+        );
+      });
+
+      test('empty caveats are rejected', () async {
+        final json = _eip7702Json();
+        (json['message'] as Map<String, dynamic>)['caveats'] = <Map<String, dynamic>>[];
+        final info = RealUnitTransferPaymentInfoDto.fromJson({
+          'id': 42,
+          'uid': 'RTabc',
+          'toAddress': _confirmedRecipient,
+          'amount': _confirmedAmount,
+          'networkFeeRealu': 1,
+          'tokenAddress': '0xRealu',
+          'chainId': 1,
+          'eip7702': json,
+        });
+        final client = MockClient((_) async => fail('network'));
+        await expectLater(
+          () => _confirm(build(client), info),
+          throwsA(
+            predicate(
+              (error) => error is Exception && error.toString().contains('EIP-7702 caveats'),
+            ),
+          ),
+        );
       });
     });
 
@@ -418,16 +552,23 @@ void main() {
           ),
           throwsA(isA<TransferConfirmMismatchException>()),
         );
-        expect(called, isFalse, reason: 'no PUT must happen when user-confirm guard rejects');
+        expect(
+          called,
+          isFalse,
+          reason: 'no PUT must happen when user-confirm guard rejects',
+        );
       }
 
       test('toAddress mismatch → TransferConfirmMismatchException', () async {
         await expectMismatch(_info(toAddress: '0xOtherRecipient'));
       });
 
-      test('eip7702.recipient mismatch → TransferConfirmMismatchException', () async {
-        await expectMismatch(_info(eip7702Recipient: '0xOtherRecipient'));
-      });
+      test(
+        'eip7702.recipient mismatch → TransferConfirmMismatchException',
+        () async {
+          await expectMismatch(_info(eip7702Recipient: '0xOtherRecipient'));
+        },
+      );
 
       test('amount mismatch → TransferConfirmMismatchException', () async {
         await expectMismatch(_info(amount: 99));
@@ -439,8 +580,11 @@ void main() {
         );
         final txHash = await _confirm(
           build(client),
-          _info(toAddress: '0xrecipient', eip7702Recipient: '0xRECIPIENT'),
-          confirmedRecipient: '0xReCiPiEnT',
+          _info(
+            toAddress: '0x2222222222222222222222222222222222222222',
+            eip7702Recipient: '0X2222222222222222222222222222222222222222',
+          ),
+          confirmedRecipient: '0x2222222222222222222222222222222222222222',
         );
         expect(txHash, '0xok');
       });
@@ -448,40 +592,45 @@ void main() {
   });
 
   group('confirm 409 mapping', () {
-    test('409 "already confirmed" → TransferAlreadyConfirmedException', () async {
-      final client = MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'statusCode': 409,
-            'message': 'Transaction request is already confirmed',
-            'error': 'Conflict',
-            'txHash': '0xfrom409',
-          }),
-          409,
-        ),
-      );
+    test(
+      '409 "already confirmed" → TransferAlreadyConfirmedException',
+      () async {
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'statusCode': 409,
+              'message': 'Transaction request is already confirmed',
+              'error': 'Conflict',
+              'txHash': '0xfrom409',
+            }),
+            409,
+          ),
+        );
 
-      await expectLater(
-        _confirm(build(client), _info()),
-        throwsA(
-          isA<TransferAlreadyConfirmedException>()
-              .having((e) => e.txHash, 'txHash', '0xfrom409')
-              .having(
-                (e) => e.message.toLowerCase().contains('already confirmed'),
-                'message mentions already confirmed',
-                isTrue,
-              ),
-        ),
-      );
-    });
+        await expectLater(
+          _confirm(build(client), _info()),
+          throwsA(
+            isA<TransferAlreadyConfirmedException>()
+                .having((e) => e.txHash, 'txHash', '0xfrom409')
+                .having(
+                  (e) => e.message.toLowerCase().contains('already confirmed'),
+                  'message mentions already confirmed',
+                  isTrue,
+                ),
+          ),
+        );
+      },
+    );
 
     test('400 with timeout-like message stays a plain ApiException', () async {
-      const hash = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const hash =
+          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
       final client = MockClient(
         (_) async => http.Response(
           jsonEncode({
             'statusCode': 400,
-            'message': 'Timed out while waiting for transaction with hash "$hash"',
+            'message':
+                'Timed out while waiting for transaction with hash "$hash"',
             'error': 'Bad Request',
           }),
           400,
@@ -491,73 +640,97 @@ void main() {
       await expectLater(
         _confirm(build(client), _info()),
         throwsA(
-          predicate((e) => e is ApiException && e is! TransferReceiptTimeoutException),
+          predicate(
+            (e) => e is ApiException && e is! TransferReceiptTimeoutException,
+          ),
         ),
       );
     });
 
-    test('500 viem receipt-timeout with hash → TransferReceiptTimeoutException', () async {
-      const hash = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-      final client = MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'statusCode': 500,
-            'message': 'Timed out while waiting for transaction with hash "$hash"\nVersion: viem@2.21.0',
-            'error': 'Internal Server Error',
-          }),
-          500,
-        ),
-      );
+    test(
+      '500 viem receipt-timeout with hash → TransferReceiptTimeoutException',
+      () async {
+        const hash =
+            '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'statusCode': 500,
+              'message':
+                  'Timed out while waiting for transaction with hash "$hash"\nVersion: viem@2.21.0',
+              'error': 'Internal Server Error',
+            }),
+            500,
+          ),
+        );
 
-      await expectLater(
-        _confirm(build(client), _info()),
-        throwsA(
-          isA<TransferReceiptTimeoutException>().having((e) => e.txHash, 'txHash', hash),
-        ),
-      );
-    });
+        await expectLater(
+          _confirm(build(client), _info()),
+          throwsA(
+            isA<TransferReceiptTimeoutException>().having(
+              (e) => e.txHash,
+              'txHash',
+              hash,
+            ),
+          ),
+        );
+      },
+    );
 
-    test('HTTP 400 with body statusCode 500 and timeout phrase stays a plain ApiException', () async {
-      const hash = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-      final client = MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'statusCode': 500,
-            'message': 'Timed out while waiting for transaction with hash "$hash"',
-            'error': 'Internal Server Error',
-          }),
-          400,
-        ),
-      );
+    test(
+      'HTTP 400 with body statusCode 500 and timeout phrase stays a plain ApiException',
+      () async {
+        const hash =
+            '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'statusCode': 500,
+              'message':
+                  'Timed out while waiting for transaction with hash "$hash"',
+              'error': 'Internal Server Error',
+            }),
+            400,
+          ),
+        );
 
-      await expectLater(
-        _confirm(build(client), _info()),
-        throwsA(
-          predicate((e) => e is ApiException && e is! TransferReceiptTimeoutException),
-        ),
-      );
-    });
+        await expectLater(
+          _confirm(build(client), _info()),
+          throwsA(
+            predicate(
+              (e) => e is ApiException && e is! TransferReceiptTimeoutException,
+            ),
+          ),
+        );
+      },
+    );
 
-    test('HTTP 500 with hash but no timeout phrase stays a plain ApiException', () async {
-      const hash = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-      final client = MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'statusCode': 500,
-            'message': 'relay failed for $hash',
-            'error': 'Internal Server Error',
-          }),
-          500,
-        ),
-      );
+    test(
+      'HTTP 500 with hash but no timeout phrase stays a plain ApiException',
+      () async {
+        const hash =
+            '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+        final client = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'statusCode': 500,
+              'message': 'relay failed for $hash',
+              'error': 'Internal Server Error',
+            }),
+            500,
+          ),
+        );
 
-      await expectLater(
-        _confirm(build(client), _info()),
-        throwsA(
-          predicate((e) => e is ApiException && e is! TransferReceiptTimeoutException),
-        ),
-      );
-    });
+        await expectLater(
+          _confirm(build(client), _info()),
+          throwsA(
+            predicate(
+              (e) => e is ApiException && e is! TransferReceiptTimeoutException,
+            ),
+          ),
+        );
+      },
+    );
 
     test('any other 409 conflict stays a plain ApiException', () async {
       final client = MockClient(
@@ -574,7 +747,9 @@ void main() {
       await expectLater(
         _confirm(build(client), _info()),
         throwsA(
-          predicate((e) => e is ApiException && e is! TransferAlreadyConfirmedException),
+          predicate(
+            (e) => e is ApiException && e is! TransferAlreadyConfirmedException,
+          ),
         ),
       );
     });

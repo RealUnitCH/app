@@ -12,6 +12,7 @@ import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
 part 'home_event.dart';
@@ -33,6 +34,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<LoadWalletEvent>(_onLoadWallet);
     on<SyncWalletServicesEvent>(_onSyncWalletServices);
     on<DeleteCurrentWalletEvent>(_onDeleteCurrentWallet);
+    on<DiscardUnrecoverableBitboxWalletEvent>(_onDiscardUnrecoverableBitboxWallet);
     on<CompleteOnboardingEvent>(_onCompleteOnboarding);
     on<AcceptSoftwareTermsEvent>(_onAcceptSoftwareTerms);
     on<DebugAuthCompleteEvent>(_onDebugAuthComplete);
@@ -94,7 +96,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return;
     }
 
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }
@@ -116,6 +118,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     // wallet. Covers every DeleteCurrentWalletEvent path (settings delete and
     // BitBox recovery cancel), including those that never call PinAuthCubit.reset().
     clearPendingPaymentDeeplink();
+    clearKycAfterOnboarding();
     clearPendingWalletConnect();
     // A pending referral code must not be credited to the next wallet either;
     // unlike the deeplink that binding cannot be undone.
@@ -130,7 +133,36 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     );
   }
 
+  Future<void> _onDiscardUnrecoverableBitboxWallet(
+    DiscardUnrecoverableBitboxWalletEvent event,
+    Emitter<HomeState> emit,
+  ) async {
+    final bool needsRecovery;
+    try {
+      needsRecovery = await _walletService.currentWalletNeedsAddressRecovery();
+    } catch (e) {
+      developer.log('Could not check the BitBox address recovery', error: e);
+      return;
+    }
+    if (!needsRecovery) {
+      // Nothing to discard. Clear a stale flag so the boot navigation leaves
+      // the recovery page.
+      if (state.bitboxAddressRecoveryNeeded) {
+        emit(state.copyWith(bitboxAddressRecoveryNeeded: false));
+      }
+      return;
+    }
+    await _onDeleteCurrentWallet(const DeleteCurrentWalletEvent(), emit);
+  }
+
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {
+    // Only a wallet created and verified in this session opens KYC after
+    // onboarding; any other load (restore, BitBox) drops an older marker.
+    if (event.isNewWallet) {
+      markKycAfterOnboarding();
+    } else {
+      clearKycAfterOnboarding();
+    }
     _updateWallet(event.wallet);
     // A wallet that loaded cleanly here (including a freshly healed BitBox
     // address) means recovery is done — clear the flag so `_navigate` routes to
@@ -168,7 +200,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   void _updateWallet(AWallet wallet) {
     _appStore.wallet = wallet;
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }

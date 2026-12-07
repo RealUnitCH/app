@@ -3,24 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_bind_result_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/referral_lookup_status.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/referral/referral_bind_error_dialog.dart';
+import 'package:realunit_wallet/screens/referral/referral_bind_invite_recognized_dialog.dart';
+import 'package:realunit_wallet/screens/referral/referral_bind_promo_dialog.dart';
+import 'package:realunit_wallet/screens/referral/referral_bind_unavailable_dialog.dart';
 import 'package:realunit_wallet/screens/referral/referral_error_message.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/effective_location.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
-import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
-bool _bindInFlight = false;
+Future<void>? _bindInFlightFuture;
 
 @visibleForTesting
 void debugResetBindInFlight() {
-  _bindInFlight = false;
+  _bindInFlightFuture = null;
 }
 
 /// Binds a KYC-deferred stash after the `/kyc` route leaves the stack.
@@ -64,9 +65,10 @@ class _BindReferralOnKycExitState extends State<BindReferralOnKycExit> {
 /// sent to the referrer overview (they are not the host).
 ///
 /// The stash is taken before POST so a dashboard boot bind cannot send the
-/// same code in parallel. A second call while that POST is in flight only
-/// stashes; it does not take. Transport / 5xx / 401 / 429 and an unmounted
-/// NestJS route (`Cannot POST …`) put the code back so the next dashboard
+/// same code in parallel. A second call while that POST is in flight stashes,
+/// if needed, and waits for the running bind instead of taking. Transport /
+/// 5xx / 401 / 429 and an unmounted NestJS route (`Cannot POST …`) put the code
+/// back so the next dashboard
 /// landing can retry, without overwriting a newer stashed code, and show
 /// the unavailable copy once (Retry binds again on that dialog in the
 /// loading state; Close waits for the next landing). 4xx business rejections (invalid,
@@ -103,23 +105,31 @@ Future<void> bindPendingReferralCode(GoRouter router, {String? code}) async {
     await stashPendingReferralCode(code);
   }
   if (_isKycLocation(router)) return;
-  if (_bindInFlight) return;
-  _bindInFlight = true;
+  final inFlightFuture = _bindInFlightFuture;
+  if (inFlightFuture != null) return inFlightFuture;
+  final bindFuture = _drainPendingReferralCodes(router);
+  _bindInFlightFuture = bindFuture;
   try {
-    while (true) {
-      // Take before POST so a parallel boot bind cannot send the same code twice.
-      final resolved = await takePendingReferralCode();
-      if (resolved == null || resolved.isEmpty) {
-        final leftover = await peekPendingReferralCode();
-        if (leftover == null || leftover.isEmpty) return;
-        continue;
-      }
-      final retryLater = await _bindTakenCode(router, resolved);
-      if (retryLater) return;
-      await discardPendingReferralCodeIfEqual(resolved);
-    }
+    await bindFuture;
   } finally {
-    _bindInFlight = false;
+    if (identical(_bindInFlightFuture, bindFuture)) {
+      _bindInFlightFuture = null;
+    }
+  }
+}
+
+Future<void> _drainPendingReferralCodes(GoRouter router) async {
+  while (true) {
+    // Take before POST so a parallel boot bind cannot send the same code twice.
+    final resolved = await takePendingReferralCode();
+    if (resolved == null || resolved.isEmpty) {
+      final leftover = await peekPendingReferralCode();
+      if (leftover == null || leftover.isEmpty) return;
+      continue;
+    }
+    final retryLater = await _bindTakenCode(router, resolved);
+    if (retryLater) return;
+    await discardPendingReferralCodeIfEqual(resolved);
   }
 }
 
@@ -174,39 +184,34 @@ Future<void> _showPromoBindDialog(
   ReferralBindResultDto result,
 ) {
   return _withBindContext(router, (ctx) async {
-    final s = S.of(ctx);
-    final Widget? content;
-    final Widget? title;
     if (result.isPromo) {
       final lang = Localizations.localeOf(ctx).languageCode;
       final text = result.campaignTextForLocale(lang);
       if (text == null || text.isEmpty) return;
       final textLang = result.campaignTextLang(lang);
-      title = Text(s.referralPromoTitle);
-      content = Text(text, locale: Locale(textLang));
+      await showDialog<void>(
+        context: ctx,
+        barrierDismissible: false,
+        builder: (dialogContext) => ReferralBindPromoDialog(
+          campaignText: text,
+          textLang: textLang,
+        ),
+      );
+      return;
     } else if (result.isInvite) {
       final inviter = result.displayInviterName;
       if (inviter == null) return;
-      title = null;
-      content = Text(s.referralInviteRecognized(inviter));
+      await showDialog<void>(
+        context: ctx,
+        barrierDismissible: false,
+        builder: (dialogContext) => ReferralBindInviteRecognizedDialog(
+          inviterName: inviter,
+        ),
+      );
+      return;
     } else {
       return;
     }
-    await showDialog<void>(
-      context: ctx,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: title,
-        content: SingleChildScrollView(child: content),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(S.of(dialogContext).close),
-          ),
-        ],
-      ),
-    );
   });
 }
 
@@ -293,26 +298,10 @@ class _UnavailableBindDialogState extends State<_UnavailableBindDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      content: Text(S.of(context).referralCodeUnavailable),
-      actions: [
-        AppFilledButton(
-          label: S.of(context).retry,
-          autofocus: !_retrying,
-          fullWidth: false,
-          variant: FilledButtonVariant.secondary,
-          state: _retrying
-              ? FilledButtonState.loading
-              : FilledButtonState.idle,
-          onPressed: _retrying ? null : _retry,
-        ),
-        TextButton(
-          onPressed: _retrying
-              ? null
-              : () => Navigator.of(context).pop(),
-          child: Text(S.of(context).close),
-        ),
-      ],
+    return ReferralBindUnavailableDialog(
+      retrying: _retrying,
+      onRetry: _retry,
+      onClose: () => Navigator.of(context).pop(),
     );
   }
 }

@@ -90,7 +90,7 @@ void main() {
 
       expect(cubit.state, isA<TransactionHistoryReceiptSuccess>());
       final success = cubit.state as TransactionHistoryReceiptSuccess;
-      expect(success.receiptPath, '${tempDir.path}/receipt_tx-42.pdf');
+      expect(success.receiptPath, '${tempDir.path}/documents/receipt_tx-42.pdf');
       expect(File(success.receiptPath).existsSync(), isTrue);
       expect(File(success.receiptPath).readAsBytesSync(), pdfBytes);
       expect(directoryPort.calls, 1);
@@ -183,6 +183,105 @@ void main() {
       unawaited(cubit.generateReceipt('tx-1', language: Language.en));
       await cubit.close();
       completer.completeError(Exception('late'));
+    });
+
+    test('generateExchangeReceipt writes the PDF and emits Success with the file path', () async {
+      final pdfBytes = utf8.encode('%PDF-1.4 fake-tx');
+      when(
+        () => service.getExchangeReceipt(any()),
+      ).thenAnswer((_) async => PdfDto(pdfData: base64Encode(pdfBytes)));
+
+      final cubit = buildCubit();
+      final emissions = expectLater(
+        cubit.stream,
+        emitsInOrder(<Matcher>[
+          isA<TransactionHistoryReceiptLoading>(),
+          isA<TransactionHistoryReceiptSuccess>(),
+        ]),
+      );
+
+      await cubit.generateExchangeReceipt('tx-42');
+      await emissions;
+
+      expect(cubit.state, isA<TransactionHistoryReceiptSuccess>());
+      final success = cubit.state as TransactionHistoryReceiptSuccess;
+      expect(success.receiptPath, contains('receipt_exchange_tx-42.pdf'));
+      verify(() => service.getExchangeReceipt('tx-42')).called(1);
+    });
+
+    test('generateExchangeReceipt emits Failure on service error', () async {
+      when(
+        () => service.getExchangeReceipt(any()),
+      ).thenAnswer((_) async => throw Exception('network'));
+
+      final cubit = buildCubit();
+      await cubit.generateExchangeReceipt('tx-42');
+
+      expect(cubit.state, isA<TransactionHistoryReceiptFailure>());
+    });
+
+    test('generatePaymentReceipt writes the PDF and emits Success with the file path', () async {
+      final pdfBytes = utf8.encode('%PDF-1.4 fake-payment');
+      when(
+        () => service.getPaymentReceipt(any(), language: any(named: 'language')),
+      ).thenAnswer((_) async => PdfDto(pdfData: base64Encode(pdfBytes)));
+
+      final cubit = buildCubit();
+      final emissions = expectLater(
+        cubit.stream,
+        emitsInOrder(<Matcher>[
+          isA<TransactionHistoryReceiptLoading>(),
+          isA<TransactionHistoryReceiptSuccess>(),
+        ]),
+      );
+
+      await cubit.generatePaymentReceipt('tx-42', language: Language.de);
+      await emissions;
+
+      final success = cubit.state as TransactionHistoryReceiptSuccess;
+      expect(success.receiptPath, contains('receipt_payment_tx-42.pdf'));
+      verify(() => service.getPaymentReceipt('tx-42', language: Language.de)).called(1);
+    });
+
+    test('generatePaymentReceipt emits Failure on service error', () async {
+      when(
+        () => service.getPaymentReceipt(any(), language: any(named: 'language')),
+      ).thenAnswer((_) async => throw Exception('network'));
+
+      final cubit = buildCubit();
+      await cubit.generatePaymentReceipt('tx-42', language: Language.en);
+
+      expect(cubit.state, isA<TransactionHistoryReceiptFailure>());
+    });
+
+    test('generatePaymentReceipt does not emit after close', () async {
+      final gate = Completer<PdfDto>();
+      when(
+        () => service.getPaymentReceipt(any(), language: any(named: 'language')),
+      ).thenAnswer((_) => gate.future);
+
+      final cubit = buildCubit();
+      final future = cubit.generatePaymentReceipt('tx-42', language: Language.en);
+      await cubit.close();
+      gate.complete(PdfDto(pdfData: base64Encode(utf8.encode('%PDF'))));
+      await future;
+
+      expect(cubit.state, isA<TransactionHistoryReceiptLoading>());
+    });
+
+    test('generatePaymentReceipt does not emit Failure after close', () async {
+      final gate = Completer<PdfDto>();
+      when(
+        () => service.getPaymentReceipt(any(), language: any(named: 'language')),
+      ).thenAnswer((_) => gate.future);
+
+      final cubit = buildCubit();
+      final future = cubit.generatePaymentReceipt('tx-42', language: Language.en);
+      await cubit.close();
+      gate.completeError(Exception('late'));
+      await future;
+
+      expect(cubit.state, isA<TransactionHistoryReceiptLoading>());
     });
   });
 }

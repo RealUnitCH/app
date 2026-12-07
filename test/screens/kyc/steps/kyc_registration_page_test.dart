@@ -16,6 +16,7 @@ import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_date_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_rejected_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/dto/real_unit_registration_request_dto.dart';
@@ -39,6 +40,7 @@ import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registr
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_personal_step.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_referral_step.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_tax_step.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
@@ -163,6 +165,9 @@ void main() {
     when(() => bitboxService.getAllUsbDevices()).thenAnswer((_) async => <sdk.BitboxDevice>[]);
     getIt.registerSingleton<BitboxService>(bitboxService);
     getIt.registerSingleton<WalletService>(MockWalletService());
+    final settingsBloc = MockSettingsBloc();
+    when(() => settingsBloc.state).thenReturn(const SettingsState());
+    getIt.registerSingleton<SettingsBloc>(settingsBloc);
   }
 
   setUpAll(() {
@@ -196,6 +201,30 @@ void main() {
       await tester.pumpApp(KycRegistrationPage());
 
       expect(find.byType(KycRegistrationView), findsOne);
+    });
+
+    testWidgets('starts on the promo step when walletFeaturePromoCode is on', (
+      tester,
+    ) async {
+      final settingsBloc = MockSettingsBloc();
+      when(() => settingsBloc.state).thenReturn(
+        const SettingsState(walletFeaturePromoCode: true),
+      );
+      final getIt = GetIt.instance;
+      await getIt.unregister<SettingsBloc>();
+      getIt.registerSingleton<SettingsBloc>(settingsBloc);
+      addTearDown(() async {
+        await getIt.unregister<SettingsBloc>();
+        final restored = MockSettingsBloc();
+        when(() => restored.state).thenReturn(const SettingsState());
+        getIt.registerSingleton<SettingsBloc>(restored);
+      });
+
+      // ignore: prefer_const_constructors
+      await tester.pumpApp(KycRegistrationPage());
+      await tester.pump();
+
+      expect(find.byType(KycRegistrationReferralStep).hitTestable(), findsOne);
     });
   });
 
@@ -517,6 +546,30 @@ void main() {
       },
     );
 
+    testWidgets(
+      'does not show the generic SnackBar on Success(forwardingFailed) with a rejection sentence, still checkKyc',
+      (tester) async {
+        whenListen(
+          registrationSubmitCubit,
+          Stream.fromIterable([
+            const KycRegistrationSubmitSuccess(
+              RegistrationStatus.forwardingFailed,
+              rejectionMessage:
+                  'Please enter your full name (first and last name).',
+            ),
+          ]),
+          initialState: KycRegistrationSubmitInitial(),
+        );
+
+        await tester.pumpApp(buildSubject(const KycRegistrationView()));
+        await tester.pump();
+
+        verify(() => kycCubit.checkKyc()).called(1);
+        expect(find.byType(SnackBar), findsNothing);
+        verify(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>()))).called(1);
+      },
+    );
+
     testWidgets('shows SnackBar if submitting fails', (tester) async {
       whenListen(
         registrationSubmitCubit,
@@ -532,6 +585,32 @@ void main() {
       // A failed submit must not re-arm the wallet services — the re-arm is
       // gated behind KycRegistrationSubmitSuccess.
       verifyNever(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>())));
+    });
+
+    testWidgets('an unavailable registration date shows the localized message', (tester) async {
+      whenListen(
+        registrationSubmitCubit,
+        Stream.fromIterable([
+          const KycRegistrationSubmitFailure(
+            'Missing registration date in API response',
+            cause: RegistrationDateUnavailableException(
+              message: 'Missing registration date in API response',
+            ),
+          ),
+        ]),
+        initialState: KycRegistrationSubmitInitial(),
+      );
+
+      await tester.pumpApp(buildSubject(const KycRegistrationView()));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'The registration date could not be loaded. Nothing was signed. Please try again.',
+        ),
+        findsOne,
+      );
+      expect(find.textContaining('API response'), findsNothing);
     });
 
     testWidgets(
@@ -641,11 +720,10 @@ void main() {
         await tester.pumpApp(const KycRegistrationPage(initialUserData: _fixtureUserData));
         // Scalars seed synchronously in initState; the two country lookups
         // resolve through the fixture-backed DfxCountryService and setState on
-        // completion. The live pager starts on the optional referral step.
+        // completion. The live pager starts on personal because referral is
+        // omitted when walletFeaturePromoCode is false.
         await tester.pumpAndSettle();
-        // Live cubit order: referral, personal, address, tax.
-        (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(1);
-        await tester.pumpAndSettle();
+        // Live cubit order: personal, address, taxResidence.
 
         expect(find.text('Ada'), findsOneWidget);
         expect(find.text('Lovelace'), findsOneWidget);
@@ -673,7 +751,7 @@ void main() {
 
         // Reveal the address step and confirm its residence field resolved the
         // address country too.
-        (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(2);
+        (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(1);
         await tester.pumpAndSettle();
         final resField = tester.widget<DropdownButtonFormField<Country>>(
           find.descendant(
@@ -700,8 +778,6 @@ void main() {
       });
 
       await tester.pumpApp(const KycRegistrationPage(initialUserData: _fixtureUserData));
-      await tester.pumpAndSettle();
-      (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(1);
       await tester.pumpAndSettle();
 
       // The scalar prefill still applies. The lookup failure is swallowed by

@@ -5,11 +5,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
-import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
+import 'package:realunit_wallet/screens/walletconnect/cubits/walletconnect_scan/walletconnect_scan_cubit.dart';
 import 'package:realunit_wallet/screens/walletconnect/walletconnect_session_page.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/scanner/push_then_rearm.dart';
@@ -63,7 +62,7 @@ class WalletConnectScanView extends StatelessWidget {
             onDetect: (raw) => context.read<WalletConnectScanCubit>().onCodeDetected(raw),
             errorBuilder: (context, error) {
               final message = error.errorCode == MobileScannerErrorCode.permissionDenied
-                  ? S.of(context).payScanCameraPermissionDenied
+                  ? S.of(context).walletConnectScanCameraPermissionDenied
                   : S.of(context).payScanCameraUnavailable;
               return Center(
                 child: Padding(
@@ -83,44 +82,4 @@ class WalletConnectScanView extends StatelessWidget {
       },
     );
   }
-}
-
-class WalletConnectScanCubit extends Cubit<WalletConnectScanState> {
-  WalletConnectScanCubit() : super(const WalletConnectScanScanning());
-
-  void onCodeDetected(String raw) {
-    if (state is WalletConnectScanDecoded) return;
-    final uri = WalletConnectUri.extractPairingUri(raw);
-    if (uri == null) {
-      emit(const WalletConnectScanInvalid());
-      return;
-    }
-    emit(WalletConnectScanDecoded(uri));
-  }
-
-  void reset() => emit(const WalletConnectScanScanning());
-}
-
-sealed class WalletConnectScanState extends Equatable {
-  const WalletConnectScanState();
-
-  @override
-  List<Object?> get props => [];
-}
-
-class WalletConnectScanScanning extends WalletConnectScanState {
-  const WalletConnectScanScanning();
-}
-
-class WalletConnectScanInvalid extends WalletConnectScanState {
-  const WalletConnectScanInvalid();
-}
-
-class WalletConnectScanDecoded extends WalletConnectScanState {
-  final String uri;
-
-  const WalletConnectScanDecoded(this.uri);
-
-  @override
-  List<Object?> get props => [uri];
 }

@@ -2,39 +2,39 @@ name: RealUnit Build
 
 # Trigger model:
 #  - `pull_request` fires on every PR regardless of target branch,
-#    EXCEPT PRs targeting `main`. Stacked PRs (feature → integration
-#    → develop) need their own CI run so a regression is caught at
-#    the lowest possible level, not only after the stack has been
-#    collapsed to a develop PR. Release PRs (develop → main, opened
-#    automatically by `auto-release-pr.yaml`) are deliberately
-#    excluded: `push: develop` already covered the same SHA when the
-#    commit landed, and concurrency groups don't dedupe across
-#    push-vs-pull_request events, so allowing both would double
+#    EXCEPT the release PRs into `staging` and `main`. Feature PRs
+#    target `develop`; stacked PRs (feature → integration → develop)
+#    need their own CI run so a regression is caught at the lowest
+#    possible level, not only after the stack has been collapsed to a
+#    develop PR. Release PRs (develop → staging, opened by
+#    `auto-staging-pr.yaml`, and staging → main, opened by
+#    `auto-release-pr.yaml`) are deliberately excluded: the head of a
+#    release PR is the tip of `develop` or `staging`, and the push run
+#    below already covered that SHA. Concurrency groups don't dedupe
+#    across push-vs-pull_request events, so allowing both would double
 #    macOS-runner load on the release lane for no signal.
-#  - `ready_for_review` makes the workflow fire the moment a draft PR
-#    is marked ready — drafts themselves skip via the `if:` guard
-#    below (saves macOS-runner minutes while work is still in progress).
+#  - Draft pull requests run these jobs. Marking a pull request ready
+#    does not start CI. `ready_for_review` is not a trigger, so leaving
+#    draft does not run these jobs a second time.
 #  - `labeled` / `unlabeled` are intentionally omitted: realunit-app has
 #    no label-gated heavy job here (Tier 3 has its own workflow).
 #  - `push: develop` keeps post-merge verification as an authoritative
-#    source of truth. Staging fallback routing lives in the separate
-#    `staging-ci-fallback.yaml` workflow: it dispatches this workflow
-#    only when no ready staging → develop PR owns CI for the pushed SHA.
-#  - `workflow_dispatch` is kept as a manual override and is NOT
-#    draft-gated (see the job `if:` guard below).
+#    source of truth and provides the required checks of the
+#    develop → staging release PR. `push: staging` does the same for the
+#    staging → main release PR: merging a release PR into `staging`
+#    creates a new commit that no pull request run has seen.
+#  - `workflow_dispatch` is kept as a manual override.
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
+    branches: [develop, staging]
   pull_request:
-    branches-ignore: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    branches-ignore: [main, staging]
+    types: [opened, synchronize, reopened]
 
 # Group PR runs by PR number, and push/dispatch runs by ref. A new SHA
-# cancels work for the outdated SHA in the same lane. Staging push
-# routing is isolated in `staging-ci-fallback.yaml`; it either relies on
-# this PR workflow or dispatches this workflow as a fallback, but never
-# shares a concurrency group with the PR run.
+# cancels work for the outdated SHA in the same lane. Push runs of
+# `develop` and `staging` never share a group with a PR run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -43,29 +43,39 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Analyze & Test
-    # Skip on draft PRs (matches our `gh pr create --draft` workflow).
-    # `push` (post-merge gate) and `workflow_dispatch` (manual override)
-    # always run — the condition is "anything that isn't a PR, or a PR
-    # that isn't a draft".
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # Same self-hosted runner as Visual Regression and Coverage collect.
-    # macos-latest cancelled uninstrumented `flutter test --exclude-tags
-    # golden` at 91 and 120 minutes; this runner finishes the suite in
-    # ~2 minutes. One slot: do not collect coverage here — that step
-    # cancelled at 30 minutes and starved Visual Regression in the queue.
-    runs-on: [self-hosted, macOS, ARM64, m3-ultra, realunit-app]
-    # Uninstrumented suite finishes in ~2 minutes here. 15 covers
-    # checkout, codegen, analyze, and that pass/fail run.
-    timeout-minutes: 15
+  analyze:
+    name: Analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
-          cache: false
+          cache: true
+      - run: flutter pub get
+      - run: dart run tool/generate_localization.dart
+      - run: dart run tool/generate_release_info.dart
+      - run: flutter pub run build_runner build
+      - run: flutter analyze
+
+  build:
+    name: Analyze & Test
+    runs-on: macos-latest
+    # Pay OCP integration + coverage regularly hits ~26–30 min on
+    # macos-latest; 30 cancelled the suite mid `flutter test --coverage`.
+    # In November 2026 the job took 20–42 min on hosted macos-latest
+    # (test step 17–39 min), and 45 cancelled it in its post steps after
+    # all tests had passed, so 60 leaves room for slow hosted machines.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
       - run: flutter pub get
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
@@ -73,107 +83,13 @@ jobs:
       - run: bash scripts/run-handbook-flows.sh --matcher-self-test
       - run: flutter analyze
       # Excludes the `golden` tag: visual-regression tests live under
-      # `test/goldens/` and are validated in the `golden-tests` job
-      # (see `docs/visual-regression-tests.md`). Running them here
-      # too would duplicate that work. Floor coverage lives in
-      # `coverage-collect` so this job can free the one slot.
-      - run: flutter test --exclude-tags golden
-
-  # Hard-fails the build when scoped coverage drops below the committed floor.
-  # Two flat repo-root files hold the integers: `.coverage-floor-lines` and
-  # `.coverage-floor-functions`. They are diffable, grep-able, and require
-  # no `yq`/JSON tooling in the runner — same rationale as the rest of this
-  # workflow: keep the gate readable in a `git blame`, not buried in YAML.
-  #
-  # Lives in its own job (not inline in `Analyze & Test`) so it can be set
-  # as a separately required status check in branch protection — a single
-  # job name on `Analyze & Test` would let the floor regress without
-  # blocking merge if it stayed inline. The job graph is:
-  #   build  ║   golden-tests          (one self-hosted slot; either may start first)
-  #          └►  coverage-collect      (after both; needs the runner next)
-  #                  └►  coverage-floor
-  #   bitbox-audit                     (parallel; informational only)
-  #
-  # Ratchet protocol (also documented under README "Coverage infrastructure
-  # roadmap"):
-  #   * Raising the floor is encouraged on every PR that raises measured
-  #     coverage — bump the file in the same commit and the gate moves up.
-  #   * Lowering the floor needs a reviewer's explicit OK. PR convention is
-  #     the `coverage:lower-floor` label so the regression is visible at
-  #     a glance in the PR list rather than being smuggled in.
-  #
-  # Why pure bash + awk instead of `lcov --fail-under-*`:
-  #   the `--fail-under-lines` flag arrived in lcov 2.0 and earlier runner
-  #   images may still pull 1.x out of the package manager. Comparing
-  #   `52.9` against `51` with awk sidesteps that and stays portable.
-  #
-  # On the "no data found" path for the functions metric:
-  #   `flutter test --coverage` emits LF/LH (line execution) and BRF/BRH
-  #   (branch) records, but not FN/FNF/FNH (function execution) — that's a
-  #   Flutter limitation, not a repo bug. When the summary reports
-  #   "no data found" for functions, the gate emits a workflow warning
-  #   instead of comparing against an empty value. This is intentionally
-  #   NOT a silent skip: the warning surfaces in the run summary so a
-  #   future Flutter release adding FN records doesn't go unnoticed (and
-  #   the floor file stays committed so the gate activates the moment
-  #   real data appears).
-  #
-  # On the missing `coverage/lcov.summary` path:
-  #   the gate fails CLOSED with `exit 1`. Previously this was a silent
-  #   `exit 0` warning, which made the gate effectively advisory — a broken
-  #   upstream filter (e.g. lcov.info missing, brew install failure) would
-  #   skip the gate without anyone noticing. The new behaviour is: if
-  #   `Coverage collect` did not produce a summary, the gate is red, the PR
-  #   is blocked, and the reviewer sees exactly where the pipeline broke.
-  coverage-collect:
-    name: Coverage collect
-    needs: [build, golden-tests]
-    # Draft guard PLUS `success()`. A custom `if:` replaces the implicit
-    # skip-on-failed-needs, so without `success()` this job would still
-    # start after a red Analyze or Visual and occupy the one slot for
-    # up to 90 minutes.
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && success()
-    # Same self-hosted runner as Analyze & Test / Visual Regression.
-    # Waits until both finish so goldens are not queued behind
-    # instrumented tests. One slot: queue wait is not job timeout.
-    runs-on: [self-hosted, macOS, ARM64, m3-ultra, realunit-app]
-    # Instrumented floor-surface run cancelled at 30 minutes inside
-    # Analyze & Test (uninstrumented suite had already passed in ~2
-    # minutes). 90 is the collect+filter budget on this runner.
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v6
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.41.6"
-          channel: "stable"
-          cache: false
-      - run: flutter pub get
-      - run: dart run tool/generate_localization.dart
-      - run: dart run tool/generate_release_info.dart
-      - run: flutter pub run build_runner build
-      - name: Collect coverage for the floor surface
-        run: |
-          set -euo pipefail
-          cubit_dirs=$(find test -type d \( -name cubit -o -name cubits -o -name bloc \) | tr '\n' ' ')
-          sibling_tests=$(find test/screens \( \
-            -name '*cubit*_test.dart' -o \
-            -name '*bloc*_test.dart' -o \
-            -name '*_state_test.dart' -o \
-            -name '*_event_test.dart' \
-          \) ! -path '*/cubit/*' ! -path '*/cubits/*' ! -path '*/bloc/*' | tr '\n' ' ')
-          states_tests=$(find test -name '*_states_test.dart' | tr '\n' ' ')
-          echo "cubit_dirs=${cubit_dirs}"
-          echo "sibling_tests=${sibling_tests}"
-          echo "states_tests=${states_tests}"
-          # Packages + cubit/bloc folders + sibling cubit specs that
-          # live next to pages. Do not pass feature parent dirs (those
-          # pull widget tests and hung `--coverage` past 58 minutes)
-          # and do not explode every cubit file (that hung 87 minutes
-          # with no log). Expanded reporter so a hang names the spec.
-          # shellcheck disable=SC2086
-          flutter test --coverage --reporter expanded --exclude-tags golden \
-            test/packages/ ${cubit_dirs} ${sibling_tests} ${states_tests}
+      # `test/goldens/` and are validated on the pinned `macos-15` image
+      # in the parallel `golden-tests` job (render determinism, see
+      # `docs/visual-regression-tests.md`). Running them here too would
+      # both duplicate work and erroneously red this job on macos-latest
+      # where the Skia/font-rendering does not match the committed
+      # baselines.
+      - run: flutter test --coverage --exclude-tags golden
 
       # Narrow the coverage report to the README-defined activated surface:
       #   lib/packages/**             — services, repositories, signers, utils
@@ -202,12 +118,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f coverage/lcov.info ]; then
-            echo "::error::coverage/lcov.info not found after the floor-surface run"
-            exit 1
+            echo "::warning::coverage/lcov.info not found — skipping coverage filter"
+            exit 0
           fi
-          if ! command -v lcov >/dev/null; then
-            brew install lcov >/dev/null
-          fi
+          brew install lcov >/dev/null
           lcov --extract coverage/lcov.info \
             'lib/packages/*' \
             'lib/screens/*/cubit/*' \
@@ -271,23 +185,56 @@ jobs:
           path: coverage/lcov.summary
           if-no-files-found: error
 
+  # Hard-fails the build when scoped coverage drops below the committed floor.
+  # Two flat repo-root files hold the integers: `.coverage-floor-lines` and
+  # `.coverage-floor-functions`. They are diffable, grep-able, and require
+  # no `yq`/JSON tooling in the runner — same rationale as the rest of this
+  # workflow: keep the gate readable in a `git blame`, not buried in YAML.
+  #
+  # Lives in its own job (not inline in `Analyze & Test`) so it can be set
+  # as a separately required status check in branch protection — a single
+  # job name on `Analyze & Test` would let the floor regress without
+  # blocking merge if it stayed inline. The job graph is:
+  #   build  ─►  coverage-floor       (sequential; needs the summary artifact)
+  #   build  ║   bitbox-audit          (parallel; informational only)
+  #
+  # Ratchet protocol (also documented under README "Coverage infrastructure
+  # roadmap"):
+  #   * Raising the floor is encouraged on every PR that raises measured
+  #     coverage — bump the file in the same commit and the gate moves up.
+  #   * Lowering the floor needs a reviewer's explicit OK. PR convention is
+  #     the `coverage:lower-floor` label so the regression is visible at
+  #     a glance in the PR list rather than being smuggled in.
+  #
+  # Why pure bash + awk instead of `lcov --fail-under-*`:
+  #   the `--fail-under-lines` flag arrived in lcov 2.0 and earlier runner
+  #   images may still pull 1.x out of the package manager. Comparing
+  #   `52.9` against `51` with awk sidesteps that and stays portable.
+  #
+  # On the "no data found" path for the functions metric:
+  #   `flutter test --coverage` emits LF/LH (line execution) and BRF/BRH
+  #   (branch) records, but not FN/FNF/FNH (function execution) — that's a
+  #   Flutter limitation, not a repo bug. When the summary reports
+  #   "no data found" for functions, the gate emits a workflow warning
+  #   instead of comparing against an empty value. This is intentionally
+  #   NOT a silent skip: the warning surfaces in the run summary so a
+  #   future Flutter release adding FN records doesn't go unnoticed (and
+  #   the floor file stays committed so the gate activates the moment
+  #   real data appears).
+  #
+  # On the missing `coverage/lcov.summary` path:
+  #   the gate fails CLOSED with `exit 1`. Previously this was a silent
+  #   `exit 0` warning, which made the gate effectively advisory — a broken
+  #   upstream filter (e.g. lcov.info missing, brew install failure) would
+  #   skip the gate without anyone noticing. The new behaviour is: if
+  #   `Analyze & Test` did not produce a summary, the gate is red, the PR
+  #   is blocked, and the reviewer sees exactly where the pipeline broke.
   coverage-floor:
     name: Coverage Floor Gate
-    needs: coverage-collect
-    # `always()` so a failed/cancelled collect does not skip this
-    # required check (skipped counts as passing). `success()` stays on
-    # `coverage-collect` so a red Analyze/Visual does not occupy the
-    # one self-hosted slot. Drafts still skip.
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require a successful collect
-        if: needs.coverage-collect.result != 'success'
-        run: |
-          echo "::error::Coverage collect did not succeed (result=${{ needs.coverage-collect.result }}) — floor stays red instead of skipped"
-          exit 1
-
       - uses: actions/checkout@v6
 
       - name: Download coverage summary
@@ -306,7 +253,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f coverage/lcov.summary ]; then
-            echo "::error::coverage/lcov.summary not found after artifact download — Coverage collect did not produce a scoped coverage summary"
+            echo "::error::coverage/lcov.summary not found after artifact download — the build job did not produce a scoped coverage summary"
             exit 1
           fi
           if [ ! -f .coverage-floor-lines ] || [ ! -f .coverage-floor-functions ]; then
@@ -353,41 +300,46 @@ jobs:
           set -euo pipefail
           bash scripts/check-coverage-visibility.sh coverage/lcov.info .coverage-visibility-allowlist
 
-  # Visual regression tests on the self-hosted runner. Goldens live
+  # Visual regression tests on a GitHub-hosted macOS runner. Goldens live
   # under `test/goldens/` and are validated pixel-for-pixel against committed
-  # baselines under `test/goldens/screens/**/goldens/macos/`. The Mac Studio
-  # M3 Ultra is the authoritative render target — its baselines are committed,
-  # and PRs that drift from them fail this job. Bootstrap and re-generation
-  # is documented in `docs/visual-regression-tests.md`.
+  # baselines under `test/goldens/screens/**/goldens/macos/`. The pinned
+  # `macos-15` image is the authoritative render target — its baselines are
+  # committed, and PRs that drift from them fail this job. Bootstrap and
+  # re-generation is documented in `docs/visual-regression-tests.md`.
   #
-  # Shares the one-slot self-hosted runner with `build` and
-  # `coverage-collect`. Job purpose stays split: `build` is analyze +
-  # uninstrumented unit/widget tests; this job is pixel-exact goldens;
-  # `coverage-collect` waits for both so goldens are not starved.
-  # Queue wait does not count toward `timeout-minutes`.
+  # Runs parallel to `build` (which uses GitHub-hosted macos-latest). The
+  # separation is intentional:
+  #  * `build` covers analyze + unit/widget tests + coverage — needs no
+  #    render determinism.
+  #  * `golden-tests` covers pixel-exact rendering — it runs on the same
+  #    pinned image and time zone as `golden-regenerate.yaml`, so baselines
+  #    and validation use identical Skia/font-rendering state.
   #
-  # On self-hosted runner outage: temporarily flip `runs-on:` on this
-  # job, `build`, and `coverage-collect` to `macos-15` and regenerate
-  # baselines in the same PR (see `docs/visual-regression-tests.md`).
+  # This repository uses no self-hosted runners: pull request code, including
+  # code from forks, only ever runs on fresh GitHub-hosted machines.
   golden-tests:
     name: Visual Regression
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: [self-hosted, macOS, ARM64, m3-ultra, realunit-app]
-    # Keep in sync with `golden-regenerate.yaml`. A wedged golden job must
-    # not hold the one slot past 15 minutes.
-    timeout-minutes: 15
+    # Pinned image instead of `macos-latest`: an image bump changes Skia or
+    # CoreText slightly and would drift every baseline at once. Move this
+    # label only together with `golden-regenerate.yaml` and a regeneration.
+    runs-on: macos-15
+    # Some baselines render timestamps in the runner's local time. GitHub
+    # runners default to UTC; the baselines are rendered in Europe/Zurich.
+    # Keep this in sync with `golden-regenerate.yaml`.
+    env:
+      TZ: Europe/Zurich
+    # The SDK is downloaded on every run (no Actions cache, see below), and a
+    # hosted macOS machine renders slower than a dedicated one; 30 leaves room
+    # for both.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
-          # Self-hosted runner already keeps the Flutter SDK persistently
-          # under `_work/_tool` across runs. The Actions cache restore on
-          # this runner stalls at 0.5-0.8 MB/s, times out after the 10
-          # minute segment timeout, falls back to a cache miss anyway,
-          # then burns ~8 minutes on a cache-save — ~18 minutes of pure
-          # overhead that returns nothing useful here.
+          # Same setup as `golden-regenerate.yaml`, which holds a write token
+          # and therefore restores no cache. Keep both jobs identical.
           cache: false
       - run: flutter pub get
       - run: dart run tool/generate_localization.dart
@@ -409,8 +361,6 @@ jobs:
   # and not part of required_status_checks — purely informational.
   bitbox-audit:
     name: BitBox quirks audit
-    # Same guard pattern as `build`: skip drafts, always run on push/dispatch.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

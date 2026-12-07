@@ -200,6 +200,14 @@ void main() {
       inputAsset: 'REALU',
       date: DateTime.utc(2026, 5, 20, 12),
     ),
+    TransactionDto(
+      id: 3,
+      type: TransactionType.buy,
+      state: TransactionState.waitingForPayment,
+      inputAmount: 1000,
+      inputAsset: 'CHF',
+      date: DateTime.utc(2026, 5, 19, 16),
+    ),
   ];
 
   setUpAll(() {
@@ -376,6 +384,14 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 100));
+        // One row per status: a buy in progress, a sale waiting for the tokens,
+        // a buy waiting for the bank payment, each dated dd.MM.yyyy.
+        expect(find.text('In Bearbeitung'), findsOneWidget);
+        expect(find.text('Warte auf REALU'), findsOneWidget);
+        expect(find.text('Warte auf Zahlung'), findsOneWidget);
+        expect(find.text('21.05.2026'), findsOneWidget);
+        expect(find.text('20.05.2026'), findsOneWidget);
+        expect(find.text('19.05.2026'), findsOneWidget);
       },
       builder: () {
         when(() => pendingTxCubit.state).thenReturn(pendingTransactions);
@@ -421,7 +437,10 @@ void main() {
       },
       builder: () {
         when(() => settingsBloc.state).thenReturn(
-          const SettingsState(language: Language.de),
+          const SettingsState(
+            language: Language.de,
+            walletFeatureReferral: true,
+          ),
         );
         when(() => balanceCubit.state).thenReturn(heldBalance());
         final referral = MockRealUnitReferralService();
@@ -450,6 +469,59 @@ void main() {
           type: TransactionTypes.referralPayout,
           note: '',
           data: '246.50',
+          timestamp: DateTime.utc(2026, 8, 24, 10),
+        );
+        when(() => transactionRepository.watchTransactionsOfAssets(any(), any(), any()))
+            .thenAnswer((_) => Stream.value([prize, recentTransactions.first]));
+        return wrapForGolden(buildSubject());
+      },
+    );
+
+    goldenTest(
+      'Empfehlungen card and euro prize in latest transactions',
+      fileName: 'dashboard_referral_entry_and_payout_eur',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await alchemist.precacheImages(tester);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Empfehlungen'));
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        when(() => settingsBloc.state).thenReturn(
+          const SettingsState(
+            language: Language.de,
+            currency: Currency.eur,
+            walletFeatureReferral: true,
+          ),
+        );
+        when(() => balanceCubit.state).thenReturn(heldBalance());
+        final referral = MockRealUnitReferralService();
+        when(() => referral.getSummary()).thenAnswer(
+          (_) async => const ReferralSummaryDto(
+            eligible: true,
+            termsAccepted: true,
+            openCount: 0,
+            creditedCount: 0,
+            realuSum: 0,
+            chfSum: 0,
+          ),
+        );
+        if (GetIt.instance.isRegistered<RealUnitReferralService>()) {
+          GetIt.instance.unregister<RealUnitReferralService>();
+        }
+        GetIt.instance.registerSingleton<RealUnitReferralService>(referral);
+        final prize = Transaction(
+          height: 0,
+          txId: 'referral-payout-7',
+          chainId: realUnitAsset.chainId,
+          senderAddress: kReferralPayoutSenderAddress,
+          receiverAddress: walletAddress,
+          amount: BigInt.from(20),
+          asset: realUnitAsset,
+          type: TransactionTypes.referralPayout,
+          note: '',
+          data: '246.50|230.10',
           timestamp: DateTime.utc(2026, 8, 24, 10),
         );
         when(() => transactionRepository.watchTransactionsOfAssets(any(), any(), any()))

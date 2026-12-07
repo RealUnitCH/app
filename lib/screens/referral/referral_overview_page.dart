@@ -14,7 +14,9 @@ import 'package:realunit_wallet/screens/referral/widgets/referral_loading_status
 import 'package:realunit_wallet/screens/referral/widgets/referral_share_invite_button.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/styles/colors.dart';
+import 'package:realunit_wallet/styles/currency.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
+import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 
 class ReferralOverviewPage extends StatelessWidget {
@@ -67,9 +69,7 @@ class ReferralOverviewPage extends StatelessWidget {
                       AppFilledButton(
                         label: s.retry,
                         autofocus: !state.retrying,
-                        state: state.retrying
-                            ? FilledButtonState.loading
-                            : FilledButtonState.idle,
+                        state: state.retrying ? FilledButtonState.loading : FilledButtonState.idle,
                         onPressed: state.retrying
                             ? null
                             : () => context.read<ReferralCubit>().load(),
@@ -92,10 +92,6 @@ class ReferralOverviewPage extends StatelessWidget {
             final showListRetry =
                 listError ||
                 (summary.openCount > 0 && openInvites.isEmpty);
-            final chfFormat = NumberFormat.currency(
-              locale: 'de_CH',
-              symbol: 'CHF',
-            );
 
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -106,14 +102,23 @@ class ReferralOverviewPage extends StatelessWidget {
                   children: [
                     BlocBuilder<SettingsBloc, SettingsState>(
                       builder: (context, settings) {
-                        final chf = settings.hideAmounts
+                        final useEur =
+                            settings.currency == Currency.eur &&
+                            summary.tileEur != null;
+                        final fiatFormat = NumberFormat.currency(
+                          locale: 'de_CH',
+                          symbol: useEur ? 'EUR' : 'CHF',
+                        );
+                        final fiat = settings.hideAmounts
                             ? '***.**'
-                            : chfFormat.format(summary.tileChf);
+                            : fiatFormat.format(
+                                useEur ? summary.tileEur! : summary.tileChf,
+                              );
                         return _TotalReceivedTile(
                           realu: summary.realuSum,
                           hideAmounts: settings.hideAmounts,
                           chfLabel: s.referralChfAtSharePrice(
-                            chf,
+                            fiat,
                             summary.tileSharePriceLabel ?? s.referralSharePrice,
                           ),
                           title: s.referralTotalReceived,
@@ -155,8 +160,9 @@ class ReferralOverviewPage extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 s.referralInvitesLoading,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: RealUnitColors.neutral500),
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.copyWith(color: RealUnitColors.neutral500),
                               ),
                             ),
                           ],
@@ -197,14 +203,24 @@ class ReferralOverviewPage extends StatelessWidget {
                         color: RealUnitColors.neutral500,
                       ),
                     ),
+                    if (summary.minHolding != null)
+                      Text(
+                        s.referralMinHoldingHint(
+                          '${summary.minHolding!.truncate()}',
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: RealUnitColors.neutral500,
+                        ),
+                      ),
+                    AppTextButton(
+                      label: s.referralTermsTitle,
+                      onPressed: () => openReferralTerms(context),
+                    ),
                   ],
                 ),
                 actions: [
                   _CreateInviteAction(
-                    autofocus:
-                        openInvites.isEmpty &&
-                        !showListRetry &&
-                        !state.invitesLoading,
+                    autofocus: openInvites.isEmpty && !showListRetry && !state.invitesLoading,
                   ),
                 ],
               ),
@@ -267,9 +283,7 @@ class _TotalReceivedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final realuLabel = hideAmounts
-        ? '*** REALU'
-        : '${realu.truncate()} REALU';
+    final realuLabel = hideAmounts ? '*** REALU' : '${realu.truncate()} REALU';
     return Semantics(
       container: true,
       label: '$title. $realuLabel. $chfLabel',
@@ -320,17 +334,18 @@ class _OpenInviteTile extends StatelessWidget {
     final lang = Localizations.localeOf(context).languageCode;
     return referralShareText(
       fromApi: invite.copyTextForLocale(lang),
-      guestName: invite.guestName,
+      guestName: invite.isImpersonal ? '' : invite.guestName,
+      code: invite.code,
       url: invite.url,
-      hostName: invite.inviterName,
-      fallback: S.of(context).referralShareText,
-      fallbackNoName: S.of(context).referralShareTextNoName,
+      fallback: (guestName, code, url) => S.of(context).referralShareText(guestName, code, url),
+      fallbackNoName: (code, url) => S.of(context).referralShareTextNoName(code, url),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
+    final impersonal = invite.isImpersonal;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -342,24 +357,32 @@ class _OpenInviteTile extends StatelessWidget {
         spacing: 12,
         children: [
           Text(
-            invite.guestName.trim().isEmpty
+            impersonal
+                ? s.referralImpersonalTitle
+                : invite.guestName.trim().isEmpty
                 ? s.referralYourInvite
                 : s.referralYourInviteFor(invite.guestName.trim()),
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          Text(
-            s.referralInviteUrlLabel,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: RealUnitColors.neutral500,
+          if (impersonal)
+            Text(
+              '${invite.prizeCount} ${invite.prizeCount == 1 ? s.referralImpersonalPrize : s.referralImpersonalPrizes}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            )
+          else
+            Text(
+              s.referralInviteUrlLabel,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: RealUnitColors.neutral500,
+              ),
             ),
-          ),
           SelectableText(
             _shareText(context),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: RealUnitColors.realUnitBlue,
             ),
           ),
-          ReferralCopyInviteButton(text: _shareText(context)),
+          ReferralCopyInviteButton(text: invite.url),
           ReferralShareInviteButton(text: _shareText(context)),
         ],
       ),

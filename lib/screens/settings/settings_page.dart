@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -8,7 +7,6 @@ import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
-import 'package:realunit_wallet/screens/pin/verify_pin_page.dart';
 import 'package:realunit_wallet/screens/referral/cubit/referral_eligibility_cubit.dart';
 import 'package:realunit_wallet/screens/referral/widgets/referral_eligibility_resume.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
@@ -16,11 +14,16 @@ import 'package:realunit_wallet/screens/settings/widgets/settings_confirm_logout
 import 'package:realunit_wallet/screens/settings/widgets/settings_section.dart';
 import 'package:realunit_wallet/screens/settings/widgets/settings_version_unlock.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/routing/pin_route_guard.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
-import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
+import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/styles/icons.dart';
+
+// The Settings Network row exists only while insider network options are on.
+bool showSettingsNetworkRow({required bool networkOptionsEnabled}) =>
+    networkOptionsEnabled;
 
 class SettingsPage extends StatelessWidget {
   final Duration unavailablePollInterval;
@@ -66,7 +69,9 @@ class SettingsPage extends StatelessWidget {
                             selectedOption: state.currency.code,
                             onTap: () => context.pushNamed(SettingsRoutes.currencies),
                           ),
-                          if (kDebugMode)
+                          if (showSettingsNetworkRow(
+                            networkOptionsEnabled: state.networkOptionsEnabled,
+                          ))
                             SettingOption(
                               title: S.of(context).settingsNetwork,
                               leading: const NodesIcon(size: 24),
@@ -82,7 +87,9 @@ class SettingsPage extends StatelessWidget {
                             trailing: _forwardIcon,
                             onTap: () => context.pushNamed(SettingsRoutes.taxReport),
                           ),
-                          if (eligibility is ReferralEligibilityLoaded && eligibility.eligible)
+                          if (eligibility is ReferralEligibilityLoaded &&
+                              eligibility.eligible &&
+                              state.walletFeatureReferral)
                             SettingOption(
                               title: S.of(context).referrals,
                               subtitle: S.of(context).referralsSubtitle,
@@ -147,19 +154,27 @@ class SettingsPage extends StatelessWidget {
                             trailing: _forwardIcon,
                             onTap: () => context.pushNamed(SettingsRoutes.walletAddress),
                           ),
+                          if (state.insiderFeaturesUnlocked)
+                            SettingOption(
+                              title: S.of(context).settingsInsiderFeatures,
+                              leading: const Icon(
+                                Icons.science_outlined,
+                                size: 24,
+                                color: RealUnitColors.realUnitBlue,
+                              ),
+                              trailing: _forwardIcon,
+                              onTap: () => context.pushNamed(SettingsRoutes.insider),
+                            ),
                           if (context.read<HomeBloc>().state.openWallet?.walletType ==
                               WalletType.software)
                             SettingOption(
                               title: S.of(context).settingsWalletBackup,
                               leading: const KeySolidIcon(size: 24),
                               trailing: _forwardIcon,
-                              onTap: () => context.pushNamed(
-                                PinRoutes.gate,
-                                extra: VerifyPinParams(
-                                  onAuthenticated: () =>
-                                      context.pushReplacementNamed(SettingsRoutes.seed),
-                                  description: S.of(context).pinVerifySeedDescription,
-                                ),
+                              onTap: () => pushAfterFreshPin(
+                                context,
+                                routeName: SettingsRoutes.seed,
+                                description: S.of(context).pinVerifySeedDescription,
                               ),
                             ),
                         ],
@@ -183,6 +198,9 @@ class SettingsPage extends StatelessWidget {
                       );
                       if (isLogout ?? false) {
                         await Future.delayed(const Duration(milliseconds: 300));
+                        if (context.mounted) {
+                          await getIt<WalletWipeService>().wipe();
+                        }
                         if (context.mounted) {
                           await context.read<PinAuthCubit>().reset();
                           if (context.mounted) {

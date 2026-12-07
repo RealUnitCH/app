@@ -4,8 +4,8 @@ RealUnit's tests are organised into five tiers (see [#314](https://github.com/Re
 
 | Tier | What it exercises | Hardware | CI |
 |---|---|---|---|
-| 0 | Pure Dart logic — cubits, services, signers, parsers | None | ✅ uninstrumented `flutter test --exclude-tags golden`; coverage from `test/packages/`, cubit/bloc directories, and sibling cubit specs |
-| 1 | Cubit / widget + SDK-boundary fake — sign ceremonies via `FakeBitboxCredentials`; HTTP via `MockClient` | None | ✅ `flutter test --exclude-tags golden` |
+| 0 | Pure Dart logic — cubits, services, signers, parsers | None | ✅ `flutter test --coverage` |
+| 1 | Cubit / widget + SDK-boundary fake — sign ceremonies via `FakeBitboxCredentials`; HTTP via `MockClient` | None | ✅ `flutter test --coverage` |
 | 2 | Real BitBox firmware-simulator over TCP (`bitbox_flutter` TCP transport) | Docker, no device | 🟡 Deferred — Phase 2 of #314 |
 | 3 | Maestro YAML flows on an iOS Simulator (handbook capture) · real BitBox02 hardware variant deferred | iPhone simulator (handbook) · iPhone + BitBox02 Nova (hardware) | 🟢 Handbook flows automated · 🟡 hardware variant deferred — Phase 3 of #314 |
 | 4 | BLE traffic capture / replay | Capture on hardware, replay anywhere | 🟡 Stretch — Phase 4 of #314 |
@@ -44,7 +44,7 @@ Test layout mirrors `lib/`. Stack: [`flutter_test`](https://pub.dev/packages/flu
 | `test/screens/<feature>/cubit(s)/**` and `test/screens/<feature>/bloc/**` | Cubit/Bloc state-transition specs (in the activated surface for line-coverage) |
 | `test/screens/<feature>/**/*_page_test.dart` | `testWidgets` view specs (cover the page, not the cubit logic) |
 | `test/integration/` | Cross-layer Tier-1 specs using `FakeBitboxCredentials` (e.g. `kyc_sign_flow_test.dart`) |
-| `test/helper/` | Shared test infra: [`pump_app.dart`](../test/helper/pump_app.dart), [`fake_bitbox_credentials.dart`](../test/helper/fake_bitbox_credentials.dart), [`responsive_matrix.dart`](../test/helper/responsive_matrix.dart), [`layout_assertions.dart`](../test/helper/layout_assertions.dart), [`responsive_surface_catalog.dart`](../test/helper/responsive_surface_catalog.dart), [`scanner_navigation_catalog.dart`](../test/helper/scanner_navigation_catalog.dart) |
+| `test/helper/` | Shared test infra: [`pump_app.dart`](../test/helper/pump_app.dart), [`fake_bitbox_credentials.dart`](../test/helper/fake_bitbox_credentials.dart), [`responsive_matrix.dart`](../test/helper/responsive_matrix.dart), [`layout_assertions.dart`](../test/helper/layout_assertions.dart), [`responsive_surface_catalog.dart`](../test/helper/responsive_surface_catalog.dart), [`scanner_navigation_catalog.dart`](../test/helper/scanner_navigation_catalog.dart), [`holding_amount_catalog.dart`](../test/helper/holding_amount_catalog.dart) |
 | `test/models/` | DTO / marshalling specs (`asset_test.dart`, `balance_test.dart`, `transaction_test.dart`, …) |
 | `test/setup/` | App lifecycle / bootstrap specs (`lifecycle_initializer_test.dart`) |
 | `test/styles/` | Currency / language fixtures (`currency_test.dart`, `language_test.dart`) |
@@ -169,6 +169,35 @@ Rules for PRs:
 - Do not weaken cubit Valid/Decoded guards; do not make `QrScannerView` one-shot.
 
 Reference implementations: `test/screens/send/send_recipient_scanner_navigation_test.dart`, `test/screens/pay/pay_scan_scanner_navigation_test.dart`.
+
+### Holding amount updates (required)
+
+**Bug class this gates:** `Balance.==` / `hashCode` used to ignore `balance`, so `Cubit.emit` / `BlocBuilder` / `BlocListener` skipped after the first emit (`previous == current`). Bestand stayed at the first dashboard amount (77994) after a later Kauf (85194). Chart and tx list already showed the new total.
+
+**Production contract**
+
+1. [`Balance`](../lib/models/balance.dart) value equality includes `balance` (`==` and `hashCode`). Slot identity remains `id` = `fastHash('$walletAddress:$chainId:$contractAddress')` — do not weaken `id`.
+2. Do **not** switch `Cubit<Balance>` to a new state type just to force rebuilds.
+3. Every `extends Cubit<Balance>` under `lib/` is catalogued and has a real-cubit two-amount regression test.
+
+**Test contract (gates every catalogued `Cubit<Balance>` against this bug class)**
+
+| Piece | Role |
+|---|---|
+| [`holding_amount_catalog.dart`](../test/helper/holding_amount_catalog.dart) | Living list of every `extends Cubit<Balance>` production file + its real-cubit two-amount regression test |
+| [`holding_amount_catalog_test.dart`](../test/helper/holding_amount_catalog_test.dart) | Existence; production contains `extends Cubit<Balance>`; regression constructs the real cubit and pushes a second amount; discovery walks `lib/` |
+| Cubit specs (`balance_cubit_test.dart`, `sell_balance_cubit_test.dart`) | Real cubit + StreamController; Kauf 77994→85194, Verkauf, transferIn, transferOut |
+| Widget specs (`dashboard_portfolio_holding_update_test.dart`, `send_amount_holding_update_test.dart`, `sell_holding_update_test.dart`) | Real cubit in the tree; first amount visible; second amount replaces it |
+| Goldens (`kHoldingAmountGoldenFileNames`) | Pixel baselines for Empfangen, Kauf, Verkauf, transferIn, transferOut, hide-amounts, EUR/CHF, EN, sell Max, send available. PNGs from `golden-regenerate.yaml` only. |
+
+Mocking the cubit / `whenListen` of a single state **cannot** catch this bug class — the gate is the real cubit plus a second stream amount. Goldens pin the rendered amount; they do not replace the real-cubit tests.
+
+Rules for PRs:
+
+- Any new `extends Cubit<Balance>` must be catalogued in the same PR with a real-cubit two-amount test.
+- Do not weaken `Balance.id`. Do not drop `balance` from `==` / `hashCode`.
+
+Reference implementations: `test/screens/dashboard/balance_cubit_test.dart`, `test/screens/sell/cubits/sell_balance_cubit_test.dart`, `test/screens/dashboard/dashboard_portfolio_holding_update_test.dart`.
 
 ### Service + HTTP
 
@@ -409,7 +438,7 @@ Does **not** exercise iOS BLE — the simulator is USB-style framing only. Tier 
 
 YAML flows under `.maestro/` driven by [`maestro`](https://maestro.mobile.dev).
 
-Status: the handbook subset (`.maestro/handbook/*.yaml`) is automated on PRs labelled `tier3:full` and on every push to `develop` — see `.github/workflows/tier3-handbook.yaml`. The workflow resolves and boots an `iPhone 17` device on the highest available iOS 26 runtime; `scripts/run-handbook-flows.sh` then shuts the device down, `simctl erase`s it (Keychain wipes are the only reliable way to start on the welcome flow — see the script for the rationale), pins the simulator locale to `de_CH` so German handbook assertions pass on the `en_US`-default runner, reinstalls the debug `Runner.app`, and replays every flow back-to-back. Pixel-level drift detection for the page renders is **not** Tier 3's job — that is owned by the Visual-Regression golden suite (`flutter test test/goldens`, see [`visual-regression-tests.md`](visual-regression-tests.md)); Tier 3 catches the regressions Goldens cannot see — broken tap-routing, missing navigation, locale/`Intl` problems, iOS-build/install failures. The per-flow diagnostic captures land in `build/handbook-captures/` and are uploaded as the `handbook-captures` artifact for forensic inspection on assertion failure.
+Status: the handbook subset (`.maestro/handbook/*.yaml`) runs only on manual dispatch (`gh workflow run tier3-handbook.yaml --ref <branch>`), never on pull requests or branch pushes, `develop` included: a full run takes 35-47 minutes on macOS, and every run a pull request or a branch push starts must stay under 10 minutes (see [CI](#ci)) — see `.github/workflows/tier3-handbook.yaml`. The workflow resolves and boots an `iPhone 17` device on the highest available iOS 26 runtime; `scripts/run-handbook-flows.sh` then shuts the device down, `simctl erase`s it (Keychain wipes are the only reliable way to start on the welcome flow — see the script for the rationale), pins the simulator locale to `de_CH` so German handbook assertions pass on the `en_US`-default runner, reinstalls the debug `Runner.app`, and replays every flow back-to-back. Pixel-level drift detection for the page renders is **not** Tier 3's job — that is owned by the Visual-Regression golden suite (`flutter test test/goldens`, see [`visual-regression-tests.md`](visual-regression-tests.md)); Tier 3 catches the regressions Goldens cannot see — broken tap-routing, missing navigation, locale/`Intl` problems, iOS-build/install failures. The per-flow diagnostic captures land in `build/handbook-captures/` and are uploaded as the `handbook-captures` artifact for forensic inspection on assertion failure.
 
 The Maestro version is pinned in `.maestro-version` (today `2.0.10`).
 Maestro 2.3.x–2.5.x has documented intermittent failures on Apple
@@ -419,12 +448,12 @@ The pinned version is the workaround the upstream issue closed with.
 `scripts/run-handbook-flows.sh` retries the residual driver-hang
 and driver-death class (ConnectException on `:7001`) up to three
 times per flow as a safety net, matching both the CLI tee-log and
-`--debug-output` `maestro.log`, and Tier 3 is
-opt-in via the `tier3:full` label rather than a required status
-check on `develop` (unlike `Analyze & Test`, `Visual Regression`,
+`--debug-output` `maestro.log`. Tier 3 is started by hand and is
+not a required status check (unlike `Analyze & Test`, `Visual Regression`,
 and `Coverage Floor Gate`, which are required — see ruleset `PRs`
-/ id `11317379`) until the reliability is proven on the pinned
-version over time. The CI-hardening track that landed this guard
+/ id `11317379`): a full run takes 35-47 minutes on macOS, and every
+run started by a pull request or by a push of a branch must stay under
+10 minutes (see [CI](#ci)). The CI-hardening track that landed this guard
 was [#487](https://github.com/RealUnitCH/app/issues/487)
 (now closed).
 
@@ -443,26 +472,24 @@ flutter pub get
 dart run tool/generate_localization.dart
 flutter pub run build_runner build
 flutter analyze
-flutter test --exclude-tags golden
-flutter test --coverage --reporter expanded --exclude-tags golden test/packages/ \
-  $(find test -type d \( -name cubit -o -name cubits -o -name bloc \)) \
-  $(find test/screens \( -name '*cubit*_test.dart' -o -name '*bloc*_test.dart' -o -name '*_state_test.dart' -o -name '*_event_test.dart' \) ! -path '*/cubit/*' ! -path '*/cubits/*' ! -path '*/bloc/*') \
-  $(find test -name '*_states_test.dart')
+flutter test --coverage
 ```
 
 The workflow runs five CI jobs:
 
-- **`Analyze & Test`** — `flutter analyze` plus uninstrumented `flutter test --exclude-tags golden`. No `lcov` here: collecting coverage in this job cancelled at 30 minutes after the pass/fail suite had already finished, and starved `Visual Regression` on the one self-hosted slot.
-- **`Visual Regression`** — validates committed golden baselines on the deterministic self-hosted macOS runner and uploads render diffs on failure. Shares the one slot with Analyze & Test; either may start first.
-- **`Coverage collect`** — waits for Analyze & Test and Visual Regression, then runs the `--coverage` invocation above, plus a `lcov --extract` step that narrows `coverage/lcov.info` to the activated surface (`lib/packages/**`, `lib/screens/**/cubit(s)/**`, `lib/screens/**/bloc/**`), followed by `lcov --remove '*.g.dart'` to strip generator output (Drift schema mirror) before summarising. The filtered tracefile (`coverage-lcov`) and a one-line summary (`coverage-summary`) are uploaded as artifacts. Timeout 90 minutes.
+- **`Analyze`** — `flutter pub get`, localization generation, release-info generation, `build_runner`, then `flutter analyze`, on Ubuntu. This is the light job an A38 author report measures. It does not run tests. Draft pull requests run it, same as the other jobs in this workflow.
+- **`Analyze & Test`** — the block above, plus a `lcov --extract` step that narrows `coverage/lcov.info` to the activated surface (`lib/packages/**`, `lib/screens/**/cubit(s)/**`, `lib/screens/**/bloc/**`), followed by `lcov --remove '*.g.dart'` to strip generator output (Drift schema mirror) before summarising. The filtered tracefile (`coverage-lcov`) and a one-line summary (`coverage-summary`) are uploaded as artifacts.
 - **`Coverage Floor Gate`** — downloads `coverage-summary` and fails the build when scoped line/function coverage drops below the integers committed to `.coverage-floor-lines` and `.coverage-floor-functions`. Required status check on `develop` + `main` (ruleset `PRs` / id `11317379`) alongside `Analyze & Test` and `Visual Regression` — a coverage regression blocks the merge. Ratchet protocol is documented in `README.md`. The same job also runs `scripts/check-coverage-visibility.sh`, which fails the build when an in-scope file produced no coverage at all: a file that no test loads is absent from `lcov.info` and therefore invisible to the scoped %, so the floor number alone cannot catch it. Files with genuinely no coverable lines (interfaces/ports, barrels) are ratcheted in `.coverage-visibility-allowlist`.
+- **`Visual Regression`** — validates committed golden baselines on the pinned GitHub-hosted `macos-15` image and uploads render diffs on failure.
 - **`BitBox quirks audit`** — runs `bitbox-audit` against the diff and inlines its report into the workflow run summary; uploaded as `bitbox-audit-report`.
 
-Staging deduplication lives in the separate `Staging CI Router` workflow (`staging-ci-fallback.yaml`). On each staging push it verifies that an open, non-draft, same-repository `staging → develop` PR already points at the pushed SHA. That PR's `synchronize` run owns the canonical required checks. If the PR is missing, draft, stale, or cannot be queried, the router dispatches `RealUnit Build` on `staging` as a fail-safe. The router has its own concurrency group and never cancels a PR run, so cancelled checks cannot be attached to the current promotion-PR head.
+The release PRs (`develop → staging`, `staging → main`) do not start this workflow: their head is the tip of `develop` or `staging`, and the `push` run of that branch already ran the jobs on the same SHA, so its checks are the release PR's required checks. A push to `staging` (a merged release PR) runs the workflow for that reason. Push runs are grouped by branch and never share a concurrency group with a pull-request run.
 
-Tier 3 runs separately under `tier3-handbook.yaml` (push to `develop`, manual, or any PR labelled `tier3:full` except PRs targeting `main`). Its only artifact is `handbook-captures`, the per-flow diagnostic recordings — coverage data is owned by `Coverage collect` instead.
+Every workflow run started by a pull request or by a push of a branch must stay under 10 minutes; a job's `timeout-minutes` is a guard, not the way to meet that rule. The only exceptions are the two store release workflows, which publish builds and are not checks of a pull request: `release.yaml`, started by the `vX.Y.Z` tag that `auto-tag.yaml` pushes after a push to `develop` (18-35 minutes), and `store-metadata.yaml`, started by a push to `main` that changes store metadata (1 min 30 s - 20 min 52 s in its three runs; the workflow is disabled in Actions today). Workflows that only run on manual dispatch are outside the rule.
 
-The Tier 0/1 coverage artifacts (`coverage-lcov`, `coverage-summary`) are emitted by the `Coverage collect` job in `pull-request.yaml` (see [#323](https://github.com/RealUnitCH/app/pull/323)) and consumed by the `Coverage Floor Gate`. The repo holds a [100 % coverage rule](https://github.com/RealUnitCH/app/pull/322) for new code on the activated surface; the committed floor lives in `.coverage-floor-lines` and `.coverage-floor-functions` and is ratcheted upward per PR — drop the threshold only with reviewer sign-off and a written reason (`coverage:lower-floor` label).
+Tier 3 runs separately under `tier3-handbook.yaml` (manual dispatch only, no pull request or push trigger). Its only artifact is `handbook-captures`, the per-flow diagnostic recordings — coverage data is owned by `Analyze & Test` instead.
+
+The Tier 0/1 coverage artifacts (`coverage-lcov`, `coverage-summary`) are emitted by the `Analyze & Test` job in `pull-request.yaml` (see [#323](https://github.com/RealUnitCH/app/pull/323)) and consumed by the `Coverage Floor Gate`. The repo holds a [100 % coverage rule](https://github.com/RealUnitCH/app/pull/322) for new code on the activated surface; the committed floor lives in `.coverage-floor-lines` and `.coverage-floor-functions` and is ratcheted upward per PR — drop the threshold only with reviewer sign-off and a written reason (`coverage:lower-floor` label).
 
 ## Surface that needs infra work before it can be unit-tested
 

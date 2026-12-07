@@ -38,6 +38,13 @@ ensure
 end
 
 def upload_sentry_symbols(marketing_version:, version_code:, symbols_path:, dart_symbol_map_path:)
+  # Without an auth token there is no Sentry to upload to; the release must
+  # not stop for that. With a token, a failed upload still fails the lane.
+  if ENV.fetch("SENTRY_AUTH_TOKEN", "").empty?
+    UI.important("SENTRY_AUTH_TOKEN is empty: skipping the Sentry symbol upload")
+    return
+  end
+
   ENV["SENTRY_RELEASE"] = "swiss.realunit.app@#{marketing_version}+#{version_code}"
   ENV["SENTRY_DIST"] = version_code.to_s
   Dir.chdir("../..") do
@@ -119,8 +126,8 @@ platform :android do
     return "../build/app/outputs/bundle/release/app-release.aab"
   end
 
-  desc "Build and upload to Play Store Beta"
-  lane :beta do
+  desc "Build the Play Store bundle and the APK"
+  lane :build_release do
     raw_version_name = ENV["NEW_VERSION"] || "v0.0.0"
     info = resolve_release_info(raw_version_name)
     tag_name = info["release_tag"]
@@ -155,6 +162,14 @@ platform :android do
         )
       end
     end
+  end
+
+  desc "Upload an already built bundle to the Play Store beta track"
+  lane :upload_release do
+    raw_version_name = ENV["NEW_VERSION"] || "v0.0.0"
+    info = resolve_release_info(raw_version_name)
+    marketing_version = info["marketing_version"]
+    version_code = info["version_code"]
 
     # Upload the binary + changelog only. The changelog is tied to this
     # build's version code (taken from the AAB); the listing metadata and
@@ -197,6 +212,12 @@ platform :android do
       symbols_path: "build/debug_info/apk",
       dart_symbol_map_path: "build/apk-obfuscation-map.json"
     )
+  end
+
+  desc "Build and upload to Play Store Beta"
+  lane :beta do
+    build_release
+    upload_release
   end
 
   desc "Upload Play Store listing (metadata + screenshots) without a binary"

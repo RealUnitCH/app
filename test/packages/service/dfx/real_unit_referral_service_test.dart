@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_terms_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
@@ -29,6 +30,8 @@ class _MockCacheRepository extends Mock implements CacheRepository {}
 class _MockWalletService extends Mock implements WalletService {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -50,12 +53,14 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => wallet.currentAccount).thenReturn(account);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitReferralService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return RealUnitReferralService(appStore, walletService);
   }
 
@@ -295,6 +300,52 @@ void main() {
 
       expect(
         () => build(client).createInvite(guestName: 'Alice'),
+        throwsA(isA<ApiException>()),
+      );
+    });
+  });
+
+  group('$RealUnitReferralService.createImpersonalInvite', () {
+    test('POSTs kind impersonal and parses the invite', () async {
+      late http.Request capturedRequest;
+      final client = MockClient((request) async {
+        capturedRequest = request;
+        return http.Response(
+          jsonEncode({
+            'code': 'IMP1',
+            'url': 'https://realunit.app/invite/IMP1',
+            'guestName': '',
+            'kind': 'Impersonal',
+            'prizeCount': 0,
+            'copyText': 'Share IMP1: https://realunit.app/invite/IMP1',
+          }),
+          200,
+        );
+      });
+
+      final created = await build(client).createImpersonalInvite();
+
+      expect(capturedRequest.method, 'POST');
+      expect(capturedRequest.url.path, '/v1/realunit/referral/invites');
+      expect(jsonDecode(capturedRequest.body), {'kind': 'Impersonal'});
+      expect(capturedRequest.headers['Idempotency-Key'], isNull);
+      expect(created.code, 'IMP1');
+      expect(created.kind, 'Impersonal');
+      expect(created.prizeCount, 0);
+      expect(created.guestName, isEmpty);
+      expect(created.isImpersonal, isTrue);
+    });
+
+    test('throws ApiException on a non-200/201 response', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({'statusCode': 400, 'code': 'LIMIT', 'message': 'max'}),
+          400,
+        ),
+      );
+
+      expect(
+        () => build(client).createImpersonalInvite(),
         throwsA(isA<ApiException>()),
       );
     });
