@@ -131,7 +131,9 @@ void main() {
 
     test('code reads the configuration only through feature_config.dart', () {
       final environmentFile = RegExp(r'\b(dev|stg|prd)_features\.dart\b');
-      final environmentAccess = RegExp(r'\bfeatureEnabledIn\b');
+      final environmentAccess = RegExp(
+        r'\b(featureEnabledIn|featureEnvironmentDefine|FEATURE_ENV)\b',
+      );
       for (final file in _libDartFiles()) {
         final path = _normalized(file.path);
         if (path == _configPath) continue;
@@ -145,7 +147,7 @@ void main() {
         expect(
           environmentAccess.hasMatch(source),
           isFalse,
-          reason: '$path names featureEnabledIn; use isFeatureEnabled',
+          reason: '$path names featureEnabledIn or the FEATURE_ENV define; use isFeatureEnabled',
         );
       }
     });
