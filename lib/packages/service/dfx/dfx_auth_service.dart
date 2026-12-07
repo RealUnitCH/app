@@ -160,9 +160,8 @@ abstract class DFXAuthService {
       return responseBody as Map<String, dynamic>;
     } else if (response.statusCode == 403) {
       final responseBody = jsonDecode(response.body) as Map<String, dynamic>;
-      final message =
-          responseBody['message'] ?? 'Service unavailable in your country';
-      throw Exception(message);
+      final message = responseBody['message'];
+      throw Exception(message is String ? message : 'Service unavailable in your country');
     } else {
       throw Exception('Failed to sign up. Status: ${response.statusCode} ${response.body}');
     }

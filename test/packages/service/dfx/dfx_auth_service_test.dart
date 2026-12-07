@@ -760,6 +760,29 @@ void main() {
       );
     });
 
+    test('getAuthResponse falls back to the canned 403 message when the message is not text', () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'statusCode': 403,
+            'message': ['country-blocked'],
+          }),
+          403,
+        );
+      });
+
+      await expectLater(
+        buildService(client).getAuthResponse(),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'toString()',
+            'Exception: Service unavailable in your country',
+          ),
+        ),
+      );
+    });
+
     test('getAuthResponse throws on an arbitrary non-201/403 status', () async {
       final client = MockClient((request) async {
         return http.Response('upstream broken', 502);
