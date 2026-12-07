@@ -432,4 +432,58 @@ void main() {
       expect(prefixTextField.decoration?.prefixText, '+');
     });
   });
+
+  // The API rewrites the signed phone number with libphonenumber-js
+  // (`PhoneNumber(value)?.number`) before it verifies the registration
+  // signature, so the field must store exactly that string. Every expected
+  // value below is that function's output in the version the API pins (1.12.25).
+  group('$PhoneNumberField stores the value the API verifies the signature against', () {
+    const alreadyCanonical = [
+      ('41', '791234567', '+41791234567'),
+      ('41', '441234567', '+41441234567'),
+      ('49', '15123456789', '+4915123456789'),
+      ('49', '301234567', '+49301234567'),
+      ('43', '6641234567', '+436641234567'),
+      ('423', '7912345', '+4237912345'),
+      ('33', '612345678', '+33612345678'),
+      ('44', '7911123456', '+447911123456'),
+      ('31', '612345678', '+31612345678'),
+      ('39', '3123456789', '+393123456789'),
+      ('39', '0666982', '+390666982'),
+      ('1', '2015550123', '+12015550123'),
+    ];
+    const typedWithTrunkZero = [
+      ('41', '0441234567', '+41441234567'),
+      ('49', '015123456789', '+4915123456789'),
+      ('49', '0301234567', '+49301234567'),
+      ('43', '01234567890', '+431234567890'),
+      ('33', '0142345678', '+33142345678'),
+      ('44', '02079460000', '+442079460000'),
+      ('31', '0201234567', '+31201234567'),
+    ];
+
+    for (final (prefix, national, expected) in alreadyCanonical) {
+      testWidgets('keeps +$prefix $national unchanged', (tester) async {
+        final harness = await _pumpPhoneField(tester);
+
+        await tester.enterText(_prefixField(), prefix);
+        final isValid = await _enterAndValidate(tester, harness, national);
+
+        expect(harness.controller.value, expected);
+        expect(isValid, isTrue);
+      });
+    }
+
+    for (final (prefix, national, expected) in typedWithTrunkZero) {
+      testWidgets('stores +$prefix $national as $expected', (tester) async {
+        final harness = await _pumpPhoneField(tester);
+
+        await tester.enterText(_prefixField(), prefix);
+        final isValid = await _enterAndValidate(tester, harness, national);
+
+        expect(harness.controller.value, expected);
+        expect(isValid, isTrue);
+      });
+    }
+  });
 }
