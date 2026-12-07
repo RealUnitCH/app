@@ -130,37 +130,39 @@ void main() {
     );
 
     test('code reads the configuration only through feature_config.dart', () {
-      final environmentImport = RegExp(r'features/(dev|stg|prd)_features\.dart');
+      final environmentFile = RegExp(r'\b(dev|stg|prd)_features\.dart\b');
+      final environmentAccess = RegExp(r'\bfeatureEnabledIn\b');
       for (final file in _libDartFiles()) {
         final path = _normalized(file.path);
-        if (path == _configPath || _environmentFiles.contains(path)) continue;
+        if (path == _configPath) continue;
         final source = file.readAsStringSync();
 
         expect(
-          environmentImport.hasMatch(source),
+          environmentFile.hasMatch(source),
           isFalse,
-          reason: '$path imports an environment file; use isFeatureEnabled',
+          reason: '$path names an environment file; use isFeatureEnabled',
         );
         expect(
-          source.contains('featureEnabledIn('),
+          environmentAccess.hasMatch(source),
           isFalse,
-          reason: '$path calls featureEnabledIn; use isFeatureEnabled',
+          reason: '$path names featureEnabledIn; use isFeatureEnabled',
         );
       }
     });
 
-    test('no code calls isFeatureEnabled while no build passes FEATURE_ENV', () {
-      // isFeatureEnabled throws in a build without FEATURE_ENV, which today is
-      // every build. The pull request that passes FEATURE_ENV in every build
-      // removes this test.
+    test('no code uses the build environment while no build passes FEATURE_ENV', () {
+      // isFeatureEnabled and buildFeatureEnvironment throw in a build without
+      // FEATURE_ENV, which today is every build. The pull request that passes
+      // FEATURE_ENV in every build removes this test.
+      final buildAccess = RegExp(r'\b(isFeatureEnabled|buildFeatureEnvironment)\b');
       for (final file in _libDartFiles()) {
         final path = _normalized(file.path);
         if (path == _configPath) continue;
 
         expect(
-          file.readAsStringSync().contains('isFeatureEnabled('),
+          buildAccess.hasMatch(file.readAsStringSync()),
           isFalse,
-          reason: '$path calls isFeatureEnabled before any build passes FEATURE_ENV',
+          reason: '$path uses the build environment before any build passes FEATURE_ENV',
         );
       }
     });

@@ -13,7 +13,7 @@ A Flutter wallet for Real Unit investors. Multi-chain, BitBox-ready, KYC-aware.
 | Branch | Role | Receives changes from | Deploys to |
 | --- | --- | --- | --- |
 | `develop` | Integration branch and test environment | Feature pull requests (an AI agent merges its own pull request once every condition of *Merge authority* in `CONTRIBUTING.md` is met on its final head) | Every push creates the next patch tag (`auto-tag.yaml`), and `release.yaml` ships that build to TestFlight + Play Internal |
-| `staging` | Release candidate | Release PR `develop → staging`, opened by `auto-staging-pr.yaml`, merged by an AI agent once every condition of *Merge authority* in `CONTRIBUTING.md` is met, otherwise by a person | No deployment of its own |
+| `staging` | Release candidate | Release PR `develop → staging`, opened by `auto-staging-pr.yaml`, merged by an AI agent once every condition of *Merge authority* in `CONTRIBUTING.md` is met, or by a person | No deployment of its own |
 | `main` | Production | Release PR `staging → main`, opened by `auto-release-pr.yaml`, merged by a person | Store listing sync (`store-metadata.yaml`) and the handbook at handbook.realunit.app (`handbook-deploy.yaml`, paused today); production promotion of a build stays manual in the store backends |
 
 Release path: `feature/* → develop → staging → main`. Details in [`CONTRIBUTING.md`](CONTRIBUTING.md#branch-flow).
