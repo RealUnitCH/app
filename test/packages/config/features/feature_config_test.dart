@@ -56,12 +56,26 @@ void main() {
       }
     });
 
-    test('no environment file has a wildcard case that hides a missing feature', () {
+    test('every environment file names each feature in a case of its own', () {
+      final caseLine = RegExp(
+        r'^  AppFeature\.(\w+) => FeatureSetting\.(enabled|disabled|runtime),$',
+      );
+      final expected = AppFeature.values.map((feature) => feature.name).toList()..sort();
+
       for (final path in _environmentFiles) {
         final source = File(path).readAsStringSync();
+        final body = RegExp(
+          r'=> switch \(feature\) \{\n(.*?)\n\};',
+          dotAll: true,
+        ).allMatches(source).toList();
 
-        expect(source, isNot(matches(RegExp(r'(^|[\s,{(])_\s*(=>|when\b)'))), reason: path);
-        expect(source, isNot(matches(RegExp(r'\bdefault\s*:'))), reason: path);
+        expect(body, hasLength(1), reason: '$path has exactly one switch over the features');
+        final lines = body.single.group(1)!.split('\n');
+        for (final line in lines) {
+          expect(line, matches(caseLine), reason: '$path: "$line" is not a case of one feature');
+        }
+        final named = lines.map((line) => caseLine.firstMatch(line)!.group(1)!).toList()..sort();
+        expect(named, expected, reason: path);
       }
     });
 
