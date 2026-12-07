@@ -867,11 +867,12 @@ void main() {
         expect(stored.last, isA<SoftwareViewWallet>());
       });
 
-      // Pre-load guard: the app-lifecycle `hidden` hook fires the first time
-      // the user backgrounds the app, which can happen during onboarding
-      // before HomeBloc has populated AppStore.wallet. The early-return on
-      // !isWalletLoaded keeps the lifecycle caller a one-liner — no try/catch
+      // Pre-load guard: the last hold's release only locks a wallet that is
+      // loaded into AppStore.wallet. With no wallet loaded the early return on
+      // !isWalletLoaded keeps the sign flow's finally free of a try/catch
       // around an "expected" Exception('No Wallet set') from appStore.wallet.
+      // (The background lock goes through forceLockCurrentWallet, which has
+      // its own guard.)
       test('is a no-op when no wallet has been loaded yet', () async {
         when(() => appStore.wallet).thenReturn(SoftwareWallet(9, 'Main', _testMnemonic));
         final hold = await service.ensureCurrentWalletUnlocked();

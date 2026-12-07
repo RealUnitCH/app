@@ -280,11 +280,12 @@ class WalletService {
   }
 
   Future<void> _unlockForHolder() async {
-    // Tracks whether THIS call's unlock landed in [AppStore.wallet]. When
-    // the lock-during-flight invalidates the slot, the write is skipped and
-    // arming the post-unlock timer would just point at a [SoftwareViewWallet]
-    // — `_lockWalletInPlace` would safely no-op via `is! SoftwareWallet`, so
-    // it's dead work, not a correctness bug. Skip the arm in that case.
+    // Tracks whether THIS call's unlock landed in [AppStore.wallet]. When a
+    // lock during the flight (the last hold's release, or a force lock)
+    // invalidates the slot, the write is skipped and arming the post-unlock
+    // timer would just point at a [SoftwareViewWallet] — `_lockWalletInPlace`
+    // would safely no-op via `is! SoftwareWallet`, so it's dead work, not a
+    // correctness bug. Skip the arm in that case.
     var landedInStore = false;
     if (_appStore.wallet is SoftwareViewWallet) {
       // Coalesce overlapping unlocks onto a single in-flight future so we
@@ -292,10 +293,11 @@ class WalletService {
       final inFlight = _unlockInFlight ??= unlockCurrentWallet();
       try {
         final unlocked = await inFlight;
-        // If [lockCurrentWallet] fired while this unlock was in flight, it
-        // invalidates the slot (`_unlockInFlight = null`). Skip the write
-        // so the mnemonic doesn't resurface in [AppStore.wallet] after the
-        // user has already covered the app — closes the `_onHidden` race.
+        // If the wallet was locked while this unlock was in flight (the last
+        // hold's [lockCurrentWallet], or [forceLockCurrentWallet] on
+        // background or delete), the slot was invalidated
+        // (`_unlockInFlight = null`). Skip the write so the mnemonic doesn't
+        // resurface in [AppStore.wallet] after that lock.
         if (identical(_unlockInFlight, inFlight)) {
           _appStore.wallet = unlocked;
           landedInStore = true;
