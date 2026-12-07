@@ -23,24 +23,13 @@ abstract final class WalletConnectAllowlist {
     final value = url?.trim();
     if (value == null || value.isEmpty) return null;
 
-    Uri? uri = Uri.tryParse(value);
-    // Non-https schemes (`http:`, `mailto:`, `javascript:`) must not fall
-    // through to the bare-host prepend (`https://mailto:x@aktionariat.com`
-    // would parse as host `aktionariat.com`).
-    if (uri != null && uri.scheme.isNotEmpty && uri.scheme != 'https') {
-      return null;
-    }
-    if (uri == null || uri.host.isEmpty) {
-      // Bare host only. Scheme-relative (`//host`) and userinfo (`user@host`)
-      // stay fail-closed.
-      if (value.contains('://') || value.startsWith('//') || value.contains('@')) {
-        return null;
-      }
-      uri = Uri.tryParse('https://$value');
-    }
+    // Only an explicit https origin counts. A bare host is what WalletKit
+    // reports for a link-mode request, whose VALID status comes from the
+    // peer's own metadata and not from a Verify attestation.
+    final uri = Uri.tryParse(value);
     if (uri == null ||
-        uri.host.isEmpty ||
         uri.scheme != 'https' ||
+        uri.host.isEmpty ||
         uri.userInfo.isNotEmpty) {
       return null;
     }

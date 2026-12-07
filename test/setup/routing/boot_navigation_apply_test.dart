@@ -1737,6 +1737,31 @@ void main() {
     tearDown(clearPendingWalletConnect);
 
     testWidgets(
+      'a restore after unlock opens the stashed session on top of the restored route',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavRestore('/settings'),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+          ['/dashboard', '/settings', '/walletConnect/session'],
+        );
+        expect(find.text('WC:$pairing'), findsOneWidget);
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
       'dashboard landing with a stashed pairing pushes the session and consumes the stash',
       (tester) async {
         final router = buildRouter();

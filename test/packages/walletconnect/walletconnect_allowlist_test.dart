@@ -56,15 +56,15 @@ void main() {
       expect(WalletConnectAllowlist.isAllowedOrigin('evil@aktionariat.com'), isFalse);
     });
 
-    test('accepts https subdomain and bare host (prepended to https)', () {
+    test('accepts an https subdomain but no bare host', () {
       expect(
         WalletConnectAllowlist.isAllowedOrigin('https://tokeninfo.aktionariat.com'),
         isTrue,
       );
-      expect(
-        WalletConnectAllowlist.isAllowedOrigin('tokeninfo.aktionariat.com'),
-        isTrue,
-      );
+      // A bare host is a link-mode origin without a Verify attestation.
+      expect(WalletConnectAllowlist.isAllowedOrigin('tokeninfo.aktionariat.com'), isFalse);
+      expect(WalletConnectAllowlist.isAllowedOrigin('aktionariat.com'), isFalse);
+      expect(WalletConnectAllowlist.isAllowedOrigin('shares.realunit.ch'), isFalse);
     });
   });
 }

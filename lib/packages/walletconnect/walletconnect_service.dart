@@ -19,7 +19,6 @@ import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
 enum WalletConnectServiceErrorType {
   unsupportedProvider,
   invalidVerification,
-  invalidUri,
   unsupportedMethod,
   sendTransactionUnsupported,
   signingFailed,
@@ -193,8 +192,19 @@ class WalletConnectService {
       _resetting ??= _reset().whenComplete(() => _resetting = null);
 
   Future<void> _reset() async {
+    final hadSession = _sessionLive || _approvedTopics.isNotEmpty;
     _sessionLive = false;
     _approvedTopics.clear();
+    if (hadSession && _errors.hasListener) {
+      // Another session page (for example one a second link opened below
+      // the closing one) still shows this session: tell it the session ended.
+      _errors.add(
+        const WalletConnectServiceError(
+          WalletConnectServiceErrorType.sessionEnded,
+          sessionEndedMessage,
+        ),
+      );
+    }
     // A WalletKit that is still starting must be there before it can be shut
     // down; otherwise it would come up after this reset, connected and
     // untracked. [_initialize] reports its own failure and never throws.
@@ -347,12 +357,20 @@ class WalletConnectService {
           request,
           preview: () => _messagePreview(_messageBytes(request.params)),
         );
-      case 'eth_signTypedData':
       case 'eth_signTypedData_v4':
-        await _promptForSignature(
-          request,
-          preview: () => _typedDataJson(request.params) ?? '',
-        );
+        final jsonData = _signableTypedData(request);
+        if (jsonData == null) {
+          // Nothing the user could confirm can be signed: answer at once.
+          await _engine.rejectRequest(request.requestId);
+          _errors.add(
+            WalletConnectServiceError(
+              WalletConnectServiceErrorType.unsupportedMethod,
+              'WalletConnect method ${request.method} is not supported for this request.',
+            ),
+          );
+          return;
+        }
+        await _promptForSignature(request, preview: () => jsonData);
       case 'eth_signTransaction':
       case 'eth_sendTransaction':
         await _rejectUnsupportedTransaction(request.requestId);
@@ -410,17 +428,12 @@ class WalletConnectService {
               _messageBytes(request.params),
             );
             await _respondSignature(request.requestId, signature);
-          case 'eth_signTypedData':
           case 'eth_signTypedData_v4':
-            final jsonData = _typedDataJson(request.params);
-            if (jsonData == null) {
+            final jsonData = _signableTypedData(request);
+            final chainId = request.chainId;
+            if (jsonData == null || chainId == null) {
               await _engine.rejectRequest(request.requestId);
               throw const FormatException('Invalid EIP-712 typed data.');
-            }
-            final chainId = request.chainId;
-            if (chainId == null || !WalletConnectConfig.chainIds.contains(chainId)) {
-              await _engine.rejectRequest(request.requestId);
-              throw const FormatException('Unsupported WalletConnect chain.');
             }
             String signature;
             try {
@@ -560,6 +573,40 @@ class WalletConnectService {
     } on FormatException {
       return '0x${hex.encode(message)}';
     }
+  }
+
+  /// The typed data of an `eth_signTypedData_v4` request when it can be
+  /// signed: a JSON object on a configured chain whose `domain.chainId`, when
+  /// present, is that same chain. Anything else is rejected before the user
+  /// sees it.
+  String? _signableTypedData(WalletConnectSessionRequest request) {
+    final chainId = request.chainId;
+    if (chainId == null || !WalletConnectConfig.chainIds.contains(chainId)) return null;
+    final json = _typedDataJson(request.params);
+    if (json == null) return null;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(json);
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! Map) return null;
+    final domain = decoded['domain'];
+    if (domain is! Map || decoded['types'] is! Map || decoded['primaryType'] is! String) {
+      return null;
+    }
+    if (domain.containsKey('chainId') && _parseChainId(domain['chainId']) != chainId) {
+      return null;
+    }
+    return json;
+  }
+
+  int? _parseChainId(Object? value) {
+    if (value is int) return value;
+    if (value is! String) return null;
+    final normalized = value.toLowerCase();
+    if (normalized.startsWith('0x')) return int.tryParse(normalized.substring(2), radix: 16);
+    return int.tryParse(normalized);
   }
 
   String? _typedDataJson(dynamic params) {

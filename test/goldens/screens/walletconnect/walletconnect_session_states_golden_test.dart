@@ -60,7 +60,6 @@ void main() {
     const cases = <(WalletConnectServiceErrorType, String)>[
       (WalletConnectServiceErrorType.unsupportedProvider, 'unsupported_provider'),
       (WalletConnectServiceErrorType.invalidVerification, 'invalid_verification'),
-      (WalletConnectServiceErrorType.invalidUri, 'invalid_uri'),
       (WalletConnectServiceErrorType.unsupportedMethod, 'unsupported_method'),
       (WalletConnectServiceErrorType.sendTransactionUnsupported, 'send_transaction_unsupported'),
       (WalletConnectServiceErrorType.signingFailed, 'signing_failed'),
@@ -94,6 +93,22 @@ void main() {
         return wrapForGolden(
           const WalletConnectSessionPage(initialPrompt: _proposal),
         );
+      },
+    );
+
+    goldenTest(
+      'invalid pairing code SnackBar (red)',
+      fileName: 'walletconnect_session_page_invalid_uri',
+      constraints: phoneConstraints,
+      // The page waits with an activity indicator that never settles.
+      pumpBeforeTest: (tester) async {
+        await tester.pump(); // post-frame pair
+        await tester.pump(); // pair throws
+        await tester.pump(const Duration(seconds: 1)); // SnackBar entrance
+      },
+      builder: () {
+        when(() => service.pair(any())).thenThrow(const FormatException('invalid'));
+        return wrapForGolden(const WalletConnectSessionPage(pairingUri: 'not-a-wc-uri'));
       },
     );
 

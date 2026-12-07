@@ -126,6 +126,29 @@ void main() {
     verify(() => service.reset()).called(1);
   });
 
+  testWidgets('a newer prompt answers the one it replaces', (tester) async {
+    when(() => service.rejectPrompt(any())).thenAnswer((_) async {});
+    await openPage(tester, const WalletConnectSessionPage(initialPrompt: _proposal));
+
+    prompts.add(_signRequest);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign message'), findsOne);
+    verify(() => service.rejectPrompt(_proposal)).called(1);
+    verifyNever(() => service.rejectPrompt(_signRequest));
+  });
+
+  testWidgets('a reject the relay does not take still closes the page', (tester) async {
+    when(() => service.rejectPrompt(any())).thenAnswer((_) async => throw StateError('relay down'));
+    await openPage(tester, const WalletConnectSessionPage(initialPrompt: _signRequest));
+
+    await tester.tap(find.byType(OutlinedButton));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(WalletConnectSessionPage), findsNothing);
+  });
+
   testWidgets('a page opened without a pairing closes itself', (tester) async {
     await openPage(tester, const WalletConnectSessionPage());
 

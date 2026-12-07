@@ -48,7 +48,13 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     _connectedOrigin = widget.initialConnectedOrigin;
     _prompts = _service.prompts.listen((prompt) {
       if (!mounted) return;
+      final replaced = _prompt;
       setState(() => _prompt = prompt);
+      // Only one prompt is shown: answer the one it replaces instead of
+      // leaving it to expire on the dApp side.
+      if (replaced != null && !identical(replaced, prompt)) {
+        unawaited(_service.rejectPrompt(replaced).catchError((Object _) {}));
+      }
     });
     _errors = _service.errors.listen((error) {
       if (!mounted) return;
@@ -57,7 +63,6 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
           S.of(context).walletConnectUnsupportedProvider,
         WalletConnectServiceErrorType.invalidVerification =>
           S.of(context).walletConnectInvalidVerification,
-        WalletConnectServiceErrorType.invalidUri => S.of(context).walletConnectInvalidUri,
         WalletConnectServiceErrorType.unsupportedMethod =>
           S.of(context).walletConnectUnsupportedMethod,
         WalletConnectServiceErrorType.sendTransactionUnsupported =>
@@ -153,6 +158,12 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     setState(() => _busy = true);
     try {
       await _service.rejectPrompt(prompt);
+      if (mounted && identical(_prompt, prompt)) {
+        unawaited(Navigator.of(context).maybePop());
+      }
+    } catch (_) {
+      // The relay did not take the answer; the page closes either way and
+      // the dApp's request expires.
       if (mounted && identical(_prompt, prompt)) {
         unawaited(Navigator.of(context).maybePop());
       }

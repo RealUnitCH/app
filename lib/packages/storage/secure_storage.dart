@@ -60,6 +60,10 @@ class SecureStorage {
   const SecureStorage()
     : _secureStorage = const FlutterSecureStorage(aOptions: _androidOptions);
 
+  /// The plugin instance, so a test can pin the options production uses.
+  @visibleForTesting
+  FlutterSecureStorage get pluginForTesting => _secureStorage;
+
   /// Test-only constructor that injects a [FlutterSecureStorage] (typically a
   /// mock or the platform-interface-backed `TestFlutterSecureStoragePlatform`).
   /// Lets unit tests exercise every instance method without booting a real

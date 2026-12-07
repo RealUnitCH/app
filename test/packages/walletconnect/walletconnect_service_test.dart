@@ -127,6 +127,9 @@ Future<void> _connect(WalletConnectService service, _FakeEngine engine) async {
   engine.approvedSessions.clear();
 }
 
+/// A signable EIP-712 payload without a domain chain.
+const _typedData = '{"domain":{"name":"Test"},"types":{"EIP712Domain":[]},"primaryType":"EIP712Domain","message":{}}';
+
 void main() {
   const address = '0x1111111111111111111111111111111111111111';
   const pairing =
@@ -706,7 +709,7 @@ void main() {
         method: 'eth_signTypedData_v4',
         params: [
           address,
-          '{"domain":{}}',
+          _typedData,
         ],
         originUrl: 'https://app.frankencoin.com',
         verifyStatus: WalletConnectVerifyStatus.valid,
@@ -719,41 +722,22 @@ void main() {
     expect(typedEngine.approvedRequests[35], startsWith('typed:1:'));
   });
 
-  test('eth_signTypedData_v4 without a configured chain is rejected', () async {
-    final typedEngine = _FakeEngine();
-    final typedService = WalletConnectService.forTesting(
-      engine: typedEngine,
-      address: address,
-      signMessage: (message) async => 'sig:${utf8.decode(message)}',
-      signTypedData: (chainId, json) async => 'typed:$chainId:$json',
-    );
-    final typedPrompts = <WalletConnectUserPrompt>[];
-    typedService.prompts.listen(typedPrompts.add);
-    await typedService.ensureInitialized();
-    await _connect(typedService, typedEngine);
-    typedPrompts.clear();
-
-    typedEngine.emit(
+  test('eth_signTypedData_v4 without a configured chain is rejected without a prompt', () async {
+    engine.emit(
       const WalletConnectSessionRequest(
         requestId: 37,
         topic: 'topic',
         method: 'eth_signTypedData_v4',
-        params: [
-          address,
-          '{"domain":{}}',
-        ],
+        params: [address, _typedData],
         originUrl: 'https://app.frankencoin.com',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(typedPrompts, hasLength(1));
-    await expectLater(
-      typedService.approvePrompt(typedPrompts.first),
-      throwsA(isA<FormatException>()),
-    );
-    expect(typedEngine.rejectedRequests, contains(37));
-    expect(typedEngine.approvedRequests.containsKey(37), isFalse);
+
+    expect(prompts, isEmpty);
+    expect(engine.rejectedRequests, [37]);
+    expect(errors.single.type, WalletConnectServiceErrorType.unsupportedMethod);
   });
 
   test('approvePrompt then rejectPrompt on a proposal', () async {
@@ -867,7 +851,7 @@ void main() {
         method: 'eth_signTypedData_v4',
         params: [
           address,
-          '{"domain":{}}',
+          _typedData,
         ],
         originUrl: 'https://app.frankencoin.com',
         verifyStatus: WalletConnectVerifyStatus.valid,
@@ -879,25 +863,87 @@ void main() {
     expect(debugEngine.rejectedRequests, [51]);
   });
 
-  test('approving typed data without a JSON payload is rejected', () async {
+  test('typed data that cannot be signed is rejected without a prompt', () async {
+    final unsignable = <String, Object>{
+      'no JSON payload': [address],
+      'a v1 array payload': [
+        [
+          {'type': 'string', 'name': 'm', 'value': 'hi'},
+        ],
+        address,
+      ],
+      'malformed JSON': [address, '{"domain":'],
+      'no types': [address, '{"domain":{"chainId":1},"primaryType":"M","message":{}}'],
+      'no primaryType': [address, '{"domain":{"chainId":1},"types":{},"message":{}}'],
+      'no domain': [address, '{"types":{},"primaryType":"M","message":{}}'],
+      'a domain of another chain': [address, '{"domain":{"chainId":137},"types":{},"primaryType":"M","message":{}}'],
+      'a domain chain as hex of another chain': [
+        address,
+        '{"domain":{"chainId":"0x89"},"types":{},"primaryType":"M","message":{}}',
+      ],
+      'an unreadable domain chain': [address, '{"domain":{"chainId":true},"types":{},"primaryType":"M","message":{}}'],
+    };
+    var id = 600;
+    for (final entry in unsignable.entries) {
+      id += 1;
+      engine.emit(
+        WalletConnectSessionRequest(
+          requestId: id,
+          topic: 'topic',
+          method: 'eth_signTypedData_v4',
+          params: entry.value,
+          originUrl: 'https://app.frankencoin.com',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 1,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(prompts, isEmpty, reason: entry.key);
+      expect(engine.rejectedRequests.last, id, reason: entry.key);
+    }
+  });
+
+  test('typed data whose domain names the request chain is offered for signing', () async {
+    for (final (id, chain) in [(701, '1'), (702, '"0x1"'), (703, '"1"')]) {
+      engine.emit(
+        WalletConnectSessionRequest(
+          requestId: id,
+          topic: 'topic',
+          method: 'eth_signTypedData_v4',
+          params: [
+            address,
+            '{"domain":{"chainId":$chain},"types":{},"primaryType":"M","message":{}}',
+          ],
+          originUrl: 'https://app.frankencoin.com',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 1,
+        ),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(prompts, hasLength(3));
+    expect(engine.rejectedRequests, isEmpty);
+  });
+
+  test('the old eth_signTypedData method is not offered and is rejected', () async {
+    expect(WalletConnectConfig.methods, isNot(contains('eth_signTypedData')));
+
     engine.emit(
       const WalletConnectSessionRequest(
-        requestId: 52,
+        requestId: 704,
         topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: [address],
+        method: 'eth_signTypedData',
+        params: [address, _typedData],
         originUrl: 'https://app.frankencoin.com',
         verifyStatus: WalletConnectVerifyStatus.valid,
         chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(prompts, hasLength(1));
-    await expectLater(
-      service.approvePrompt(prompts.first),
-      throwsA(isA<FormatException>()),
-    );
-    expect(engine.rejectedRequests, contains(52));
+
+    expect(prompts, isEmpty);
+    expect(engine.rejectedRequests, [704]);
   });
 
   test('rejectPrompt rejects a sign request', () async {
@@ -1019,7 +1065,7 @@ void main() {
         method: 'eth_signTypedData_v4',
         params: [
           address,
-          '{"domain":{}}',
+          _typedData,
         ],
         originUrl: 'https://app.frankencoin.com',
         verifyStatus: WalletConnectVerifyStatus.valid,
@@ -1056,7 +1102,7 @@ void main() {
         method: 'eth_signTypedData_v4',
         params: [
           address,
-          '{"domain":{}}',
+          _typedData,
         ],
         originUrl: 'https://app.frankencoin.com',
         verifyStatus: WalletConnectVerifyStatus.valid,
@@ -1191,7 +1237,7 @@ void main() {
           requestId: 501,
           topic: 'topic',
           method: 'eth_signTypedData_v4',
-          params: [address, '{"domain":{}}'],
+          params: [address, _typedData],
           originUrl: 'https://app.frankencoin.com',
           verifyStatus: WalletConnectVerifyStatus.valid,
           chainId: 1,
@@ -1395,6 +1441,21 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 10));
 
     expect(errors.map((e) => e.type), [WalletConnectServiceErrorType.sessionEnded]);
+  });
+
+  test('a reset tells a page that still listens that its session ended', () async {
+    await service.reset();
+
+    expect(errors.map((e) => e.type), [WalletConnectServiceErrorType.sessionEnded]);
+  });
+
+  test('a reset without a session reports nothing', () async {
+    await service.reset();
+    errors.clear();
+
+    await service.reset();
+
+    expect(errors, isEmpty);
   });
 
   test('a reset that leaves sessions behind is repeated by the next reset', () async {

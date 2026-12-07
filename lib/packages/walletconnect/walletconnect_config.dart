@@ -10,7 +10,6 @@ abstract final class WalletConnectConfig {
   static const chainIds = [1, 10, 137];
   static const methods = <String>[
     'personal_sign',
-    'eth_signTypedData',
     'eth_signTypedData_v4',
     'wallet_switchEthereumChain',
     'eth_chainId',
