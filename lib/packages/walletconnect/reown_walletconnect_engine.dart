@@ -59,8 +59,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     // WalletKit stores the new session, and accepts its requests, before
     // approveSession returns; report it at that moment.
     walletKit.onSessionConnect.subscribe((event) {
-      final session = event?.session;
-      if (session == null) return;
+      final session = event.session;
       final approving = _approvingPairingTopic;
       if (approving == null || session.pairingTopic != approving) return;
       _events.add(WalletConnectSessionConnected(topic: session.topic));
