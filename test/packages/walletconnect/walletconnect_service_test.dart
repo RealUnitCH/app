@@ -32,9 +32,18 @@ class _FakeEngine implements WalletConnectEngine {
 
   @override
   Future<void> init({required String address, required List<int> chainIds}) async {
+    final hold = initHold;
+    if (hold != null) await hold.future;
     final error = initError;
     if (error != null) throw error;
+    log.add('init');
   }
+
+  /// Keeps [init] pending until completed.
+  Completer<void>? initHold;
+
+  /// Order of finished init and started reset calls.
+  final log = <String>[];
 
   @override
   Future<void> pair(String uri) async {
@@ -89,6 +98,7 @@ class _FakeEngine implements WalletConnectEngine {
   @override
   Future<bool> reset() async {
     resetCalls += 1;
+    log.add('reset');
     final hold = resetHold;
     if (hold != null) await hold.future;
     return resetClean;
@@ -1320,6 +1330,36 @@ void main() {
 
     expect(engine.resetCalls, 1);
     expect(engine.pairCalls, 2);
+  });
+
+  test('a reset during the start waits for it and then shuts the started engine down', () async {
+    final slowEngine = _FakeEngine()..initHold = Completer<void>();
+    final slow = WalletConnectService.forTesting(
+      engine: slowEngine,
+      address: address,
+      signMessage: (message) async => 'sig',
+    );
+
+    final pairing1 = slow.pair(pairing);
+    final pairFailed = expectLater(pairing1, throwsA(isA<StateError>()));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final resetting = slow.reset();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(slowEngine.log, isEmpty, reason: 'the reset must wait for the start');
+
+    slowEngine.initHold!.complete();
+    await resetting;
+    await pairFailed;
+
+    expect(slowEngine.log, ['init', 'reset']);
+    expect(slowEngine.pairCalls, 0);
+
+    // The service is back at its start: a new pairing starts and a later
+    // reset disconnects again.
+    slowEngine.initHold = null;
+    await slow.pair(pairing);
+    await slow.reset();
+    expect(slowEngine.log, ['init', 'reset', 'init', 'reset']);
   });
 
   test('two resets at the same time run the engine reset once', () async {

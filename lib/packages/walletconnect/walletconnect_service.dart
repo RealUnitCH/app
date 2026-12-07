@@ -194,9 +194,14 @@ class WalletConnectService {
 
   Future<void> _reset() async {
     _sessionLive = false;
+    _approvedTopics.clear();
+    // A WalletKit that is still starting must be there before it can be shut
+    // down; otherwise it would come up after this reset, connected and
+    // untracked. [_initialize] reports its own failure and never throws.
+    final starting = _initialization;
+    if (starting != null) await starting;
     _initialized = false;
     _initialization = null;
-    _approvedTopics.clear();
     if (!_used) return;
     // The marker stays set until WalletKit holds no session and no pairing
     // any more (a disconnect needs the relay), so a later reset tries again.
@@ -226,7 +231,10 @@ class WalletConnectService {
       throw const FormatException(invalidUriMessage);
     }
     await ensureInitialized();
-    if (!_initialized) throw StateError('WalletConnect is not initialized.');
+    // A reset that began while WalletKit was starting is about to drop it.
+    if (!_initialized || _resetting != null) {
+      throw StateError('WalletConnect is not initialized.');
+    }
     await _engine.pair(pairingUri);
     if (!_initialized) return;
     _sessionLive = true;
