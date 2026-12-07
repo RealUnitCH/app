@@ -794,6 +794,23 @@ void main() {
     expect(filterPayLocationPins(pins, 'Basel'), isEmpty);
   });
 
+  test('does not find a shop by address parts its list row does not show', () {
+    const postalCodeOnly = PayLocationPin(
+      name: 'SPAR',
+      category: null,
+      lat: 47,
+      lon: 8,
+      houseNumber: '12',
+      postalCode: '8001',
+    );
+
+    expect(payLocationHasStructuredAddress(postalCodeOnly), isFalse);
+    expect(payLocationListAddress(postalCodeOnly), '');
+    expect(filterPayLocationPins(const [postalCodeOnly], '8001'), isEmpty);
+    expect(filterPayLocationPins(const [postalCodeOnly], '12'), isEmpty);
+    expect(filterPayLocationPins(const [postalCodeOnly], 'spar'), [postalCodeOnly]);
+  });
+
   test('sorts shops with a structured address by city, name, street, and house number', () {
     PayLocationPin shop(
       String name,

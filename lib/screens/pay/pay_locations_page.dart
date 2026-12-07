@@ -456,7 +456,7 @@ class _PayLocationsPageState extends State<PayLocationsPage> {
       itemBuilder: (context, index) {
         final pin = visible[index];
         final label = payLocationLabel(pin.name);
-        final hasStructuredAddress = pin.street.isNotEmpty || pin.city.isNotEmpty;
+        final hasStructuredAddress = payLocationHasStructuredAddress(pin);
         final structuredAddress = payLocationListAddress(pin);
         final selected = _selectedPin != null && samePayLocationPin(pin, _selectedPin!);
         return Material(

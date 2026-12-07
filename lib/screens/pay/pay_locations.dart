@@ -665,8 +665,17 @@ List<PayLocationPin> filterPayLocationPins(List<PayLocationPin> pins, String que
   ];
 }
 
+/// A list row shows the structured address only with a street or a city.
+bool payLocationHasStructuredAddress(PayLocationPin pin) {
+  return pin.street.isNotEmpty || pin.city.isNotEmpty;
+}
+
 /// One-line address of a list row: `street houseNumber, postalCode city`.
+/// Empty for a shop without a street and without a city.
 String payLocationListAddress(PayLocationPin pin) {
+  if (!payLocationHasStructuredAddress(pin)) {
+    return '';
+  }
   return _joinNonEmpty([
     _joinNonEmpty([pin.street, pin.houseNumber], ' '),
     _joinNonEmpty([pin.postalCode, pin.city], ' '),
@@ -740,7 +749,7 @@ class _PayLocationSortKey {
 
   factory _PayLocationSortKey.of(PayLocationPin pin) {
     final label = payLocationLabel(pin.name);
-    final structured = pin.street.isNotEmpty || pin.city.isNotEmpty;
+    final structured = payLocationHasStructuredAddress(pin);
     return _PayLocationSortKey(
       town: pin.city.isNotEmpty ? pin.city : label.town,
       place: structured ? pin.name : label.place,
