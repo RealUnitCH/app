@@ -34,10 +34,12 @@ Code: `lib/packages/security/seed_key_service.dart`, `SeedKeyStore.kt` / `SeedKe
 - **Delete / wipe.** Every copy (unbound, bound, staged, biometric) and both hardware keys are
   removed.
 - **Device backup restored on another device.** The device key does not move with a backup, so
-  the restored binding does not open there. The PIN is still accepted and the wallet address is
-  shown, but signing is refused until the wallet is restored with its recovery phrase
-  ("Forgot PIN", then restore). Before the update the restored unbound key opened the seed
-  directly.
+  the restored binding does not open there (`SeedKeyUnavailableException`). After the correct
+  PIN the lock screen shows the existing "PIN cannot be verified" state: the number pad is
+  blocked and the text points to "Forgot PIN?" and the restore with the recovery phrase. The
+  wallet is not opened. A device key that is only unusable for a moment (any other failure)
+  does not lead there: the wallet opens and the next unlock tries again. Before the update the
+  restored unbound key opened the seed directly.
 
 ## What this protects against, and the remaining limit
 

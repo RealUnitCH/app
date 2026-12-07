@@ -78,8 +78,19 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
       switch (result) {
         case PinVerificationResult.correct:
           await _resetLockoutBestEffort();
-          await _releaseSeedKey(pin);
+          final keyReleasable = await _releaseSeedKey(pin);
           if (isClosed || state is VerifyPinSuccess) return;
+          if (!keyReleasable) {
+            // The PIN is right, but the seed key cannot be opened on this
+            // device (e.g. a backup restored on another device). Opening the
+            // wallet would only fail later at signing; steer to the reset and
+            // restore with the recovery phrase, like an unverifiable PIN.
+            _safeEmit(VerifyPinUnverifiable(
+              failedAttempts: previousAttempts,
+              biometricStatus: biometricStatus,
+            ));
+            return;
+          }
           _safeEmit(VerifyPinSuccess(biometricStatus: biometricStatus));
         case PinVerificationResult.notVerifiable:
           // No stored hash/salt: no input could ever match. Steer to recovery
@@ -215,17 +226,22 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
   }
 
   /// Releases the seed key for the session after a correct PIN (and completes a
-  /// pending migration of the key). The PIN itself was correct, so a failure
-  /// here does not block the unlock: the wallet opens, and a later signing
-  /// attempt reports the locked key instead.
-  Future<void> _releaseSeedKey(String pin) async {
+  /// pending migration of the key). Returns false only when the key can never
+  /// be opened on this device ([SeedKeyUnavailableException]). Any other
+  /// failure does not block the unlock: the PIN was correct, the wallet opens
+  /// and the next unlock tries again.
+  Future<bool> _releaseSeedKey(String pin) async {
     final seedKeys = _seedKeys;
-    if (seedKeys == null) return;
+    if (seedKeys == null) return true;
     try {
       await seedKeys.unlockWithPin(pin);
+    } on SeedKeyUnavailableException catch (e) {
+      developer.log('Seed key cannot be opened on this device: $e', name: 'VerifyPinCubit');
+      return false;
     } catch (e) {
       developer.log('Seed key not released after a correct PIN: $e', name: 'VerifyPinCubit');
     }
+    return true;
   }
 
   /// Clears the failed-attempt / lockout counters after a successful auth.

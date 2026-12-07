@@ -574,16 +574,43 @@ void main() {
     expect(store[_boundKey], startsWith('v1:'));
   });
 
-  test('a binding does not open while the device key fails', () async {
+  test('a device key that is unusable for now reports its failure, not a lost key', () async {
     final service = build();
     await service.keyForNewSeed();
     await service.setPin('123456', () async {});
     hardware.deviceFailure = const SeedKeyHardwareException(SeedKeyHardwareFailure.unavailable);
 
     final next = build();
-    await expectLater(next.unlockWithPin('123456'), throwsA(isA<SeedKeyUnavailableException>()));
+    await expectLater(
+      next.unlockWithPin('123456'),
+      throwsA(
+        isA<SeedKeyHardwareException>().having(
+          (e) => e.failure,
+          'failure',
+          SeedKeyHardwareFailure.unavailable,
+        ),
+      ),
+    );
     expect(next.isReleased, isFalse);
     expect(hardware.calls.last, 'deviceUnwrap');
+
+    hardware.deviceFailure = null;
+    await next.unlockWithPin('123456');
+    expect(next.isReleased, isTrue);
+  });
+
+  test('a missing device key (backup restored on another device) is a lost key', () async {
+    final service = build();
+    await service.keyForNewSeed();
+    await service.setPin('123456', () async {});
+    hardware.deviceFailure = const SeedKeyHardwareException(
+      SeedKeyHardwareFailure.keyUnavailable,
+      'device key missing',
+    );
+
+    final next = build();
+    await expectLater(next.unlockWithPin('123456'), throwsA(isA<SeedKeyUnavailableException>()));
+    expect(next.isReleased, isFalse);
   });
 
   test('a PIN key of an invalid length does not open the binding', () async {

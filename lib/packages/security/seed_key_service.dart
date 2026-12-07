@@ -22,7 +22,10 @@ class SeedKeyLockedException implements Exception {
 }
 
 /// A stored binding exists, but neither it nor an unbound copy yields the seed
-/// key for the entered PIN.
+/// key for the entered PIN, and retrying will not change that: the device key
+/// is missing (for example after a device backup was restored on another
+/// device) or does not open the stored data. Only a restore from the recovery
+/// phrase gets the wallet back.
 class SeedKeyUnavailableException implements Exception {
   const SeedKeyUnavailableException(this.reason);
 
@@ -146,6 +149,11 @@ class SeedKeyService {
 
   /// Releases the seed key after a correct [pin] and completes an interrupted
   /// PIN change or a pending migration.
+  ///
+  /// Throws [SeedKeyUnavailableException] when the stored binding cannot be
+  /// opened on this device and no unbound key is left, and the
+  /// [SeedKeyHardwareException] of the device key when it is only unusable
+  /// right now (a later unlock may succeed).
   Future<void> unlockWithPin(String pin) async {
     if (!_hardware.isSupported) {
       final unbound = await _storage.readMnemonicKey();
@@ -156,10 +164,15 @@ class SeedKeyService {
     final staged = await _storage.readBoundMnemonicKey(staged: true);
     final unbound = await _storage.readMnemonicKey();
 
+    SeedKeyHardwareException? transientFailure;
+    void noteFailure(SeedKeyHardwareException e) {
+      if (!_isPermanent(e.failure)) transientFailure ??= e;
+    }
+
     Uint8List? key;
-    if (bound != null) key = await _tryUnwrap(bound, pin);
+    if (bound != null) key = await _tryUnwrap(bound, pin, onHardwareFailure: noteFailure);
     if (key == null && staged != null) {
-      key = await _tryUnwrap(staged, pin);
+      key = await _tryUnwrap(staged, pin, onHardwareFailure: noteFailure);
       // An interrupted PIN change: the credential already holds the new PIN.
       if (key != null) await _storage.writeBoundMnemonicKey(staged);
     }
@@ -170,7 +183,9 @@ class SeedKeyService {
     if (key == null) {
       if (unbound == null) {
         if (bound == null && staged == null) return; // no software seed
-        throw const SeedKeyUnavailableException('the stored binding does not open with this PIN');
+        final transient = transientFailure;
+        if (transient != null) throw transient;
+        throw const SeedKeyUnavailableException('the stored binding does not open on this device');
       }
       // Migration of an unbound key (or repair of a binding that no longer
       // opens while the unbound key still exists). If the device key is not
@@ -275,8 +290,18 @@ class SeedKeyService {
     return '$_version:${bytesToHex(salt)}:$_iterations:${base64.encode(wrapped)}';
   }
 
+  /// A missing device key or data it does not open stays that way; any other
+  /// failure of the device key may pass.
+  static bool _isPermanent(SeedKeyHardwareFailure failure) =>
+      failure == SeedKeyHardwareFailure.keyUnavailable || failure == SeedKeyHardwareFailure.crypto;
+
   /// The seed key from a stored binding, or null when it does not open.
-  Future<Uint8List?> _tryUnwrap(String record, String pin) async {
+  /// [onHardwareFailure] receives a failure of the device key.
+  Future<Uint8List?> _tryUnwrap(
+    String record,
+    String pin, {
+    void Function(SeedKeyHardwareException e)? onHardwareFailure,
+  }) async {
     final parts = record.split(':');
     if (parts.length != 4 || parts[0] != _version) return null;
     final iterations = int.tryParse(parts[2]);
@@ -288,6 +313,7 @@ class SeedKeyService {
       return decryptWithKey(pinKey, inner);
     } on SeedKeyHardwareException catch (e) {
       developer.log('Device key did not unwrap the seed key: $e', name: 'SeedKeyService');
+      onHardwareFailure?.call(e);
       return null;
     } on InvalidCipherTextException {
       return null;

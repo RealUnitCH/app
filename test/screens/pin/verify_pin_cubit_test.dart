@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
 import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_auth_outcome.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
@@ -156,18 +157,46 @@ void main() {
         await cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
       });
 
-      test('correct pin still unlocks when the seed key cannot be released', () async {
+      test('correct pin still unlocks when the device key is unusable for now', () async {
         when(() => secureStorage.verifyPin(any()))
             .thenAnswer((_) async => PinVerificationResult.correct);
         final seedKeys = _MockSeedKeyService();
-        when(() => seedKeys.unlockWithPin(any()))
-            .thenThrow(const SeedKeyUnavailableException('test'));
+        when(() => seedKeys.unlockWithPin(any())).thenThrow(
+          const SeedKeyHardwareException(SeedKeyHardwareFailure.unavailable),
+        );
         final cubit = VerifyPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
         final success = cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
 
         addPin(cubit, '123456');
         await success.timeout(const Duration(seconds: 30));
       });
+
+      test(
+        'correct pin whose seed key cannot be opened on this device steers to recovery',
+        () async {
+          when(() => secureStorage.verifyPin(any()))
+              .thenAnswer((_) async => PinVerificationResult.correct);
+          final seedKeys = _MockSeedKeyService();
+          when(() => seedKeys.unlockWithPin(any()))
+              .thenThrow(const SeedKeyUnavailableException('test'));
+          final cubit = VerifyPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+          final states = <VerifyPinState>[];
+          final sub = cubit.stream.listen(states.add);
+          final unverifiable = cubit.stream.firstWhere((s) => s is VerifyPinUnverifiable);
+
+          addPin(cubit, '123456');
+          await unverifiable.timeout(const Duration(seconds: 30));
+          await pumpEventQueue();
+          await sub.cancel();
+
+          expect(cubit.state, isA<VerifyPinUnverifiable>());
+          expect(states.whereType<VerifyPinSuccess>(), isEmpty);
+          // The pad is blocked like for any unverifiable PIN; no attempt counted.
+          cubit.addDigit(1);
+          expect(cubit.state.pin, isEmpty);
+          verifyNever(() => secureStorage.setPinFailedAttempts(any()));
+        },
+      );
 
       test('a wrong pin does not touch the seed key', () async {
         when(() => secureStorage.verifyPin(any()))
