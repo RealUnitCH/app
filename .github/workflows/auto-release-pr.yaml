@@ -1,8 +1,12 @@
 name: Auto Release PR
 
+# Second release step: every push to `staging` makes sure one release pull
+# request `staging → main` is open. A person merges it. `main` is
+# production.
+
 on:
   push:
-    branches: [develop]
+    branches: [staging]
   workflow_dispatch:
 
 permissions:
@@ -31,9 +35,9 @@ jobs:
         id: check-pr
         run: |
           set -euo pipefail
-          PR_COUNT=$(gh pr list --base main --head develop --state open --json number --jq 'length')
+          PR_COUNT=$(gh pr list --base main --head staging --state open --json number --jq 'length')
           echo "pr_exists=$([[ $PR_COUNT -gt 0 ]] && echo 'true' || echo 'false')" >> $GITHUB_OUTPUT
-          echo "::notice::Open PRs from develop to main: $PR_COUNT"
+          echo "::notice::Open PRs from staging to main: $PR_COUNT"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -42,7 +46,7 @@ jobs:
         if: steps.check-pr.outputs.pr_exists == 'false'
         run: |
           set -euo pipefail
-          DIFF_COUNT=$(git rev-list --count origin/main..origin/develop)
+          DIFF_COUNT=$(git rev-list --count origin/main..origin/staging)
           echo "has_changes=$([[ $DIFF_COUNT -gt 0 ]] && echo 'true' || echo 'false')" >> $GITHUB_OUTPUT
           echo "commit_count=$DIFF_COUNT" >> $GITHUB_OUTPUT
           echo "::notice::Commits ahead of main: $DIFF_COUNT"
@@ -57,7 +61,7 @@ jobs:
           printf '%s\n' \
             "## Automatic Release PR" \
             "" \
-            "This PR was automatically created after changes were pushed to develop." \
+            "This PR was automatically created after changes were pushed to staging." \
             "" \
             "**Commits:** ${COMMIT_COUNT} new commit(s)" \
             "" \
@@ -69,6 +73,6 @@ jobs:
 
           gh pr create \
             --base main \
-            --head develop \
-            --title "Release: develop -> main" \
+            --head staging \
+            --title "Release: staging -> main" \
             --body-file /tmp/pr-body.md

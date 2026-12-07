@@ -1,8 +1,8 @@
 {
   "schema": "pr-guard/v1",
   "a38": {
-    "enforce": ["staging"],
-    "exclude": ["develop", "main"],
+    "enforce": ["develop"],
+    "exclude": ["staging", "main"],
     "default": "enforce"
   },
   "one_review_authors": [
@@ -19,8 +19,7 @@
       ".github/workflows/pull-request.yaml",
       ".github/workflows/pr-base.yaml",
       ".github/workflows/handbook-build-check.yaml",
-      ".github/workflows/bitbox-simulator.yml",
-      ".github/workflows/tier3-handbook.yaml"
+      ".github/workflows/bitbox-simulator.yml"
     ]
   },
   "lifecycle": {
@@ -38,7 +37,7 @@
         "Coverage Floor Gate",
         "Visual Regression"
       ],
-      ".github/workflows/pr-base.yaml": ["Develop base guard"]
+      ".github/workflows/pr-base.yaml": ["Release base guard"]
     }
   }
 }
