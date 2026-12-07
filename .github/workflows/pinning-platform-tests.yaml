@@ -47,9 +47,9 @@ env:
 jobs:
   ios:
     name: Pinning on iOS simulator
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == '01a238d1-api-pinning'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       # Boots while Flutter and the dependencies are set up; the test step
@@ -98,7 +98,7 @@ jobs:
       - name: Wait for the simulator
         run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
       - name: Run the pinning test
-        timeout-minutes: 40
+        timeout-minutes: 25
         working-directory: ${{ env.PROBE_DIR }}
         # On a simulator, flutter test can launch the app before it reads the
         # simulator log and then wait forever for the VM service line it
