@@ -16,10 +16,8 @@
 #
 # The workflow_run, issue_comment and schedule triggers of this file and the
 # trusted .github/pr-guard.json take effect from the default branch, develop.
-# A change to them merged into staging takes effect only after the
-# staging -> develop promotion is merged. Until then pull requests into
-# staging run the a38 pr event signal, but only comments, the schedule and a
-# manual dispatch of the definition on develop reach the guard.
+# Pull requests merge into develop first, so a change to them applies as soon
+# as it is merged there.
 
 name: dfx pr guard
 

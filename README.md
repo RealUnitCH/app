@@ -6,6 +6,20 @@ A Flutter wallet for Real Unit investors. Multi-chain, BitBox-ready, KYC-aware.
 
 ## Contributing
 
+### Branch flow
+
+**Open every feature pull request against `develop`.**
+
+| Branch | Role | Receives changes from | Deploys to |
+| --- | --- | --- | --- |
+| `develop` | Integration branch and test environment | Feature pull requests (an AI agent may merge its own pull request once its required reviews passed on the current head and its CI is fully green) | Every push creates the next patch tag (`auto-tag.yaml`), and `release.yaml` ships that build to TestFlight + Play Internal |
+| `staging` | Release candidate | Release PR `develop → staging`, opened by `auto-staging-pr.yaml`, merged by a person | No deployment of its own |
+| `main` | Production | Release PR `staging → main`, opened by `auto-release-pr.yaml`, merged by a person | Store listing sync (`store-metadata.yaml`) and the handbook at handbook.realunit.app (`handbook-deploy.yaml`, paused today); production promotion of a build stays manual in the store backends |
+
+Release path: `feature/* → develop → staging → main`. Details in [`CONTRIBUTING.md`](CONTRIBUTING.md#branch-flow).
+
+### Coverage rule
+
 **New PRs may only merge into `develop` if test coverage is 100% on the activated surface.** Concretely:
 
 - `flutter test --coverage` must report 100% lines / functions / branches on every file in the activated surface (see Coverage scope below). CI will fail the build below threshold.
@@ -164,20 +178,20 @@ Tier 1 specs live under `test/integration/**` and run inside the same `flutter t
 
 | Workflow                     | Trigger                                                       | Action                                                                                  |
 | ---------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `pull-request.yaml`          | Any PR except PRs to `main` · push `develop` · manual         | Runs `flutter analyze` + `flutter test --coverage --exclude-tags golden`, enforces scoped coverage, validates Goldens on the pinned GitHub-hosted `macos-15` image, and uploads diagnostics. Jobs: `Analyze & Test`, `Coverage Floor Gate`, `Visual Regression`, `BitBox quirks audit`. |
-| `staging-ci-fallback.yaml`   | Push `staging` · manual                                       | Routes staging CI without cross-event cancellation: a ready `staging → develop` PR owns canonical CI; otherwise it dispatches `pull-request.yaml` on `staging` as a fail-safe. |
+| `pull-request.yaml`          | Any PR except the release PRs to `staging` and `main` · push `develop` / `staging` · manual | Runs `flutter analyze` + `flutter test --coverage --exclude-tags golden`, enforces scoped coverage, validates Goldens on the pinned GitHub-hosted `macos-15` image, and uploads diagnostics. Jobs: `Analyze & Test`, `Coverage Floor Gate`, `Visual Regression`, `BitBox quirks audit`. |
+| `pr-base.yaml`               | Any PR (opened, edited, synchronize, reopened)                | `Release base guard`: a PR into `staging` must come from this repository's `develop`, a PR into `main` from this repository's `staging`; every other base passes. |
 | `tier3-handbook.yaml`        | Manual only (no pull request or push trigger)                 | Tier-3 navigation/tap-routing smoke: runs every `.maestro/handbook/*.yaml` flow on a fresh `iPhone 17` simulator and uploads diagnostic captures (`build/handbook-captures/`) as a build artifact. Pixel drift on the page renders is owned by `Visual Regression` in `pull-request.yaml`, not this job. |
-| `bitbox-simulator.yml`       | Any PR except PRs to `main` touching `lib/packages/hardware_wallet/**`, `lib/packages/wallet/**`, `lib/screens/hardware_connect_bitbox/**`, their test mirrors, `pubspec.yaml`, or the workflow itself · manual | Runs the BitBox02 firmware simulator with `bitbox-testkit` baselines (Tier 2)           |
+| `bitbox-simulator.yml`       | Any PR except the release PRs to `staging` and `main` touching `lib/packages/hardware_wallet/**`, `lib/packages/wallet/**`, `lib/screens/hardware_connect_bitbox/**`, their test mirrors, `pubspec.yaml`, or the workflow itself · manual | Runs the BitBox02 firmware simulator with `bitbox-testkit` baselines (Tier 2)           |
 | `bitbox-simulator-slash.yml` | `/bitbox-simulator` comment on any PR                         | Same engine as above, on-demand per PR (variants: default / `ref=main`)                 |
 | `a38-pr-event.yml`           | Any PR (opened, reopened, synchronize, edited, ready for review) | Job `event`: a permissionless no-op (`permissions: {}`, no checkout, one `echo` of the PR number and action), the same as `examples/a38-pr-event.yml` in DFXswiss/agent. Its completion starts `a38-guard.yml` through `workflow_run`. GitHub does not run it while the PR has a merge conflict, and holds it for fork PRs of external contributors until approved; the guard's schedule and PR comments cover both cases (see CONTRIBUTING.md § A38). |
-| `a38-guard.yml`              | `workflow_run` of `a38 pr event` · PR comment · schedule · manual | `dfx pr guard`: checks the A38 author report and the PR lifecycle from the base repository. Never checks out or runs PR code. Does not use `pull_request_target`, which GitHub restricts on public repositories. Event runs share one concurrency group per head and stop after 4 minutes, so one waiting plus one running run stay under 10 minutes; the sweep has 45 minutes. The schedule (`17,47 * * * *`, twice an hour) and PR comments reach PRs that send no `a38 pr event` signal. Its triggers and `.github/pr-guard.json` take effect from the default branch `develop`, so changes merged into `staging` apply only after the `staging → develop` promotion. |
-| `auto-staging-pr.yaml`       | Push `staging` · manual                                       | Opens Staging PR `staging` → `develop`                                                  |
-| `auto-release-pr.yaml`       | Push `develop` · manual                                       | Opens Release PR `develop` → `main`                                                     |
+| `a38-guard.yml`              | `workflow_run` of `a38 pr event` · PR comment · schedule · manual | `dfx pr guard`: checks the A38 author report and the PR lifecycle from the base repository. Never checks out or runs PR code. Does not use `pull_request_target`, which GitHub restricts on public repositories. Event runs share one concurrency group per head and stop after 4 minutes, so one waiting plus one running run stay under 10 minutes; the sweep has 45 minutes. The schedule (`17,47 * * * *`, twice an hour) and PR comments reach PRs that send no `a38 pr event` signal. Its triggers and `.github/pr-guard.json` take effect from the default branch `develop`, as soon as a change is merged there. |
+| `auto-staging-pr.yaml`       | Push `develop` · manual                                       | Opens Release PR `develop` → `staging`                                                  |
+| `auto-release-pr.yaml`       | Push `staging` · manual                                       | Opens Release PR `staging` → `main`                                                     |
 | `auto-tag.yaml`              | Push `develop`                                                | Creates the next `vX.Y.Z` patch tag (PATCH = previous + 1, MINOR/MAJOR from pubspec floor) |
 | `release.yaml`               | Tag `v*` · manual                                             | Single store-release pipeline. Guard job routes by PATCH: `vX.Y.0` → production candidate (GitHub release, prerelease: false); `vX.Y.Z` (Z >= 1) → internal release (GitHub pre-release). Both lanes deploy Android + iOS to Play Internal + TestFlight; production promotion stays manual in the store backends. |
 | `match-renew.yaml`           | Manual `workflow_dispatch` on `main`                          | Renews the iOS App Store signing: creates a new distribution certificate and App Store profile for `swiss.realunit.app` with the App Store Connect API key and pushes them, encrypted with `MATCH_PASSWORD`, to branch `v2` of `RealUnitCH/fastlane-certificates`. At Apple's certificate limit it revokes only the earlier match certificate. Needs `MATCH_SSH_KEY` (deploy key with write access) in the `store` environment. |
 | `store-metadata.yaml`        | Push `main` under `*/fastlane/metadata/**` or `ios/fastlane/screenshots/**` · manual `workflow_dispatch` | Sync App Store + Play Store listing text + screenshots without rebuilding the app. A `preflight` gate rejects `FIXME-` placeholders and over-length text fields before either store upload runs. |
-| `handbook-deploy.yaml`       | Manual only; the deploy job is paused (`if: false`)           | Builds the handbook image from `staging` and deploys it to PRD via the reusable `handbook.yaml` (`:latest`, handbook.realunit.app). Content is pre-gated by `handbook-build-check.yaml` (screenshot-assembly, store-listing sync, legal-sync, and image build + container smoke); this workflow alone exercises the deploy WIRING (SSH, secrets, rollout) |
+| `handbook-deploy.yaml`       | Manual only; the deploy job is paused (`if: false`)           | Builds the handbook image from `main` and deploys it to PRD via the reusable `handbook.yaml` (`:latest`, handbook.realunit.app). Content is pre-gated by `handbook-build-check.yaml` (screenshot-assembly, store-listing sync, legal-sync, and image build + container smoke); this workflow alone exercises the deploy WIRING (SSH, secrets, rollout) |
 | `handbook.yaml`              | Called by `handbook-deploy.yaml` (`workflow_call`)            | Reusable build → Docker Hub push → server pull/recreate → smoke check, parameterised per environment |
 
 ## Release versioning
@@ -201,7 +215,7 @@ The build number is derived deterministically from the tag by `tool/generate_rel
 - The `+0` build-number sentinel is for local builds — CI always overrides `--build-name` / `--build-number` from the tag. Don't bump the `+N` part manually.
 - The `X.Y.Z` part is a **floor** for MAJOR / MINOR jumps. Patch increments come from the latest tag; pubspec is only consulted to trigger jumps. To start a new MINOR / MAJOR train (e.g. `v1.1.0`), bump pubspec on `develop` and the next auto-tag will pick it up.
 
-Typical patch flow: PR merges into `staging` → `auto-staging-pr.yaml` opens the `staging → develop` PR → after that PR merges, `auto-tag.yaml` creates `v1.0.X` on `develop` → `release.yaml` (internal lane) ships the build to TestFlight + Play Internal.
+Typical patch flow: PR merges into `develop` → `auto-tag.yaml` creates `v1.0.X` on `develop` → `release.yaml` (internal lane) ships the build to TestFlight + Play Internal. In parallel `auto-staging-pr.yaml` keeps the release PR `develop → staging` open; once a person merges it, `auto-release-pr.yaml` opens the release PR `staging → main`.
 
 ## Getting started
 
