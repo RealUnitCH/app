@@ -149,6 +149,22 @@ void main() {
       }
     });
 
+    test('no code calls isFeatureEnabled while no build passes FEATURE_ENV', () {
+      // isFeatureEnabled throws in a build without FEATURE_ENV, which today is
+      // every build. The pull request that passes FEATURE_ENV in every build
+      // removes this test.
+      for (final file in _libDartFiles()) {
+        final path = _normalized(file.path);
+        if (path == _configPath) continue;
+
+        expect(
+          file.readAsStringSync().contains('isFeatureEnabled('),
+          isFalse,
+          reason: '$path calls isFeatureEnabled before any build passes FEATURE_ENV',
+        );
+      }
+    });
+
     test('every Insider toggle is a configured feature', () {
       final configured = InsiderFeature.values.map(_configuredFeature).toSet();
 
