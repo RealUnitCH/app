@@ -52,7 +52,17 @@ void main() {
       final b = LoadWalletEvent(wallet);
       expect(a, equals(b));
       expect(a.hashCode, b.hashCode);
-      expect(a.props, [wallet]);
+      expect(a.props, [wallet, false]);
+    });
+
+    test('isNewWallet defaults to false and is part of equality', () {
+      final AWallet wallet = _FakeWallet();
+      expect(LoadWalletEvent(wallet).isNewWallet, isFalse);
+      expect(LoadWalletEvent(wallet, isNewWallet: true).props, [wallet, true]);
+      expect(
+        LoadWalletEvent(wallet, isNewWallet: true),
+        isNot(equals(LoadWalletEvent(wallet))),
+      );
     });
 
     test('different wallet instances are unequal', () {

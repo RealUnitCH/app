@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/service/transaction_history_service.dar
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
 part 'home_event.dart';
@@ -113,6 +114,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     // wallet. Covers every DeleteCurrentWalletEvent path (settings delete and
     // BitBox recovery cancel), including those that never call PinAuthCubit.reset().
     clearPendingPaymentDeeplink();
+    clearKycAfterOnboarding();
     // A pending referral code must not be credited to the next wallet either;
     // unlike the deeplink that binding cannot be undone.
     await clearPendingReferralCode();
@@ -127,6 +129,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {
+    // Only a wallet created and verified in this session opens KYC after
+    // onboarding; any other load (restore, BitBox) drops an older marker.
+    if (event.isNewWallet) {
+      markKycAfterOnboarding();
+    } else {
+      clearKycAfterOnboarding();
+    }
     _updateWallet(event.wallet);
     // A wallet that loaded cleanly here (including a freshly healed BitBox
     // address) means recovery is done — clear the flag so `_navigate` routes to

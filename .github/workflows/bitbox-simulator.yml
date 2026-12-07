@@ -29,14 +29,14 @@ name: bitbox-simulator
 
 on:
   pull_request:
-    # Fires on every PR except those targeting `main` — stacked PRs
-    # (feature → integration → develop) need their own firmware-simulator
-    # run so a BitBox regression is caught at the lowest possible level,
-    # not only after the stack has been collapsed to a develop PR. The
-    # release lane (develop → main) is skipped because the same SHA
-    # already ran on the develop PR. The `paths:` filter below is the
-    # real cost control on top of that.
-    branches-ignore: [main]
+    # Fires on every PR except the release PRs into `staging` and `main` —
+    # stacked PRs (feature → integration → develop) need their own
+    # firmware-simulator run so a BitBox regression is caught at the
+    # lowest possible level, not only after the stack has been collapsed
+    # to a develop PR. The release lane (develop → staging → main) is
+    # skipped because its changes already ran on their develop PRs. The
+    # `paths:` filter below is the real cost control on top of that.
+    branches-ignore: [main, staging]
     paths:
       - 'lib/packages/hardware_wallet/**'
       - 'lib/packages/wallet/**'
@@ -64,9 +64,17 @@ jobs:
   simulator:
     name: BitBox02 simulator (real firmware)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A run takes about one minute (43 s - 1 min 16 s). The 5 minute limit
+    # is a guard that keeps a hung run well below the 10 minute rule.
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: DFXswiss/bitbox-testkit/.github/actions/bitbox-simulator@45a1253d23b545d801cf5a1f42c040b85e389c7d # v0.5.0
         with:
           testkit-ref: v0.5.0
+          # The action's comment step uses a third-party action that is not
+          # pinned to a commit SHA. The report stays available as the
+          # `bitbox-simulator` artifact of the run.
+          comment-on-pr: 'false'
