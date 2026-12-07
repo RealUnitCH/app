@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
 import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
@@ -22,7 +23,13 @@ class _MockFlutterSecureStorage extends Mock implements FlutterSecureStorage {}
 
 class _MockBitboxService extends Mock implements BitboxService {}
 
-class _MockAppStore extends Mock implements AppStore {}
+class _MockAppStore extends Mock implements AppStore {
+  // The start-up wipe runs before any wallet is loaded.
+  @override
+  bool get isWalletLoaded => false;
+}
+
+class _MockBalanceService extends Mock implements BalanceService {}
 
 /// Device key stand-in: XOR with a secret that stays in this object.
 class _FakeHardware implements SeedKeyHardwarePort {
@@ -107,7 +114,13 @@ void main() {
 
   WalletWipeService wipeService(SeedKeyService keys) => WalletWipeService(
     secureStorage,
-    WalletService(_MockBitboxService(), WalletRepository(db, keys), settings, _MockAppStore()),
+    WalletService(
+      _MockBitboxService(),
+      WalletRepository(db, keys),
+      settings,
+      _MockAppStore(),
+      _MockBalanceService(),
+    ),
     settings,
   );
 
