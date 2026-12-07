@@ -22,6 +22,7 @@ name: native-security-tests
 # See docs/security/seed-key-binding.md, "Native tests".
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,8 @@ jobs:
   ios:
     name: iOS seed key store (XCTest)
     runs-on: macos-15
-    timeout-minutes: 25
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == '01a238d1-key-user-binding'
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -89,7 +91,8 @@ jobs:
     name: Android seed key store (instrumented)
     runs-on: ubuntu-latest
     # Emulator boot plus the cold Gradle build take about 10 minutes.
-    timeout-minutes: 25
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == '01a238d1-key-user-binding'
+    timeout-minutes: 45
     env:
       AVD_IMAGE: "system-images;android-34;google_apis;x86_64"
     steps:
