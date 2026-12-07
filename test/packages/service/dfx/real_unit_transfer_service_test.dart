@@ -153,6 +153,8 @@ Future<String> _confirm(
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -176,8 +178,8 @@ void main() {
     when(() => account.primaryAddress).thenReturn(_privKey);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
-    ).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitTransferService build(http.Client client) {
@@ -336,7 +338,7 @@ void main() {
 
     test('locks the wallet before sending the confirm request', () async {
       final walletLocked = Completer<void>();
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {
         walletLocked.complete();
       });
       bool? lockedAtSend;
@@ -348,7 +350,7 @@ void main() {
       expect(await _confirm(build(client), _info()), '0x1');
       expect(lockedAtSend, isTrue);
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
 
     test(

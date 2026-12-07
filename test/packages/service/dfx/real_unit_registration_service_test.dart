@@ -57,6 +57,8 @@ class _CapturingFakeBitboxCredentials extends FakeBitboxCredentials {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -75,8 +77,10 @@ void main() {
     when(() => appStore.sessionCache).thenReturn(session);
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitRegistrationService build(http.Client client) {
@@ -559,7 +563,7 @@ void main() {
       expect(result, isA<RealUnitRegistrationResponseDto>());
       expect(result.status, RegistrationStatus.completed);
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
 
     test('parses a forwarding failure response without throwing', () async {
@@ -606,7 +610,7 @@ void main() {
         ),
       );
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
 
     test('keeps a 5xx a plain ApiException', () async {

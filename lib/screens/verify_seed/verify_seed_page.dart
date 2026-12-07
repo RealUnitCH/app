@@ -60,7 +60,13 @@ class _VerifySeedViewState extends State<VerifySeedView> {
         child: Padding(
           padding: const .symmetric(horizontal: 20),
           child: BlocConsumer<VerifySeedCubit, VerifySeedState>(
+            listenWhen: (previous, current) =>
+                current.isVerified || (current.walletAlreadySetUp && !previous.walletAlreadySetUp),
             listener: (context, state) async {
+              if (state.walletAlreadySetUp) {
+                context.read<HomeBloc>().add(const CheckWalletExistsEvent());
+                return;
+              }
               if (state.isVerified) {
                 await Future<void>.delayed(const Duration(seconds: 2));
                 if (context.mounted) {

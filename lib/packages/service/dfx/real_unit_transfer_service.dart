@@ -90,7 +90,7 @@ class RealUnitTransferService extends DFXAuthService {
   }) async {
     // EIP-712 + EIP-7702 typed-data signing needs the private key; promote the
     // view-wallet to a fully unlocked SoftwareWallet before reading credentials.
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     late final Eip7702ConfirmDto confirmDto;
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
@@ -137,7 +137,7 @@ class RealUnitTransferService extends DFXAuthService {
       // throw path too so a validation/sign failure mid-sequence does not leave
       // the key resident. The confirm request below is sent only after this
       // lock, so the key is not held during the HTTP round trip.
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
 
     return _sendConfirm(info.id, confirmDto);

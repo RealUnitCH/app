@@ -123,8 +123,14 @@ String? _rawQueryValue(String raw, String key) {
 ///
 /// Returns the last path segment (trimmed, percent-decoded, capped at
 /// [kReferralCodeMaxLength]) or null when not a referral/promo link.
-/// Invite and promo share one code field.
+/// Invite and promo share one code field. A link longer than
+/// [kReferralInputMaxLength] carries no code.
 String? extractReferralInviteCode(Uri uri) {
+  if (uri.toString().length > kReferralInputMaxLength) return null;
+  return withReferralParseBudget(() => _extractReferralInviteCodeFromLink(uri));
+}
+
+String? _extractReferralInviteCodeFromLink(Uri uri) {
   final direct = _extractReferralInviteCode(uri);
   if (direct != null) return direct;
   final fromRaw = referralCodeFromInput(uri.toString());
