@@ -1,6 +1,6 @@
 name: Handbook CI/CD
 
-# Handbook deploy pipeline: a push to `staging` deploys directly to PRD
+# Handbook deploy pipeline: deploys `main` (production) to PRD
 # (handbook.realunit.app). There is no separate DEV environment anymore —
 # the former dev-handbook.realunit.app instance is deliberately
 # decommissioned and no longer served.
@@ -11,24 +11,36 @@ name: Handbook CI/CD
 # it gates screenshot-assembly, store-listing sync, legal-sync, and an
 # image build + container smoke test, not the deploy WIRING itself (SSH,
 # secrets, server rollout), which only the actual deploy run here
-# exercises. There is no intermediate staging-only deploy left to catch
+# exercises. There is no intermediate pre-production deploy left to catch
 # problems before PRD sees them.
+#
+# The deploy source is the production branch `main`: the branch flow is
+# develop (test environment) → staging (release candidate) → main
+# (production), and PRD shows only what is released.
 #
 # All build/deploy/smoke logic lives in the reusable workflow
 # .github/workflows/handbook.yaml. This file only wires the PRD parameters
 # (source ref, image tag, smoke URL, deploy secrets) and gates the single
-# deploy job on the pushed branch via its `if:` guard below.
+# deploy job via its `if:` guard below (currently `if: false`, see the next
+# paragraph).
+#
+# The handbook deploy is paused while the deploy target and its credentials
+# are replaced: the `if: false` below keeps even a manual dispatch from
+# deploying, and the automatic deploy on every push is gone.
+# Restore `if: github.ref_name == 'main'` and the
+# `push: branches: [main]` trigger only together with the new target,
+# the new credentials in a protected environment, and a build that no
+# longer runs the mail-preview generator (code from another repository) in
+# the same job as those credentials.
 
 on:
-  push:
-    branches: [staging]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One concurrency lane (keyed by branch) so a push and a manual
-# workflow_dispatch on the same branch never race — or cancel — each other:
+# One concurrency lane (keyed by branch) so two runs on the same branch
+# never race — or cancel — each other:
 # both would otherwise build the same :latest tag in parallel, the later
 # build would win on Docker Hub, and the target server could pull either
 # depending on timing. cancel-in-progress is false so a mid-rollout deploy is
@@ -39,13 +51,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Push to staging → PRD.
+  # main → PRD. Paused, see the header.
   deploy-prd:
-    if: github.ref_name == 'staging'
+    if: false
     uses: ./.github/workflows/handbook.yaml
     with:
       environment: PRD
-      ref: staging
+      ref: main
       docker_tag: dfxswiss/realunit-app-handbook:latest
       smoke_url: https://handbook.realunit.app/healthz
     secrets:

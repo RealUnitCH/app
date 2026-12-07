@@ -1,0 +1,92 @@
+name: Renew iOS signing (match)
+
+# Creates a new App Store distribution certificate and the App Store profile
+# for swiss.realunit.app with the App Store Connect API key, encrypts them
+# with the current MATCH_PASSWORD and pushes them to the `v2` branch of
+# RealUnitCH/fastlane-certificates (see ios/fastlane/Matchfile). The files on
+# the earlier branch, which the current MATCH_PASSWORD cannot decrypt, stay
+# untouched. When Apple's limit for distribution certificates is reached, the
+# lane revokes only the certificates match stored on the earlier branch.
+#
+# Manual only. The `store` environment admits `main` and `v*` tags, so
+# dispatch it on `main`. MATCH_SSH_KEY must be a deploy key with write access
+# to RealUnitCH/fastlane-certificates.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: match-renew
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    name: Renew App Store signing
+    runs-on: macos-26
+    environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require the match secrets
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_SSH_KEY: ${{ secrets.MATCH_SSH_KEY }}
+        run: |
+          missing=""
+          [ -n "$MATCH_PASSWORD" ] || missing="$missing MATCH_PASSWORD"
+          [ -n "$MATCH_SSH_KEY" ] || missing="$missing MATCH_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::missing secrets in the store environment:$missing"
+            exit 1
+          fi
+
+      - name: Setup SSH access for Fastlane Match
+        uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MATCH_SSH_KEY }}
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: "3.4"
+          bundler-cache: false
+          working-directory: ios
+
+      - name: Install Bundler
+        run: gem install bundler -v 2.7.2
+
+      - name: Install Gems
+        run: bundle _2.7.2_ install
+        working-directory: ios
+
+      - name: Setup App Store Connect API Key
+        env:
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="${{ github.workspace }}/AuthKey.p8"
+          printf '%s\n' "$APP_STORE_CONNECT_KEY" > "$KEY_PATH"
+          {
+            echo "FASTLANE_APPLE_API_KEY_PATH=$KEY_PATH"
+            echo "FASTLANE_APPLE_API_KEY_ID=$APP_STORE_CONNECT_KEY_ID"
+            echo "FASTLANE_APPLE_API_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Create certificate and profile on the match branch
+        run: bundle exec fastlane renew_signing --verbose
+        working-directory: ios
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+
+      - name: Clean up App Store Connect key
+        if: always()
+        run: rm -f "${FASTLANE_APPLE_API_KEY_PATH:-${{ github.workspace }}/AuthKey.p8}" || true

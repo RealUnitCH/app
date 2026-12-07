@@ -460,7 +460,8 @@ row.
   If the navigator is not attached yet (dashboard boot bind), the promo,
   invalid, or unavailable dialog is shown on the next frame instead of
   dropped.
-  A second bind while the POST is in flight only stashes. A retryable
+  A second bind while the POST is in flight stashes its code, if any, and
+  waits for the running bind instead of starting another. A retryable
   bind failure does not overwrite a newer stashed code. A retryable bind
   (Dart timeout, transport error, 5xx, 401, 408, 429, 504, or an unmounted
   NestJS route) restashes the code and shows the unavailable copy once
@@ -481,6 +482,9 @@ row.
   apex/www) so Universal Links can be tested while production AASA is
   still 404. iOS Profile/Release use App Store signing without
   `?mode=developer`.
+  An invite or promo deeplink of any kind only hands over the code: it
+  never opens a screen, the running app stays where it is, and a cold start
+  runs the normal boot with the PIN prompt.
   Invite bind is silent on
   success; promo bind shows the campaign dialog (Close only,
   keyboard-focused), including when bind returns before the navigator

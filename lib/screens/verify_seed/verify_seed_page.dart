@@ -60,7 +60,13 @@ class _VerifySeedViewState extends State<VerifySeedView> {
         child: Padding(
           padding: const .symmetric(horizontal: 20),
           child: BlocConsumer<VerifySeedCubit, VerifySeedState>(
+            listenWhen: (previous, current) =>
+                current.isVerified || (current.walletAlreadySetUp && !previous.walletAlreadySetUp),
             listener: (context, state) async {
+              if (state.walletAlreadySetUp) {
+                context.read<HomeBloc>().add(const CheckWalletExistsEvent());
+                return;
+              }
               if (state.isVerified) {
                 await Future.delayed(const Duration(seconds: 2));
                 if (context.mounted) {
@@ -70,9 +76,11 @@ class _VerifySeedViewState extends State<VerifySeedView> {
                   // here. `LoadWalletEvent` makes `HomeBloc` set
                   // `hasWallet: true`, which `main.dart`'s `_navigate()` needs
                   // to route forward to onboarding-completed instead of
-                  // looping back to welcome.
+                  // looping back to welcome. `isNewWallet` marks the one
+                  // path that created the wallet, so the first dashboard
+                  // landing after PIN setup opens the KYC flow.
                   context.read<HomeBloc>().add(
-                    LoadWalletEvent(state.committedWallet!),
+                    LoadWalletEvent(state.committedWallet!, isNewWallet: true),
                   );
                 }
               }

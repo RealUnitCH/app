@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/packages/wallet/wallet_account.dart';
 import 'package:realunit_wallet/screens/hardware_connect_bitbox/bloc/connect_bitbox_cubit.dart';
@@ -668,6 +669,40 @@ void main() {
       expect(cubit.state, isA<BitboxNotInitialized>());
 
       await cubit.recheckDeviceStatus();
+      expect(cubit.state, isA<BitboxNotConnected>());
+    });
+
+    test('recheckDeviceStatus stops without re-scanning when a wallet already exists', () async {
+      var pollCount = 0;
+      when(() => service.getAllUsbDevices()).thenAnswer((_) async => [device]);
+      when(() => service.init(any())).thenAnswer((_) async => true);
+      when(() => service.getChannelHash()).thenAnswer((_) async {
+        pollCount++;
+        return pollCount < 3 ? '' : 'HASH-ok';
+      });
+      when(() => service.confirmPairing()).thenAnswer((_) async {});
+      var statusCalls = 0;
+      when(() => service.getDeviceStatus()).thenAnswer((_) async {
+        statusCalls++;
+        return statusCalls == 1 ? 'uninitialized' : 'initialized';
+      });
+
+      final cubit = makeCubit(
+        acquireWallet: () async => throw const WalletAlreadyExistsException(),
+      );
+      addTearDown(cubit.close);
+
+      await waitForState<BitboxCheckHash>(cubit);
+      await cubit.confirmPairing();
+      expect(cubit.state, isA<BitboxNotInitialized>());
+      clearInteractions(service);
+
+      await cubit.recheckDeviceStatus();
+      expect(cubit.state, isA<BitboxNotConnected>());
+
+      // No re-scan timer: the stored wallet is taken over, not paired again.
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      verifyNever(() => service.getAllUsbDevices());
       expect(cubit.state, isA<BitboxNotConnected>());
     });
 
