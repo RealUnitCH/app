@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/verify_seed/cubit/verify_seed_cubit.dart';
 import 'package:realunit_wallet/widgets/mnemonic_field.dart';
@@ -181,6 +182,22 @@ void main() {
       // is written for a rejected verification. Pairs with the
       // CreateWalletCubit "zero commits across regenerates" pin.
       verifyNever(() => service.commitGeneratedWallet(any()));
+      verifyNever(() => service.setCurrentWallet(any()));
+    });
+
+    test('verify hands over to the stored wallet when one already exists', () async {
+      when(
+        () => service.commitGeneratedWallet(any()),
+      ).thenThrow(const WalletAlreadyExistsException());
+
+      final cubit = VerifySeedCubit(wallet, service);
+      final result = await cubit.verify();
+
+      expect(result, isFalse);
+      expect(cubit.state.walletAlreadySetUp, isTrue);
+      expect(cubit.state.commitFailed, isFalse);
+      expect(cubit.state.isVerifying, isFalse);
+      expect(cubit.state.isVerified, isFalse);
       verifyNever(() => service.setCurrentWallet(any()));
     });
 

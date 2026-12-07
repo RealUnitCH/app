@@ -205,6 +205,19 @@ void main() {
     });
 
     group('$BlocListener', () {
+      testWidgets('lets HomeBloc take over a wallet that is already stored', (tester) async {
+        whenListen(
+          verifySeedCubit,
+          Stream.fromIterable([const VerifySeedState(walletAlreadySetUp: true)]),
+          initialState: const VerifySeedState(),
+        );
+
+        await tester.pumpApp(buildSubject(const VerifySeedView()));
+        await tester.pump();
+
+        verify(() => homeBloc.add(const CheckWalletExistsEvent())).called(1);
+      });
+
       testWidgets('sends $LoadWalletEvent with the committed wallet when verified', (tester) async {
         // The committed wallet `verify()` produced — a persisted row with a
         // real id (42), not the draft's `0` sentinel.

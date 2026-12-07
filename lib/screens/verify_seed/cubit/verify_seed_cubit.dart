@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/widgets/mnemonic_field.dart';
 
@@ -114,6 +115,12 @@ class VerifySeedCubit extends Cubit<VerifySeedState> {
         ),
       );
       return true;
+    } on WalletAlreadyExistsException {
+      // An earlier, interrupted setup stored a wallet; the page lets HomeBloc
+      // take it over instead of offering a retry that cannot succeed.
+      if (isClosed) return false;
+      emit(state.copyWith(isVerifying: false, walletAlreadySetUp: true));
+      return false;
     } catch (e, stack) {
       // Persisting the wallet failed or hung-then-threw. Surface a retry
       // affordance instead of leaving the screen stuck on a plain

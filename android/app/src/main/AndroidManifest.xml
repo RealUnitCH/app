@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 
@@ -112,6 +113,32 @@
                     android:path="/promo"/>
             </intent-filter>
         </activity>
+        <!-- Shares only the PDFs in the documents directory of the cache
+             (lib/packages/io/pdf_document.dart). MainActivity grants read
+             access to one file per intent; nothing else is shared. -->
+        <provider
+            android:name=".DocumentFileProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/document_paths"/>
+        </provider>
+        <!-- The file provider of package:open_file (merged from the plugin)
+             shares the same directory only. Android opens documents through
+             DocumentFileProvider above; the plugin keeps working for files in
+             that directory. -->
+        <provider
+            android:name="com.crazecoder.openfile.FileProvider"
+            android:authorities="${applicationId}.fileProvider.com.crazecoder.openfile"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/document_paths"
+                tools:replace="android:resource"/>
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
