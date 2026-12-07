@@ -65,6 +65,11 @@ class KycCubit extends Cubit<KycState> {
   /// processing, so an error after that newer status surfaces again.
   int? _mergeWaitRestoredGeneration;
 
+  /// Generation whose `checkKyc()` already ended through the watchdog. Its run
+  /// keeps going, and an error it raises later can no longer reach
+  /// `checkKyc()`, so `_runCheckKyc` reports such an error itself.
+  int? _timedOutGeneration;
+
   /// Wallet that was open when the current `checkKyc()` started. A late
   /// GET /v2/user must not apply after delete or after a different wallet
   /// is loaded (`LoadWalletEvent` can go A→B without a null gap).
@@ -104,6 +109,7 @@ class KycCubit extends Cubit<KycState> {
       ).timeout(_checkKycTimeout);
     } on TimeoutException {
       if (isClosed || generation != _runGeneration) return;
+      _timedOutGeneration = generation;
       if (wasMergeProcessing &&
           (refreshedProcessStatus == null ||
               refreshedProcessStatus == KycProcessStatus.mergeProcessing)) {
@@ -358,17 +364,25 @@ class KycCubit extends Cubit<KycState> {
       // capture unrelated forbidden errors and misroute them to 2FA.
       if (e.code == 'TFA_REQUIRED') {
         emit(const KycSuccess(currentStep: KycStep.twoFa));
+      } else if (generation == _timedOutGeneration) {
+        // The watchdog already ended `checkKyc()`: a rethrow would land in its
+        // completed timeout future and vanish, so this late run reports here.
+        _emitRunFailure(generation, e);
       } else {
         rethrow;
       }
     } catch (e) {
       if (isClosed || generation != _runGeneration) return;
-      // Drop a late error only while the user still sees the waiting state
-      // the watchdog restored; a late run that already moved on (for example
-      // to `KycLoading` after re-registering the e-mail) must surface it.
-      if (generation == _mergeWaitRestoredGeneration && state is KycMergeProcessing) return;
-      emit(KycFailure(ApiException.userFacingMessage(e)));
+      _emitRunFailure(generation, e);
     }
+  }
+
+  void _emitRunFailure(int generation, Object error) {
+    // Drop a late error only while the user still sees the waiting state the
+    // watchdog restored; a late run that already moved on (for example to
+    // `KycLoading` after re-registering the e-mail) must surface it.
+    if (generation == _mergeWaitRestoredGeneration && state is KycMergeProcessing) return;
+    emit(KycFailure(ApiException.userFacingMessage(error)));
   }
 
   /// Records acceptance of the legal disclaimer. Sets the local per-session

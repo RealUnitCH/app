@@ -1822,14 +1822,16 @@ void main() {
         async.elapse(const Duration(seconds: 31));
       }
 
-      test('stays on KycMergeProcessing when the hanging request fails late', () {
+      test('routes a late TFA_REQUIRED of the hanging request to 2FA', () {
         fakeAsync((async) {
           final cubit = buildCubit();
           final states = <KycState>[];
           final sub = cubit.stream.listen(states.add);
 
           reachWaitingStateAndTimeOut(async, cubit);
-          pending.completeError(const FormatException('Unexpected character'));
+          pending.completeError(
+            const ApiException(statusCode: 403, code: 'TFA_REQUIRED', message: '2FA required'),
+          );
           async.flushMicrotasks();
 
           expect(states, [
@@ -1837,12 +1839,120 @@ void main() {
             const KycMergeProcessing(),
             const KycLoading(),
             const KycMergeProcessing(),
+            const KycSuccess(currentStep: KycStep.twoFa),
           ]);
 
           sub.cancel();
           cubit.close();
         });
       });
+
+      // A late HTTP error is an `ApiException` and takes another catch branch
+      // than a non-API error (connection reset, a proxy page that is not
+      // JSON), so every late-error case runs with both kinds.
+      const lateErrors = <(String, Object)>[
+        ('a non-API error', FormatException('Unexpected character')),
+        (
+          'an API error',
+          ApiException(statusCode: 500, code: 'SERVER_ERROR', message: 'refresh failed'),
+        ),
+      ];
+
+      for (final (kind, error) in lateErrors) {
+        test('stays on KycMergeProcessing when the hanging request fails late with $kind', () {
+          fakeAsync((async) {
+            final cubit = buildCubit();
+            final states = <KycState>[];
+            final sub = cubit.stream.listen(states.add);
+
+            reachWaitingStateAndTimeOut(async, cubit);
+            pending.completeError(error);
+            async.flushMicrotasks();
+
+            expect(states, [
+              const KycLoading(),
+              const KycMergeProcessing(),
+              const KycLoading(),
+              const KycMergeProcessing(),
+            ]);
+
+            sub.cancel();
+            cubit.close();
+          });
+        });
+
+        test(
+          'emits KycFailure when a later request fails with $kind after a late non-merge status',
+          () {
+            fakeAsync((async) {
+              final cubit = buildCubit();
+              final states = <KycState>[];
+              final sub = cubit.stream.listen(states.add);
+
+              reachWaitingStateAndTimeOut(async, cubit);
+              when(() => legalService.getLegalInfo()).thenAnswer((_) async => throw error);
+              pending.complete(
+                _kycStatus(
+                  level: KycLevel.level50,
+                  processStatus: KycProcessStatus.completed,
+                ),
+              );
+              async.flushMicrotasks();
+
+              expect(states, [
+                const KycLoading(),
+                const KycMergeProcessing(),
+                const KycLoading(),
+                const KycMergeProcessing(),
+                KycFailure(ApiException.userFacingMessage(error)),
+              ]);
+
+              sub.cancel();
+              cubit.close();
+            });
+          },
+        );
+
+        test(
+          'emits KycFailure when the late run moved on to KycLoading and then fails with $kind',
+          () {
+            fakeAsync((async) {
+              final cubit = buildCubit();
+              final states = <KycState>[];
+              final sub = cubit.stream.listen(states.add);
+
+              reachWaitingStateAndTimeOut(async, cubit);
+              // A late level below 10 with an e-mail re-registers the e-mail and
+              // re-runs the check, which shows KycLoading again before it fails.
+              // The status is still MergeProcessing, so only the moved-on state
+              // lets the error through.
+              when(() => registrationService.registerEmail(any())).thenAnswer(
+                (_) async => RegistrationEmailStatus.emailRegistered,
+              );
+              when(() => kycService.getKycStatus()).thenAnswer((_) async => throw error);
+              pending.complete(
+                _kycStatus(
+                  level: KycLevel.level0,
+                  processStatus: KycProcessStatus.mergeProcessing,
+                ),
+              );
+              async.flushMicrotasks();
+
+              expect(states, [
+                const KycLoading(),
+                const KycMergeProcessing(),
+                const KycLoading(),
+                const KycMergeProcessing(),
+                const KycLoading(),
+                KycFailure(ApiException.userFacingMessage(error)),
+              ]);
+
+              sub.cancel();
+              cubit.close();
+            });
+          },
+        );
+      }
 
       test('routes from a late API answer of the hanging request', () {
         fakeAsync((async) {
@@ -1866,66 +1976,6 @@ void main() {
             const KycMergeProcessing(),
             const KycCompleted(),
           ]);
-
-          sub.cancel();
-          cubit.close();
-        });
-      });
-
-      test('emits KycFailure when a later request fails after a late non-merge status', () {
-        fakeAsync((async) {
-          final cubit = buildCubit();
-          final states = <KycState>[];
-          final sub = cubit.stream.listen(states.add);
-
-          reachWaitingStateAndTimeOut(async, cubit);
-          when(
-            () => legalService.getLegalInfo(),
-          ).thenAnswer((_) async => throw const FormatException('Unexpected character'));
-          pending.complete(
-            _kycStatus(
-              level: KycLevel.level50,
-              processStatus: KycProcessStatus.completed,
-            ),
-          );
-          async.flushMicrotasks();
-
-          expect(states, hasLength(5));
-          expect(states.last, isA<KycFailure>());
-
-          sub.cancel();
-          cubit.close();
-        });
-      });
-
-      test('emits KycFailure when the late run moved on to KycLoading and then fails', () {
-        fakeAsync((async) {
-          final cubit = buildCubit();
-          final states = <KycState>[];
-          final sub = cubit.stream.listen(states.add);
-
-          reachWaitingStateAndTimeOut(async, cubit);
-          // A late level below 10 with an e-mail re-registers the e-mail and
-          // re-runs the check, which shows KycLoading again before it fails.
-          // The status is still MergeProcessing, so only the moved-on state
-          // lets the error through.
-          when(() => registrationService.registerEmail(any())).thenAnswer(
-            (_) async => RegistrationEmailStatus.emailRegistered,
-          );
-          when(
-            () => kycService.getKycStatus(),
-          ).thenAnswer((_) async => throw const FormatException('Unexpected character'));
-          pending.complete(
-            _kycStatus(
-              level: KycLevel.level0,
-              processStatus: KycProcessStatus.mergeProcessing,
-            ),
-          );
-          async.flushMicrotasks();
-
-          expect(states, hasLength(6));
-          expect(states[4], const KycLoading());
-          expect(states.last, isA<KycFailure>());
 
           sub.cancel();
           cubit.close();
