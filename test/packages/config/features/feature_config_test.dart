@@ -9,14 +9,30 @@ import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 
 const _settingsRepositoryPath = 'lib/packages/repository/settings_repository.dart';
 
-/// The switches that existed before the configuration, with the
-/// SettingsRepository getter that decides each of them at runtime.
-const _runtimeSwitches = {
-  AppFeature.networkOptions: 'networkOptionsEnabled',
-  AppFeature.pay: 'walletFeaturePay',
-  AppFeature.promoCode: 'walletFeaturePromoCode',
-  AppFeature.referral: 'walletFeatureReferral',
-  AppFeature.send: 'walletFeatureSend',
+const _environmentFiles = [
+  'lib/packages/config/features/develop_features.dart',
+  'lib/packages/config/features/staging_features.dart',
+  'lib/packages/config/features/production_features.dart',
+];
+
+/// The switches that existed before the configuration. SettingsRepository
+/// decides them at runtime; the configuration does not.
+const _preexistingSwitches = {
+  AppFeature.networkOptions,
+  AppFeature.pay,
+  AppFeature.promoCode,
+  AppFeature.referral,
+  AppFeature.send,
+};
+
+/// The SettingsRepository getter of each feature, or null when the feature
+/// has none.
+String? _settingsGetter(AppFeature feature) => switch (feature) {
+  AppFeature.networkOptions => 'networkOptionsEnabled',
+  AppFeature.pay => 'walletFeaturePay',
+  AppFeature.promoCode => 'walletFeaturePromoCode',
+  AppFeature.referral => 'walletFeatureReferral',
+  AppFeature.send => 'walletFeatureSend',
 };
 
 AppFeature _configuredFeature(InsiderFeature feature) => switch (feature) {
@@ -40,16 +56,24 @@ void main() {
       }
     });
 
-    test('every Insider toggle is a configured runtime switch', () {
+    test('no environment file has a wildcard case that hides a missing feature', () {
+      for (final path in _environmentFiles) {
+        final source = File(path).readAsStringSync();
+
+        expect(source, isNot(matches(RegExp(r'(^|[\s,{(])_\s*(=>|when\b)'))), reason: path);
+        expect(source, isNot(matches(RegExp(r'\bdefault\s*:'))), reason: path);
+      }
+    });
+
+    test('every Insider toggle is a configured feature', () {
       final configured = InsiderFeature.values.map(_configuredFeature).toSet();
 
       expect(configured, hasLength(InsiderFeature.values.length));
-      expect(_runtimeSwitches.keys, containsAll(configured));
     });
 
-    test('every feature switch of SettingsRepository is a configured runtime switch', () {
+    test('every feature switch of SettingsRepository is a configured feature', () {
       final source = File(_settingsRepositoryPath).readAsStringSync();
-      final getters = RegExp(r'bool get (\w+) =>')
+      final getters = RegExp(r'bool get (\w+)\s*(=>|\{)')
           .allMatches(source)
           .map((match) => match.group(1)!)
           .where(
@@ -58,16 +82,17 @@ void main() {
                 (name.startsWith('walletFeature') && !name.endsWith('Central')),
           )
           .toSet();
+      final configured = AppFeature.values.map(_settingsGetter).whereType<String>().toSet();
 
-      expect(getters, _runtimeSwitches.values.toSet());
+      expect(getters, configured);
     });
 
-    test('the existing switches stay decided at runtime in every environment', () {
+    test('the pre-existing switches stay decided at runtime in every environment', () {
       // No code reads a value of this configuration yet. Another value for one
       // of these switches would claim a state the app does not have: wire the
       // switch to the configuration first.
       for (final environment in FeatureEnvironment.values) {
-        for (final feature in _runtimeSwitches.keys) {
+        for (final feature in _preexistingSwitches) {
           expect(
             featureSetting(environment, feature),
             FeatureSetting.runtime,
