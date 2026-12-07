@@ -1797,6 +1797,82 @@ void main() {
       },
     );
 
+    // `Future.timeout` does not cancel the hanging request. When it fails
+    // after the watchdog restored the waiting state (connection reset, a
+    // proxy page that is not JSON), the user must stay on the waiting screen;
+    // a late answer of the API still routes from what the API reports.
+    group('after the watchdog restored KycMergeProcessing', () {
+      late Completer<KycLevelDto> pending;
+
+      void reachWaitingStateAndTimeOut(FakeAsync async, KycCubit cubit) {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level20,
+            processStatus: KycProcessStatus.mergeProcessing,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+        unawaited(cubit.checkKyc());
+        async.flushMicrotasks();
+
+        pending = Completer<KycLevelDto>();
+        when(() => kycService.getKycStatus()).thenAnswer((_) => pending.future);
+        unawaited(cubit.checkKyc());
+        async.elapse(const Duration(seconds: 31));
+      }
+
+      test('stays on KycMergeProcessing when the hanging request fails late', () {
+        fakeAsync((async) {
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          reachWaitingStateAndTimeOut(async, cubit);
+          pending.completeError(const FormatException('Unexpected character'));
+          async.flushMicrotasks();
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      });
+
+      test('routes from a late API answer of the hanging request', () {
+        fakeAsync((async) {
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          reachWaitingStateAndTimeOut(async, cubit);
+          pending.complete(
+            _kycStatus(
+              level: KycLevel.level50,
+              processStatus: KycProcessStatus.completed,
+            ),
+          );
+          async.flushMicrotasks();
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycCompleted(),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      });
+    });
+
     test(
       'does not restore KycMergeProcessing when a refresh receives a non-merge status before timing out',
       () {

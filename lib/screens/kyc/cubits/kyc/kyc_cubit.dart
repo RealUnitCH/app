@@ -57,6 +57,12 @@ class KycCubit extends Cubit<KycState> {
   // current one. Acts as a cancellation token for non-cancellable work.
   int _runGeneration = 0;
 
+  /// Generation whose watchdog put the user back on [KycMergeProcessing].
+  /// That run keeps going, because `Future.timeout` does not cancel it: a late
+  /// API answer still routes from what the API reports, but a late error must
+  /// not replace the waiting state with the error screen the watchdog avoided.
+  int? _mergeWaitRestoredGeneration;
+
   /// Wallet that was open when the current `checkKyc()` started. A late
   /// GET /v2/user must not apply after delete or after a different wallet
   /// is loaded (`LoadWalletEvent` can go A→B without a null gap).
@@ -93,6 +99,7 @@ class KycCubit extends Cubit<KycState> {
       if (wasMergeProcessing &&
           (refreshedProcessStatus == null ||
               refreshedProcessStatus == KycProcessStatus.mergeProcessing)) {
+        _mergeWaitRestoredGeneration = generation;
         emit(const KycMergeProcessing());
         return;
       }
@@ -348,6 +355,7 @@ class KycCubit extends Cubit<KycState> {
       }
     } catch (e) {
       if (isClosed || generation != _runGeneration) return;
+      if (generation == _mergeWaitRestoredGeneration) return;
       emit(KycFailure(ApiException.userFacingMessage(e)));
     }
   }
