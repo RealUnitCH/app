@@ -126,11 +126,11 @@ class RealUnitRegistrationService extends DFXAuthService {
     // view-wallet (if any) to a fully unlocked SoftwareWallet first, then
     // lock back down in the finally so a throw mid-sequence doesn't leave the
     // key resident.
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     try {
       return await _completeRegistration(registration, registrationDate);
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
   }
 
@@ -244,11 +244,11 @@ class RealUnitRegistrationService extends DFXAuthService {
   ) async {
     // Fetch the signed date before unlocking — see completeRegistration.
     final registrationDate = await getRegistrationDate();
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     try {
       return await _registerWallet(userData, registrationDate);
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
   }
 
@@ -310,11 +310,11 @@ class RealUnitRegistrationService extends DFXAuthService {
   ) async {
     // Fetch the signed date before unlocking — see completeRegistration.
     final registrationDate = await getRegistrationDate();
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     try {
       return await _updateShareRegisterName(userData, shareRegisterName, registrationDate);
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
   }
 

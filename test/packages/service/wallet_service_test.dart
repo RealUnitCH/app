@@ -8,9 +8,11 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox_credentials.dart
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 class _MockWalletRepository extends Mock implements WalletRepository {}
@@ -20,6 +22,8 @@ class _MockSettingsRepository extends Mock implements SettingsRepository {}
 class _MockBitboxService extends Mock implements BitboxService {}
 
 class _MockAppStore extends Mock implements AppStore {}
+
+class _MockBalanceService extends Mock implements BalanceService {}
 
 const _testMnemonic = 'test test test test test test test test test test test junk';
 const _debugAddress = '0x0000000000000000000000000000000000000001';
@@ -37,6 +41,7 @@ void main() {
   late _MockSettingsRepository settings;
   late _MockBitboxService bitbox;
   late _MockAppStore appStore;
+  late _MockBalanceService balanceService;
   late WalletService service;
 
   setUpAll(() {
@@ -50,7 +55,12 @@ void main() {
     settings = _MockSettingsRepository();
     bitbox = _MockBitboxService();
     appStore = _MockAppStore();
-    service = WalletService(bitbox, repo, settings, appStore);
+    balanceService = _MockBalanceService();
+    service = WalletService(bitbox, repo, settings, appStore, balanceService);
+
+    when(() => appStore.primaryAddress).thenReturn(_debugAddress);
+    when(() => balanceService.stopSync(any())).thenReturn(null);
+    when(() => balanceService.startSync(any())).thenReturn(null);
 
     when(() => settings.saveCurrentWalletId(any())).thenAnswer((_) async => true);
     when(() => settings.removeCurrentWalletId()).thenAnswer((_) async => true);
@@ -287,6 +297,104 @@ void main() {
         );
         verifyNever(() => repo.createViewWallet(any(), any(), any()));
         verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+    });
+
+    group('a wallet is only set up while there is no current wallet', () {
+      setUp(() {
+        when(() => settings.currentWalletId).thenReturn(3);
+        when(() => repo.createWallet(any(), any(), any(), any())).thenAnswer((_) async => 9);
+        when(() => repo.createViewWallet(any(), any(), any())).thenAnswer((_) async => 9);
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
+        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
+      });
+
+      test('restoreWallet throws and writes nothing', () async {
+        await expectLater(
+          () => service.restoreWallet('Restored', _testMnemonic),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => repo.createWallet(any(), any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('commitGeneratedWallet throws and writes nothing', () async {
+        final draft = await service.generateUncommittedSeedWallet('Main');
+
+        await expectLater(
+          () => service.commitGeneratedWallet(draft),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => repo.createWallet(any(), any(), any(), any()));
+      });
+
+      test('createInitialBitboxWallet throws before it talks to the device', () async {
+        await expectLater(
+          () => service.createInitialBitboxWallet('Hardware'),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => bitbox.getEthAddress());
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createBitboxWallet reconnects the current BitBox wallet without a new row', () async {
+        when(() => repo.getWalletInfo(3)).thenAnswer(
+          (_) async => _info(
+            id: 3,
+            name: 'Hardware',
+            address: _debugAddress.toUpperCase().replaceFirst('0X', '0x'),
+            type: WalletType.bitbox,
+          ),
+        );
+
+        final wallet = await service.createBitboxWallet('Hardware');
+
+        expect(wallet.id, 3);
+        expect(wallet.name, 'Hardware');
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createBitboxWallet with another device keeps the current wallet', () async {
+        when(() => repo.getWalletInfo(3)).thenAnswer(
+          (_) async => _info(
+            id: 3,
+            name: 'Hardware',
+            address: '0x0000000000000000000000000000000000000002',
+            type: WalletType.bitbox,
+          ),
+        );
+
+        await expectLater(
+          () => service.createBitboxWallet('Hardware'),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createBitboxWallet keeps a current software wallet', () async {
+        when(() => repo.getWalletInfo(3)).thenAnswer(
+          (_) async => _info(id: 3, address: _debugAddress, type: WalletType.software),
+        );
+
+        await expectLater(
+          () => service.createBitboxWallet('Hardware'),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createInitialBitboxWallet pairs the first wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(null);
+
+        final wallet = await service.createInitialBitboxWallet('Hardware');
+
+        expect(wallet.id, 9);
+        verify(() => repo.createViewWallet('Hardware', WalletType.bitbox, _debugAddress)).called(1);
+        verify(() => settings.saveCurrentWalletId(9)).called(1);
       });
     });
 
@@ -541,8 +649,166 @@ void main() {
     });
 
     group('deleteCurrentWallet', () {
+      test('drops an unlocked mnemonic before the wallet is purged', () async {
+        final stored = <AWallet>[SoftwareViewWallet(8, 'Main', _debugAddress)];
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => repo.getUnlockedWalletById(8)).thenAnswer(
+          (_) async => _info(id: 8, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        when(() => repo.purgeWallet(8)).thenAnswer((_) async {
+          expect(stored.last, isA<SoftwareViewWallet>(), reason: 'locked before the purge');
+        });
+
+        // Two holders, as with a sign flow and the seed page open at once.
+        await service.ensureCurrentWalletUnlocked();
+        await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        await service.deleteCurrentWallet();
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+        verify(() => repo.purgeWallet(8)).called(1);
+      });
+
+      test('stops the balance sync of the loaded wallet before the purge', () async {
+        final calls = <String>[];
+        when(() => balanceService.stopSync(any())).thenAnswer((inv) {
+          calls.add('stopSync:${inv.positionalArguments.single}');
+        });
+        when(() => repo.purgeWallet(8)).thenAnswer((_) async => calls.add('purge'));
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenReturn(SoftwareViewWallet(8, 'Main', _debugAddress));
+
+        await service.deleteCurrentWallet();
+
+        expect(calls, ['stopSync:$_debugAddress', 'purge']);
+        verifyNever(() => balanceService.startSync(any()));
+      });
+
+      test('a failed purge restarts the sync of the wallet that is still there', () async {
+        when(() => repo.purgeWallet(8)).thenThrow(StateError('disk error'));
+        when(() => repo.getWalletInfo(8)).thenAnswer(
+          (_) async => _info(id: 8, name: 'Main', seed: 'enc', type: WalletType.software),
+        );
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenReturn(SoftwareViewWallet(8, 'Main', _debugAddress));
+
+        await expectLater(service.deleteCurrentWallet(), throwsStateError);
+
+        verifyInOrder([
+          () => balanceService.stopSync(_debugAddress),
+          () => balanceService.startSync(_debugAddress),
+        ]);
+        verifyNever(() => settings.removeCurrentWalletId());
+      });
+
+      test('a purge that failed after deleting the row does not restart the sync', () async {
+        // The row is gone; deleting the key afterwards failed.
+        when(() => repo.purgeWallet(8)).thenThrow(StateError('key delete failed'));
+        when(() => repo.getWalletInfo(8)).thenAnswer((_) async => null);
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenReturn(SoftwareViewWallet(8, 'Main', _debugAddress));
+
+        await expectLater(service.deleteCurrentWallet(), throwsStateError);
+
+        verify(() => balanceService.stopSync(_debugAddress)).called(1);
+        verifyNever(() => balanceService.startSync(any()));
+      });
+
+      test('a failed purge whose wallet row cannot be read does not restart the sync', () async {
+        when(() => repo.purgeWallet(8)).thenThrow(StateError('disk error'));
+        when(() => repo.getWalletInfo(8)).thenThrow(StateError('database closed'));
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenReturn(SoftwareViewWallet(8, 'Main', _debugAddress));
+
+        await expectLater(
+          service.deleteCurrentWallet(),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', 'disk error')),
+        );
+
+        verifyNever(() => balanceService.startSync(any()));
+      });
+
+      test('without a loaded wallet there is no sync to stop', () async {
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+
+        await service.deleteCurrentWallet();
+
+        verifyNever(() => balanceService.stopSync(any()));
+        verify(() => repo.purgeWallet(8)).called(1);
+      });
+
+      test('refuses unlocks while the delete runs and leaves the wallet locked', () async {
+        final stored = <AWallet>[SoftwareViewWallet(8, 'Main', _debugAddress)];
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => repo.getUnlockedWalletById(8)).thenAnswer(
+          (_) async => _info(id: 8, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        final purge = Completer<void>();
+        when(() => repo.purgeWallet(8)).thenAnswer((_) => purge.future);
+
+        final delete = service.deleteCurrentWallet();
+        await Future<void>.delayed(Duration.zero);
+
+        await expectLater(service.ensureCurrentWalletUnlocked(), throwsA(isA<StateError>()));
+        // Refused before anything else: no unlock was started for it.
+        verifyNever(() => repo.getUnlockedWalletById(any()));
+
+        purge.complete();
+        await delete;
+        expect(stored.last, isA<SoftwareViewWallet>());
+        verifyNever(() => appStore.wallet = any(that: isA<SoftwareWallet>()));
+
+        // The refused call never held anything: a later unlock/lock pair
+        // still locks the wallet again.
+        final hold = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet(hold);
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('locks again after the purge when an unlock was already in the repository', () async {
+        final stored = <AWallet>[SoftwareViewWallet(8, 'Main', _debugAddress)];
+        when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        // The repository hands out the unlocked wallet while the purge runs.
+        when(() => repo.purgeWallet(8)).thenAnswer((_) async {
+          stored.add(SoftwareWallet(8, 'Main', _testMnemonic));
+        });
+
+        await service.deleteCurrentWallet();
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
       test('deletes the wallet and clears the current-id setting', () async {
         when(() => settings.currentWalletId).thenReturn(8);
+        when(() => appStore.isWalletLoaded).thenReturn(false);
 
         await service.deleteCurrentWallet();
 
@@ -617,6 +883,35 @@ void main() {
 
         verifyNever(() => repo.getUnlockedWalletById(any()));
       });
+
+      test('a failed unlock gives its slot back, so the next flow locks on release', () async {
+        final stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => settings.currentWalletId).thenReturn(7);
+        when(() => repo.getUnlockedWalletById(7)).thenThrow(StateError('decrypt failed'));
+
+        await expectLater(service.ensureCurrentWalletUnlocked(), throwsStateError);
+        expect(stored.last, isA<SoftwareViewWallet>());
+
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        final hold = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        await service.lockCurrentWallet(hold);
+        expect(
+          stored.last,
+          isA<SoftwareViewWallet>(),
+          reason: 'the only holder released, so the mnemonic is dropped at once',
+        );
+      });
     });
 
     group('lockCurrentWallet', () {
@@ -635,34 +930,55 @@ void main() {
           written = newWallet;
           return newWallet;
         });
+        final hold = await service.ensureCurrentWalletUnlocked();
 
-        await service.lockCurrentWallet();
+        await service.lockCurrentWallet(hold);
 
         expect(written, isA<SoftwareViewWallet>());
         expect(written!.id, 9);
         expect(written!.name, 'Main');
       });
 
-      test('is a no-op when the wallet is already locked / not software', () async {
-        when(() => appStore.wallet).thenReturn(
-          SoftwareViewWallet(9, 'Main', _debugAddress),
-        );
+      test('a hold the service did not hand out releases nothing', () async {
+        when(() => appStore.wallet).thenReturn(SoftwareWallet(9, 'Main', _testMnemonic));
 
-        await service.lockCurrentWallet();
+        await service.lockCurrentWallet(WalletUnlockHold.forTest());
 
-        // No write happened.
         verifyNever(() => appStore.wallet = any(that: isA<AWallet>()));
       });
 
-      // Pre-load guard: the app-lifecycle `hidden` hook fires the first time
-      // the user backgrounds the app, which can happen during onboarding
-      // before HomeBloc has populated AppStore.wallet. The early-return on
-      // !isWalletLoaded keeps the lifecycle caller a one-liner — no try/catch
+      test('a hold released twice releases only once', () async {
+        final stored = <AWallet>[SoftwareWallet(9, 'Main', _testMnemonic)];
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        final first = await service.ensureCurrentWalletUnlocked();
+        final second = await service.ensureCurrentWalletUnlocked();
+
+        await service.lockCurrentWallet(first);
+        await service.lockCurrentWallet(first);
+
+        expect(stored.last, isA<SoftwareWallet>(), reason: 'the second holder still signs');
+        await service.lockCurrentWallet(second);
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      // Pre-load guard: the last hold's release only locks a wallet that is
+      // loaded into AppStore.wallet. With no wallet loaded the early return on
+      // !isWalletLoaded keeps the sign flow's finally free of a try/catch
       // around an "expected" Exception('No Wallet set') from appStore.wallet.
+      // (The background lock goes through forceLockCurrentWallet, which has
+      // its own guard.)
       test('is a no-op when no wallet has been loaded yet', () async {
+        when(() => appStore.wallet).thenReturn(SoftwareWallet(9, 'Main', _testMnemonic));
+        final hold = await service.ensureCurrentWalletUnlocked();
+        clearInteractions(appStore);
         when(() => appStore.isWalletLoaded).thenReturn(false);
 
-        await service.lockCurrentWallet();
+        await service.lockCurrentWallet(hold);
 
         // Never even reaches the wallet getter — no MissingStubError, no
         // write, no exception leaking to the unawaited caller.
@@ -678,16 +994,14 @@ void main() {
         when(() => appStore.isWalletLoaded).thenReturn(true);
       });
 
-      // App-lifecycle hidden fires an unpaired lockCurrentWallet — i.e. one
-      // without a matching prior ensureCurrentWalletUnlocked. Sequence:
-      //   flow X ensure → counter 1, wallet unlocked
-      //   _onHidden lock → counter 0, wallet flipped to view
-      //   flow X finally lock → counter still 0 (underflow guard), _lockWalletInPlace
-      //     no-ops because the wallet is already the view form.
-      // The 1:1 ensure↔lock invariant is technically broken by the unpaired
-      // lifecycle call, but the underflow guard + `is! SoftwareWallet` guard
-      // keep the state consistent. This test pins that contract.
-      test('unpaired lock from lifecycle leaves the holder counter at 0, never below', () async {
+      // App-lifecycle hidden force-locks while a sign flow holds the wallet.
+      // Sequence:
+      //   flow X ensure → hold X active, wallet unlocked
+      //   _onHidden force lock → no active hold, wallet flipped to view
+      //   flow X finally lock(X) → X was dropped, so nothing is released and
+      //     nothing is written.
+      // This test pins that contract.
+      test('a release after the background lock is a no-op and the next ensure works', () async {
         final stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
         when(() => appStore.wallet).thenAnswer((_) => stored.last);
         when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
@@ -701,40 +1015,31 @@ void main() {
         );
 
         // Sign flow opens the contract.
-        await service.ensureCurrentWalletUnlocked();
+        final hold = await service.ensureCurrentWalletUnlocked();
         expect(stored.last, isA<SoftwareWallet>(), reason: 'sign flow unlocked the wallet');
 
         // App-lifecycle hidden fires concurrently — drops to view wallet.
-        await service.lockCurrentWallet();
+        service.forceLockCurrentWallet();
         expect(
           stored.last,
           isA<SoftwareViewWallet>(),
           reason: 'lifecycle lock flipped the wallet to its view form',
         );
+        final writes = stored.length;
 
-        // Sign flow finally — counter is already 0, must NOT underflow and
-        // must NOT crash on _lockWalletInPlace reading the (now view) wallet.
-        await service.lockCurrentWallet();
-        expect(
-          stored.last,
-          isA<SoftwareViewWallet>(),
-          reason: 'finally lock is idempotent — counter stays at 0',
-        );
+        // Sign flow finally — its hold was dropped, so nothing happens.
+        await service.lockCurrentWallet(hold);
+        expect(stored, hasLength(writes), reason: 'a dropped hold releases nothing');
 
-        // A subsequent ensure must still produce a usable unlocked wallet —
-        // i.e. the counter didn't drift negative and break the next cycle.
+        // A subsequent ensure must still produce a usable unlocked wallet.
         await service.ensureCurrentWalletUnlocked();
-        expect(
-          stored.last,
-          isA<SoftwareWallet>(),
-          reason: 'next ensure starts cleanly from counter == 0',
-        );
+        expect(stored.last, isA<SoftwareWallet>(), reason: 'next ensure starts cleanly');
       });
 
       // Race: flow A and flow B both call ensureCurrentWalletUnlocked while
       // the wallet is locked. A finishes its sign + lock first; B is still
-      // mid-sign and must see an unlocked wallet. Without the holder counter
-      // A's lock would tear the mnemonic out from under B and the next
+      // mid-sign and must see an unlocked wallet. Without the holds A's lock
+      // would tear the mnemonic out from under B and the next
       // sign call would hit _LockedCredentials → UnsupportedError.
       test('two parallel ensures + one lock leave the wallet unlocked', () async {
         final stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
@@ -750,11 +1055,11 @@ void main() {
         );
 
         // Flow A: ensure + lock (e.g. confirmPayment finishing first).
-        await service.ensureCurrentWalletUnlocked();
+        final holdA = await service.ensureCurrentWalletUnlocked();
         // Flow B enters its ensure while A is still holding the contract.
-        await service.ensureCurrentWalletUnlocked();
+        final holdB = await service.ensureCurrentWalletUnlocked();
         // Flow A releases — B still holds, so the wallet must stay unlocked.
-        await service.lockCurrentWallet();
+        await service.lockCurrentWallet(holdA);
 
         expect(
           stored.last,
@@ -763,7 +1068,7 @@ void main() {
         );
 
         // Flow B releases — now the wallet locks back to the view form.
-        await service.lockCurrentWallet();
+        await service.lockCurrentWallet(holdB);
         expect(
           stored.last,
           isA<SoftwareViewWallet>(),
@@ -771,14 +1076,10 @@ void main() {
         );
       });
 
-      // Genuine concurrency race: both ensures are pending on the DB read
-      // when the lock fires between them. Without the holder counter the
-      // lock would observe the (mid-unlock) view wallet, no-op, and the
-      // second ensure would then complete and write the unlocked wallet —
-      // which then never gets locked back because lockCurrentWallet
-      // already returned. With the counter, the lock decrements but does
-      // not flip the wallet because two ensures are still in flight.
-      test('lock between two in-flight ensures preserves the unlocked wallet', () async {
+      // A release while another ensure is still in flight: the in-flight
+      // ensure already holds the contract, so the release must not flip the
+      // wallet back to a view wallet under it.
+      test('a release while another ensure is in flight keeps the wallet unlocked', () async {
         final stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
         when(() => appStore.wallet).thenAnswer((_) => stored.last);
         when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
@@ -787,37 +1088,24 @@ void main() {
           return newWallet;
         });
         when(() => settings.currentWalletId).thenReturn(7);
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
 
-        // Gate the repository read so we can interleave concurrent calls.
-        final gate = Completer<WalletInfo>();
-        when(() => repo.getUnlockedWalletById(7)).thenAnswer((_) => gate.future);
-
-        // Fire two ensures without awaiting — both block on the gated read.
-        final ensureA = service.ensureCurrentWalletUnlocked();
+        final holdA = await service.ensureCurrentWalletUnlocked();
+        // Flow B starts without being awaited yet.
         final ensureB = service.ensureCurrentWalletUnlocked();
 
-        // Flow A releases its hold while both unlocks are still pending.
-        // The counter must keep the wallet from being flipped back to a
-        // view wallet because flow B is still holding the contract.
-        await service.lockCurrentWallet();
-
-        // Release the gated read so both ensures can complete.
-        gate.complete(
-          _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
-        );
-        await Future.wait([ensureA, ensureB]);
+        await service.lockCurrentWallet(holdA);
+        final holdB = await ensureB;
 
         expect(
           stored.last,
           isA<SoftwareWallet>(),
-          reason: 'lock fired mid-unlock must not shadow the in-flight unlock',
+          reason: 'a release must not shadow an ensure that is still in flight',
         );
 
-        // Drain the remaining holders. Two more locks: one to match the
-        // second ensure's release, one to confirm the counter clamps at 0
-        // and doesn't go negative.
-        await service.lockCurrentWallet();
-        await service.lockCurrentWallet();
+        await service.lockCurrentWallet(holdB);
         expect(
           stored.last,
           isA<SoftwareViewWallet>(),
@@ -826,7 +1114,7 @@ void main() {
       });
 
       // The `_onHidden` race: a single sign-flow ensure is still mid-unlock
-      // when `lockCurrentWallet` fires from the app-lifecycle hidden hook.
+      // when `forceLockCurrentWallet` fires from the app-lifecycle hidden hook.
       // Without invalidating the in-flight unlock, its resolution would
       // write the unlocked [SoftwareWallet] back to [AppStore.wallet]
       // AFTER the lock — resurfacing the mnemonic in memory until either
@@ -845,18 +1133,18 @@ void main() {
         });
         when(() => settings.currentWalletId).thenReturn(7);
 
-        // Pin the unlock mid-flight so we can fire `lockCurrentWallet`
-        // exactly between the ensure starting and its DB read resolving.
+        // Pin the unlock mid-flight so we can fire the lock exactly between
+        // the ensure starting and its DB read resolving.
         final gate = Completer<WalletInfo>();
         when(() => repo.getUnlockedWalletById(7)).thenAnswer((_) => gate.future);
 
-        // Sign-flow ensure starts, counter=1, blocks on gated read.
+        // Sign-flow ensure starts, its hold is active, blocks on gated read.
         final ensure = service.ensureCurrentWalletUnlocked();
 
-        // App-lifecycle hidden fires — counter goes to 0, lock would
-        // normally no-op (wallet still SoftwareViewWallet) and let the
-        // pending unlock leak through.
-        await service.lockCurrentWallet();
+        // App-lifecycle hidden fires — the hold is dropped; the wallet is
+        // still a SoftwareViewWallet, so without the invalidation the pending
+        // unlock would leak through.
+        service.forceLockCurrentWallet();
         expect(
           stored.last,
           isA<SoftwareViewWallet>(),
@@ -888,7 +1176,7 @@ void main() {
       });
 
       // The 60s safety net is the hard cap on the in-memory mnemonic
-      // lifetime — it bypasses [_activeUnlockHolders] so a stuck holder
+      // lifetime — it drops every active hold so a stuck holder
       // can't keep the key resident past the safety window. fake_async
       // drives the wall-clock so we don't actually wait 60s; no
       // Future.delayed in the test.
@@ -906,8 +1194,8 @@ void main() {
             (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
           );
 
-          // Open a holder — no matching lockCurrentWallet, so the counter
-          // stays at 1. Only the 60s timer can flip back to view-wallet.
+          // Open a holder — no matching lockCurrentWallet, so its hold stays
+          // active. Only the 60s timer can flip back to view-wallet.
           service.ensureCurrentWalletUnlocked();
           async.flushMicrotasks();
           expect(
@@ -924,26 +1212,22 @@ void main() {
             reason: 'safety net must not fire before its window elapses',
           );
 
-          // Cross the timeout — _forceLock bypasses the counter and flips
-          // the wallet back to view form regardless of the open holder.
+          // Cross the timeout — forceLockCurrentWallet drops every hold and
+          // flips the wallet back to view form regardless of the open holder.
           async.elapse(const Duration(seconds: 2));
           expect(
             stored.last,
             isA<SoftwareViewWallet>(),
-            reason: '_forceLock must zero the holder counter and drop the mnemonic',
+            reason: 'forceLockCurrentWallet must drop the holds and the mnemonic',
           );
 
-          // After the force-lock, the next ensure must still work — the
-          // counter was reset to 0, not left dangling at some intermediate
-          // value that would break the next cycle.
+          // After the force-lock, the next ensure must still work.
           service.ensureCurrentWalletUnlocked();
           async.flushMicrotasks();
           expect(
             stored.last,
             isA<SoftwareWallet>(),
-            reason:
-                'force-lock must leave the holder counter at 0 so the next '
-                'unlock cycle starts cleanly',
+            reason: 'the next unlock cycle starts cleanly after a force lock',
           );
 
           // Drain the safety-net timer that the second ensure armed —
@@ -1032,6 +1316,166 @@ void main() {
 
         verify(() => repo.getUnlockedWalletById(7)).called(1);
         expect(stored.last, isA<SoftwareWallet>());
+      });
+    });
+
+    group('forceLockCurrentWallet', () {
+      late List<AWallet> stored;
+
+      setUp(() {
+        stored = <AWallet>[SoftwareViewWallet(7, 'Main', _debugAddress)];
+        when(() => appStore.isWalletLoaded).thenReturn(true);
+        when(() => appStore.wallet).thenAnswer((_) => stored.last);
+        when(() => appStore.wallet = any(that: isA<AWallet>())).thenAnswer((inv) {
+          final newWallet = inv.positionalArguments.single as AWallet;
+          stored.add(newWallet);
+          return newWallet;
+        });
+        when(() => settings.currentWalletId).thenReturn(7);
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+      });
+
+      test('drops the mnemonic while several holders are still open', () async {
+        final first = await service.ensureCurrentWalletUnlocked();
+        final second = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        service.forceLockCurrentWallet();
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+        expect(stored.last.id, 7);
+
+        // The holders' own releases afterwards are no-ops, and the next unlock
+        // cycle starts with no active hold.
+        await service.lockCurrentWallet(first);
+        await service.lockCurrentWallet(second);
+        expect(stored.last, isA<SoftwareViewWallet>());
+        final next = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet(next);
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('unlock throws, then force lock, then one ensure/lock pair ends locked', () async {
+        when(() => repo.getUnlockedWalletById(7)).thenThrow(StateError('decrypt failed'));
+        await expectLater(service.ensureCurrentWalletUnlocked(), throwsStateError);
+
+        service.forceLockCurrentWallet();
+
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        final hold = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet(hold);
+        expect(stored.last, isA<SoftwareViewWallet>(), reason: 'nothing may stay owed');
+      });
+
+      test('an unlock that fails after a force lock dropped its slot owes nothing', () async {
+        final gate = Completer<WalletInfo>();
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer((_) => gate.future);
+
+        final failing = service.ensureCurrentWalletUnlocked();
+        service.forceLockCurrentWallet();
+        gate.completeError(StateError('decrypt failed'));
+        await expectLater(failing, throwsStateError);
+
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer(
+          (_) async => _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        final hold = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet(hold);
+        expect(stored.last, isA<SoftwareViewWallet>(), reason: 'the failed caller left no release');
+      });
+
+      test('a dropped holder releasing late does not lock a newer holder out', () async {
+        final old = await service.ensureCurrentWalletUnlocked();
+        service.forceLockCurrentWallet();
+        expect(stored.last, isA<SoftwareViewWallet>());
+
+        final newer = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+
+        await service.lockCurrentWallet(old); // the dropped holder's late release
+        expect(stored.last, isA<SoftwareWallet>(), reason: 'the new holder still signs');
+
+        await service.lockCurrentWallet(newer);
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('a dropped holder that never releases does not delay the next lock', () async {
+        await service.ensureCurrentWalletUnlocked(); // never released
+        service.forceLockCurrentWallet();
+
+        for (var flow = 0; flow < 3; flow++) {
+          final hold = await service.ensureCurrentWalletUnlocked();
+          expect(stored.last, isA<SoftwareWallet>());
+          await service.lockCurrentWallet(hold);
+          expect(
+            stored.last,
+            isA<SoftwareViewWallet>(),
+            reason: 'flow $flow: its own release drops the mnemonic at once',
+          );
+        }
+      });
+
+      test('a newer holder releasing before the dropped one locks at once', () async {
+        final old = await service.ensureCurrentWalletUnlocked();
+        service.forceLockCurrentWallet();
+        final newer = await service.ensureCurrentWalletUnlocked();
+
+        await service.lockCurrentWallet(newer);
+        expect(stored.last, isA<SoftwareViewWallet>());
+        final writes = stored.length;
+
+        await service.lockCurrentWallet(old);
+        expect(stored, hasLength(writes), reason: 'the late release changes nothing');
+        final again = await service.ensureCurrentWalletUnlocked();
+        expect(stored.last, isA<SoftwareWallet>());
+        await service.lockCurrentWallet(again);
+        expect(stored.last, isA<SoftwareViewWallet>());
+      });
+
+      test('discards unlocks that are still in flight', () async {
+        final gate = Completer<WalletInfo>();
+        when(() => repo.getUnlockedWalletById(7)).thenAnswer((_) => gate.future);
+
+        final ensureA = service.ensureCurrentWalletUnlocked();
+        final ensureB = service.ensureCurrentWalletUnlocked();
+
+        service.forceLockCurrentWallet();
+        gate.complete(
+          _info(id: 7, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        await Future.wait([ensureA, ensureB]);
+
+        expect(stored.last, isA<SoftwareViewWallet>());
+        verifyNever(() => appStore.wallet = any(that: isA<SoftwareWallet>()));
+      });
+
+      test('cancels the post-unlock timer', () {
+        fakeAsync((async) {
+          service.ensureCurrentWalletUnlocked();
+          async.flushMicrotasks();
+          expect(stored.last, isA<SoftwareWallet>());
+
+          service.forceLockCurrentWallet();
+
+          expect(async.pendingTimers, isEmpty);
+          expect(stored.last, isA<SoftwareViewWallet>());
+        });
+      });
+
+      test('is a no-op when no wallet has been loaded yet', () {
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+
+        service.forceLockCurrentWallet();
+
+        verifyNever(() => appStore.wallet);
+        verifyNever(() => appStore.wallet = any(that: isA<AWallet>()));
       });
     });
 

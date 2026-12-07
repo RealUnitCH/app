@@ -77,6 +77,36 @@ at commit `3528240c62d72e8f50f8ec5ddda0c4d213f0f04a`. Repo job selection:
 `.github/pr-guard.json`. `dfx pr guard` is
 [wired in](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
 
+No workflow of this repository uses `pull_request_target`. GitHub restricts
+that trigger on public repositories. Pull request events reach the guard
+through `.github/workflows/a38-pr-event.yml` (`a38 pr event`, job `event`). That
+workflow runs on `pull_request` with `permissions: {}`, checks nothing out, and only
+finishes. Its completion starts `.github/workflows/a38-guard.yml` through
+`workflow_run` in the context of the base repository. The guard finds the
+pull request from the run's head branch and head SHA and never runs pull
+request code. A new workflow that needs a secret or a write token for a pull
+request follows the same split: an unprivileged `pull_request` part and a
+privileged `workflow_run` part that never checks out or runs pull request code.
+
+Two gaps remain, as described in
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/123929c2a72120ca01288924ab982d92da5211a4/docs/a38-guard.md#statuses-and-events):
+
+- GitHub starts no `pull_request` workflow while a pull request has a merge
+  conflict, so `a38 pr event` does not run and sends no signal.
+- The signal run of a pull request from a fork waits for the repository's
+  approval of external contributors, like every other fork run.
+
+In both cases the guard still reaches the pull request through its scheduled
+sweep of all open pull requests (`a38-guard.yml`, cron `17,47 * * * *`: twice
+an hour, at minute 17 and 47, and GitHub may start it late) and through every
+comment on the pull request.
+
+The guard's `workflow_run`, `issue_comment` and `schedule` triggers in
+`.github/workflows/a38-guard.yml` and the trusted `.github/pr-guard.json` take
+effect from the default branch, `develop`. Pull requests merge into `develop`
+first, so a change to those files applies as soon as it is merged there, before
+the release PRs carry it to `staging` and `main`.
+
 This is a **public** repository. GitHub-hosted runners execute
 the heavy suite (unit and widget tests, the coverage floor, visual regression,
 the handbook image, and the BitBox simulator). A38 does not replace those
@@ -86,7 +116,9 @@ localization generation, release-info generation, and `build_runner`). Do not
 run `flutter test` or the visual-regression suite locally for A38.
 
 Draft pull requests run the GitHub CI jobs. GitHub holds fork runs from
-external contributors as `action_required`. Ready does not start CI. After a
+external contributors as `action_required`, including the `a38 pr event`
+signal, so the guard first sees such a pull request through a comment or its
+scheduled sweep (see above). Ready does not start CI. After a
 fresh A38 enforce pass on the current head, `dfx pr guard` approves those
 waiting initial runs, then sets Ready when the review rule below is met, the
 required GitHub jobs are green, and the PR is mergeable.
