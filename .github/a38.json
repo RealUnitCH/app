@@ -78,7 +78,7 @@
     {
       "workflow": ".github/workflows/pinning-platform-tests.yaml",
       "job": "ios",
-      "reason": "Path-filtered on-device pinning test on a GitHub-hosted iOS simulator. It is not measured locally as an A38 author report."
+      "reason": "On-device pinning test on a GitHub-hosted iOS simulator that is started by hand only (workflow_dispatch). It is not part of the author report."
     },
     {
       "workflow": ".github/workflows/pinning-platform-tests.yaml",
