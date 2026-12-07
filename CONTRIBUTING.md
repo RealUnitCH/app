@@ -70,7 +70,7 @@ The auto-opened release PRs are idempotent — only one is open per branch pair 
 
 ## Development and release workflow
 
-The DFX team rule set makes the rule "DFX – Verbindlicher Entwicklungs- und Freigabeworkflow" (skill `entwicklungs-und-freigabeworkflow` of the team plugin `dfx`) binding for this repository. Its core:
+The DFX team rule set makes its development and release workflow rule binding for this repository. Its core:
 
 - Development, deployment and the activation of a feature are separate steps.
 - Every new feature is defined explicitly in the versioned feature configuration below: enabled in Develop, disabled in Staging and Production. A missing value is not allowed. Staging and Production have the same configuration; they differ only for a while during a release a person ordered explicitly, to test the coming change on Staging. In this repository that difference lies between branches (the `staging` branch already carries an activation that `main` does not have yet), never between the Staging and the Production file of one branch.
@@ -84,7 +84,7 @@ The DFX team rule set makes the rule "DFX – Verbindlicher Entwicklungs- und Fr
 **Merge authority.** An agent merges without a person when every condition below is met on the final head; if one is not met, it does not merge and reports what is missing. Where a GitHub branch rule requires a person's approval or another condition that is outside the agent's reach, the agent does not work around it and reports exactly what GitHub requires.
 
 - A pull request into `develop` (its own feature pull request, or an activation or deactivation pull request a person ordered): every required check is green (red, error, cancelled or absent is not green); the first and the second review comment (see *A38*) both name exactly that head and report zero findings, also where one review is enough for Ready; the author's A38 report is present where *A38* requires one; the guard has set the pull request Ready; there is no merge conflict.
-- The release PR `develop → staging`: every required check of the `push` run on its head is green, there is no merge conflict, and the agent's tests on Develop of the change it promotes passed. After a failed test it does not merge.
+- The release PR `develop → staging`: every required check of the release PR is green (the checks of the `push` run on its head and `Release base guard`), there is no merge conflict, and every change the release PR carries has passed its tests on Develop with the build of the release PR's current head (its tag). After a failed test it does not merge; if the head moved after the tests or a carried change is untested, it does not merge and reports what is missing.
 - An agent never merges into `main`, which is production, and never promotes a build to production in the store backends. A person does both.
 
 **Feature configuration.** This repository follows the DFX feature configuration model of the DFX team rule set:
@@ -95,24 +95,24 @@ The DFX team rule set makes the rule "DFX – Verbindlicher Entwicklungs- und Fr
 4. Code reads a switch only through `isFeatureEnabled(AppFeature)`. The test fails when another file under `lib/` imports an environment file or calls `featureEnabledIn`.
 5. A switched-off feature is off everywhere: its UI is hidden and nothing calls its backend endpoint. Its tests cover both positions.
 6. Runtime values (a value fetched from the DFX API, a capability flag, a local toggle) may only switch a feature further off, never on: a feature is on only when both the file value and the runtime value are on.
-7. A new feature is `true` in `dev` and `false` in `stg` and `prd`. `stg` equals `prd`, and the test checks it.
+7. A new feature is `true` in `dev` and `false` in `stg` and `prd`. `stg` equals `prd`. The test checks both.
 
-`true` means the configuration does not hold the feature back in that environment; `false` means the feature is off there. The switches that existed before the configuration (pay, send, promo code, referral, network options) are `true` in every environment, so the configuration does not restrict them, and the test pins these values. They are still decided exactly as before: pay, send, promo code and referral are on for the selected network (mainnet or testnet) when the value the app fetches from the DFX API is on (once on, it stays on) or the local Insider toggle is on, and network options only by the Insider toggle.
+`true` means the configuration does not hold the feature back in that environment; `false` means the feature is off there. The switches that existed before the configuration (pay, send, promo code, referral, network options) are `true` in every environment, so the configuration does not restrict them. The test pins these values, and it requires every other feature to be `true` in `dev` and `false` in `stg` and `prd` unless it is in the test's set of activated features: an activation pull request adds the feature to that set, a deactivation pull request removes it. They are still decided exactly as before: pay, send, promo code and referral are on for the selected network (mainnet or testnet) when the value the app fetches from the DFX API is on (once on, it stays on) or the local Insider toggle is on, and network options only by the Insider toggle.
 
 **Deviations of today's code from the model.** They are listed here and not changed by the pull request that added this section:
 
-- No build passes `FEATURE_ENV` yet, so no production code calls `isFeatureEnabled`, and a value in the files gates nothing. Until a build does, the configuration cannot keep a new feature off in the build a person promotes to Production: an agent whose new feature needs that stops and reports. Recommendation: pass `FEATURE_ENV` in every build and gate each feature by its file value and its runtime value.
+- No build passes `FEATURE_ENV` yet, so no production code calls `isFeatureEnabled`, and a value in the files gates nothing. Until a build does, the configuration cannot keep a new feature off in the build a person promotes to Production, and every `develop` build can become that build. An agent therefore does not merge a pull request with a new feature into `develop` unless the feature has no effect in a build without `FEATURE_ENV`; it reports that the feature needs the wiring first. Recommendation: pass `FEATURE_ENV` in every build and gate each feature by its file value and its runtime value.
 - The value fetched from the DFX API switches pay, send, promo code and referral on, and once on it stays on. That contradicts point 6, and the value cannot serve as an off-only kill switch. Recommendation: once the configuration is wired, let the server value only switch off, so that it becomes the kill switch of the emergency exception.
 - The local Insider toggle, after the hidden unlock in the settings, switches any of the five features on in any build, including the one promoted to Production. That contradicts point 6. Recommendation: let it switch on only in `dev` builds.
 - *API as Decision Authority* below makes the DFX API decide what the user may do, through capability flags. Recommendation for the owner: the configuration decides whether a feature is released in an environment, and the API's capability flags decide per user within that, only further off.
 
-**Environments: target state and today.** The target state: Develop deploys `develop` with the `dev` configuration; Staging deploys `staging` with Production's feature configuration; Production is `main`, which only a person merges. Today the branches deploy as follows:
+**Environments: target state and today.** The target state: Develop deploys `develop` with `FEATURE_ENV=dev`; Staging deploys `staging` with `FEATURE_ENV=stg`, which equals Production's feature configuration (the test checks it); Production is `main`, which only a person merges, with `FEATURE_ENV=prd`. Today the branches deploy as follows:
 
 | Environment | Branch | What deploys it today |
 | --- | --- | --- |
 | Develop | `develop` | Every push creates the next tag ([`auto-tag.yaml`](.github/workflows/auto-tag.yaml)): a patch tag, or `vX.Y.0` when `pubspec.yaml` is ahead. [`release.yaml`](.github/workflows/release.yaml) ships that build to TestFlight and the Play Store test track and pushes the store listings with it: the Play listing, which every track shares, and the App Store listing, staged and not submitted. |
 | Staging | `staging` | Nothing. A push to `staging` runs analysis and tests and opens the release PR to `main`; there is no Staging build and no Staging deployment. |
-| Production | `main` | No app build. A push to `main` that changes the listing files syncs the store listings ([`store-metadata.yaml`](.github/workflows/store-metadata.yaml)); the handbook deploy from `main` ([`handbook-deploy.yaml`](.github/workflows/handbook-deploy.yaml)) is paused. The production app is a build from the test tracks that a person promotes by hand in the store backends; `release.yaml` builds every plain `vX.Y.Z` tag, including the manual `vX.Y.0` tags, for the test tracks only. |
+| Production | `main` | No app build. A push to `main` that changes the listing files syncs the store listings ([`store-metadata.yaml`](.github/workflows/store-metadata.yaml)); the handbook deploy from `main` ([`handbook-deploy.yaml`](.github/workflows/handbook-deploy.yaml)) is paused. The production app is a build from the test tracks that a person promotes by hand in the store backends; `release.yaml` builds every plain `vX.Y.Z` tag, including `vX.Y.0` (from the pubspec jump of `auto-tag.yaml` or a manual tag push), for the test tracks only. |
 
 A build carries no environment of its own: apart from the crash-reporting environment name, which `release.yaml` derives from the tag, the build a person promotes to Production is the one the test tracks received, and what it shows differs only at runtime, by the DFX API values above, the Insider toggles and the network switch (mainnet or testnet).
 
@@ -120,7 +120,7 @@ Today's deviations from the target state: the `staging` branch deploys nothing, 
 
 Follow-up work, outside the pull request that added this section (it changes no workflow and no branch flow):
 
-- Build `staging` with Production's feature configuration into a Staging channel of its own (for example a separate TestFlight group and Play test track), after the owner has decided what Staging means for a store app.
+- Build `staging` with `FEATURE_ENV=stg` (equal to Production's feature configuration) into a Staging channel of its own (for example a separate TestFlight group and Play test track), after the owner has decided what Staging means for a store app.
 - Pass `FEATURE_ENV` in every build (`release.yaml`, the Fastfiles) and gate each feature through `isFeatureEnabled`.
 - Decide which build is Production, for example only builds of `main`.
 - An off-only kill switch for the emergency exception, and the changes to the server value and the Insider toggle listed above.

@@ -27,6 +27,11 @@ const _preexistingSwitches = {
   AppFeature.send,
 };
 
+/// The features a person ordered activated in Staging and Production. An
+/// activation pull request adds a feature here; a deactivation pull request
+/// removes it.
+const Set<AppFeature> _activatedFeatures = {};
+
 /// The SettingsRepository getter of each feature, or null when the feature
 /// has none.
 String? _settingsGetter(AppFeature feature) => switch (feature) {
@@ -179,6 +184,26 @@ void main() {
           );
         }
       }
+    });
+
+    test('a new feature is on in dev and off in stg and prd until it is activated', () {
+      for (final feature in AppFeature.values) {
+        if (_preexistingSwitches.contains(feature)) continue;
+        final activated = _activatedFeatures.contains(feature);
+
+        expect(featureEnabledIn(FeatureEnvironment.dev, feature), isTrue, reason: feature.name);
+        expect(
+          featureEnabledIn(FeatureEnvironment.stg, feature),
+          activated,
+          reason: '${feature.name} in stg',
+        );
+        expect(
+          featureEnabledIn(FeatureEnvironment.prd, feature),
+          activated,
+          reason: '${feature.name} in prd',
+        );
+      }
+      expect(_activatedFeatures.intersection(_preexistingSwitches), isEmpty);
     });
   });
 }
