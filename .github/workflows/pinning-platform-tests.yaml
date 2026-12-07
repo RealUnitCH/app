@@ -100,22 +100,46 @@ jobs:
       - name: Run the pinning test
         timeout-minutes: 40
         working-directory: ${{ env.PROBE_DIR }}
+        # On a simulator, flutter test can launch the app before it reads the
+        # simulator log and then wait forever for the VM service line it
+        # missed (flutter/flutter#181771, fixed after Flutter 3.41). Each
+        # attempt therefore has its own limit, and a hung attempt is tried
+        # again. macOS has no timeout command: the perl wrapper runs the
+        # command in its own process group and ends the whole group at the
+        # limit (exit 142), so no child keeps the step waiting.
         run: |
           set -o pipefail
-          timeout 25m flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$GITHUB_WORKSPACE/$PKI_FILE" 2>&1 | tee "$RUNNER_TEMP/pinning-test.log"
-      # Logs need a sign-in on GitHub; the job summary does not.
-      - name: Summarize the pinning test output
-        if: always()
-        run: |
-          {
-            echo '### iOS pinning test'
-            echo '```'
-            xcodebuild -version
-            xcrun simctl list devices booted
-            echo '--- last 150 lines of the test output ---'
-            tail -n 150 "$RUNNER_TEMP/pinning-test.log" 2>/dev/null || echo 'no output'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          log="$RUNNER_TEMP/pinning-test.log"
+          limited='
+            my $limit = shift;
+            my $pid = fork;
+            die "fork: $!" unless defined $pid;
+            if ($pid == 0) { setpgrp(0, 0); exec @ARGV or die "exec: $!"; }
+            $SIG{ALRM} = sub { kill "TERM", -$pid; sleep 5; kill "KILL", -$pid; exit 142 };
+            alarm $limit;
+            waitpid($pid, 0);
+            exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+          '
+          echo "::notice title=iOS pinning test environment::$(xcodebuild -version | tr '\n' ' ')/ $(xcrun simctl list devices booted | grep -m1 -i iphone | sed 's/^ *//')"
+          attempt=0
+          for limit in 900 480 480; do
+            attempt=$((attempt + 1))
+            status=0
+            perl -e "$limited" "$limit" \
+              flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$GITHUB_WORKSPACE/$PKI_FILE" \
+              2>&1 | tee -a "$log" || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "::notice title=iOS pinning test::passed in attempt $attempt"
+              exit 0
+            fi
+            if [ "$status" -ne 142 ]; then
+              break
+            fi
+            echo "::warning title=iOS pinning test::attempt $attempt stopped after ${limit}s without a result"
+          done
+          # Logs need a sign-in on GitHub; annotations do not.
+          echo "::error title=iOS pinning test output::$(tail -n 40 "$log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit 1
 
   android:
     name: Pinning on Android emulator
