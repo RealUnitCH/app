@@ -17,6 +17,8 @@ import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/frozen_chf_label.dart';
 import 'package:realunit_wallet/widgets/hide_amount_text.dart';
+import 'package:realunit_wallet/widgets/pay_quote_amount_row.dart';
+import 'package:realunit_wallet/widgets/pay_quote_receipt_card.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 import 'package:realunit_wallet/widgets/transaction_date_label.dart';
 import 'package:realunit_wallet/widgets/transaction_title_label.dart';
