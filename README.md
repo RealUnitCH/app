@@ -12,8 +12,8 @@ A Flutter wallet for Real Unit investors. Multi-chain, BitBox-ready, KYC-aware.
 
 | Branch | Role | Receives changes from | Deploys to |
 | --- | --- | --- | --- |
-| `develop` | Integration branch and test environment | Feature pull requests (an AI agent may merge its own pull request once its required reviews passed on the current head and its CI is fully green) | Every push creates the next patch tag (`auto-tag.yaml`), and `release.yaml` ships that build to TestFlight + Play Internal |
-| `staging` | Release candidate | Release PR `develop → staging`, opened by `auto-staging-pr.yaml`, merged by a person | No deployment of its own |
+| `develop` | Integration branch and test environment | Feature pull requests (an AI agent merges its own pull request once every condition of *Merge authority* in `CONTRIBUTING.md` is met on its final head) | Every push creates the next patch tag (`auto-tag.yaml`), and `release.yaml` ships that build to TestFlight + Play Internal |
+| `staging` | Release candidate | Release PR `develop → staging`, opened by `auto-staging-pr.yaml`, merged by an AI agent once every condition of *Merge authority* in `CONTRIBUTING.md` is met, otherwise by a person | No deployment of its own |
 | `main` | Production | Release PR `staging → main`, opened by `auto-release-pr.yaml`, merged by a person | Store listing sync (`store-metadata.yaml`) and the handbook at handbook.realunit.app (`handbook-deploy.yaml`, paused today); production promotion of a build stays manual in the store backends |
 
 Release path: `feature/* → develop → staging → main`. Details in [`CONTRIBUTING.md`](CONTRIBUTING.md#branch-flow).
@@ -213,7 +213,7 @@ The build number is derived deterministically from the tag by `tool/generate_rel
 - The `+0` build-number sentinel is for local builds — CI always overrides `--build-name` / `--build-number` from the tag. Don't bump the `+N` part manually.
 - The `X.Y.Z` part is a **floor** for MAJOR / MINOR jumps. Patch increments come from the latest tag; pubspec is only consulted to trigger jumps. To start a new MINOR / MAJOR train (e.g. `v1.1.0`), bump pubspec on `develop` and the next auto-tag will pick it up.
 
-Typical patch flow: PR merges into `develop` → `auto-tag.yaml` creates `v1.0.X` on `develop` → `release.yaml` (internal lane) ships the build to TestFlight + Play Internal. In parallel `auto-staging-pr.yaml` keeps the release PR `develop → staging` open; once a person merges it, `auto-release-pr.yaml` opens the release PR `staging → main`.
+Typical patch flow: PR merges into `develop` → `auto-tag.yaml` creates `v1.0.X` on `develop` → `release.yaml` (internal lane) ships the build to TestFlight + Play Internal. In parallel `auto-staging-pr.yaml` keeps the release PR `develop → staging` open; once it is merged (by an AI agent under *Merge authority* in `CONTRIBUTING.md`, or by a person), `auto-release-pr.yaml` opens the release PR `staging → main`.
 
 ## Getting started
 

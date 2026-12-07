@@ -1,22 +1,24 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:realunit_wallet/packages/config/features/develop_features.dart';
+import 'package:realunit_wallet/packages/config/features/dev_features.dart';
 import 'package:realunit_wallet/packages/config/features/feature_config.dart';
-import 'package:realunit_wallet/packages/config/features/production_features.dart';
-import 'package:realunit_wallet/packages/config/features/staging_features.dart';
+import 'package:realunit_wallet/packages/config/features/prd_features.dart';
+import 'package:realunit_wallet/packages/config/features/stg_features.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 
 const _settingsRepositoryPath = 'lib/packages/repository/settings_repository.dart';
 
+const _configPath = 'lib/packages/config/features/feature_config.dart';
+
 const _environmentFiles = [
-  'lib/packages/config/features/develop_features.dart',
-  'lib/packages/config/features/staging_features.dart',
-  'lib/packages/config/features/production_features.dart',
+  'lib/packages/config/features/dev_features.dart',
+  'lib/packages/config/features/stg_features.dart',
+  'lib/packages/config/features/prd_features.dart',
 ];
 
 /// The switches that existed before the configuration. SettingsRepository
-/// decides them at runtime; the configuration does not.
+/// decides them at runtime; the configuration does not hold them back.
 const _preexistingSwitches = {
   AppFeature.networkOptions,
   AppFeature.pay,
@@ -43,23 +45,24 @@ AppFeature _configuredFeature(InsiderFeature feature) => switch (feature) {
   InsiderFeature.bonus => AppFeature.promoCode,
 };
 
+Iterable<File> _libDartFiles() => Directory(
+  'lib',
+).listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith('.dart'));
+
+String _normalized(String path) => path.replaceAll(r'\', '/');
+
 void main() {
   group('feature configuration', () {
-    test('featureSetting reads the file of each environment', () {
+    test('featureEnabledIn reads the file of each environment', () {
       for (final feature in AppFeature.values) {
-        expect(featureSetting(FeatureEnvironment.develop, feature), developFeature(feature));
-        expect(featureSetting(FeatureEnvironment.staging, feature), stagingFeature(feature));
-        expect(
-          featureSetting(FeatureEnvironment.production, feature),
-          productionFeature(feature),
-        );
+        expect(featureEnabledIn(FeatureEnvironment.dev, feature), devFeature(feature));
+        expect(featureEnabledIn(FeatureEnvironment.stg, feature), stgFeature(feature));
+        expect(featureEnabledIn(FeatureEnvironment.prd, feature), prdFeature(feature));
       }
     });
 
-    test('every environment file names each feature in a case of its own', () {
-      final caseLine = RegExp(
-        r'^  AppFeature\.(\w+) => FeatureSetting\.(enabled|disabled|runtime),$',
-      );
+    test('every environment file sets each feature to a boolean in a case of its own', () {
+      final caseLine = RegExp(r'^  AppFeature\.(\w+) => (true|false),$');
       final expected = AppFeature.values.map((feature) => feature.name).toList()..sort();
 
       for (final path in _environmentFiles) {
@@ -76,6 +79,68 @@ void main() {
         }
         final named = lines.map((line) => caseLine.firstMatch(line)!.group(1)!).toList()..sort();
         expect(named, expected, reason: path);
+      }
+    });
+
+    test('Staging equals Production', () {
+      for (final feature in AppFeature.values) {
+        expect(
+          featureEnabledIn(FeatureEnvironment.stg, feature),
+          featureEnabledIn(FeatureEnvironment.prd, feature),
+          reason: feature.name,
+        );
+      }
+    });
+
+    test('parseFeatureEnvironment accepts exactly dev, stg and prd', () {
+      expect(parseFeatureEnvironment('dev'), FeatureEnvironment.dev);
+      expect(parseFeatureEnvironment('stg'), FeatureEnvironment.stg);
+      expect(parseFeatureEnvironment('prd'), FeatureEnvironment.prd);
+      for (final name in ['', 'loc', 'develop', 'staging', 'production', 'PRD', ' prd']) {
+        expect(
+          () => parseFeatureEnvironment(name),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('--dart-define=FEATURE_ENV='),
+            ),
+          ),
+          reason: '"$name"',
+        );
+      }
+    });
+
+    test(
+      'a build without an environment fails instead of falling back',
+      () {
+        expect(() => buildFeatureEnvironment, throwsStateError);
+        for (final feature in AppFeature.values) {
+          expect(() => isFeatureEnabled(feature), throwsStateError, reason: feature.name);
+        }
+      },
+      skip: const bool.hasEnvironment(featureEnvironmentDefine)
+          ? 'this test run defines $featureEnvironmentDefine'
+          : false,
+    );
+
+    test('code reads the configuration only through feature_config.dart', () {
+      final environmentImport = RegExp(r'features/(dev|stg|prd)_features\.dart');
+      for (final file in _libDartFiles()) {
+        final path = _normalized(file.path);
+        if (path == _configPath || _environmentFiles.contains(path)) continue;
+        final source = file.readAsStringSync();
+
+        expect(
+          environmentImport.hasMatch(source),
+          isFalse,
+          reason: '$path imports an environment file; use isFeatureEnabled',
+        );
+        expect(
+          source.contains('featureEnabledIn('),
+          isFalse,
+          reason: '$path calls featureEnabledIn; use isFeatureEnabled',
+        );
       }
     });
 
@@ -101,15 +166,15 @@ void main() {
       expect(getters, configured);
     });
 
-    test('the pre-existing switches stay decided at runtime in every environment', () {
-      // No code reads a value of this configuration yet. Another value for one
-      // of these switches would claim a state the app does not have: wire the
-      // switch to the configuration first.
+    test('the pre-existing switches are not held back in any environment', () {
+      // These values are pinned: changing one is an activation or a
+      // deactivation and belongs in a configuration-only pull request,
+      // together with this test.
       for (final environment in FeatureEnvironment.values) {
         for (final feature in _preexistingSwitches) {
           expect(
-            featureSetting(environment, feature),
-            FeatureSetting.runtime,
+            featureEnabledIn(environment, feature),
+            isTrue,
             reason: '${feature.name} in ${environment.name}',
           );
         }
