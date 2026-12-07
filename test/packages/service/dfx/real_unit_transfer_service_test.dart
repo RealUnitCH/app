@@ -334,25 +334,19 @@ void main() {
       },
     );
 
-    test('locks the wallet before waiting for the confirm response', () async {
-      final response = Completer<http.Response>();
-      final requestStarted = Completer<void>();
+    test('locks the wallet before sending the confirm request', () async {
       final walletLocked = Completer<void>();
       when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {
         walletLocked.complete();
       });
-      final client = MockClient((_) {
-        requestStarted.complete();
-        return response.future;
+      bool? lockedAtSend;
+      final client = MockClient((_) async {
+        lockedAtSend = walletLocked.isCompleted;
+        return http.Response(jsonEncode({'txHash': '0x1'}), 200);
       });
 
-      final confirmFuture = _confirm(build(client), _info());
-      await requestStarted.future;
-      final wasLockedBeforeResponse = walletLocked.isCompleted;
-      response.complete(http.Response(jsonEncode({'txHash': '0x1'}), 200));
-
-      expect(await confirmFuture, '0x1');
-      expect(wasLockedBeforeResponse, isTrue);
+      expect(await _confirm(build(client), _info()), '0x1');
+      expect(lockedAtSend, isTrue);
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
       verify(() => walletService.lockCurrentWallet()).called(1);
     });
