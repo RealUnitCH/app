@@ -24,6 +24,10 @@ on:
       - 'test/packages/service/dfx/pinning/**'
       - 'scripts/pinning-test-pki.sh'
       - 'tool/pinning_probe/**'
+      # A bump of the http package or another dependency can change the
+      # client behaviour; re-run the on-device test for it.
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
       - '.github/workflows/pinning-platform-tests.yaml'
   workflow_dispatch:
 
