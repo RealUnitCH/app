@@ -1,13 +1,27 @@
 import 'dart:async';
 
 import 'package:bip39/bip39.dart' as bip39;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:web3dart/web3dart.dart';
+
+/// Proof of one [WalletService.ensureCurrentWalletUnlocked] call. Pass it to
+/// [WalletService.lockCurrentWallet] exactly once. Holds compare by identity,
+/// so only the instance the service handed out releases anything.
+class WalletUnlockHold {
+  WalletUnlockHold._();
+
+  /// A hold for test doubles of [WalletService]; the real service ignores it.
+  @visibleForTesting
+  WalletUnlockHold.forTest();
+}
 
 class WalletService {
   final WalletRepository _repository;
@@ -26,16 +40,19 @@ class WalletService {
   /// concurrent explicit lock doesn't double-fire.
   Timer? _postUnlockLockTimer;
 
-  /// Active holders of the unlocked-wallet contract. Incremented on every
-  /// [ensureCurrentWalletUnlocked] call, decremented on every matching
-  /// [lockCurrentWallet] — the wallet only flips back to a view-wallet once
-  /// the last holder has released. Closes the race where flow A locks
-  /// between flow B's ensure and its sign, leaving B with a
-  /// [SoftwareViewWallet] mid-flight and an [UnsupportedError] from the
-  /// locked-credentials sentinel. The post-unlock timer bypasses the counter
-  /// via [_forceLock] so the 60s safety net still caps the mnemonic lifetime
-  /// even if a caller forgets to release.
-  int _activeUnlockHolders = 0;
+  /// The holds of the unlocked-wallet contract that are still active. Each
+  /// [ensureCurrentWalletUnlocked] call adds its own [WalletUnlockHold], and
+  /// the matching [lockCurrentWallet] removes exactly that hold — the wallet
+  /// only flips back to a view-wallet once the last hold is gone. Closes the
+  /// race where flow A locks between flow B's ensure and its sign, leaving B
+  /// with a [SoftwareViewWallet] mid-flight and an [UnsupportedError] from the
+  /// locked-credentials sentinel. [forceLockCurrentWallet] clears the set, so
+  /// a dropped hold releases nothing later: it can neither lock the wallet
+  /// under a newer holder nor keep a newer holder's release from locking it.
+  final Set<WalletUnlockHold> _activeHolds = {};
+
+  /// True while [deleteCurrentWallet] runs; no unlock may start meanwhile.
+  bool _deleting = false;
 
   /// Shared future for the currently-in-flight unlock, so two overlapping
   /// [ensureCurrentWalletUnlocked] calls reuse the same DB read + AES-GCM
@@ -43,11 +60,15 @@ class WalletService {
   /// next post-lock ensure starts a fresh unlock.
   Future<SoftwareWallet>? _unlockInFlight;
 
+  /// Stops the balance sync of a wallet that is being deleted.
+  final BalanceService _balanceService;
+
   WalletService(
     this._bitboxService,
     this._repository,
     this._settingsRepository,
     this._appStore,
+    this._balanceService,
   );
 
   /// Generates a fresh bip39 mnemonic and returns a [SoftwareWallet] that
@@ -69,11 +90,20 @@ class WalletService {
   /// different id indicates a misuse (commit called on an already-persisted
   /// wallet) — surfaced via [assert] in dev and tolerated in release by
   /// re-using the draft's seed.
+  ///
+  /// Throws a [WalletAlreadyExistsException] and writes nothing while a current wallet exists:
+  /// a new wallet is only set up after the existing one was removed.
   Future<SoftwareWallet> commitGeneratedWallet(SoftwareWallet draft) async {
     assert(draft.id == 0,
         'commitGeneratedWallet expects an uncommitted draft (id == 0); '
         'got id=${draft.id} — likely double-commit or wrong caller.');
+    _ensureNoCurrentWallet();
     return _persistSoftwareWallet(draft.name, draft.seed);
+  }
+
+  /// Throws a [WalletAlreadyExistsException] while a current wallet exists.
+  void _ensureNoCurrentWallet() {
+    if (hasWallet()) throw const WalletAlreadyExistsException();
   }
 
   /// Generate-and-commit convenience for callers that persist immediately
@@ -86,6 +116,21 @@ class WalletService {
     return commitGeneratedWallet(draft);
   }
 
+  /// [createBitboxWallet] for the first wallet of the app (the pairing on the
+  /// welcome screen). Throws a [WalletAlreadyExistsException] and does not talk to the device
+  /// while a current wallet exists.
+  Future<BitboxWallet> createInitialBitboxWallet(String name) async {
+    _ensureNoCurrentWallet();
+    return createBitboxWallet(name);
+  }
+
+  /// Wallet step of a BitBox pairing.
+  ///
+  /// Without a current wallet it stores a new BitBox view wallet and makes it
+  /// the current one. With a current wallet (reconnecting the device, e.g.
+  /// from the reconnect sheet or the KYC pages) it stores nothing: it returns
+  /// the current wallet when that is a BitBox wallet with the address the
+  /// device reports, and throws a [WalletAlreadyExistsException] otherwise.
   Future<BitboxWallet> createBitboxWallet(String name) async {
     // [BitboxService.getEthAddress] already retries the transient empty read
     // the SDK produces when it coerces a native `null` into `""` (its
@@ -97,9 +142,23 @@ class WalletService {
     if (!_isValidEthAddress(address)) {
       throw const BitboxAddressUnavailableException();
     }
+    final currentId = _settingsRepository.currentWalletId;
+    if (currentId != null) return _currentBitboxWalletFor(currentId, address);
     final walletId = await _repository.createViewWallet(name, WalletType.bitbox, address);
     await setCurrentWallet(walletId);
     return BitboxWallet(walletId, name, address, _bitboxService);
+  }
+
+  /// The current wallet [id] when it is a BitBox wallet stored with [address];
+  /// throws a [WalletAlreadyExistsException] otherwise.
+  Future<BitboxWallet> _currentBitboxWalletFor(int id, String address) async {
+    final info = await _repository.getWalletInfo(id);
+    if (info == null ||
+        WalletType.values[info.type] != WalletType.bitbox ||
+        info.address.toLowerCase() != address.toLowerCase()) {
+      throw const WalletAlreadyExistsException();
+    }
+    return BitboxWallet(info.id, info.name, info.address, _bitboxService);
   }
 
   /// True when [address] parses as a canonical 20-byte Ethereum address.
@@ -158,7 +217,10 @@ class WalletService {
   /// existing mnemonic, so there is no verify-seed quiz to gate the write
   /// behind. Deferring would not help: the seed is already known and the
   /// user expects to land on the dashboard on `restore` success.
+  ///
+  /// Throws a [WalletAlreadyExistsException] and writes nothing while a current wallet exists.
   Future<SoftwareWallet> restoreWallet(String name, String seed) async {
+    _ensureNoCurrentWallet();
     final wallet = await _persistSoftwareWallet(name, seed);
     await _settingsRepository.saveCurrentWalletId(wallet.id);
     return wallet;
@@ -239,27 +301,33 @@ class WalletService {
   /// Owning the lifecycle here — instead of behind a callback wired onto
   /// [AppStore] — keeps the latter as a pure state container.
   ///
-  /// Every call that returns normally increments [_activeUnlockHolders];
-  /// callers must pair it with exactly one [lockCurrentWallet] in a finally so
+  /// Every call that returns normally returns a new [WalletUnlockHold];
+  /// callers must pass it to exactly one [lockCurrentWallet] in a finally so
   /// concurrent sign flows don't tear the unlocked state out from under each
-  /// other. A call that throws gives its slot back before rethrowing, so the
-  /// caller holds nothing and must not call [lockCurrentWallet] for it.
-  Future<void> ensureCurrentWalletUnlocked() async {
-    _activeUnlockHolders++;
+  /// other. A call that throws holds nothing, so the caller has nothing to
+  /// release.
+  Future<WalletUnlockHold> ensureCurrentWalletUnlocked() async {
+    // Checked before the hold exists, so a refused caller holds nothing.
+    if (_deleting) throw StateError('The wallet is being deleted');
+    final hold = WalletUnlockHold._();
+    _activeHolds.add(hold);
     try {
       await _unlockForHolder();
     } catch (_) {
-      if (_activeUnlockHolders > 0) _activeUnlockHolders--;
+      // A no-op when a force lock already dropped the hold.
+      _activeHolds.remove(hold);
       rethrow;
     }
+    return hold;
   }
 
   Future<void> _unlockForHolder() async {
-    // Tracks whether THIS call's unlock landed in [AppStore.wallet]. When
-    // the lock-during-flight invalidates the slot, the write is skipped and
-    // arming the post-unlock timer would just point at a [SoftwareViewWallet]
-    // — `_lockWalletInPlace` would safely no-op via `is! SoftwareWallet`, so
-    // it's dead work, not a correctness bug. Skip the arm in that case.
+    // Tracks whether THIS call's unlock landed in [AppStore.wallet]. When a
+    // lock during the flight (the last hold's release, or a force lock)
+    // invalidates the slot, the write is skipped and arming the post-unlock
+    // timer would just point at a [SoftwareViewWallet] — `_lockWalletInPlace`
+    // would safely no-op via `is! SoftwareWallet`, so it's dead work, not a
+    // correctness bug. Skip the arm in that case.
     var landedInStore = false;
     if (_appStore.wallet is SoftwareViewWallet) {
       // Coalesce overlapping unlocks onto a single in-flight future so we
@@ -267,10 +335,11 @@ class WalletService {
       final inFlight = _unlockInFlight ??= unlockCurrentWallet();
       try {
         final unlocked = await inFlight;
-        // If [lockCurrentWallet] fired while this unlock was in flight, it
-        // invalidates the slot (`_unlockInFlight = null`). Skip the write
-        // so the mnemonic doesn't resurface in [AppStore.wallet] after the
-        // user has already covered the app — closes the `_onHidden` race.
+        // If the wallet was locked while this unlock was in flight (the last
+        // hold's [lockCurrentWallet], or [forceLockCurrentWallet] on
+        // background or delete), the slot was invalidated
+        // (`_unlockInFlight = null`). Skip the write so the mnemonic doesn't
+        // resurface in [AppStore.wallet] after that lock.
         if (identical(_unlockInFlight, inFlight)) {
           _appStore.wallet = unlocked;
           landedInStore = true;
@@ -301,42 +370,56 @@ class WalletService {
   /// rest of the foreground session. No-op for wallet types that don't hold
   /// a mnemonic, and no-op when no wallet has been loaded yet.
   ///
-  /// Respects [_activeUnlockHolders] — a second concurrent caller still
-  /// holding the unlocked contract keeps the wallet unlocked. The 60s safety
-  /// net runs through [_forceLock] instead so it can bypass the counter.
-  Future<void> lockCurrentWallet() async {
-    // Onboarding / pre-load guard. The app-lifecycle `hidden` hook can fire
-    // before [HomeBloc] populates [AppStore.wallet] — making the precondition
-    // explicit here keeps the lifecycle caller a one-liner and means a future
-    // lockCurrentWallet extension (DB write, etc.) won't get its errors
-    // silently caught at the call site.
+  /// Releases [hold] — a second concurrent caller still holding the unlocked
+  /// contract keeps the wallet unlocked. A hold that was already released, or
+  /// that [forceLockCurrentWallet] dropped, releases nothing. The 60s safety
+  /// net and the background lock run through [forceLockCurrentWallet]
+  /// instead so they can bypass the holds.
+  Future<void> lockCurrentWallet(WalletUnlockHold hold) async {
+    if (!_activeHolds.remove(hold)) return;
+    if (_activeHolds.isNotEmpty) return;
+    // Pre-load guard: a sign flow cannot have unlocked a wallet that was never
+    // loaded into [AppStore.wallet], so there is nothing to lock.
     if (!_appStore.isWalletLoaded) return;
+    _releaseUnlockState();
+    _lockWalletInPlace();
+  }
 
-    if (_activeUnlockHolders > 0) _activeUnlockHolders--;
-    if (_activeUnlockHolders > 0) return;
+  /// Replaces the unlocked wallet held in [AppStore.wallet] with its view
+  /// form now, whatever the number of active holders. Used when the app goes
+  /// to the background, when the wallet is deleted and by the 60 s safety
+  /// net. A pending unlock is discarded so it cannot write the unlocked
+  /// wallet back, and the post-unlock timer is cancelled.
+  ///
+  /// It does not reach copies made before the call: a sign flow that already
+  /// took its credentials from the wallet keeps them until it finishes, and
+  /// the recovery-phrase page keeps the phrase it shows while it is open.
+  /// Holders that unlock afterwards see the locked wallet and unlock again.
+  /// Every active hold is dropped, so the dropped holders' later
+  /// [lockCurrentWallet] calls release nothing: they do not lock the wallet
+  /// under a holder that unlocked after this call, and a dropped holder that
+  /// never releases does not keep a later holder's release from locking it.
+  void forceLockCurrentWallet() {
+    _activeHolds.clear();
+    _releaseUnlockState();
+    if (!_appStore.isWalletLoaded) return;
+    _lockWalletInPlace();
+  }
+
+  void _releaseUnlockState() {
     // Invalidate any in-flight unlock so its resolution doesn't write the
-    // unlocked [SoftwareWallet] back into [AppStore.wallet] after this lock —
-    // the race the 60s safety net used to catch as defence-in-depth, now
-    // closed at the source.
+    // unlocked [SoftwareWallet] back into [AppStore.wallet] after this lock.
     _unlockInFlight?.ignore();
     _unlockInFlight = null;
     _postUnlockLockTimer?.cancel();
     _postUnlockLockTimer = null;
-    _lockWalletInPlace();
   }
 
+  /// Hard cap on the in-memory mnemonic lifetime: a stuck holder can't keep
+  /// the key resident past the safety window.
   void _schedulePostUnlockLock() {
     _postUnlockLockTimer?.cancel();
-    _postUnlockLockTimer = Timer(_postUnlockLockTimeout, _forceLock);
-  }
-
-  /// Hard cap on the in-memory mnemonic lifetime. Bypasses
-  /// [_activeUnlockHolders] so a stuck holder can't keep the key resident
-  /// past the safety window.
-  void _forceLock() {
-    _activeUnlockHolders = 0;
-    _postUnlockLockTimer = null;
-    _lockWalletInPlace();
+    _postUnlockLockTimer = Timer(_postUnlockLockTimeout, forceLockCurrentWallet);
   }
 
   void _lockWalletInPlace() {
@@ -346,12 +429,46 @@ class WalletService {
     _appStore.wallet = SoftwareViewWallet(current.id, current.name, address);
   }
 
+  /// Shared delete path of "Delete wallet", "Forgot PIN" (both through
+  /// `WalletWipeService.wipe`) and the BitBox recovery cancel.
   Future<void> deleteCurrentWallet() async {
     final id = _settingsRepository.currentWalletId!;
-    // Full purge (seed row + mnemonic key), not an account-only delete — so no
-    // recoverable seed survives delete.
-    await _repository.purgeWallet(id);
-    await _settingsRepository.removeCurrentWalletId();
+    _deleting = true;
+    final syncedAddress = _appStore.isWalletLoaded ? _appStore.primaryAddress : null;
+    try {
+      // The deleted wallet's balance must not be fetched or stored again.
+      if (syncedAddress != null) _balanceService.stopSync(syncedAddress);
+      // The mnemonic of a wallet that is being deleted must not stay in memory.
+      forceLockCurrentWallet();
+      // Full purge (seed row + mnemonic key), not an account-only delete — so
+      // no recoverable seed survives delete.
+      try {
+        await _repository.purgeWallet(id);
+      } catch (_) {
+        // A purge that failed before the wallet row was deleted leaves the
+        // wallet in place: keep its balance up to date. A purge that deleted
+        // the row and failed later leaves no wallet to sync.
+        if (syncedAddress != null && await _isWalletStored(id)) {
+          _balanceService.startSync(syncedAddress);
+        }
+        rethrow;
+      }
+      await _settingsRepository.removeCurrentWalletId();
+    } finally {
+      _deleting = false;
+      // Again, for an unlock that was already in the repository when the
+      // delete started.
+      forceLockCurrentWallet();
+    }
+  }
+
+  /// Whether the wallet row [id] still exists; false when that cannot be read.
+  Future<bool> _isWalletStored(int id) async {
+    try {
+      return await _repository.getWalletInfo(id) != null;
+    } catch (_) {
+      return false;
+    }
   }
 
   bool hasWallet() => _settingsRepository.currentWalletId != null;

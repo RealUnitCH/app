@@ -116,7 +116,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     // EIP-712 + EIP-7702 typed-data signing requires the private key; promote
     // the view-wallet to a fully unlocked SoftwareWallet before reading
     // credentials.
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
       _validateEip7702Data(
@@ -159,7 +159,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
       // Drop the mnemonic from memory as soon as signing is done — see
       // [WalletService.lockCurrentWallet]. Runs on the throw path too so an
       // EIP-712 validation failure mid-sequence doesn't leave the key resident.
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
   }
 
