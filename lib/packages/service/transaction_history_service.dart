@@ -216,11 +216,7 @@ class TransactionHistoryService extends DFXAuthService {
     final response = await authenticatedGet(uri);
 
     if (response.statusCode != 200) {
-      throw ApiException(
-        statusCode: response.statusCode,
-        code: 'UNKNOWN',
-        message: 'Failed to load pending transactions',
-      );
+      throw ApiException.fromBody(response.body, httpStatusCode: response.statusCode);
     }
 
     final List<dynamic> json = jsonDecode(response.body);

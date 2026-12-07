@@ -199,6 +199,27 @@ void main() {
         );
       });
 
+      testWidgets('prefers the uid when the quote has both', (tester) async {
+        await pump(
+          tester,
+          const TransactionDto(
+            id: 7,
+            uid: 'quote-uid',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        );
+
+        expect(
+          tester
+              .widget<PendingTransactionCancelAction>(
+                find.byType(PendingTransactionCancelAction),
+              )
+              .quoteId,
+          'quote-uid',
+        );
+      });
+
       testWidgets('is not offered without an id or uid', (tester) async {
         await pump(
           tester,

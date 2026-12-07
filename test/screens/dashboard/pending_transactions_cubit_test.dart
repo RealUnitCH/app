@@ -51,23 +51,27 @@ void main() {
       expect(cubit.state, isEmpty);
     });
 
-    test('reload replaces the list with the newest answer', () async {
-      final cubit = await loaded([_byId, _other]);
-      when(() => service.fetchPendingTransactions()).thenAnswer((_) async => [_other]);
-
-      await cubit.reload();
-
-      expect(cubit.state, [_other]);
-    });
-
     test('a failed reload keeps the rows already shown', () async {
       final cubit = await loaded([_byId, _other]);
       when(() => service.fetchPendingTransactions())
           .thenAnswer((_) async => throw Exception('network'));
 
-      await cubit.reload();
+      await cubit.applyDetailReturn(null);
 
       expect(cubit.state, [_byId, _other]);
+    });
+
+    test('a quote with id and uid is recognised by its uid, not by its id', () async {
+      const both = TransactionDto(id: 5, uid: 'quote-5', type: TransactionType.buy);
+      final cubit = await loaded([both, _other]);
+      when(() => service.fetchPendingTransactions())
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await cubit.applyDetailReturn('5');
+      expect(cubit.state, [both, _other]);
+
+      await cubit.applyDetailReturn('quote-5');
+      expect(cubit.state, [_other]);
     });
 
     test('applyDetailReturn(null) only reloads', () async {

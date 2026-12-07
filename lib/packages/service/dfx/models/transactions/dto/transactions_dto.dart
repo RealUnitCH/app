@@ -101,6 +101,14 @@ class TransactionDto {
 
   bool get isPending => state?.isPending ?? false;
 
+  /// The identifier a pending buy quote is cancelled with: its `uid`, or its
+  /// `id` when the API sent no `uid`. `null` when it has neither.
+  String? get quoteReference {
+    final uid = this.uid;
+    if (uid != null && uid.isNotEmpty) return uid;
+    return id?.toString();
+  }
+
   bool belongsToWallet(String walletAddress) {
     final address = walletAddress.toLowerCase();
     return sourceAccount?.toLowerCase() == address ||

@@ -128,6 +128,23 @@ void main() {
       expect(dto.state, TransactionState.waitingForPayment);
     });
 
+    group('quoteReference', () {
+      test('is the uid when the quote has one', () {
+        expect(const TransactionDto(id: 5, uid: 'quote-5').quoteReference, 'quote-5');
+        expect(const TransactionDto(uid: 'quote-5').quoteReference, 'quote-5');
+      });
+
+      test('falls back to the id without a uid or with an empty one', () {
+        expect(const TransactionDto(id: 5).quoteReference, '5');
+        expect(const TransactionDto(id: 5, uid: '').quoteReference, '5');
+      });
+
+      test('is null with neither', () {
+        expect(const TransactionDto().quoteReference, isNull);
+        expect(const TransactionDto(uid: '').quoteReference, isNull);
+      });
+    });
+
     test('integer numeric fields are widened to double', () {
       final dto = TransactionDto.fromJson({
         'rate': 1, // integer on the wire

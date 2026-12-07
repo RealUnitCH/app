@@ -55,7 +55,7 @@ class CancelQuoteConfirmSheet extends StatelessWidget {
                   ),
                   AppFilledButton(
                     variant: FilledButtonVariant.secondary,
-                    label: S.of(context).cancel,
+                    label: S.of(context).pendingTransactionKeepQuote,
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                 ],

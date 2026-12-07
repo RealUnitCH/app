@@ -29,7 +29,7 @@ void main() {
 
       expect(find.text('Dieses ausstehende Kaufangebot stornieren?'), findsOneWidget);
       expect(find.text('Angebot stornieren'), findsOneWidget);
-      expect(find.text('Abbrechen'), findsOneWidget);
+      expect(find.text('Angebot behalten'), findsOneWidget);
     });
 
     testWidgets('Angebot stornieren answers true', (tester) async {
@@ -42,10 +42,10 @@ void main() {
       expect(find.byType(CancelQuoteConfirmSheet), findsNothing);
     });
 
-    testWidgets('Abbrechen answers false', (tester) async {
+    testWidgets('Angebot behalten answers false', (tester) async {
       await open(tester);
 
-      await tester.tap(find.text('Abbrechen'));
+      await tester.tap(find.text('Angebot behalten'));
       await tester.pumpAndSettle();
 
       expect(await result, isFalse);

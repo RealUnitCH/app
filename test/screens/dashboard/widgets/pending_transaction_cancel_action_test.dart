@@ -120,12 +120,12 @@ void main() {
       verifyNever(() => cubit.deactivate(any()));
     });
 
-    testWidgets('Abbrechen in the sheet keeps the quote', (tester) async {
+    testWidgets('Angebot behalten in the sheet keeps the quote', (tester) async {
       await pumpDetail(tester);
       await tester.tap(find.text('Angebot stornieren'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Abbrechen'));
+      await tester.tap(find.text('Angebot behalten'));
       await tester.pumpAndSettle();
 
       expect(find.byType(CancelQuoteConfirmSheet), findsNothing);

@@ -150,7 +150,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CancelQuoteConfirmSheet), findsOneWidget);
       expect(find.text('Dieses ausstehende Kaufangebot stornieren?'), findsOneWidget);
-      expect(find.text('Abbrechen'), findsOneWidget);
+      expect(find.text('Angebot behalten'), findsOneWidget);
     },
     builder: () => wrapForGolden(waitingForPaymentPage()),
   );

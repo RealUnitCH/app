@@ -12,19 +12,15 @@ class PendingTransactionsCubit extends Cubit<List<TransactionDto>> {
   final TransactionHistoryService _transactionHistoryService;
   int _loadGeneration = 0;
 
-  Future<void> reload() => _loadPendingTransactions();
-
   /// Called when the detail page of a pending transaction closes.
   /// [cancelledQuoteId] is the buy quote the customer cancelled there; its row
   /// leaves the list at once, so a failed reload cannot bring it back.
   Future<void> applyDetailReturn(String? cancelledQuoteId) async {
     if (isClosed) return;
     if (cancelledQuoteId != null) {
-      emit(
-        state.where((t) => (t.id?.toString() ?? t.uid) != cancelledQuoteId).toList(),
-      );
+      emit(state.where((t) => t.quoteReference != cancelledQuoteId).toList());
     }
-    await reload();
+    await _loadPendingTransactions();
   }
 
   /// A failed load keeps the rows already shown. Only the newest load may
