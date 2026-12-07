@@ -295,6 +295,9 @@ class WalletConnectService {
         }
         _sessionLive = true;
         await _handleRequest(incoming);
+      case WalletConnectSessionConnected():
+        // Only while the user's approval is live; a reset clears it.
+        if (_sessionLive) _approvedTopics.add(incoming.topic);
       case WalletConnectSessionDeleted():
         // WalletKit also reports the sessions the app disconnects itself (a
         // restored or refused one). Only the end of an approved session ends

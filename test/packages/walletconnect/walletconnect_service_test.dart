@@ -1443,6 +1443,39 @@ void main() {
     expect(errors.map((e) => e.type), [WalletConnectServiceErrorType.sessionEnded]);
   });
 
+  test('a request of the new session that arrives before the approval returns is shown', () async {
+    engine.emit(proposal);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    engine
+      ..approveHold = Completer<void>()
+      ..sessionTopic = 'early-topic';
+
+    final approving = service.approvePrompt(prompts.single);
+    prompts.clear();
+    // WalletKit reports the session while approveSession still waits for the
+    // dApp, and the dApp's first request can come right after.
+    engine.emit(const WalletConnectSessionConnected(topic: 'early-topic'));
+    engine.emit(personalSign('login', topic: 'early-topic', id: 801));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(prompts, hasLength(1));
+    expect(engine.disconnectedTopics, isEmpty);
+    engine.approveHold!.complete();
+    await approving;
+  });
+
+  test('a session report without a live approval is ignored', () async {
+    await service.reset();
+    await service.ensureInitialized();
+
+    engine.emit(const WalletConnectSessionConnected(topic: 'stray'));
+    engine.emit(personalSign('hello', topic: 'stray', id: 802));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(prompts, isEmpty);
+    expect(engine.disconnectedTopics, ['stray']);
+  });
+
   test('a reset tells a page that still listens that its session ended', () async {
     await service.reset();
 

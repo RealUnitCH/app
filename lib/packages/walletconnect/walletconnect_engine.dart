@@ -90,6 +90,16 @@ final class WalletConnectSessionRequest extends WalletConnectIncoming {
   });
 }
 
+/// WalletKit created the session of the proposal the app is approving. It
+/// accepts requests of that session from this moment on, before the approval
+/// call returns.
+final class WalletConnectSessionConnected extends WalletConnectIncoming {
+  final String topic;
+
+  // Const ctor has no body for lcov.
+  const WalletConnectSessionConnected({required this.topic}); // coverage:ignore-line
+}
+
 final class WalletConnectSessionDeleted extends WalletConnectIncoming {
   final String topic;
 

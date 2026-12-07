@@ -52,7 +52,19 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     _walletKit = walletKit;
   }
 
+  /// Pairing topic of the proposal [approveSession] is approving right now.
+  String? _approvingPairingTopic;
+
   void _subscribe(ReownWalletKit walletKit) {
+    // WalletKit stores the new session, and accepts its requests, before
+    // approveSession returns; report it at that moment.
+    walletKit.onSessionConnect.subscribe((event) {
+      final session = event?.session;
+      if (session == null) return;
+      final approving = _approvingPairingTopic;
+      if (approving == null || session.pairingTopic != approving) return;
+      _events.add(WalletConnectSessionConnected(topic: session.topic));
+    });
     walletKit.onSessionProposal.subscribe((event) {
       final metadata = event.params.proposer.metadata;
       final verifyContext = event.verifyContext;
@@ -124,7 +136,10 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     String proposalId, {
     required String address,
   }) async {
-    final approved = await _kit.approveSession(
+    _approvingPairingTopic = _proposalPairings[proposalId];
+    final ApproveResponse approved;
+    try {
+      approved = await _kit.approveSession(
       id: int.parse(proposalId),
       namespaces: {
         'eip155': Namespace(
@@ -137,6 +152,9 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
         ),
       },
     );
+    } finally {
+      _approvingPairingTopic = null;
+    }
     return approved.topic;
   }
 
@@ -286,6 +304,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     walletKit.onSessionProposal.unsubscribeAll();
     walletKit.onSessionRequest.unsubscribeAll();
     walletKit.onSessionDelete.unsubscribeAll();
+    walletKit.onSessionConnect.unsubscribeAll();
     try {
       await walletKit.core.connectivity.dispose();
     } catch (_) {

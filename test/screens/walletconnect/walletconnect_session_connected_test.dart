@@ -138,6 +138,25 @@ void main() {
     verifyNever(() => service.rejectPrompt(_signRequest));
   });
 
+  testWidgets('a prompt that arrives while one is being signed does not reject it', (
+    tester,
+  ) async {
+    final signing = Completer<void>();
+    when(() => service.approvePrompt(any())).thenAnswer((_) => signing.future);
+    when(() => service.rejectPrompt(any())).thenAnswer((_) async {});
+    await openPage(tester, const WalletConnectSessionPage(initialPrompt: _proposal));
+
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+    prompts.add(_signRequest);
+    await tester.pump();
+    signing.complete();
+    await tester.pumpAndSettle();
+
+    verifyNever(() => service.rejectPrompt(any()));
+    expect(find.text('Sign message'), findsOne);
+  });
+
   testWidgets('a reject the relay does not take still closes the page', (tester) async {
     when(() => service.rejectPrompt(any())).thenAnswer((_) async => throw StateError('relay down'));
     await openPage(tester, const WalletConnectSessionPage(initialPrompt: _signRequest));

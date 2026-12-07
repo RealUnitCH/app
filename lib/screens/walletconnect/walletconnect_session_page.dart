@@ -41,6 +41,9 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   String? _connectedOrigin;
   bool _busy = false;
 
+  /// The prompt [_approve] or [_reject] is answering right now.
+  WalletConnectUserPrompt? _answering;
+
   @override
   void initState() {
     super.initState();
@@ -52,7 +55,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       setState(() => _prompt = prompt);
       // Only one prompt is shown: answer the one it replaces instead of
       // leaving it to expire on the dApp side.
-      if (replaced != null && !identical(replaced, prompt)) {
+      if (replaced != null && !identical(replaced, prompt) && !identical(replaced, _answering)) {
         unawaited(_service.rejectPrompt(replaced).catchError((Object _) {}));
       }
     });
@@ -126,6 +129,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   Future<void> _approve() async {
     final prompt = _prompt;
     if (prompt == null) return;
+    _answering = prompt;
     setState(() => _busy = true);
     try {
       await _service.approvePrompt(prompt);
@@ -145,6 +149,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       if (!mounted) return;
       _showError(S.of(context).walletConnectApproveFailed);
     } finally {
+      _answering = null;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -155,6 +160,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       unawaited(Navigator.of(context).maybePop());
       return;
     }
+    _answering = prompt;
     setState(() => _busy = true);
     try {
       await _service.rejectPrompt(prompt);
@@ -168,6 +174,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
         unawaited(Navigator.of(context).maybePop());
       }
     } finally {
+      _answering = null;
       if (mounted) setState(() => _busy = false);
     }
   }
