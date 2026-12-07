@@ -260,9 +260,11 @@ class SendProcessCubit extends Cubit<SendProcessState> {
     emit(nextState);
   }
 
-  /// Maps an API error to a typed failure reason. Transfer-cost codes are
-  /// read from `e.code` first; a 503 without those codes stays
-  /// [gasFundingUnavailable]. The API's `RECIPIENT_NOT_REGISTERED` code maps
+  /// Maps an API error to a typed failure reason. The four transfer-cost
+  /// codes (API 400) are read from `e.code` first. The transfer service
+  /// already turns a 503 into a gas-funding exception before this mapping
+  /// runs; the 503 branch below only catches one that still arrives as an
+  /// [ApiException]. The API's `RECIPIENT_NOT_REGISTERED` code maps
   /// to [recipientNotRegistered]. Any other 400 from `PUT /transfer` (invalid
   /// recipient, insufficient REALU) renders a generic "could not prepare the
   /// transfer" message keyed off the API text, so they share
