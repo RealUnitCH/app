@@ -1407,7 +1407,7 @@ packages:
     source: hosted
     version: "4.1.0"
   reown_core:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: reown_core
       sha256: "41295f6bc7a656af3b7bf20f69c0e41a4ee83a1d10803269e46f2213184e136b"

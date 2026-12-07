@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:convert/convert.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/signing_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_allowlist.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_config.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_engine.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 
@@ -42,9 +44,21 @@ class _FakeEngine implements WalletConnectEngine {
   }
 
   @override
-  Future<void> approveSession(String proposalId, {required String address}) async {
+  Future<String> approveSession(String proposalId, {required String address}) async {
     approvedSessions.add(proposalId);
+    final hold = approveHold;
+    if (hold != null) await hold.future;
+    return sessionTopic;
   }
+
+  /// Keeps [approveSession] pending until completed.
+  Completer<void>? approveHold;
+
+  /// Topic handed out for the next approved session.
+  String sessionTopic = 'topic';
+
+  /// What [reset] reports: whether every session and pairing is gone.
+  bool resetClean = true;
 
   @override
   Future<void> rejectSession(String proposalId) async {
@@ -73,13 +87,34 @@ class _FakeEngine implements WalletConnectEngine {
   }
 
   @override
-  Future<void> reset() async {
+  Future<bool> reset() async {
     resetCalls += 1;
     final hold = resetHold;
     if (hold != null) await hold.future;
+    return resetClean;
   }
 
   void emit(WalletConnectIncoming incoming) => _events.add(incoming);
+}
+
+/// Approves one Aktionariat session on topic `topic`, so requests of that
+/// topic belong to a session the user approved.
+Future<void> _connect(WalletConnectService service, _FakeEngine engine) async {
+  final seen = <WalletConnectUserPrompt>[];
+  final listener = service.prompts.listen(seen.add);
+  engine.emit(
+    const WalletConnectSessionProposal(
+      proposalId: 'connect',
+      originUrl: 'https://tokeninfo.aktionariat.com',
+      verifyStatus: WalletConnectVerifyStatus.valid,
+      proposerName: 'Aktionariat',
+      proposerUrl: 'https://tokeninfo.aktionariat.com',
+    ),
+  );
+  await Future<void>.delayed(const Duration(milliseconds: 10));
+  await service.approvePrompt(seen.single);
+  await listener.cancel();
+  engine.approvedSessions.clear();
 }
 
 void main() {
@@ -97,13 +132,16 @@ void main() {
     service = WalletConnectService.forTesting(
       engine: engine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
     );
     errors = [];
     prompts = [];
     service.errors.listen(errors.add);
     service.prompts.listen(prompts.add);
     await service.ensureInitialized();
+    await _connect(service, engine);
+    prompts.clear();
+    errors.clear();
   });
 
   test('rejects etherscan proposals', () async {
@@ -299,6 +337,8 @@ void main() {
     signingService.errors.listen(signingErrors.add);
     signingService.prompts.listen(signingPrompts.add);
     await signingService.ensureInitialized();
+    await _connect(signingService, engine);
+    signingPrompts.clear();
 
     engine.emit(
       const WalletConnectSessionRequest(
@@ -332,6 +372,8 @@ void main() {
     final prompts = <WalletConnectUserPrompt>[];
     service.prompts.listen(prompts.add);
     await service.ensureInitialized();
+    await _connect(service, engine);
+    prompts.clear();
 
     engine.emit(
       const WalletConnectSessionRequest(
@@ -425,6 +467,7 @@ void main() {
 
   test('pair requires a v2 WalletConnect URI', () async {
     await service.ensureInitialized();
+    await _connect(service, engine);
     await service.pair(pairing);
     expect(engine.pairCalls, 1);
     expect(
@@ -434,6 +477,11 @@ void main() {
   });
 
   test('failed pair does not mark the session live', () async {
+    service = WalletConnectService.forTesting(
+      engine: engine,
+      address: address,
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
+    );
     engine.pairError = StateError('relay down');
     await expectLater(service.pair(pairing), throwsA(isA<StateError>()));
     await expectLater(
@@ -456,6 +504,7 @@ void main() {
 
   test('reset calls engine.reset and allows pair again', () async {
     await service.ensureInitialized();
+    await _connect(service, engine);
     await service.pair(pairing);
     expect(engine.pairCalls, 1);
 
@@ -471,7 +520,7 @@ void main() {
     final fresh = WalletConnectService.forTesting(
       engine: freshEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
     );
 
     await fresh.reset();
@@ -515,7 +564,7 @@ void main() {
     final debugService = WalletConnectService.forTesting(
       engine: debugEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
       walletType: WalletType.debug,
     );
     final debugErrors = <WalletConnectServiceError>[];
@@ -523,6 +572,8 @@ void main() {
     debugService.errors.listen(debugErrors.add);
     debugService.prompts.listen(debugPrompts.add);
     await debugService.ensureInitialized();
+    await _connect(debugService, debugEngine);
+    debugPrompts.clear();
 
     debugEngine.emit(
       const WalletConnectSessionRequest(
@@ -629,12 +680,14 @@ void main() {
     final typedService = WalletConnectService.forTesting(
       engine: typedEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
       signTypedData: (chainId, json) async => 'typed:$chainId:$json',
     );
     final typedPrompts = <WalletConnectUserPrompt>[];
     typedService.prompts.listen(typedPrompts.add);
     await typedService.ensureInitialized();
+    await _connect(typedService, typedEngine);
+    typedPrompts.clear();
 
     typedEngine.emit(
       const WalletConnectSessionRequest(
@@ -661,12 +714,14 @@ void main() {
     final typedService = WalletConnectService.forTesting(
       engine: typedEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
       signTypedData: (chainId, json) async => 'typed:$chainId:$json',
     );
     final typedPrompts = <WalletConnectUserPrompt>[];
     typedService.prompts.listen(typedPrompts.add);
     await typedService.ensureInitialized();
+    await _connect(typedService, typedEngine);
+    typedPrompts.clear();
 
     typedEngine.emit(
       const WalletConnectSessionRequest(
@@ -773,7 +828,7 @@ void main() {
     final failingService = WalletConnectService.forTesting(
       engine: failingEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
     );
     await failingService.ensureInitialized();
     failingEngine.initError = null;
@@ -786,13 +841,15 @@ void main() {
     final debugService = WalletConnectService.forTesting(
       engine: debugEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
       signTypedData: (chainId, json) async => 'typed',
       walletType: WalletType.debug,
     );
     final debugPrompts = <WalletConnectUserPrompt>[];
     debugService.prompts.listen(debugPrompts.add);
     await debugService.ensureInitialized();
+    await _connect(debugService, debugEngine);
+    debugPrompts.clear();
     debugEngine.emit(
       const WalletConnectSessionRequest(
         requestId: 51,
@@ -909,6 +966,8 @@ void main() {
     final emptyPrompts = <WalletConnectUserPrompt>[];
     emptyService.prompts.listen(emptyPrompts.add);
     await emptyService.ensureInitialized();
+    await _connect(emptyService, emptyEngine);
+    emptyPrompts.clear();
 
     emptyEngine.emit(
       const WalletConnectSessionRequest(
@@ -934,12 +993,14 @@ void main() {
     final typedService = WalletConnectService.forTesting(
       engine: typedEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
       signTypedData: (_, _) async => '0x',
     );
     final typedPrompts = <WalletConnectUserPrompt>[];
     typedService.prompts.listen(typedPrompts.add);
     await typedService.ensureInitialized();
+    await _connect(typedService, typedEngine);
+    typedPrompts.clear();
 
     typedEngine.emit(
       const WalletConnectSessionRequest(
@@ -969,12 +1030,14 @@ void main() {
     final typedService = WalletConnectService.forTesting(
       engine: typedEngine,
       address: address,
-      signMessage: (message) async => 'sig:$message',
+      signMessage: (message) async => 'sig:${utf8.decode(message)}',
       signTypedData: (_, _) async => throw const SigningCancelledException(),
     );
     final typedPrompts = <WalletConnectUserPrompt>[];
     typedService.prompts.listen(typedPrompts.add);
     await typedService.ensureInitialized();
+    await _connect(typedService, typedEngine);
+    typedPrompts.clear();
 
     typedEngine.emit(
       const WalletConnectSessionRequest(
@@ -996,5 +1059,261 @@ void main() {
       throwsA(isA<SigningCancelledException>()),
     );
     expect(typedEngine.rejectedRequests, contains(39));
+  });
+
+  WalletConnectSessionRequest personalSign(Object message, {String topic = 'topic', int id = 500}) =>
+      WalletConnectSessionRequest(
+        requestId: id,
+        topic: topic,
+        method: 'personal_sign',
+        params: [message, address],
+        originUrl: 'https://app.frankencoin.com',
+        verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
+      );
+
+  const proposal = WalletConnectSessionProposal(
+    proposalId: '900',
+    originUrl: 'https://tokeninfo.aktionariat.com',
+    verifyStatus: WalletConnectVerifyStatus.valid,
+    proposerName: 'Aktionariat',
+    proposerUrl: 'https://tokeninfo.aktionariat.com',
+  );
+
+  group('approved sessions only', () {
+    test('a request of a session that was not approved is rejected and disconnected', () async {
+      engine.emit(personalSign('hello', topic: 'restored-topic'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(prompts, isEmpty);
+      expect(engine.rejectedRequests, [500]);
+      expect(engine.disconnectedTopics, ['restored-topic']);
+    });
+
+    test('a foreign request is disconnected even if the reject throws', () async {
+      engine.rejectRequestError = StateError('relay down');
+      engine.emit(personalSign('hello', topic: 'restored-topic'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(prompts, isEmpty);
+      expect(engine.disconnectedTopics, ['restored-topic']);
+    });
+
+    test('after a reset the earlier session can no longer prompt', () async {
+      await service.reset();
+      await service.ensureInitialized();
+
+      engine.emit(personalSign('hello'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(prompts, isEmpty);
+      expect(engine.rejectedRequests, [500]);
+      expect(engine.disconnectedTopics, ['topic']);
+    });
+
+    test('a session the dApp deleted can no longer prompt', () async {
+      engine.emit(const WalletConnectSessionDeleted(topic: 'topic'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      engine.emit(personalSign('hello'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(prompts, isEmpty);
+      expect(engine.disconnectedTopics, ['topic']);
+    });
+
+    test('a reset during the approval disconnects the new session', () async {
+      engine.emit(proposal);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      engine
+        ..approveHold = Completer<void>()
+        ..sessionTopic = 'late-topic';
+
+      final approving = service.approvePrompt(prompts.single);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await service.reset();
+      engine.approveHold!.complete();
+
+      await expectLater(approving, throwsA(isA<StateError>()));
+      expect(engine.disconnectedTopics, ['late-topic']);
+
+      await service.ensureInitialized();
+      engine.emit(personalSign('hello', topic: 'late-topic'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(prompts, hasLength(1));
+    });
+  });
+
+  group('without an open session page', () {
+    late _FakeEngine quietEngine;
+    late WalletConnectService quiet;
+
+    setUp(() async {
+      quietEngine = _FakeEngine();
+      quiet = WalletConnectService.forTesting(
+        engine: quietEngine,
+        address: address,
+        signMessage: (message) async => 'sig',
+      );
+      await quiet.ensureInitialized();
+      await _connect(quiet, quietEngine);
+    });
+
+    test('a proposal is rejected instead of waiting unseen', () async {
+      quietEngine.emit(proposal);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(quietEngine.rejectedSessions, ['900']);
+      expect(quietEngine.approvedSessions, isEmpty);
+    });
+
+    test('a personal_sign request is rejected instead of waiting unseen', () async {
+      quietEngine.emit(personalSign('hello'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(quietEngine.rejectedRequests, [500]);
+      expect(quietEngine.approvedRequests, isEmpty);
+    });
+
+    test('a typed data request is rejected instead of waiting unseen', () async {
+      quietEngine.emit(
+        const WalletConnectSessionRequest(
+          requestId: 501,
+          topic: 'topic',
+          method: 'eth_signTypedData_v4',
+          params: [address, '{"domain":{}}'],
+          originUrl: 'https://app.frankencoin.com',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 1,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(quietEngine.rejectedRequests, [501]);
+    });
+  });
+
+  group('signed bytes', () {
+    late List<List<int>> signed;
+    late _FakeEngine bytesEngine;
+    late WalletConnectService bytesService;
+    late List<WalletConnectUserPrompt> bytesPrompts;
+
+    setUp(() async {
+      signed = [];
+      bytesEngine = _FakeEngine();
+      bytesService = WalletConnectService.forTesting(
+        engine: bytesEngine,
+        address: address,
+        signMessage: (message) async {
+          signed.add(message);
+          return '0xsig';
+        },
+      );
+      bytesPrompts = [];
+      bytesService.prompts.listen(bytesPrompts.add);
+      await bytesService.ensureInitialized();
+      await _connect(bytesService, bytesEngine);
+      bytesPrompts.clear();
+    });
+
+    Future<WalletConnectRequestPrompt> request(Object message) async {
+      bytesEngine.emit(personalSign(message));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      return bytesPrompts.single as WalletConnectRequestPrompt;
+    }
+
+    test('a hex payload that is not UTF-8 is shown as hex and signed byte for byte', () async {
+      const hash = '0xff00fe80a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c';
+      final prompt = await request(hash);
+
+      expect(prompt.messagePreview, hash);
+
+      await bytesService.approvePrompt(prompt);
+
+      expect(signed.single, hex.decode(hash.substring(2)));
+      expect(bytesEngine.approvedRequests[500], '0xsig');
+    });
+
+    test('a hex payload of UTF-8 text is shown as text and signed byte for byte', () async {
+      final prompt = await request('0x${hex.encode(utf8.encode('Grüezi'))}');
+
+      expect(prompt.messagePreview, 'Grüezi');
+
+      await bytesService.approvePrompt(prompt);
+
+      expect(signed.single, utf8.encode('Grüezi'));
+    });
+
+    test('a plain text payload is signed as its UTF-8 bytes', () async {
+      final prompt = await request('Sign in to Aktionariat');
+
+      expect(prompt.messagePreview, 'Sign in to Aktionariat');
+
+      await bytesService.approvePrompt(prompt);
+
+      expect(signed.single, utf8.encode('Sign in to Aktionariat'));
+    });
+
+    test('a 0x value that is not hex is signed as the text it is', () async {
+      final prompt = await request('0xnot-hex');
+
+      await bytesService.approvePrompt(prompt);
+
+      expect(prompt.messagePreview, '0xnot-hex');
+      expect(signed.single, utf8.encode('0xnot-hex'));
+    });
+
+    test('empty params sign the empty message', () async {
+      bytesEngine.emit(
+        const WalletConnectSessionRequest(
+          requestId: 502,
+          topic: 'topic',
+          method: 'personal_sign',
+          params: <Object>[],
+          originUrl: 'https://app.frankencoin.com',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final prompt = bytesPrompts.single as WalletConnectRequestPrompt;
+
+      await bytesService.approvePrompt(prompt);
+
+      expect(prompt.messagePreview, isEmpty);
+      expect(signed.single, isEmpty);
+    });
+  });
+
+  test('eth_sign is not offered and is rejected as unsupported', () async {
+    expect(WalletConnectConfig.methods, isNot(contains('eth_sign')));
+
+    engine.emit(
+      const WalletConnectSessionRequest(
+        requestId: 503,
+        topic: 'topic',
+        method: 'eth_sign',
+        params: [address, '0xff00'],
+        originUrl: 'https://app.frankencoin.com',
+        verifyStatus: WalletConnectVerifyStatus.valid,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(prompts, isEmpty);
+    expect(engine.rejectedRequests, [503]);
+    expect(errors.single.type, WalletConnectServiceErrorType.unsupportedMethod);
+  });
+
+  test('a reset that leaves sessions behind is repeated by the next reset', () async {
+    engine.resetClean = false;
+    await service.reset();
+    await service.reset();
+    expect(engine.resetCalls, 2);
+
+    engine.resetClean = true;
+    await service.reset();
+    await service.reset();
+    expect(engine.resetCalls, 3);
   });
 }

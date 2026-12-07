@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
+import 'dart:typed_data';
+
+import 'package:convert/convert.dart';
 
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
@@ -58,7 +61,8 @@ final class WalletConnectRequestPrompt extends WalletConnectUserPrompt {
   String? get originUrl => request.originUrl;
 }
 
-typedef WalletConnectMessageSigner = Future<String> Function(String message);
+/// Signs [message] as an EIP-191 personal message and returns the 0x signature.
+typedef WalletConnectMessageSigner = Future<String> Function(Uint8List message);
 typedef WalletConnectTypedDataSigner = Future<String> Function(
   int chainId,
   String jsonData,
@@ -89,6 +93,11 @@ class WalletConnectService {
   bool _initialized = false;
   bool _sessionLive = false;
   bool _usedInMemory = false;
+
+  /// Topics of the sessions approved since the last [reset]. A request of any
+  /// other session (one WalletKit restored from its store, for example of a
+  /// wallet that was deleted while offline) is rejected and disconnected.
+  final _approvedTopics = <String>{};
 
   // Production ctor needs WalletService/AppStore; tests use forTesting.
   // coverage:ignore-start
@@ -173,9 +182,11 @@ class WalletConnectService {
     _sessionLive = false;
     _initialized = false;
     _initialization = null;
+    _approvedTopics.clear();
     if (!_used) return;
-    await _engine.reset();
-    _used = false;
+    // The marker stays set until WalletKit holds no session and no pairing
+    // any more (a disconnect needs the relay), so a later reset tries again.
+    if (await _engine.reset()) _used = false;
   }
 
   Future<void> _initialize() async {
@@ -220,6 +231,11 @@ class WalletConnectService {
           }
           return;
         }
+        if (!_prompts.hasListener) {
+          // No session page is open: nobody can confirm this proposal.
+          await _engine.rejectSession(incoming.proposalId);
+          return;
+        }
         _sessionLive = true;
         _prompts.add(WalletConnectProposalPrompt(incoming));
       case WalletConnectSessionRequest():
@@ -236,9 +252,19 @@ class WalletConnectService {
           }
           return;
         }
+        if (!_approvedTopics.contains(incoming.topic)) {
+          // Not a session the user approved since the last reset.
+          try {
+            await _engine.rejectRequest(incoming.requestId);
+          } finally {
+            await _engine.disconnect(incoming.topic);
+          }
+          return;
+        }
         _sessionLive = true;
         await _handleRequest(incoming);
       case WalletConnectSessionDeleted():
+        _approvedTopics.remove(incoming.topic);
         _sessionLive = false;
         _errors.add(
           const WalletConnectServiceError(
@@ -272,35 +298,14 @@ class WalletConnectService {
   }
 
   Future<void> _handleRequest(WalletConnectSessionRequest request) async {
-    // Accepted incoming requests set `_sessionLive` before this runs.
-    // coverage:ignore-start
-    if (!_sessionLive || !_initialized) {
-      await _engine.rejectRequest(request.requestId);
-      return;
-    }
-    // coverage:ignore-end
     switch (request.method) {
       case 'eth_accounts':
       case 'eth_requestAccounts':
-        // Outer !_sessionLive already returned.
-        // coverage:ignore-start
-        if (!_sessionLive) {
-          await _engine.rejectRequest(request.requestId);
-          return;
-        }
-        // coverage:ignore-end
         await _engine.approveRequest(request.requestId, jsonEncode([_address]));
       case 'eth_chainId':
         final chainId = WalletConnectConfig.chainIds.contains(request.chainId)
             ? request.chainId!
             : 1;
-        // Outer !_sessionLive already returned.
-        // coverage:ignore-start
-        if (!_sessionLive) {
-          await _engine.rejectRequest(request.requestId);
-          return;
-        }
-        // coverage:ignore-end
         await _engine.approveRequest(
           request.requestId,
           '0x${chainId.toRadixString(16)}',
@@ -308,40 +313,20 @@ class WalletConnectService {
       case 'wallet_switchEthereumChain':
         final chainId = _requestedChainId(request.params);
         if (chainId != null && WalletConnectConfig.chainIds.contains(chainId)) {
-          // Outer !_sessionLive already returned.
-          // coverage:ignore-start
-          if (!_sessionLive) {
-            await _engine.rejectRequest(request.requestId);
-            return;
-          }
-          // coverage:ignore-end
           await _engine.approveRequest(request.requestId, 'null');
         } else {
           await _engine.rejectRequest(request.requestId);
         }
       case 'personal_sign':
-      case 'eth_sign':
-        if (_walletType == WalletType.debug) {
-          await _rejectDebugSigning(request.requestId);
-          return;
-        }
-        _prompts.add(
-          WalletConnectRequestPrompt(
-            request: request,
-            messagePreview: _messageFromParams(request.params),
-          ),
+        await _promptForSignature(
+          request,
+          preview: () => _messagePreview(_messageBytes(request.params)),
         );
       case 'eth_signTypedData':
       case 'eth_signTypedData_v4':
-        if (_walletType == WalletType.debug) {
-          await _rejectDebugSigning(request.requestId);
-          return;
-        }
-        _prompts.add(
-          WalletConnectRequestPrompt(
-            request: request,
-            messagePreview: _typedDataJson(request.params) ?? '',
-          ),
+        await _promptForSignature(
+          request,
+          preview: () => _typedDataJson(request.params) ?? '',
         );
       case 'eth_signTransaction':
       case 'eth_sendTransaction':
@@ -357,23 +342,47 @@ class WalletConnectService {
     }
   }
 
+  /// Hands a signing request to the open session page. Without a page nobody
+  /// can confirm it, so it is rejected instead of waiting until it expires.
+  Future<void> _promptForSignature(
+    WalletConnectSessionRequest request, {
+    required String Function() preview,
+  }) async {
+    if (_walletType == WalletType.debug) {
+      await _rejectDebugSigning(request.requestId);
+      return;
+    }
+    if (!_prompts.hasListener) {
+      await _engine.rejectRequest(request.requestId);
+      return;
+    }
+    _prompts.add(
+      WalletConnectRequestPrompt(request: request, messagePreview: preview()),
+    );
+  }
+
   Future<void> approvePrompt(WalletConnectUserPrompt prompt) async {
     if (!_sessionLive) {
       throw StateError(sessionEndedMessage);
     }
     switch (prompt) {
       case WalletConnectProposalPrompt():
-        await _engine.approveSession(
+        final topic = await _engine.approveSession(
           prompt.proposal.proposalId,
           address: _address,
         );
+        if (!_sessionLive) {
+          // A reset ran while the approval was on its way.
+          await _engine.disconnect(topic);
+          throw StateError(sessionEndedMessage);
+        }
+        _approvedTopics.add(topic);
       case WalletConnectRequestPrompt():
         final request = prompt.request;
         switch (request.method) {
           case 'personal_sign':
-          case 'eth_sign':
             final signature = await _signMessage(
-              _messageFromParams(request.params),
+              _messageBytes(request.params),
             );
             await _respondSignature(request.requestId, signature);
           case 'eth_signTypedData':
@@ -411,7 +420,7 @@ class WalletConnectService {
     }
   }
 
-  Future<String> _signMessage(String message) async {
+  Future<String> _signMessage(Uint8List message) async {
     final testSigner = _testMessageSigner;
     if (testSigner != null) return testSigner(message);
 
@@ -419,7 +428,9 @@ class WalletConnectService {
     // coverage:ignore-start
     final unlockHold = await _walletService!.ensureCurrentWalletUnlocked();
     try {
-      return await _appStore!.wallet.currentAccount.signMessage(message);
+      final signature = await _appStore!.wallet.currentAccount.primaryAddress
+          .signPersonalMessage(message);
+      return '0x${hex.encode(signature)}';
     } finally {
       await _walletService.lockCurrentWallet(unlockHold);
     }
@@ -492,8 +503,11 @@ class WalletConnectService {
     return int.tryParse(normalized);
   }
 
-  String _messageFromParams(dynamic params) {
-    if (params is! List || params.isEmpty) return '';
+  /// The exact bytes the dApp asks to sign: `personal_sign` carries the
+  /// message and the address in either order; a 0x value is hex-encoded bytes,
+  /// anything else is the text itself.
+  Uint8List _messageBytes(dynamic params) {
+    if (params is! List || params.isEmpty) return Uint8List(0);
     final address = _address.toLowerCase();
     String? value;
     for (final param in params) {
@@ -503,27 +517,24 @@ class WalletConnectService {
       }
     }
     value ??= params.whereType<String>().firstOrNull ?? '';
-    return _decodeHexUtf8(value);
+    final hexDigits = value.startsWith('0x') ? value.substring(2) : null;
+    if (hexDigits != null &&
+        hexDigits.isNotEmpty &&
+        hexDigits.length.isEven &&
+        RegExp(r'^[0-9a-fA-F]+$').hasMatch(hexDigits)) {
+      return Uint8List.fromList(hex.decode(hexDigits));
+    }
+    return Uint8List.fromList(utf8.encode(value));
   }
 
-  String _decodeHexUtf8(String value) {
-    if (!value.startsWith('0x')) return value;
-    final hex = value.substring(2);
-    if (hex.isEmpty || hex.length.isOdd || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
-      return value;
-    }
+  /// What the user sees before signing: the text when the bytes are valid
+  /// UTF-8, otherwise the bytes as hex. Never a lossy decoding.
+  String _messagePreview(Uint8List message) {
     try {
-      final bytes = <int>[
-        for (var i = 0; i < hex.length; i += 2)
-          int.parse(hex.substring(i, i + 2), radix: 16),
-      ];
-      return utf8.decode(bytes, allowMalformed: true);
-      // utf8.decode(allowMalformed: true) does not throw for tested inputs.
-      // coverage:ignore-start
+      return utf8.decode(message);
     } on FormatException {
-      return value;
+      return '0x${hex.encode(message)}';
     }
-    // coverage:ignore-end
   }
 
   String? _typedDataJson(dynamic params) {

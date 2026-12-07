@@ -37,7 +37,7 @@ class _FakeEngine implements WalletConnectEngine {
   Future<void> pair(String uri) async {}
 
   @override
-  Future<void> approveSession(String proposalId, {required String address}) async {}
+  Future<String> approveSession(String proposalId, {required String address}) async => 'topic';
 
   @override
   Future<void> rejectSession(String proposalId) async {}
@@ -52,7 +52,7 @@ class _FakeEngine implements WalletConnectEngine {
   Future<void> disconnect(String topic) async {}
 
   @override
-  Future<void> reset() async {}
+  Future<bool> reset() async => true;
 }
 
 /// Do not use `pumpAndSettle` — the session page shows a

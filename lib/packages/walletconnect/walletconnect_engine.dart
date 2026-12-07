@@ -35,12 +35,15 @@ String? attestedOriginUrl(String? verifyOrigin) {
 abstract class WalletConnectEngine {
   Future<void> init({required String address, required List<int> chainIds});
   Future<void> pair(String uri);
-  Future<void> approveSession(String proposalId, {required String address});
+  /// Approves the proposal and returns the topic of the new session.
+  Future<String> approveSession(String proposalId, {required String address});
   Future<void> rejectSession(String proposalId);
   Future<void> approveRequest(int requestId, String result);
   Future<void> rejectRequest(int requestId);
   Future<void> disconnect(String topic);
-  Future<void> reset();
+  /// Disconnects every stored session and pairing. Returns whether none is
+  /// left afterwards; a disconnect needs the relay and can fail offline.
+  Future<bool> reset();
   Stream<WalletConnectIncoming> get events;
 }
 

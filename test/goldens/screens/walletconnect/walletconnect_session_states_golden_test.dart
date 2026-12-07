@@ -36,6 +36,7 @@ void main() {
     errors = StreamController<WalletConnectServiceError>.broadcast();
     when(() => service.prompts).thenAnswer((_) => const Stream.empty());
     when(() => service.errors).thenAnswer((_) => errors.stream);
+    when(() => service.reset()).thenAnswer((_) async {});
     GetIt.instance.registerSingleton<WalletConnectService>(service);
   });
 
@@ -55,7 +56,7 @@ void main() {
         await tester.pumpAndSettle();
       };
 
-  group('$WalletConnectSessionView', () {
+  group('$WalletConnectSessionPage', () {
     const cases = <(WalletConnectServiceErrorType, String)>[
       (WalletConnectServiceErrorType.unsupportedProvider, 'unsupported_provider'),
       (WalletConnectServiceErrorType.invalidVerification, 'invalid_verification'),
@@ -73,7 +74,7 @@ void main() {
         constraints: phoneConstraints,
         pumpBeforeTest: showError(type),
         builder: () => wrapForGolden(
-          const WalletConnectSessionView(initialPrompt: _proposal),
+          const WalletConnectSessionPage(initialPrompt: _proposal),
         ),
       );
     }
@@ -91,9 +92,38 @@ void main() {
       builder: () {
         when(() => service.approvePrompt(any())).thenThrow(StateError('relay'));
         return wrapForGolden(
-          const WalletConnectSessionView(initialPrompt: _proposal),
+          const WalletConnectSessionPage(initialPrompt: _proposal),
         );
       },
+    );
+
+    goldenTest(
+      'pairing failure SnackBar (red)',
+      fileName: 'walletconnect_session_page_pairing_failed',
+      constraints: phoneConstraints,
+      // The page waits with an activity indicator that never settles.
+      pumpBeforeTest: (tester) async {
+        await tester.pump(); // post-frame pair
+        await tester.pump(); // pair throws
+        await tester.pump(const Duration(seconds: 1)); // SnackBar entrance
+      },
+      builder: () {
+        when(() => service.pair(any())).thenThrow(StateError('relay down'));
+        return wrapForGolden(
+          const WalletConnectSessionPage(pairingUri: 'wc:pairing@2?relay-protocol=irn&symKey=00'),
+        );
+      },
+    );
+
+    goldenTest(
+      'connected, waiting for requests',
+      fileName: 'walletconnect_session_page_connected',
+      constraints: phoneConstraints,
+      builder: () => wrapForGolden(
+        const WalletConnectSessionPage(
+          initialConnectedOrigin: 'https://tokeninfo.aktionariat.com',
+        ),
+      ),
     );
   });
 }

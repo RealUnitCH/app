@@ -522,6 +522,8 @@ MAPPING=(
   "470-walletconnect-session-page-signing-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_signing_failed.png"
   "471-walletconnect-session-page-session-ended=screens/walletconnect/goldens/macos/walletconnect_session_page_session_ended.png"
   "472-walletconnect-session-page-approve-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_approve_failed.png"
+  "473-walletconnect-session-page-connected=screens/walletconnect/goldens/macos/walletconnect_session_page_connected.png"
+  "474-walletconnect-session-page-pairing-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_pairing_failed.png"
 )
 
 missing=()

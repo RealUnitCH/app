@@ -53,6 +53,6 @@ const kScannerNavigationCatalog = <ScannerNavigationSurface>[
     productionPath: 'lib/screens/walletconnect/walletconnect_scan_page.dart',
     regressionTestPath:
         'test/screens/walletconnect/walletconnect_scan_scanner_navigation_test.dart',
-    destinationWidgetName: 'WalletConnectSessionView',
+    destinationWidgetName: 'WalletConnectSessionPage',
   ),
 ];

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:reown_walletkit/reown_walletkit.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_config.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_engine.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_http_client.dart';
 
 // @no-integration-test: Reown WalletKit plugin/relay boundary; covered by
 //   FakeEngine unit tests — no device harness for live relay sessions.
@@ -38,6 +39,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
         redirect: Redirect(native: WalletConnectConfig.redirectNative),
       ),
       logLevel: LogLevel.nothing,
+      httpClient: const WalletConnectHttpClient(),
     );
     _subscribe(walletKit);
     for (final chainId in chainIds) {
@@ -117,11 +119,11 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
   Future<void> pair(String uri) => _kit.pair(uri: Uri.parse(uri));
 
   @override
-  Future<void> approveSession(
+  Future<String> approveSession(
     String proposalId, {
     required String address,
   }) async {
-    await _kit.approveSession(
+    final approved = await _kit.approveSession(
       id: int.parse(proposalId),
       namespaces: {
         'eip155': Namespace(
@@ -134,6 +136,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
         ),
       },
     );
+    return approved.topic;
   }
 
   @override
@@ -194,7 +197,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       );
 
   @override
-  Future<void> reset() async {
+  Future<bool> reset() async {
     // Cold start after Delete Wallet / Forgot PIN: `_walletKit` is null but
     // WalletKit may still have persisted sessions in its default store.
     // Opening the kit without registerAccount loads that state so we can
@@ -212,13 +215,14 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
             redirect: Redirect(native: WalletConnectConfig.redirectNative),
           ),
           logLevel: LogLevel.nothing,
+          httpClient: const WalletConnectHttpClient(),
         );
         _walletKit = walletKit;
       } catch (_) {
         _walletKit = null;
         _requestTopics.clear();
         _proposalPairings.clear();
-        return;
+        return false;
       }
     }
 
@@ -254,8 +258,20 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       // Listing pairings must not block clearing the kit.
     }
 
+    // Only sessions and pairings are removed, one by one. Never clear
+    // WalletKit's whole store: it is the secure store the app keeps its PIN,
+    // mnemonic key and database key in.
+    var clean = false;
+    try {
+      clean = walletKit.getActiveSessions().isEmpty &&
+          walletKit.core.pairing.getPairings().isEmpty;
+    } catch (_) {
+      clean = false;
+    }
+
     _walletKit = null;
     _requestTopics.clear();
     _proposalPairings.clear();
+    return clean;
   }
 }

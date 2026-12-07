@@ -50,7 +50,7 @@ class WalletConnectScanView extends StatelessWidget {
         unawaited(
           pushThenRearm(
             context,
-            page: WalletConnectSessionView(pairingUri: state.uri),
+            page: WalletConnectSessionPage(pairingUri: state.uri),
             rearm: () => context.read<WalletConnectScanCubit>().reset(),
           ),
         );

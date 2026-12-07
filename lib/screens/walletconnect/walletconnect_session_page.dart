@@ -9,33 +9,22 @@ import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 
-/// Destination of a WalletConnect QR / deeplink pairing. Unique type so the
-/// scanner-navigation catalog can `findsOne` it.
-class WalletConnectSessionView extends StatelessWidget {
-  final String? pairingUri;
-  final WalletConnectUserPrompt? initialPrompt;
-
-  const WalletConnectSessionView({
-    super.key,
-    this.pairingUri,
-    this.initialPrompt,
-  });
-
-  @override
-  Widget build(BuildContext context) => WalletConnectSessionPage(
-        pairingUri: pairingUri,
-        initialPrompt: initialPrompt,
-      );
-}
-
+/// Destination of a WalletConnect QR / deeplink pairing. A session lives only
+/// while this page is open: it is the one place that can show a request, so
+/// leaving it disconnects.
 class WalletConnectSessionPage extends StatefulWidget {
   final String? pairingUri;
   final WalletConnectUserPrompt? initialPrompt;
+
+  /// Origin of an already approved session; starts the page in its connected
+  /// state.
+  final String? initialConnectedOrigin;
 
   const WalletConnectSessionPage({
     super.key,
     this.pairingUri,
     this.initialPrompt,
+    this.initialConnectedOrigin,
   });
 
   @override
@@ -43,17 +32,20 @@ class WalletConnectSessionPage extends StatefulWidget {
 }
 
 class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
+  // Read once: dispose must not look the service up again.
+  final WalletConnectService _service = getIt<WalletConnectService>();
+
   StreamSubscription<WalletConnectUserPrompt>? _prompts;
   StreamSubscription<WalletConnectServiceError>? _errors;
   WalletConnectUserPrompt? _prompt;
+  String? _connectedOrigin;
   bool _busy = false;
-
-  WalletConnectService get _service => getIt<WalletConnectService>();
 
   @override
   void initState() {
     super.initState();
     _prompt = widget.initialPrompt;
+    _connectedOrigin = widget.initialConnectedOrigin;
     _prompts = _service.prompts.listen((prompt) {
       if (!mounted) return;
       setState(() => _prompt = prompt);
@@ -65,23 +57,15 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
           S.of(context).walletConnectUnsupportedProvider,
         WalletConnectServiceErrorType.invalidVerification =>
           S.of(context).walletConnectInvalidVerification,
-        WalletConnectServiceErrorType.invalidUri =>
-          S.of(context).walletConnectInvalidUri,
+        WalletConnectServiceErrorType.invalidUri => S.of(context).walletConnectInvalidUri,
         WalletConnectServiceErrorType.unsupportedMethod =>
           S.of(context).walletConnectUnsupportedMethod,
         WalletConnectServiceErrorType.sendTransactionUnsupported =>
           S.of(context).walletConnectSendTransactionUnsupported,
-        WalletConnectServiceErrorType.signingFailed =>
-          S.of(context).walletConnectSigningFailed,
-        WalletConnectServiceErrorType.sessionEnded =>
-          S.of(context).walletConnectSessionEnded,
+        WalletConnectServiceErrorType.signingFailed => S.of(context).walletConnectSigningFailed,
+        WalletConnectServiceErrorType.sessionEnded => S.of(context).walletConnectSessionEnded,
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: RealUnitColors.status.red600,
-        ),
-      );
+      _showError(message);
       if (error.type == WalletConnectServiceErrorType.unsupportedProvider ||
           error.type == WalletConnectServiceErrorType.invalidVerification ||
           error.type == WalletConnectServiceErrorType.sessionEnded) {
@@ -93,21 +77,35 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_pair(uri));
       });
+    } else if (_prompt == null && _connectedOrigin == null) {
+      // Opened without a pairing, for example restored by its location after
+      // a re-lock: its session ended with the earlier page, nothing arrives.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(Navigator.of(context).maybePop());
+      });
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: RealUnitColors.status.red600,
+      ),
+    );
   }
 
   Future<void> _pair(String uri) async {
     try {
       await _service.pair(uri);
+    } on FormatException {
+      if (!mounted) return;
+      _showError(S.of(context).walletConnectInvalidUri);
+      unawaited(Navigator.of(context).maybePop());
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(S.of(context).walletConnectInvalidUri),
-          backgroundColor: RealUnitColors.status.red600,
-        ),
-      );
-      Navigator.of(context).maybePop();
+      _showError(S.of(context).walletConnectPairingFailed);
+      unawaited(Navigator.of(context).maybePop());
     }
   }
 
@@ -115,6 +113,8 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   void dispose() {
     unawaited(_prompts?.cancel());
     unawaited(_errors?.cancel());
+    // Without this page no request can be shown, so the session ends here.
+    unawaited(_service.reset().catchError((Object _) {}));
     super.dispose();
   }
 
@@ -126,21 +126,19 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       await _service.approvePrompt(prompt);
       // A newer prompt may have arrived while approve awaited unlock/relay.
       if (mounted && identical(_prompt, prompt)) {
-        setState(() => _prompt = null);
+        setState(() {
+          _connectedOrigin = prompt.originUrl ?? _connectedOrigin;
+          _prompt = null;
+        });
       }
     } on SigningCancelledException {
       if (!mounted) return;
       if (identical(_prompt, prompt)) {
-        Navigator.of(context).maybePop();
+        unawaited(Navigator.of(context).maybePop());
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(S.of(context).walletConnectApproveFailed),
-          backgroundColor: RealUnitColors.status.red600,
-        ),
-      );
+      _showError(S.of(context).walletConnectApproveFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -149,14 +147,14 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   Future<void> _reject() async {
     final prompt = _prompt;
     if (prompt == null) {
-      Navigator.of(context).maybePop();
+      unawaited(Navigator.of(context).maybePop());
       return;
     }
     setState(() => _busy = true);
     try {
       await _service.rejectPrompt(prompt);
       if (mounted && identical(_prompt, prompt)) {
-        Navigator.of(context).maybePop();
+        unawaited(Navigator.of(context).maybePop());
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -165,34 +163,63 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
 
   @override
   Widget build(BuildContext context) {
+    final prompt = _prompt;
+    final connectedOrigin = _connectedOrigin;
     return Scaffold(
       appBar: AppBar(title: Text(S.of(context).walletConnectConnect)),
       body: SafeArea(
-        child: _prompt == null
-            ? const Center(child: CupertinoActivityIndicator())
-            : ScrollableActionsLayout(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                body: _body(context, _prompt!),
-                actions: [
-                  FilledButton(
-                    onPressed: _busy ? null : _approve,
-                    child: Text(
-                      _prompt is WalletConnectRequestPrompt
-                          ? S.of(context).walletConnectSign
-                          : S.of(context).walletConnectApprove,
-                    ),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _reject,
-                    child: Text(S.of(context).walletConnectReject),
-                  ),
-                ],
+        child: switch ((prompt, connectedOrigin)) {
+          (null, null) => const Center(child: CupertinoActivityIndicator()),
+          (null, final String origin) => ScrollableActionsLayout(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            body: _connectedBody(context, origin),
+            actions: [
+              OutlinedButton(
+                // Leaving the page ends the session (see dispose).
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: Text(S.of(context).walletConnectDisconnect),
               ),
+            ],
+          ),
+          (final WalletConnectUserPrompt prompt, _) => ScrollableActionsLayout(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            body: _promptBody(context, prompt),
+            actions: [
+              FilledButton(
+                onPressed: _busy ? null : _approve,
+                child: Text(
+                  prompt is WalletConnectRequestPrompt
+                      ? S.of(context).walletConnectSign
+                      : S.of(context).walletConnectApprove,
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : _reject,
+                child: Text(S.of(context).walletConnectReject),
+              ),
+            ],
+          ),
+        },
       ),
     );
   }
 
-  Widget _body(BuildContext context, WalletConnectUserPrompt prompt) {
+  Widget _connectedBody(BuildContext context, String origin) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Text(
+          S.of(context).walletConnectConnectedTitle,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        Text(origin),
+        Text(S.of(context).walletConnectConnectedInfo),
+      ],
+    );
+  }
+
+  Widget _promptBody(BuildContext context, WalletConnectUserPrompt prompt) {
     switch (prompt) {
       case WalletConnectProposalPrompt():
         return Column(

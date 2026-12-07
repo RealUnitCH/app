@@ -7855,7 +7855,7 @@
                 />
               </div>
               <div class="desc">
-                Verbindungsanfrage eines zugelassenen Anbieters. Überschrift <b>Mit Aktionariat verbinden</b>, darunter die von WalletConnect geprüfte Herkunft <b>https://tokeninfo.aktionariat.com</b>. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind nur Aktionariat und Frankencoin.
+                Verbindungsanfrage eines zugelassenen Anbieters. Überschrift <b>Mit Aktionariat verbinden</b>, darunter die von WalletConnect geprüfte Herkunft <b>https://tokeninfo.aktionariat.com</b>. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind nur Aktionariat und Frankencoin. Nach dem Verbinden folgt 473.
               </div>
             </div>
             <div class="test" id="464-walletconnect-session-page-sign">
@@ -7919,7 +7919,7 @@
                 />
               </div>
               <div class="desc">
-                Der Verbindungscode ist ungültig oder die Kopplung schlägt fehl: rote Meldung <b>Das ist keine gültige WalletConnect-URI.</b>
+                Der Verbindungscode ist ungültig: rote Meldung <b>Das ist keine gültige WalletConnect-URI.</b> Die Seite schliesst sich. Eine fehlgeschlagene Kopplung mit gültigem Code zeigt 474.
               </div>
             </div>
             <div class="test" id="468-walletconnect-session-page-unsupported-method">
@@ -7935,7 +7935,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter verlangt eine Funktion, die die App nicht anbietet: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b>
+                Der Anbieter verlangt eine Funktion, die die App nicht anbietet: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b> Die Meldung ist eine Absicherung: WalletConnect lehnt Funktionen, die bei der Verbindung nicht freigegeben wurden, schon selbst ab.
               </div>
             </div>
             <div class="test" id="469-walletconnect-session-page-send-transaction-unsupported">
@@ -7951,7 +7951,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter verlangt das Senden einer Transaktion: rote Meldung <b>Transaktionen über WalletConnect werden nicht unterstützt.</b> Die App signiert über WalletConnect nur Nachrichten.
+                Der Anbieter verlangt das Senden einer Transaktion: rote Meldung <b>Transaktionen über WalletConnect werden nicht unterstützt.</b> Die App signiert über WalletConnect nur Nachrichten. Die Meldung ist eine Absicherung: WalletConnect lehnt Transaktionen schon selbst ab, weil sie bei der Verbindung nicht freigegeben werden.
               </div>
             </div>
             <div class="test" id="470-walletconnect-session-page-signing-failed">
@@ -8000,6 +8000,38 @@
               </div>
               <div class="desc">
                 Das Verbinden oder Signieren schlägt fehl: rote Meldung <b>Die Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.</b> Die Anfrage bleibt offen.
+              </div>
+            </div>
+            <div class="test" id="473-walletconnect-session-page-connected">
+              <div class="head">
+                <a class="name permalink" href="#473-walletconnect-session-page-connected">473-walletconnect-session-page-connected</a>
+                <button class="copy-link" type="button" data-target="473-walletconnect-session-page-connected" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/473-walletconnect-session-page-connected.png"
+                  alt="WalletConnect-Sitzung verbunden"
+                />
+              </div>
+              <div class="desc">
+                Nach dem Verbinden: Überschrift <b>Verbunden</b>, darunter die geprüfte Herkunft und der Hinweis <b>Anfragen dieses Anbieters erscheinen auf dieser Seite. Die Verbindung endet, sobald Sie die Seite verlassen.</b> Schaltfläche <b>Trennen</b>. Eine Signaturanfrage (464) ersetzt diese Ansicht, bis sie beantwortet ist.
+              </div>
+            </div>
+            <div class="test" id="474-walletconnect-session-page-pairing-failed">
+              <div class="head">
+                <a class="name permalink" href="#474-walletconnect-session-page-pairing-failed">474-walletconnect-session-page-pairing-failed</a>
+                <button class="copy-link" type="button" data-target="474-walletconnect-session-page-pairing-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/474-walletconnect-session-page-pairing-failed.png"
+                  alt="WalletConnect-Sitzung, Kopplung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Die Kopplung mit einem gültigen Code kommt nicht zustande, zum Beispiel ohne Netz oder mit einem abgelaufenen Code: rote Meldung <b>Die Verbindung konnte nicht hergestellt werden. Bitte versuchen Sie es erneut.</b> Die Seite schliesst sich.
               </div>
             </div>
             <div class="test" id="212-settings-confirm-logout-wallet-sheet-checked">

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer' as developer;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -46,152 +45,27 @@ class SecureStorage {
   static const _walletWipePendingKey = 'wallet.wipePending';
 
   final FlutterSecureStorage _secureStorage;
-  final bool _isolateFromWalletKit;
 
-  /// WalletKit uses the default FlutterSecureStorage namespace and has been
-  /// observed to wipe sibling keys on pairing. Production storage therefore
-  /// lives in an isolated Android/iOS namespace; [migrateFromUnnamespacedStoreIfNeeded]
-  /// copies existing PIN/mnemonic/DB keys once.
-  static const _namespacedAndroid = AndroidOptions(
-    encryptedSharedPreferences: true,
-    sharedPreferencesName: 'swiss.realunit.app.secure',
-    preferencesKeyPrefix: 'ru_',
-  );
-  static const _namespacedIos = IOSOptions(accountName: 'swiss.realunit.app.secure');
-  static const _namespaceMigrationKey = 'secure.storage.namespaced';
+  /// WalletKit keeps its sessions in the same default store and opens it on
+  /// Android with `encryptedSharedPreferences`. The plugin then moves every
+  /// entry of the default store into the encrypted one, so a reader without
+  /// that option would no longer find the PIN, the mnemonic key or the
+  /// database key. Both therefore use the same Android options; the plugin
+  /// carries existing entries over on first use. The store name and key prefix
+  /// stay at their defaults on purpose: the Android plugin keeps both for the
+  /// whole process, so two differently named stores cannot be used side by
+  /// side.
+  static const _androidOptions = AndroidOptions(encryptedSharedPreferences: true);
 
   const SecureStorage()
-      : _secureStorage = const FlutterSecureStorage(
-          aOptions: _namespacedAndroid,
-          iOptions: _namespacedIos,
-        ),
-        _isolateFromWalletKit = true;
+    : _secureStorage = const FlutterSecureStorage(aOptions: _androidOptions);
 
   /// Test-only constructor that injects a [FlutterSecureStorage] (typically a
   /// mock or the platform-interface-backed `TestFlutterSecureStoragePlatform`).
   /// Lets unit tests exercise every instance method without booting a real
   /// platform channel — the production code path stays untouched.
-  ///
-  /// Pass [isolateFromWalletKit] `true` to exercise
-  /// [migrateFromUnnamespacedStoreIfNeeded]; the default `false` keeps existing
-  /// callers as a migrate no-op.
   @visibleForTesting
-  const SecureStorage.withStorage(
-    this._secureStorage, {
-    bool isolateFromWalletKit = false,
-  }) : _isolateFromWalletKit = isolateFromWalletKit;
-
-  static const _legacyKeysToMigrate = [
-    _databaseEncryptionKey,
-    _mnemonicEncryptionKey,
-    _pinCredentialKey,
-    _pinHashKey,
-    _pinSaltKey,
-    _biometricEnabledKey,
-    _pinFailedAttemptsKey,
-    _pinLockedUntilKey,
-    _walletWipePendingKey,
-  ];
-
-  /// One-shot copy from the un-namespaced store (the one WalletKit shares)
-  /// into the isolated namespace. No-op for [SecureStorage.withStorage].
-  ///
-  /// The migration flag is written only after every key that needed a copy
-  /// succeeded (write + read-back). A failed copy aborts without the flag so
-  /// the next boot can retry; boot itself must not crash.
-  ///
-  /// A `null` read from the old store is not proof that the entry is missing:
-  /// on Apple platforms the plugin also answers `null` when the keychain query
-  /// failed (for example while the device is locked). The migration therefore
-  /// stops without the flag while protected data is unavailable or while the
-  /// old store still reports an entry it could not read. Until the flag is
-  /// written, [isEncryptionKeyAbsent] never reports the database key as absent,
-  /// so an unfinished migration cannot lead into a wallet reset.
-  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
-  // iOS Keychain) over a platform channel; real keystore migration is only
-  // verifiable on-device — the unit test mocks the plugin.
-  Future<void> migrateFromUnnamespacedStoreIfNeeded({
-    FlutterSecureStorage legacy = const FlutterSecureStorage(),
-  }) async {
-    if (!_isolateFromWalletKit) return;
-    try {
-      if (await _secureStorage.read(key: _namespaceMigrationKey) == '1') return;
-    } catch (error, stackTrace) {
-      developer.log(
-        'SecureStorage namespaced migrate: marker read failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return;
-    }
-    try {
-      if (await legacy.isCupertinoProtectedDataAvailable() == false) return;
-    } catch (error, stackTrace) {
-      developer.log(
-        'SecureStorage namespaced migrate: protected-data check failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return;
-    }
-    for (final key in _legacyKeysToMigrate) {
-      try {
-        final value = await legacy.read(key: key);
-        if (value == null) {
-          if (await legacy.containsKey(key: key)) {
-            developer.log(
-              'SecureStorage namespaced migrate: $key exists but is not readable',
-            );
-            return;
-          }
-          continue;
-        }
-        final dest = await _secureStorage.read(key: key);
-        if (dest == value) continue;
-        await _secureStorage.write(key: key, value: value);
-        final written = await _secureStorage.read(key: key);
-        if (written != value) {
-          try {
-            await _secureStorage.delete(key: key);
-          } catch (_) {
-            // Best-effort rollback; flag is not written either way.
-          }
-          developer.log(
-            'SecureStorage namespaced migrate failed for $key: read-back mismatch',
-          );
-          return;
-        }
-      } catch (error, stackTrace) {
-        developer.log(
-          'SecureStorage namespaced migrate failed for $key',
-          error: error,
-          stackTrace: stackTrace,
-        );
-        return;
-      }
-    }
-    try {
-      await _secureStorage.write(key: _namespaceMigrationKey, value: '1');
-    } catch (error, stackTrace) {
-      developer.log(
-        'SecureStorage namespaced migrate: marker write failed',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return;
-    }
-  }
-
-  /// Whether the one-shot copy into the isolated namespace has finished. While
-  /// it has not, an entry missing from this store may still wait in the old
-  /// one, so nothing may be treated as absent. Always true for
-  /// [SecureStorage.withStorage] without isolation.
-  // @no-integration-test: forwards to FlutterSecureStorage over a platform
-  // channel; the unit test mocks the plugin.
-  Future<bool> isNamespaceMigrationComplete() async {
-    if (!_isolateFromWalletKit) return true;
-    return await _secureStorage.read(key: _namespaceMigrationKey) == '1';
-  }
+  const SecureStorage.withStorage(this._secureStorage);
 
   // Database
 
@@ -224,7 +98,6 @@ class SecureStorage {
   // the plugin.
   Future<bool> isEncryptionKeyAbsent() async {
     if (await getEncryptionKey() != null) return false;
-    if (!await isNamespaceMigrationComplete()) return false;
     if (await isProtectedDataAvailable() == false) return false;
     return !await _secureStorage.containsKey(key: _databaseEncryptionKey);
   }
@@ -416,11 +289,6 @@ class SecureStorage {
   Future<Uint8List> getOrCreateMnemonicKey() async {
     final existing = await _secureStorage.read(key: _mnemonicEncryptionKey);
     if (existing != null) return base64.decode(existing);
-    if (!await isNamespaceMigrationComplete()) {
-      throw StateError(
-        'Mnemonic encryption key missing before namespaced migration completed.',
-      );
-    }
     final key = _secureRandomBytes(32);
     await _secureStorage.write(key: _mnemonicEncryptionKey, value: base64.encode(key));
     return key;

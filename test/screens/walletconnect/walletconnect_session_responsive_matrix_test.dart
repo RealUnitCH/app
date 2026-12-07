@@ -33,7 +33,7 @@ class _FakeEngine implements WalletConnectEngine {
   }
 
   @override
-  Future<void> approveSession(String proposalId, {required String address}) async {}
+  Future<String> approveSession(String proposalId, {required String address}) async => 'topic';
 
   @override
   Future<void> rejectSession(String proposalId) async {}
@@ -48,7 +48,7 @@ class _FakeEngine implements WalletConnectEngine {
   Future<void> disconnect(String topic) async {}
 
   @override
-  Future<void> reset() async {}
+  Future<bool> reset() async => true;
 }
 
 void main() {
@@ -64,7 +64,7 @@ void main() {
 
   tearDownAll(() async => GetIt.instance.reset());
 
-  group('WalletConnectSessionView responsive matrix', () {
+  group('WalletConnectSessionPage responsive matrix', () {
     const proposal = WalletConnectProposalPrompt(
       WalletConnectSessionProposal(
         proposalId: '1',
@@ -102,20 +102,20 @@ void main() {
                 await tester.pumpApp(
                   MediaQuery(
                     data: cell.mediaQuery,
-                    child: WalletConnectSessionView(initialPrompt: entry.prompt),
+                    child: WalletConnectSessionPage(initialPrompt: entry.prompt),
                   ),
                 );
                 await tester.pump();
               },
-              reason: 'WalletConnectSessionView ${entry.id} overflow / ${cell.label}',
+              reason: 'WalletConnectSessionPage ${entry.id} overflow / ${cell.label}',
             );
 
             await expectFullyTappable(
               tester,
               find.widgetWithText(FilledButton, entry.cta()),
-              within: find.byType(WalletConnectSessionView),
+              within: find.byType(WalletConnectSessionPage),
               reason:
-                  'WalletConnectSessionView ${entry.id} / ${cell.label}: CTA not tappable',
+                  'WalletConnectSessionPage ${entry.id} / ${cell.label}: CTA not tappable',
             );
           });
         });

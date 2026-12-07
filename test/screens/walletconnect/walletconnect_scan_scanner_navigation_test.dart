@@ -37,7 +37,7 @@ class _FakeEngine implements WalletConnectEngine {
   }
 
   @override
-  Future<void> approveSession(String proposalId, {required String address}) async {}
+  Future<String> approveSession(String proposalId, {required String address}) async => 'topic';
 
   @override
   Future<void> rejectSession(String proposalId) async {}
@@ -52,15 +52,15 @@ class _FakeEngine implements WalletConnectEngine {
   Future<void> disconnect(String topic) async {}
 
   @override
-  Future<void> reset() async {}
+  Future<bool> reset() async => true;
 }
 
-/// Advances until [WalletConnectSessionView] is on stage. Do not use
+/// Advances until [WalletConnectSessionPage] is on stage. Do not use
 /// `pumpAndSettle` — the session page shows a [CupertinoActivityIndicator]
 /// until the pairing prompt arrives, and that ticker never settles.
 Future<void> _pumpUntilSessionView(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
-    if (find.byType(WalletConnectSessionView).evaluate().isNotEmpty) {
+    if (find.byType(WalletConnectSessionPage).evaluate().isNotEmpty) {
       return;
     }
     await tester.pump(const Duration(milliseconds: 50));
@@ -89,7 +89,7 @@ void main() {
   tearDownAll(() async => GetIt.instance.reset());
 
   testWidgets(
-    'two identical captures push WalletConnectSessionView once; re-arms after pop',
+    'two identical captures push WalletConnectSessionPage once; re-arms after pop',
     (tester) async {
       await tester.pumpApp(const WalletConnectScanPage());
 
@@ -99,16 +99,16 @@ void main() {
       scanner.onDetect!(capture); // second frame — must not push again
       await _pumpUntilSessionView(tester);
 
-      expect(find.byType(WalletConnectSessionView), findsOne);
+      expect(find.byType(WalletConnectSessionPage), findsOne);
 
-      Navigator.of(tester.element(find.byType(WalletConnectSessionView))).pop();
+      Navigator.of(tester.element(find.byType(WalletConnectSessionPage))).pop();
       await _pumpPopComplete(tester);
-      expect(find.byType(WalletConnectSessionView), findsNothing);
+      expect(find.byType(WalletConnectSessionPage), findsNothing);
 
       final scannerAfterPop = tester.widget<MobileScanner>(find.byType(MobileScanner));
       scannerAfterPop.onDetect!(capture);
       await _pumpUntilSessionView(tester);
-      expect(find.byType(WalletConnectSessionView), findsOne);
+      expect(find.byType(WalletConnectSessionPage), findsOne);
     },
   );
 
@@ -122,16 +122,16 @@ void main() {
       const capture = BarcodeCapture(barcodes: [Barcode(rawValue: _pairing)]);
       onDetect(capture);
       await _pumpUntilSessionView(tester);
-      expect(find.byType(WalletConnectSessionView), findsOne);
+      expect(find.byType(WalletConnectSessionPage), findsOne);
 
-      Navigator.of(tester.element(find.byType(WalletConnectSessionView))).pop();
+      Navigator.of(tester.element(find.byType(WalletConnectSessionPage))).pop();
       await tester.pump(); // pop animation in flight — not settled
       onDetect(capture);
       await tester.pump();
-      expect(find.byType(WalletConnectSessionView), findsOne);
+      expect(find.byType(WalletConnectSessionPage), findsOne);
 
       await _pumpPopComplete(tester);
-      expect(find.byType(WalletConnectSessionView), findsNothing);
+      expect(find.byType(WalletConnectSessionPage), findsNothing);
     },
   );
 }

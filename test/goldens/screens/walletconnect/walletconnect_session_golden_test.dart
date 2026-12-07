@@ -21,7 +21,7 @@ class _FakeEngine implements WalletConnectEngine {
   Future<void> pair(String uri) async {}
 
   @override
-  Future<void> approveSession(String proposalId, {required String address}) async {}
+  Future<String> approveSession(String proposalId, {required String address}) async => 'topic';
 
   @override
   Future<void> rejectSession(String proposalId) async {}
@@ -36,7 +36,7 @@ class _FakeEngine implements WalletConnectEngine {
   Future<void> disconnect(String topic) async {}
 
   @override
-  Future<void> reset() async {}
+  Future<bool> reset() async => true;
 }
 
 void main() {
@@ -52,7 +52,7 @@ void main() {
 
   tearDownAll(() async => GetIt.instance.reset());
 
-  group('$WalletConnectSessionView', () {
+  group('$WalletConnectSessionPage', () {
     goldenTest(
       'waiting for proposal',
       fileName: 'walletconnect_session_page_loading',
@@ -61,7 +61,7 @@ void main() {
       // would time out; pumpOnce captures the first frame.
       pumpBeforeTest: pumpOnce,
       builder: () => wrapForGolden(
-        const WalletConnectSessionView(),
+        const WalletConnectSessionPage(),
       ),
     );
 
@@ -70,7 +70,7 @@ void main() {
       fileName: 'walletconnect_session_page_proposal',
       constraints: phoneConstraints,
       builder: () => wrapForGolden(
-        const WalletConnectSessionView(
+        const WalletConnectSessionPage(
           initialPrompt: WalletConnectProposalPrompt(
             WalletConnectSessionProposal(
               proposalId: '1',
@@ -89,7 +89,7 @@ void main() {
       fileName: 'walletconnect_session_page_sign',
       constraints: phoneConstraints,
       builder: () => wrapForGolden(
-        const WalletConnectSessionView(
+        const WalletConnectSessionPage(
           initialPrompt: WalletConnectRequestPrompt(
             request: WalletConnectSessionRequest(
               requestId: 1,
