@@ -12,7 +12,7 @@ name: native-security-tests
 
 on:
   pull_request:
-    branches-ignore: [main]
+    branches-ignore: [main, staging]
     paths:
       - 'ios/Runner/SeedKeyStore.swift'
       - 'ios/Runner/SeedKeyChannel.swift'

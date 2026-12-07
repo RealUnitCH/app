@@ -8,7 +8,7 @@ import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
 ///
 /// The method-channel round-trip is the platform boundary itself, so its body
 /// cannot run under `flutter test`; the callers are covered against an
-/// in-memory fake. The native code has its own tests (`android/app/src/test`,
+/// in-memory fake. The native code has its own tests (`android/app/src/androidTest`,
 /// `ios/RunnerTests`).
 // @no-integration-test: thin platform-channel forwarder; the hardware keys and
 //   the biometric prompt only exist on a device or simulator, where the native

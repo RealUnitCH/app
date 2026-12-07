@@ -33,6 +33,11 @@ Code: `lib/packages/security/seed_key_service.dart`, `SeedKeyStore.kt` / `SeedKe
   needs the PIN once after the update, which also writes the biometric copy.
 - **Delete / wipe.** Every copy (unbound, bound, staged, biometric) and both hardware keys are
   removed.
+- **Device backup restored on another device.** The device key does not move with a backup, so
+  the restored binding does not open there. The PIN is still accepted and the wallet address is
+  shown, but signing is refused until the wallet is restored with its recovery phrase
+  ("Forgot PIN", then restore). Before the update the restored unbound key opened the seed
+  directly.
 
 ## What this protects against, and the remaining limit
 
