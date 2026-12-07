@@ -507,6 +507,8 @@ MAPPING=(
   "455-kyc-update-share-register-name-page-send-failed=screens/kyc/goldens/macos/kyc_update_share_register_name_page_send_failed.png"
   "456-kyc-update-share-register-name-page-submitting=screens/kyc/goldens/macos/kyc_update_share_register_name_page_submitting.png"
   "457-kyc-update-share-register-name-page-bitbox-required=screens/kyc/goldens/macos/kyc_update_share_register_name_page_bitbox_required.png"
+  "458-phone-number-field-leading-zero-error=widgets/form/goldens/macos/phone_number_field_leading_zero_error.png"
+  "459-phone-number-field-leading-zero-error-en=widgets/form/goldens/macos/phone_number_field_leading_zero_error_en.png"
 )
 
 missing=()
