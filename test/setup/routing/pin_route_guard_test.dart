@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:realunit_wallet/screens/pin/verify_pin_page.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/pin_route_guard.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
+import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
@@ -114,14 +116,63 @@ void main() {
       }
     });
 
-    test('every route that creates or restores a wallet is a wallet setup route', () {
-      expect(walletSetupRoutes, {
-        OnboardingRoutes.welcome,
-        OnboardingRoutes.createWallet,
-        OnboardingRoutes.restoreWallet,
-        OnboardingRoutes.verifySeed,
-        OnboardingRoutes.debugAuth,
-      });
+    test('the wallet setup routes are the app routes whose screens set up a wallet', () {
+      // Screens that generate, store or pair a new wallet: a call of a
+      // WalletService setup method, or the debug sign-in event HomeBloc turns
+      // into a stored wallet.
+      final setupCall = RegExp(
+        r'\.(restoreWallet|commitGeneratedWallet|createInitialBitboxWallet|createSeedWallet|'
+        r'generateUncommittedSeedWallet)\(|\.add\(\s*DebugAuthCompleteEvent\(',
+      );
+      final setupScreenDirs = <String>{};
+      for (final entity in Directory('lib/screens').listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        if (!setupCall.hasMatch(entity.readAsStringSync())) continue;
+        final segments = entity.uri.pathSegments;
+        setupScreenDirs.add(segments[segments.indexOf('screens') + 1]);
+      }
+      final setupClasses = <String>{};
+      for (final dir in setupScreenDirs) {
+        for (final entity in Directory('lib/screens/$dir').listSync(recursive: true)) {
+          if (entity is! File || !entity.path.endsWith('.dart')) continue;
+          setupClasses.addAll(
+            RegExp(
+              r'^class (\w+)',
+              multiLine: true,
+            ).allMatches(entity.readAsStringSync()).map((match) => match.group(1)!),
+          );
+        }
+      }
+
+      // The paths of the routes in router_config.dart whose builder uses one
+      // of those screens.
+      final setupPaths = <String>{};
+      final routeSources = File(
+        'lib/setup/routing/router_config.dart',
+      ).readAsStringSync().split('GoRoute(').skip(1);
+      for (final source in routeSources) {
+        final usesSetupScreen = setupClasses.any(
+          (name) => RegExp('\\b$name\\b').hasMatch(source),
+        );
+        if (!usesSetupScreen) continue;
+        setupPaths.add(RegExp(r"path:\s*'([^']*)'").firstMatch(source)!.group(1)!);
+      }
+
+      // Their names in the production router.
+      final setupRouteNames = <String?>{};
+      void collect(List<RouteBase> routes) {
+        for (final route in routes) {
+          if (route is GoRoute && setupPaths.contains(route.path)) {
+            setupRouteNames.add(route.name);
+          }
+          collect(route.routes);
+        }
+      }
+
+      collect(routerConfig.configuration.routes);
+
+      expect(setupScreenDirs, isNotEmpty);
+      expect(setupRouteNames, walletSetupRoutes);
     });
 
     test('the BitBox address recovery opens only while the wallet needs it', () {
