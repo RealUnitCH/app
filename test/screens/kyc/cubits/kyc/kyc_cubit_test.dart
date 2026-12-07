@@ -1871,6 +1871,66 @@ void main() {
           cubit.close();
         });
       });
+
+      test('emits KycFailure when a later request fails after a late non-merge status', () {
+        fakeAsync((async) {
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          reachWaitingStateAndTimeOut(async, cubit);
+          when(
+            () => legalService.getLegalInfo(),
+          ).thenAnswer((_) async => throw const FormatException('Unexpected character'));
+          pending.complete(
+            _kycStatus(
+              level: KycLevel.level50,
+              processStatus: KycProcessStatus.completed,
+            ),
+          );
+          async.flushMicrotasks();
+
+          expect(states, hasLength(5));
+          expect(states.last, isA<KycFailure>());
+
+          sub.cancel();
+          cubit.close();
+        });
+      });
+
+      test('emits KycFailure when the late run moved on to KycLoading and then fails', () {
+        fakeAsync((async) {
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          reachWaitingStateAndTimeOut(async, cubit);
+          // A late level below 10 with an e-mail re-registers the e-mail and
+          // re-runs the check, which shows KycLoading again before it fails.
+          // The status is still MergeProcessing, so only the moved-on state
+          // lets the error through.
+          when(() => registrationService.registerEmail(any())).thenAnswer(
+            (_) async => RegistrationEmailStatus.emailRegistered,
+          );
+          when(
+            () => kycService.getKycStatus(),
+          ).thenAnswer((_) async => throw const FormatException('Unexpected character'));
+          pending.complete(
+            _kycStatus(
+              level: KycLevel.level0,
+              processStatus: KycProcessStatus.mergeProcessing,
+            ),
+          );
+          async.flushMicrotasks();
+
+          expect(states, hasLength(6));
+          expect(states[4], const KycLoading());
+          expect(states.last, isA<KycFailure>());
+
+          sub.cancel();
+          cubit.close();
+        });
+      });
     });
 
     test(

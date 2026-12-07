@@ -61,6 +61,8 @@ class KycCubit extends Cubit<KycState> {
   /// That run keeps going, because `Future.timeout` does not cancel it: a late
   /// API answer still routes from what the API reports, but a late error must
   /// not replace the waiting state with the error screen the watchdog avoided.
+  /// Cleared once the run receives a status that is no longer merge
+  /// processing, so an error after that newer status surfaces again.
   int? _mergeWaitRestoredGeneration;
 
   /// Wallet that was open when the current `checkKyc()` started. A late
@@ -92,7 +94,13 @@ class KycCubit extends Cubit<KycState> {
     try {
       await _runCheckKyc(
         generation,
-        onProcessStatus: (status) => refreshedProcessStatus = status,
+        onProcessStatus: (status) {
+          refreshedProcessStatus = status;
+          if (status != KycProcessStatus.mergeProcessing &&
+              _mergeWaitRestoredGeneration == generation) {
+            _mergeWaitRestoredGeneration = null;
+          }
+        },
       ).timeout(_checkKycTimeout);
     } on TimeoutException {
       if (isClosed || generation != _runGeneration) return;
@@ -355,7 +363,10 @@ class KycCubit extends Cubit<KycState> {
       }
     } catch (e) {
       if (isClosed || generation != _runGeneration) return;
-      if (generation == _mergeWaitRestoredGeneration) return;
+      // Drop a late error only while the user still sees the waiting state
+      // the watchdog restored; a late run that already moved on (for example
+      // to `KycLoading` after re-registering the e-mail) must surface it.
+      if (generation == _mergeWaitRestoredGeneration && state is KycMergeProcessing) return;
       emit(KycFailure(ApiException.userFacingMessage(e)));
     }
   }
