@@ -13,6 +13,8 @@ import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.spec.MGF1ParameterSpec
 import java.security.spec.X509EncodedKeySpec
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,7 +31,7 @@ class SeedKeyStoreException(val code: String, message: String, cause: Throwable?
  *
  * - Device key: AES-256-GCM in the Android Keystore, StrongBox when the device has one, no
  *   user authentication. It never leaves the secure hardware; it wraps the PIN-encrypted seed
- *   key so a copy of the app data cannot be attacked off the device.
+ *   key.
  * - Biometric key: an RSA key pair whose private key needs a strong biometric check for every
  *   use and is invalidated when the enrolled biometrics change. The seed key is encrypted with
  *   the public key (no prompt) and decrypted through `BiometricPrompt` with a `CryptoObject`.
@@ -46,6 +48,13 @@ class SeedKeyStore(private val context: Context) {
         private const val RSA_TRANSFORMATION = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
         private val OAEP_SPEC =
             OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
+
+        /**
+         * The failure code of a final decryption step: `crypto` only for a failed authentication
+         * tag, `unavailable` for any other failure (Keystore busy, provider error, ...).
+         */
+        fun unwrapFailureCode(e: Exception): String =
+            if (e is AEADBadTagException) "crypto" else "unavailable"
     }
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
@@ -54,28 +63,49 @@ class SeedKeyStore(private val context: Context) {
 
     // Device key
 
-    fun deviceWrap(plaintext: ByteArray): ByteArray {
+    fun deviceWrap(plaintext: ByteArray): ByteArray = transient("device key did not wrap") {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, deviceKey(create = true))
         val iv = cipher.iv
-        if (iv.size != GCM_IV_BYTES) throw SeedKeyStoreException("crypto", "unexpected IV length")
-        return iv + cipher.doFinal(plaintext)
+        if (iv.size != GCM_IV_BYTES) throw SeedKeyStoreException("unavailable", "unexpected IV length")
+        iv + cipher.doFinal(plaintext)
     }
 
+    /**
+     * Opens data of [deviceWrap]. Failure codes: `key_unavailable` only when the device key does
+     * not exist, `crypto` only when the data fails the GCM authentication (or is too short to
+     * carry a tag at all), `unavailable` for everything else.
+     */
     fun deviceUnwrap(wrapped: ByteArray): ByteArray {
-        if (wrapped.size <= GCM_IV_BYTES) throw SeedKeyStoreException("crypto", "wrapped data too short")
-        val key = deviceKey(create = false)
+        if (wrapped.size < GCM_IV_BYTES + GCM_TAG_BITS / 8) {
+            throw SeedKeyStoreException("crypto", "wrapped data too short for a tag")
+        }
+        val key = transient("device key not readable") { deviceKey(create = false) }
             ?: throw SeedKeyStoreException("key_unavailable", "device key missing")
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            key,
-            GCMParameterSpec(GCM_TAG_BITS, wrapped.copyOfRange(0, GCM_IV_BYTES)),
-        )
+        val cipher = transient("cipher not initialised") {
+            Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(
+                    Cipher.DECRYPT_MODE,
+                    key,
+                    GCMParameterSpec(GCM_TAG_BITS, wrapped.copyOfRange(0, GCM_IV_BYTES)),
+                )
+            }
+        }
         try {
             return cipher.doFinal(wrapped.copyOfRange(GCM_IV_BYTES, wrapped.size))
         } catch (e: Exception) {
-            throw SeedKeyStoreException("crypto", "device key did not open the data", e)
+            throw SeedKeyStoreException(unwrapFailureCode(e), "device key did not open the data", e)
+        }
+    }
+
+    /** Runs [block]; any failure that is not already classified becomes `unavailable`. */
+    private inline fun <T> transient(message: String, block: () -> T): T {
+        try {
+            return block()
+        } catch (e: SeedKeyStoreException) {
+            throw e
+        } catch (e: Exception) {
+            throw SeedKeyStoreException("unavailable", message, e)
         }
     }
 
@@ -169,8 +199,11 @@ class SeedKeyStore(private val context: Context) {
             ?: throw SeedKeyStoreException("key_unavailable", "no biometric copy")
         try {
             return authenticatedCipher.doFinal(Base64.decode(stored, Base64.NO_WRAP))
-        } catch (e: Exception) {
+        } catch (e: BadPaddingException) {
+            // OAEP check failed: the stored copy does not belong to this key.
             throw SeedKeyStoreException("crypto", "biometric copy did not open", e)
+        } catch (e: Exception) {
+            throw SeedKeyStoreException("unavailable", "biometric copy not readable now", e)
         }
     }
 

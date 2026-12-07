@@ -272,6 +272,33 @@ void main() {
       expect(await next.keyForDecrypt(), key);
     });
 
+    test('a PIN change whose new binding does not open keeps the old PIN and binding', () async {
+      final service = build();
+      await service.unlockWithPin('123456');
+      final oldBinding = store[_boundKey];
+      hardware.corruptUnwrap = true;
+      var persisted = false;
+
+      await expectLater(
+        service.setPin('111111', () async => persisted = true),
+        throwsA(
+          isA<SeedKeyHardwareException>().having(
+            (e) => e.failure,
+            'failure',
+            SeedKeyHardwareFailure.crypto,
+          ),
+        ),
+      );
+
+      expect(persisted, isFalse);
+      expect(store[_boundKey], oldBinding);
+      expect(store.containsKey(_stagedKey), isFalse);
+      hardware.corruptUnwrap = false;
+      final next = build();
+      await next.unlockWithPin('123456');
+      expect(await next.keyForDecrypt(), key);
+    });
+
     test('a PIN change that stops before the credential keeps the old PIN working', () async {
       final service = build();
       await service.unlockWithPin('123456');
@@ -373,6 +400,20 @@ void main() {
       expect(persisted, isTrue);
       expect(store[_unboundKey], base64.encode(legacy));
       expect(store.containsKey(_boundKey), isFalse);
+    });
+
+    test('a first-PIN binding that does not open keeps the key unbound', () async {
+      hardware.corruptUnwrap = true;
+      final service = build();
+      var persisted = false;
+
+      await service.setPin('123456', () async => persisted = true);
+
+      expect(persisted, isTrue);
+      expect(store[_unboundKey], base64.encode(legacy));
+      expect(store.containsKey(_boundKey), isFalse);
+      expect(store.containsKey(_stagedKey), isFalse);
+      expect(await service.keyForDecrypt(), legacy);
     });
 
     test('a binding that no longer opens is repaired from the unbound key', () async {
@@ -711,6 +752,22 @@ void main() {
       SeedKeyChannelAdapter.failureFromCode('unavailable'),
       SeedKeyHardwareFailure.unavailable,
     );
-    expect(SeedKeyChannelAdapter.failureFromCode('anything'), SeedKeyHardwareFailure.crypto);
+    expect(SeedKeyChannelAdapter.failureFromCode('crypto'), SeedKeyHardwareFailure.crypto);
+  });
+
+  test('an unknown native error code is a passing failure, never a lost key', () async {
+    expect(SeedKeyChannelAdapter.failureFromCode('anything'), SeedKeyHardwareFailure.unavailable);
+
+    // End to end: a binding whose device key reports an unknown code is not a lost key.
+    final service = build();
+    await service.keyForNewSeed();
+    await service.setPin('123456', () async {});
+    hardware.deviceFailure = SeedKeyHardwareException(
+      SeedKeyChannelAdapter.failureFromCode('-25291'),
+    );
+    await expectLater(
+      build().unlockWithPin('123456'),
+      throwsA(isA<SeedKeyHardwareException>()),
+    );
   });
 }

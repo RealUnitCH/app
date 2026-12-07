@@ -40,8 +40,7 @@ class SeedKeyUnavailableException implements Exception {
 /// Stored form (`v1:<salt hex>:<iterations>:<base64>`): the seed key is
 /// encrypted with AES-GCM under a key derived from the PIN (PBKDF2, own salt),
 /// and that ciphertext is wrapped again by a non-exportable device key (see
-/// [SeedKeyHardwarePort]). Unwrapping therefore needs the PIN and this device;
-/// a copy of the storage taken off the device cannot be brute-forced offline.
+/// [SeedKeyHardwarePort]). Unwrapping therefore needs the PIN and this device.
 /// With biometrics enabled, a second copy sits behind a biometric-bound
 /// hardware key.
 ///
@@ -62,8 +61,7 @@ class SeedKeyService {
   }) : _iterations = pinKeyIterations,
        _derivePinKey = derivePinKey ?? _pbkdf2;
 
-  /// Same work factor as the PIN hash; the device key, not this count, is what
-  /// stops an offline attack on a copied storage.
+  /// Same work factor as the PIN hash.
   static const defaultPinKeyIterations = 250000;
 
   static const _version = 'v1';
@@ -129,6 +127,15 @@ class SeedKeyService {
     final String record;
     try {
       record = await _bind(pin, key);
+      // The new binding must open with the new PIN and yield exactly this key
+      // before the PIN is written; otherwise the old PIN and binding stay.
+      final readBack = await _tryUnwrap(record, pin);
+      if (readBack == null || !listEquals(readBack, key)) {
+        throw const SeedKeyHardwareException(
+          SeedKeyHardwareFailure.crypto,
+          'the new binding does not open with the new PIN',
+        );
+      }
     } on SeedKeyHardwareException catch (e) {
       // The device key is not usable right now. With the unbound key still
       // stored, the PIN is set and the binding is retried on the next unlock;

@@ -43,12 +43,13 @@ class SeedKeyChannel(private val activity: FragmentActivity) : MethodChannel.Met
         } catch (e: SeedKeyStoreException) {
             result.error(e.code, e.message, null)
         } catch (e: Exception) {
-            result.error("crypto", e.javaClass.simpleName, null)
+            // Not classified by the store: never reported as a lost key or a failed check.
+            result.error("unavailable", e.javaClass.simpleName, null)
         }
     }
 
     private fun bytes(call: MethodCall): ByteArray =
-        call.argument<ByteArray>("data") ?: throw SeedKeyStoreException("crypto", "missing data")
+        call.argument<ByteArray>("data") ?: throw SeedKeyStoreException("unavailable", "missing data")
 
     private fun readBiometricCopy(call: MethodCall, result: MethodChannel.Result) {
         when (BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)) {

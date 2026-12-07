@@ -55,7 +55,10 @@ class SeedKeyChannelAdapter implements SeedKeyHardwarePort {
   Future<Uint8List> _bytes(String method, Map<String, Object> arguments) async {
     final result = await _call<Uint8List>(method, arguments);
     if (result == null) {
-      throw SeedKeyHardwareException(SeedKeyHardwareFailure.crypto, '$method returned nothing');
+      throw SeedKeyHardwareException(
+        SeedKeyHardwareFailure.unavailable,
+        '$method returned nothing',
+      );
     }
     return result;
   }
@@ -70,6 +73,8 @@ class SeedKeyChannelAdapter implements SeedKeyHardwarePort {
   // coverage:ignore-end
 
   /// Maps the error codes of the native side onto [SeedKeyHardwareFailure].
+  /// An unknown code is treated as a passing failure ([SeedKeyHardwareFailure.unavailable]),
+  /// never as a missing key or failed authentication.
   static SeedKeyHardwareFailure failureFromCode(String code) => switch (code) {
     'cancelled' => SeedKeyHardwareFailure.cancelled,
     'failed' => SeedKeyHardwareFailure.failed,
@@ -77,7 +82,7 @@ class SeedKeyChannelAdapter implements SeedKeyHardwarePort {
     'locked_out_permanently' => SeedKeyHardwareFailure.lockedOutPermanently,
     'not_enrolled' => SeedKeyHardwareFailure.notEnrolled,
     'key_unavailable' => SeedKeyHardwareFailure.keyUnavailable,
-    'unavailable' => SeedKeyHardwareFailure.unavailable,
-    _ => SeedKeyHardwareFailure.crypto,
+    'crypto' => SeedKeyHardwareFailure.crypto,
+    _ => SeedKeyHardwareFailure.unavailable,
   };
 }

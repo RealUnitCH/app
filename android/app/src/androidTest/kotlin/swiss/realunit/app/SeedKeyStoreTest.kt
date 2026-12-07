@@ -4,6 +4,9 @@ import android.security.keystore.KeyInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.security.KeyStore
+import java.security.KeyStoreException
+import javax.crypto.AEADBadTagException
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import org.junit.After
@@ -13,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,18 +77,37 @@ class SeedKeyStoreTest {
     }
 
     @Test
+    fun truncatedDataIsAFailedCheckNotALostKey() {
+        val wrapped = store.deviceWrap(ByteArray(32) { 5 })
+
+        expectCode("crypto") { store.deviceUnwrap(wrapped.copyOfRange(0, 20)) }
+    }
+
+    @Test
+    fun onlyAFailedTagIsAFailedCheck() {
+        assertEquals("crypto", SeedKeyStore.unwrapFailureCode(AEADBadTagException("tag")))
+        assertEquals("unavailable", SeedKeyStore.unwrapFailureCode(IllegalBlockSizeException("busy")))
+        assertEquals("unavailable", SeedKeyStore.unwrapFailureCode(KeyStoreException("keystore")))
+        assertEquals("unavailable", SeedKeyStore.unwrapFailureCode(IllegalStateException("other")))
+    }
+
+    @Test
     fun biometricCopyNeedsAnAuthenticatedCipher() {
+        var stored = true
         try {
             store.storeBiometricCopy(ByteArray(32) { 9 })
         } catch (e: SeedKeyStoreException) {
-            // An emulator without an enrolled fingerprint cannot create the key.
             assertEquals("not_enrolled", e.code)
-            return
+            stored = false
         }
+        // An emulator without an enrolled fingerprint cannot create the key: report the test as
+        // skipped, not as passed.
+        assumeTrue("no enrolled biometrics on this emulator", stored)
         assertTrue(store.hasBiometricCopy())
 
+        // Without the biometric check the key refuses to decrypt: not a failed tag check.
         val cipher = store.biometricDecryptCipher()
-        expectCode("crypto") { store.openBiometricCopy(cipher) }
+        expectCode("unavailable") { store.openBiometricCopy(cipher) }
 
         store.deleteBiometricCopy()
         assertFalse(store.hasBiometricCopy())

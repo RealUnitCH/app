@@ -45,8 +45,7 @@ class SeedKeyHardwareException implements Exception {
 ///
 /// * The device key (Android Keystore AES-GCM, StrongBox when available; iOS
 ///   Secure Enclave, `WhenUnlockedThisDeviceOnly`) wraps the PIN-encrypted seed
-///   key. It needs no user authentication, but it never leaves the device, so
-///   a copy of the app storage taken off the device cannot be brute-forced.
+///   key. It needs no user authentication and never leaves the device.
 /// * The biometric copy holds the seed key under a key that only releases it
 ///   after a successful biometric check (Android `BiometricPrompt` with a
 ///   `CryptoObject`; iOS Keychain access control `biometryCurrentSet`). A

@@ -7,28 +7,28 @@ name: native-security-tests
 #     (SeedKeyStoreTest) against the Android Keystore of an API 34 emulator.
 #
 # Neither keystore exists in `flutter test`, so the Dart unit tests only see a
-# fake of this layer. Path-filtered to the native key code, its tests and this
-# workflow; no secrets are used.
+# fake of this layer. No secrets are used.
+#
+# Manual dispatch only (`gh workflow run native-security-tests.yaml --ref
+# <branch>`): a cold macOS runner or emulator boot needs more than the 10
+# minutes a pull request run may take (docs/testing.md, CI). Run it after a
+# change to the native key store, the channel or their wiring:
+# ios/Runner/SeedKey*.swift, ios/Runner/AppDelegate.swift,
+# ios/Runner.xcodeproj/project.pbxproj, ios/RunnerTests/**,
+# android/app/src/main/kotlin/swiss/dfx/realunit/SeedKey*.kt,
+# android/app/src/main/kotlin/swiss/dfx/realunit/MainActivity.kt,
+# android/app/src/androidTest/**, android/app/build.gradle and
+# lib/packages/security/seed_key_channel_adapter.dart.
+# See docs/security/seed-key-binding.md, "Native tests".
 
 on:
-  pull_request:
-    branches-ignore: [main, staging]
-    paths:
-      - 'ios/Runner/SeedKeyStore.swift'
-      - 'ios/Runner/SeedKeyChannel.swift'
-      - 'ios/RunnerTests/**'
-      - 'android/app/src/main/kotlin/swiss/dfx/realunit/SeedKeyStore.kt'
-      - 'android/app/src/main/kotlin/swiss/dfx/realunit/SeedKeyChannel.kt'
-      - 'android/app/src/androidTest/**'
-      - 'android/app/build.gradle'
-      - '.github/workflows/native-security-tests.yaml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: native-security-tests-${{ github.event.pull_request.number || github.ref }}
+  group: native-security-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

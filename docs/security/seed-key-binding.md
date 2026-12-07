@@ -37,22 +37,34 @@ Code: `lib/packages/security/seed_key_service.dart`, `SeedKeyStore.kt` / `SeedKe
   the restored binding does not open there (`SeedKeyUnavailableException`). After the correct
   PIN the lock screen shows the existing "PIN cannot be verified" state: the number pad is
   blocked and the text points to "Forgot PIN?" and the restore with the recovery phrase. The
-  wallet is not opened. A device key that is only unusable for a moment (any other failure)
-  does not lead there: the wallet opens and the next unlock tries again. Before the update the
-  restored unbound key opened the seed directly.
+  wallet is not opened. A device key that is only unusable for a moment does not lead there:
+  the wallet opens and the next unlock tries again.
 
-## What this protects against, and the remaining limit
+## Failure codes of the native key store
 
-A copy of the app data (a backup, a file-system extraction) contains the seed key only wrapped
-by the device key, which cannot be exported. Trying PINs therefore has to happen on the device
-itself, where the app's PIN lockout applies. The biometric copy opens only after a biometric
-check of the enrolled person.
+The native side reports `key_unavailable` only when the device key does not exist (Android:
+no key under the alias; iOS: `errSecItemNotFound`), and `crypto` only when the stored data
+fails its authentication check (Android: `AEADBadTagException`; iOS: the AES-GCM open of the
+ECIES data fails, reported as `errSecParam`). Every other failure, and any code the Dart side
+does not know, is `unavailable`: the next unlock tries again. On iOS a new device key is
+created only when none exists.
 
-Remaining limit: on a fully compromised (rooted or jailbroken) device, malicious code running
-as the app can call the Keystore / Secure Enclave directly and try PINs against the device key
-without the app's lockout. The PIN space then bounds the effort. This is a property of every
-design that does not require the device passcode or biometrics for the seed key, which the
-owner decided against.
+## What the binding does
+
+The app data holds the seed key only wrapped by the device key, which cannot be exported, so
+opening it needs this device, the PIN and the app's PIN lockout. The biometric copy opens only
+after a biometric check of the enrolled person.
+
+## Native tests
+
+`android/app/src/androidTest/.../SeedKeyStoreTest.kt` (instrumented) and
+`ios/RunnerTests/RunnerTests.swift` (XCTest) need an emulator or a simulator. They run in the
+manual workflow `native-security-tests.yaml` (`workflow_dispatch`): a cold emulator or macOS
+runner takes longer than the 10 minutes a pull request run may take (`docs/testing.md`, CI).
+Run it after a change to the native key store, the channel or their wiring (`SeedKeyStore.*`,
+`SeedKeyChannel.*`, `MainActivity.kt`, `AppDelegate.swift`, `ios/Runner.xcodeproj/project.pbxproj`,
+`android/app/build.gradle`, `lib/packages/security/seed_key_channel_adapter.dart`). The
+biometric tests report *skipped* where the emulator or simulator has no enrolled biometrics.
 
 ## Manual check of the upgrade migration (device)
 
@@ -75,3 +87,6 @@ Run on one Android device and one iPhone, each with a screen lock and an enrolle
    small amount. Expected: signing works.
 10. Settings → delete wallet. Expected: onboarding; restoring the 12 words gives the same
     address.
+11. Restore a device backup of the phone onto a second phone, start the app and enter the PIN.
+    Expected: the PIN screen shows the "PIN cannot be verified" message with "Forgot PIN?";
+    after "Forgot PIN?" and restoring the 12 words the same address appears.

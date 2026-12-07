@@ -16,7 +16,7 @@ enum SeedKeyChannel {
     let arguments = call.arguments as? [String: Any]
     func data() throws -> Data {
       guard let typed = arguments?["data"] as? FlutterStandardTypedData else {
-        throw SeedKeyStoreError(code: "crypto", message: "missing data")
+        throw SeedKeyStoreError(code: "unavailable", message: "missing data")
       }
       return typed.data
     }
@@ -53,7 +53,8 @@ enum SeedKeyChannel {
       } catch let error as SeedKeyStoreError {
         reply = FlutterError(code: error.code, message: error.message, details: nil)
       } catch {
-        reply = FlutterError(code: "crypto", message: "unexpected error", details: nil)
+        // Not classified by the store: never reported as a lost key or a failed check.
+        reply = FlutterError(code: "unavailable", message: "unexpected error", details: nil)
       }
       DispatchQueue.main.async { result(reply) }
     }

@@ -12,8 +12,7 @@ struct SeedKeyStoreError: Error {
 ///
 /// - Device key: a P-256 key in the Secure Enclave (a keychain key of this device only where
 ///   there is no Secure Enclave, e.g. the simulator), `WhenUnlockedThisDeviceOnly`, no user
-///   presence. It wraps the PIN-encrypted seed key (ECIES, AES-GCM), so a copy of the app data
-///   or a backup cannot be attacked off the device.
+///   presence. It wraps the PIN-encrypted seed key (ECIES, AES-GCM).
 /// - Biometric copy: the seed key as a keychain item with the access control
 ///   `biometryCurrentSet` (`WhenPasscodeSetThisDeviceOnly`). Reading it shows Face ID / Touch
 ///   ID; a change of the enrolled biometrics makes it unreadable.
@@ -28,23 +27,43 @@ enum SeedKeyStore {
   static func deviceWrap(_ plaintext: Data) throws -> Data {
     let key = try deviceKey(create: true)
     guard let publicKey = SecKeyCopyPublicKey(key) else {
-      throw SeedKeyStoreError(code: "crypto", message: "no public key")
+      throw SeedKeyStoreError(code: "unavailable", message: "no public key")
     }
     var error: Unmanaged<CFError>?
     guard let sealed = SecKeyCreateEncryptedData(publicKey, algorithm, plaintext as CFData, &error)
     else {
-      throw SeedKeyStoreError(code: "crypto", message: "wrap failed")
+      throw SeedKeyStoreError(code: "unavailable", message: "wrap failed")
     }
     return sealed as Data
   }
 
+  /// Opens data of `deviceWrap`. Failure codes: `key_unavailable` only when the device key does
+  /// not exist, `crypto` only when the AES-GCM open of the ECIES data fails, `unavailable` for
+  /// everything else.
   static func deviceUnwrap(_ wrapped: Data) throws -> Data {
     let key = try deviceKey(create: false)
     var error: Unmanaged<CFError>?
     guard let opened = SecKeyCreateDecryptedData(key, algorithm, wrapped as CFData, &error) else {
-      throw SeedKeyStoreError(code: "crypto", message: "device key did not open the data")
+      let code = unwrapFailureCode(error?.takeRetainedValue())
+      throw SeedKeyStoreError(code: code, message: "device key did not open the data")
     }
     return opened as Data
+  }
+
+  /// The failure code of a failed ECIES decryption. The Security framework reports a failed
+  /// AES-GCM authentication of ECIES data as `errSecParam` ("ECIES: Failed to aes-gcm decrypt
+  /// data"); every other error may pass and is `unavailable`.
+  static func unwrapFailureCode(_ error: CFError?) -> String {
+    guard let error = error else { return "unavailable" }
+    let nsError = error as Error as NSError
+    return nsError.domain == NSOSStatusErrorDomain && nsError.code == Int(errSecParam)
+      ? "crypto" : "unavailable"
+  }
+
+  /// The failure code of a device key lookup that found no key: `key_unavailable` only for
+  /// `errSecItemNotFound`.
+  static func lookupFailureCode(_ status: OSStatus) -> String {
+    status == errSecItemNotFound ? "key_unavailable" : "unavailable"
   }
 
   /// True when the device key lives in the Secure Enclave.
@@ -67,8 +86,11 @@ enum SeedKeyStore {
     if status == errSecSuccess, let item = item {
       return item as! SecKey  // swiftlint:disable:this force_cast
     }
-    guard create else {
-      throw SeedKeyStoreError(code: "key_unavailable", message: "device key missing")
+    // A new key only when there is none: any other status (locked keychain, interaction not
+    // allowed, ...) must not create a second key under the same tag.
+    guard status == errSecItemNotFound, create else {
+      throw SeedKeyStoreError(
+        code: lookupFailureCode(status), message: "device key not available (\(status))")
     }
     return try createDeviceKey()
   }
