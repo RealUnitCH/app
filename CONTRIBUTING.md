@@ -325,7 +325,7 @@ The app supports three wallet modes (`software`, `bitbox`, `debug`) with differe
   - Why: a screen, a popup, or an error message that the handbook does not show is invisible until a person happens to open it. One baseline per surface is what makes the gap fail in review instead of in production.
   - See: [`docs/visual-regression-tests.md`](docs/visual-regression-tests.md) section "Handbook screenshots are sourced from Goldens".
 
-[^integration-test]: Activates once an `integration_test/` directory exists in the repo; until then, treat option 1 as N/A and the `// @no-integration-test:` annotation as the documenting form.
+[^integration-test]: The `integration_test/` directory holds the on-device tests. `.github/workflows/pinning-platform-tests.yaml` runs `integration_test/pinned_api_client_platform_test.dart` on an Android emulator for pull requests that touch the pinning code, its tests, `pubspec.yaml` or `pubspec.lock`, and on an iOS simulator on manual dispatch. An `integration_test/` counterpart for another platform-specific path needs its own workflow job that runs it; without one, the `// @no-integration-test:` annotation remains the documenting form.
 
 ## Widget Guidelines
 
