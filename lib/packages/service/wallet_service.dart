@@ -104,6 +104,13 @@ class WalletService {
     return createBitboxWallet(name);
   }
 
+  /// Wallet step of a BitBox pairing.
+  ///
+  /// Without a current wallet it stores a new BitBox view wallet and makes it
+  /// the current one. With a current wallet (reconnecting the device, e.g.
+  /// from the reconnect sheet or the KYC pages) it stores nothing: it returns
+  /// the current wallet when that is a BitBox wallet with the address the
+  /// device reports, and throws a [WalletAlreadyExistsException] otherwise.
   Future<BitboxWallet> createBitboxWallet(String name) async {
     // [BitboxService.getEthAddress] already retries the transient empty read
     // the SDK produces when it coerces a native `null` into `""` (its
@@ -115,9 +122,23 @@ class WalletService {
     if (!_isValidEthAddress(address)) {
       throw const BitboxAddressUnavailableException();
     }
+    final currentId = _settingsRepository.currentWalletId;
+    if (currentId != null) return _currentBitboxWalletFor(currentId, address);
     final walletId = await _repository.createViewWallet(name, WalletType.bitbox, address);
     await setCurrentWallet(walletId);
     return BitboxWallet(walletId, name, address, _bitboxService);
+  }
+
+  /// The current wallet [id] when it is a BitBox wallet stored with [address];
+  /// throws a [WalletAlreadyExistsException] otherwise.
+  Future<BitboxWallet> _currentBitboxWalletFor(int id, String address) async {
+    final info = await _repository.getWalletInfo(id);
+    if (info == null ||
+        WalletType.values[info.type] != WalletType.bitbox ||
+        info.address.toLowerCase() != address.toLowerCase()) {
+      throw const WalletAlreadyExistsException();
+    }
+    return BitboxWallet(info.id, info.name, info.address, _bitboxService);
   }
 
   /// True when [address] parses as a canonical 20-byte Ethereum address.

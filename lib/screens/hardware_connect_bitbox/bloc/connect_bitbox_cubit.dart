@@ -198,7 +198,8 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
       }
       await _acquireWalletAndConnect();
     } on WalletAlreadyExistsException catch (e) {
-      // The host takes over the stored wallet; pairing again cannot succeed.
+      // A wallet is stored and the device does not belong to it (or the host
+      // takes over the stored wallet); pairing again cannot succeed.
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       _releasePendingInit();
       if (isClosed) return;

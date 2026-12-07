@@ -329,6 +329,55 @@ void main() {
         verifyNever(() => settings.saveCurrentWalletId(any()));
       });
 
+      test('createBitboxWallet reconnects the current BitBox wallet without a new row', () async {
+        when(() => repo.getWalletInfo(3)).thenAnswer(
+          (_) async => _info(
+            id: 3,
+            name: 'Hardware',
+            address: _debugAddress.toUpperCase().replaceFirst('0X', '0x'),
+            type: WalletType.bitbox,
+          ),
+        );
+
+        final wallet = await service.createBitboxWallet('Hardware');
+
+        expect(wallet.id, 3);
+        expect(wallet.name, 'Hardware');
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createBitboxWallet with another device keeps the current wallet', () async {
+        when(() => repo.getWalletInfo(3)).thenAnswer(
+          (_) async => _info(
+            id: 3,
+            name: 'Hardware',
+            address: '0x0000000000000000000000000000000000000002',
+            type: WalletType.bitbox,
+          ),
+        );
+
+        await expectLater(
+          () => service.createBitboxWallet('Hardware'),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('createBitboxWallet keeps a current software wallet', () async {
+        when(() => repo.getWalletInfo(3)).thenAnswer(
+          (_) async => _info(id: 3, address: _debugAddress, type: WalletType.software),
+        );
+
+        await expectLater(
+          () => service.createBitboxWallet('Hardware'),
+          throwsA(isA<WalletAlreadyExistsException>()),
+        );
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
       test('createInitialBitboxWallet pairs the first wallet', () async {
         when(() => settings.currentWalletId).thenReturn(null);
 
