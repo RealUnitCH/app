@@ -1320,24 +1320,45 @@ void main() {
       expect(signed.single, utf8.encode('0xnot-hex'));
     });
 
-    test('empty params sign the empty message', () async {
+    test('a request without this wallet\'s address is rejected before a prompt', () async {
+      for (final (id, params) in [
+        (502, <Object>[]),
+        (503, <Object>['hello', '0x2222222222222222222222222222222222222222']),
+        (504, <Object>['hello']),
+      ]) {
+        bytesEngine.emit(
+          WalletConnectSessionRequest(
+            requestId: id,
+            topic: 'topic',
+            method: 'personal_sign',
+            params: params,
+            originUrl: 'https://app.frankencoin.com',
+            verifyStatus: WalletConnectVerifyStatus.valid,
+          ),
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(bytesPrompts, isEmpty);
+      expect(bytesEngine.rejectedRequests, [502, 503, 504]);
+      expect(signed, isEmpty);
+    });
+
+    test('the address is matched without regard to case', () async {
+      final prompt = await request('hello');
+      expect(prompt.messagePreview, 'hello');
       bytesEngine.emit(
-        const WalletConnectSessionRequest(
-          requestId: 502,
+        WalletConnectSessionRequest(
+          requestId: 505,
           topic: 'topic',
           method: 'personal_sign',
-          params: <Object>[],
+          params: ['hi', address.toUpperCase().replaceFirst('0X', '0x')],
           originUrl: 'https://app.frankencoin.com',
           verifyStatus: WalletConnectVerifyStatus.valid,
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 10));
-      final prompt = bytesPrompts.single as WalletConnectRequestPrompt;
-
-      await bytesService.approvePrompt(prompt);
-
-      expect(prompt.messagePreview, isEmpty);
-      expect(signed.single, isEmpty);
+      expect(bytesPrompts, hasLength(2));
     });
   });
 
@@ -1474,6 +1495,47 @@ void main() {
 
     expect(prompts, isEmpty);
     expect(engine.disconnectedTopics, ['stray']);
+  });
+
+  test('typed data for another account is rejected before a prompt', () async {
+    engine.emit(
+      const WalletConnectSessionRequest(
+        requestId: 811,
+        topic: 'topic',
+        method: 'eth_signTypedData_v4',
+        params: ['0x2222222222222222222222222222222222222222', _typedData],
+        originUrl: 'https://app.frankencoin.com',
+        verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(prompts, isEmpty);
+    expect(engine.rejectedRequests, [811]);
+  });
+
+  test('a personal_sign the signer cancels is rejected, not left open', () async {
+    final cancelEngine = _FakeEngine();
+    final cancelService = WalletConnectService.forTesting(
+      engine: cancelEngine,
+      address: address,
+      signMessage: (_) async => throw const SigningCancelledException(),
+    );
+    final cancelPrompts = <WalletConnectUserPrompt>[];
+    cancelService.prompts.listen(cancelPrompts.add);
+    await cancelService.ensureInitialized();
+    await _connect(cancelService, cancelEngine);
+    cancelPrompts.clear();
+
+    cancelEngine.emit(personalSign('hello', id: 812));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    await expectLater(
+      cancelService.approvePrompt(cancelPrompts.single),
+      throwsA(isA<SigningCancelledException>()),
+    );
+    expect(cancelEngine.rejectedRequests, [812]);
   });
 
   test('a reset tells a page that still listens that its session ended', () async {

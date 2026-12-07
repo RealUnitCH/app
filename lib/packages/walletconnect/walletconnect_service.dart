@@ -356,21 +356,19 @@ class WalletConnectService {
           await _engine.rejectRequest(request.requestId);
         }
       case 'personal_sign':
+        if (!_namesWalletAddress(request.params)) {
+          await _rejectUnsignable(request);
+          return;
+        }
         await _promptForSignature(
           request,
           preview: () => _messagePreview(_messageBytes(request.params)),
         );
       case 'eth_signTypedData_v4':
-        final jsonData = _signableTypedData(request);
+        final jsonData = _namesWalletAddress(request.params) ? _signableTypedData(request) : null;
         if (jsonData == null) {
           // Nothing the user could confirm can be signed: answer at once.
-          await _engine.rejectRequest(request.requestId);
-          _errors.add(
-            WalletConnectServiceError(
-              WalletConnectServiceErrorType.unsupportedMethod,
-              'WalletConnect method ${request.method} is not supported for this request.',
-            ),
-          );
+          await _rejectUnsignable(request);
           return;
         }
         await _promptForSignature(request, preview: () => jsonData);
@@ -427,9 +425,13 @@ class WalletConnectService {
         final request = prompt.request;
         switch (request.method) {
           case 'personal_sign':
-            final signature = await _signMessage(
-              _messageBytes(request.params),
-            );
+            String signature;
+            try {
+              signature = await _signMessage(_messageBytes(request.params));
+            } on SigningCancelledException {
+              await _engine.rejectRequest(request.requestId);
+              rethrow;
+            }
             await _respondSignature(request.requestId, signature);
           case 'eth_signTypedData_v4':
             final jsonData = _signableTypedData(request);
@@ -542,6 +544,24 @@ class WalletConnectService {
       return int.tryParse(normalized.substring(2), radix: 16);
     }
     return int.tryParse(normalized);
+  }
+
+  /// Whether the request names this wallet's address among its params. A
+  /// request for another account is not signed with this wallet's key.
+  bool _namesWalletAddress(dynamic params) {
+    if (params is! List) return false;
+    final address = _address.toLowerCase();
+    return params.any((param) => param is String && param.toLowerCase() == address);
+  }
+
+  Future<void> _rejectUnsignable(WalletConnectSessionRequest request) async {
+    await _engine.rejectRequest(request.requestId);
+    _errors.add(
+      WalletConnectServiceError(
+        WalletConnectServiceErrorType.unsupportedMethod,
+        'WalletConnect method ${request.method} is not supported for this request.',
+      ),
+    );
   }
 
   /// The exact bytes the dApp asks to sign: `personal_sign` carries the

@@ -1203,4 +1203,35 @@ void main() {
       expect(peekPendingWalletConnect()?.uri, pairing);
     },
   );
+
+  testWidgets('warm resume unlocked: a bare wc: pairing link pushes the session route', (
+    tester,
+  ) async {
+    addTearDown(clearPendingWalletConnect);
+    const pairing =
+        'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    final router = await pump(tester);
+    router.go('/dashboard');
+    await tester.pumpAndSettle();
+
+    router.go(pairing);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('wcSession')), findsOneWidget);
+    expect(find.text('WC:$pairing'), findsOneWidget);
+    expect(peekPendingWalletConnect(), isNull);
+  });
+
+  testWidgets('cold start on a bare wc: pairing link boots to /home and stashes the pairing', (
+    tester,
+  ) async {
+    addTearDown(clearPendingWalletConnect);
+    const pairing =
+        'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    final router = await pump(tester, initial: pairing);
+
+    expect(currentPath(router), '/home');
+    expect(find.byKey(const Key('wcSession')), findsNothing);
+    expect(peekPendingWalletConnect()?.uri, pairing);
+  });
 }

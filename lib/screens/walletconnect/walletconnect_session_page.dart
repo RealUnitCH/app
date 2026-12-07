@@ -9,6 +9,9 @@ import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 
+/// How long the buttons wait after a newer prompt replaced the shown one.
+const walletConnectPromptSettle = Duration(milliseconds: 800);
+
 /// Destination of a WalletConnect QR / deeplink pairing. A session lives only
 /// while this page is open: it is the one place that can show a request, so
 /// leaving it disconnects.
@@ -44,6 +47,12 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   /// The prompt [_approve] or [_reject] is answering right now.
   WalletConnectUserPrompt? _answering;
 
+  /// True for a moment after a newer prompt replaced the shown one, so a tap
+  /// meant for the old prompt cannot answer the new one.
+  bool _settling = false;
+  Timer? _settleTimer;
+
+
   @override
   void initState() {
     super.initState();
@@ -52,7 +61,17 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     _prompts = _service.prompts.listen((prompt) {
       if (!mounted) return;
       final replaced = _prompt;
-      setState(() => _prompt = prompt);
+      final isReplacement = replaced != null && !identical(replaced, prompt);
+      setState(() {
+        _prompt = prompt;
+        if (isReplacement) _settling = true;
+      });
+      if (isReplacement) {
+        _settleTimer?.cancel();
+        _settleTimer = Timer(walletConnectPromptSettle, () {
+          if (mounted) setState(() => _settling = false);
+        });
+      }
       // Only one prompt is shown: answer the one it replaces instead of
       // leaving it to expire on the dApp side.
       if (replaced != null && !identical(replaced, prompt) && !identical(replaced, _answering)) {
@@ -77,7 +96,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       if (error.type == WalletConnectServiceErrorType.unsupportedProvider ||
           error.type == WalletConnectServiceErrorType.invalidVerification ||
           error.type == WalletConnectServiceErrorType.sessionEnded) {
-        Navigator.of(context).maybePop();
+        _close();
       }
     });
     final uri = widget.pairingUri;
@@ -89,8 +108,21 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
       // Opened without a pairing, for example restored by its location after
       // a re-lock: its session ended with the earlier page, nothing arrives.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(Navigator.of(context).maybePop());
+        _close();
       });
+    }
+  }
+
+  /// Closes this page, also when another route covers it: popping the top
+  /// route would close that one and leave this page showing a dead session.
+  void _close() {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    if (route == null || route.isCurrent) {
+      unawaited(navigator.maybePop());
+    } else if (route.isActive) {
+      navigator.removeRoute(route);
     }
   }
 
@@ -109,16 +141,17 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     } on FormatException {
       if (!mounted) return;
       _showError(S.of(context).walletConnectInvalidUri);
-      unawaited(Navigator.of(context).maybePop());
+      _close();
     } catch (_) {
       if (!mounted) return;
       _showError(S.of(context).walletConnectPairingFailed);
-      unawaited(Navigator.of(context).maybePop());
+      _close();
     }
   }
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     unawaited(_prompts?.cancel());
     unawaited(_errors?.cancel());
     // Without this page no request can be shown, so the session ends here.
@@ -127,6 +160,9 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   }
 
   Future<void> _approve() async {
+    // A tap can land in the frame before the replaced prompt's buttons are
+    // rebuilt as disabled; it must not answer the newer prompt.
+    if (_settling) return;
     final prompt = _prompt;
     if (prompt == null) return;
     _answering = prompt;
@@ -143,7 +179,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     } on SigningCancelledException {
       if (!mounted) return;
       if (identical(_prompt, prompt)) {
-        unawaited(Navigator.of(context).maybePop());
+        _close();
       }
     } catch (_) {
       if (!mounted) return;
@@ -155,9 +191,10 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
   }
 
   Future<void> _reject() async {
+    if (_settling) return;
     final prompt = _prompt;
     if (prompt == null) {
-      unawaited(Navigator.of(context).maybePop());
+      _close();
       return;
     }
     _answering = prompt;
@@ -165,13 +202,13 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     try {
       await _service.rejectPrompt(prompt);
       if (mounted && identical(_prompt, prompt)) {
-        unawaited(Navigator.of(context).maybePop());
+        _close();
       }
     } catch (_) {
       // The relay did not take the answer; the page closes either way and
       // the dApp's request expires.
       if (mounted && identical(_prompt, prompt)) {
-        unawaited(Navigator.of(context).maybePop());
+        _close();
       }
     } finally {
       _answering = null;
@@ -194,7 +231,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
             actions: [
               OutlinedButton(
                 // Leaving the page ends the session (see dispose).
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: _close,
                 child: Text(S.of(context).walletConnectDisconnect),
               ),
             ],
@@ -204,7 +241,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
             body: _promptBody(context, prompt),
             actions: [
               FilledButton(
-                onPressed: _busy ? null : _approve,
+                onPressed: _busy || _settling ? null : _approve,
                 child: Text(
                   prompt is WalletConnectRequestPrompt
                       ? S.of(context).walletConnectSign
@@ -212,7 +249,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
                 ),
               ),
               OutlinedButton(
-                onPressed: _busy ? null : _reject,
+                onPressed: _busy || _settling ? null : _reject,
                 child: Text(S.of(context).walletConnectReject),
               ),
             ],

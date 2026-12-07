@@ -168,6 +168,50 @@ void main() {
     expect(find.byType(WalletConnectSessionPage), findsNothing);
   });
 
+  testWidgets('a session end closes this page, not a route that covers it', (tester) async {
+    final errors = StreamController<WalletConnectServiceError>.broadcast();
+    addTearDown(errors.close);
+    when(() => service.errors).thenAnswer((_) => errors.stream);
+    await openPage(tester, const WalletConnectSessionPage(initialConnectedOrigin: _origin));
+    final navigator = Navigator.of(tester.element(find.byType(WalletConnectSessionPage)));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('covering'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    errors.add(
+      const WalletConnectServiceError(
+        WalletConnectServiceErrorType.sessionEnded,
+        WalletConnectService.sessionEndedMessage,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('covering'), findsOne);
+    expect(find.byType(WalletConnectSessionPage, skipOffstage: false), findsNothing);
+    verify(() => service.reset()).called(1);
+  });
+
+  testWidgets('right after a newer prompt replaces the shown one, its buttons wait', (
+    tester,
+  ) async {
+    when(() => service.rejectPrompt(any())).thenAnswer((_) async {});
+    await openPage(tester, const WalletConnectSessionPage(initialPrompt: _proposal));
+
+    prompts.add(_signRequest);
+    await tester.pump();
+    await tester.tap(find.byType(FilledButton), warnIfMissed: false);
+    await tester.pump();
+    verifyNever(() => service.approvePrompt(any()));
+
+    await tester.pump(walletConnectPromptSettle);
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    verify(() => service.approvePrompt(_signRequest)).called(1);
+  });
+
   testWidgets('a page opened without a pairing closes itself', (tester) async {
     await openPage(tester, const WalletConnectSessionPage());
 
