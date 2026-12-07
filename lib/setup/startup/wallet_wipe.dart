@@ -23,6 +23,10 @@ class WalletWipeService {
     if (_walletService.hasWallet()) {
       await _walletService.deleteCurrentWallet();
     }
+    // Seed-key material that no stored wallet needs any more (also when no
+    // wallet id is left, as after an iOS reinstall). Runs under the marker, so
+    // an interruption is finished on the next start.
+    await _walletService.discardOrphanedSeedKeys();
     _settingsRepository.termsAccepted = false;
     await clearPendingReferralCode();
     await Future.wait([
@@ -39,15 +43,22 @@ class WalletWipeService {
   ///
   /// On iOS the keychain (seed-key binding, PIN credential) outlives an
   /// uninstall, and a device backup restored on another phone brings the
-  /// keychain and the stored wallet id but not the wallet database. When such
-  /// an orphaned binding is removed and no existing wallet is current, the
-  /// rest of that left-over state goes with it through [wipe], so the app
-  /// starts cleanly at onboarding. Nothing is touched while a wallet row with
-  /// a seed exists; a current wallet without a seed (BitBox) keeps its id and
-  /// PIN.
+  /// keychain and the stored wallet id but not the wallet database. The
+  /// decision is taken from the stored state before anything is deleted: with
+  /// such an orphaned binding and no existing current wallet, the whole
+  /// left-over state (wallet id, PIN, biometric flag, lockout, seed-key
+  /// material) goes through [wipe], whose marker makes an interrupted run
+  /// finish on the next start, so the app starts cleanly at onboarding.
+  /// Nothing is touched while a wallet row with a seed exists; a current
+  /// wallet without a seed (BitBox) keeps its id and PIN and only loses the
+  /// orphaned binding.
   Future<void> finishPending() async {
     if (await _secureStorage.isWalletWipePending()) await wipe();
-    final discarded = await _walletService.discardOrphanedSeedKeys();
-    if (discarded && !await _walletService.currentWalletExists()) await wipe();
+    if (!await _walletService.hasOrphanedSeedKeys()) return;
+    if (await _walletService.currentWalletExists()) {
+      await _walletService.discardOrphanedSeedKeys();
+    } else {
+      await wipe();
+    }
   }
 }

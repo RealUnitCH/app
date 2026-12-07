@@ -565,6 +565,17 @@ void main() {
       });
     });
 
+    group('hasOrphanedSeedKeys', () {
+      test('delegates to the repository and deletes nothing', () async {
+        when(() => repo.hasOrphanedSeedKeys()).thenAnswer((_) async => true);
+
+        expect(await service.hasOrphanedSeedKeys(), isTrue);
+
+        verify(() => repo.hasOrphanedSeedKeys()).called(1);
+        verifyNever(() => repo.discardOrphanedSeedKeys());
+      });
+    });
+
     group('currentWalletExists', () {
       test('is false without a current wallet id', () async {
         when(() => settings.currentWalletId).thenReturn(null);

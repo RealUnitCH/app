@@ -53,6 +53,11 @@ class WalletRepository {
     await _seedKeys.deleteAll();
   }
 
+  /// Whether a seed-key binding is stored although no wallet holds a seed
+  /// (left over by an iOS reinstall or a restored device backup). Reads only.
+  Future<bool> hasOrphanedSeedKeys() async =>
+      !await _appDatabase.hasSeedWallet && await _seedKeys.hasStoredBinding();
+
   /// Removes seed-key material left behind without any wallet that holds a
   /// seed (for example the keychain entries after an iOS reinstall). The key of
   /// an existing software wallet is never touched: its row holds the seed.

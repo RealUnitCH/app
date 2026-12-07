@@ -26,6 +26,10 @@ class _MockAppStore extends Mock implements AppStore {}
 
 /// Device key stand-in: XOR with a secret that stays in this object.
 class _FakeHardware implements SeedKeyHardwarePort {
+  /// The next deleteAll calls that fail, as a native delete that throws after
+  /// the keychain copies are already gone.
+  int failingDeleteAlls = 0;
+
   @override
   bool get isSupported => true;
 
@@ -54,7 +58,12 @@ class _FakeHardware implements SeedKeyHardwarePort {
   Future<void> deleteBiometricCopy() async {}
 
   @override
-  Future<void> deleteAll() async {}
+  Future<void> deleteAll() async {
+    if (failingDeleteAlls > 0) {
+      failingDeleteAlls--;
+      throw const SeedKeyHardwareException(SeedKeyHardwareFailure.unavailable, 'killed');
+    }
+  }
 }
 
 Future<Uint8List> _fastDerive(String pin, Uint8List salt, int iterations) async =>
@@ -160,6 +169,49 @@ void main() {
       keys,
     ).createWallet('Primary', WalletType.software, _seed, _address);
     expect(id, greaterThan(0));
+  });
+
+  test('a clean-up cut off after the keychain delete still ends clean on the next start', () async {
+    await leaveKeychainOfPreviousInstall();
+    await settings.saveCurrentWalletId(1);
+    hardware.failingDeleteAlls = 1;
+
+    // First start: the native delete fails after the keychain copies are gone.
+    await expectLater(
+      wipeService(seedKeys()).finishPending(),
+      throwsA(isA<SeedKeyHardwareException>()),
+    );
+    expect(keychain.containsKey(_boundKey), isFalse);
+    expect(await secureStorage.isWalletWipePending(), isTrue);
+
+    // Next start: the marker finishes the wipe although the binding is gone.
+    final keys = seedKeys();
+    await wipeService(keys).finishPending();
+
+    expect(settings.currentWalletId, isNull);
+    expect(await secureStorage.hasPinHash(), isFalse);
+    expect(keychain.containsKey(_biometricEnabledKey), isFalse);
+    expect(await secureStorage.isWalletWipePending(), isFalse);
+    final id = await WalletRepository(
+      db,
+      keys,
+    ).createWallet('Primary', WalletType.software, _seed, _address);
+    expect(id, greaterThan(0));
+  });
+
+  test('a cut-off plain reinstall clean-up (no wallet id) also ends clean', () async {
+    await leaveKeychainOfPreviousInstall();
+    hardware.failingDeleteAlls = 1;
+
+    await expectLater(
+      wipeService(seedKeys()).finishPending(),
+      throwsA(isA<SeedKeyHardwareException>()),
+    );
+    await wipeService(seedKeys()).finishPending();
+
+    expect(await secureStorage.hasPinHash(), isFalse);
+    expect(keychain.containsKey(_boundKey), isFalse);
+    expect(await secureStorage.isWalletWipePending(), isFalse);
   });
 
   test('plain reinstall (binding + PIN, no wallet id): the left-over PIN goes too', () async {

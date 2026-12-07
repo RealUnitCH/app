@@ -345,6 +345,10 @@ class WalletService {
 
   bool hasWallet() => _settingsRepository.currentWalletId != null;
 
+  /// Whether seed-key material is stored that no stored wallet needs (see
+  /// [WalletRepository.hasOrphanedSeedKeys]).
+  Future<bool> hasOrphanedSeedKeys() => _repository.hasOrphanedSeedKeys();
+
   /// Removes seed-key material that no stored wallet needs (see
   /// [WalletRepository.discardOrphanedSeedKeys]). Returns whether a binding was
   /// removed.

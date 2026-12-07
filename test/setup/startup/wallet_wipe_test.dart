@@ -72,6 +72,7 @@ void main() {
       return false;
     });
     when(() => walletService.currentWalletExists()).thenAnswer((_) async => walletPresent);
+    when(() => walletService.hasOrphanedSeedKeys()).thenAnswer((_) async => false);
   });
 
   WalletWipeService service() => WalletWipeService(secureStorage, walletService, settings);
@@ -101,6 +102,29 @@ void main() {
 
       expect(settings.termsAccepted, isFalse);
       expect(await peekPendingReferralCode(), isNull);
+    });
+
+    test('discards orphaned seed-key material under the marker, before the PIN goes', () async {
+      await service().wipe();
+
+      expect(
+        events.indexOf('write:$_wipePendingKey'),
+        lessThan(events.indexOf('discardOrphanedSeedKeys')),
+      );
+      expect(events.indexOf('deleteWallet'), lessThan(events.indexOf('discardOrphanedSeedKeys')));
+      expect(
+        events.indexOf('discardOrphanedSeedKeys'),
+        lessThan(events.indexOf('delete:$_pinCredentialKey')),
+      );
+    });
+
+    test('a failed seed-key clean-up keeps the PIN and the marker', () async {
+      when(() => walletService.discardOrphanedSeedKeys()).thenThrow(StateError('keystore busy'));
+
+      await expectLater(service().wipe(), throwsA(isA<StateError>()));
+
+      expect(await secureStorage.hasPinHash(), isTrue);
+      expect(await secureStorage.isWalletWipePending(), isTrue);
     });
 
     test('a failed wallet delete keeps the PIN and the marker', () async {
@@ -159,23 +183,15 @@ void main() {
       expect(walletPresent, isTrue);
       expect(await secureStorage.hasPinHash(), isTrue);
       verifyNever(() => walletService.deleteCurrentWallet());
-      expect(events, ['discardOrphanedSeedKeys']);
-    });
-
-    test('discards seed-key material no wallet needs, after a pending wipe', () async {
-      stored[_wipePendingKey] = 'true';
-
-      await service().finishPending();
-
-      expect(events.last, 'discardOrphanedSeedKeys');
-      expect(events.indexOf('deleteWallet'), lessThan(events.indexOf('discardOrphanedSeedKeys')));
+      verifyNever(() => walletService.discardOrphanedSeedKeys());
+      expect(events, isEmpty);
     });
 
     test(
-      'an orphaned binding without an existing current wallet wipes the left-over state',
+      'an orphaned binding without an existing current wallet wipes before deleting keys',
       () async {
         // Restored backup: the wallet id and the PIN arrived, the wallet row did not.
-        when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async => true);
+        when(() => walletService.hasOrphanedSeedKeys()).thenAnswer((_) async => true);
         when(() => walletService.currentWalletExists()).thenAnswer((_) async => false);
 
         await service().finishPending();
@@ -184,17 +200,22 @@ void main() {
         expect(settings.termsAccepted, isFalse);
         expect(walletPresent, isFalse, reason: 'the left-over wallet id is removed');
         expect(await secureStorage.isWalletWipePending(), isFalse);
+        // The marker is set before any key material is deleted.
+        expect(events.first, 'write:$_wipePendingKey');
+        expect(events, contains('discardOrphanedSeedKeys'));
       },
     );
 
     test('an orphaned binding beside an existing current wallet (BitBox) wipes nothing', () async {
-      when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async => true);
+      when(() => walletService.hasOrphanedSeedKeys()).thenAnswer((_) async => true);
       when(() => walletService.currentWalletExists()).thenAnswer((_) async => true);
 
       await service().finishPending();
 
       expect(await secureStorage.hasPinHash(), isTrue);
+      verify(() => walletService.discardOrphanedSeedKeys()).called(1);
       verifyNever(() => walletService.deleteCurrentWallet());
+      expect(await secureStorage.isWalletWipePending(), isFalse);
     });
   });
 }
