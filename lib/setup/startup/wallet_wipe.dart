@@ -23,10 +23,12 @@ class WalletWipeService {
     if (_walletService.hasWallet()) {
       await _walletService.deleteCurrentWallet();
     }
-    // Seed-key material that no stored wallet needs any more (also when no
-    // wallet id is left, as after an iOS reinstall). Runs under the marker, so
-    // an interruption is finished on the next start.
-    await _walletService.discardOrphanedSeedKeys();
+    // All seed-key material, including the hardware keys, whenever no stored
+    // wallet holds a seed (also when no wallet id or binding is left, as after
+    // an iOS reinstall or a clean-up cut off after the keychain copies were
+    // deleted). Runs under the marker, so an interruption is finished on the
+    // next start.
+    await _walletService.clearSeedKeysWithoutSeedWallet();
     _settingsRepository.termsAccepted = false;
     await clearPendingReferralCode();
     await Future.wait([

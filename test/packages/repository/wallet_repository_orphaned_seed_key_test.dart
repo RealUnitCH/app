@@ -152,6 +152,32 @@ void main() {
 
     expect(hardware.calls, isEmpty);
   });
+
+  test(
+    'clearSeedKeysWithoutSeedWallet: no wallet and no binding still deletes the hardware keys',
+    () async {
+      // A clean-up cut off after the keychain copies: only the hardware keys are left.
+      keychain['wallet.mnemonic.encryption.key'] = 'left-over';
+      final repo = WalletRepository(db, seedKeys());
+
+      expect(await repo.clearSeedKeysWithoutSeedWallet(), isTrue);
+
+      expect(hardware.calls, ['deleteAll']);
+      expect(keychain, isEmpty);
+    },
+  );
+
+  test('clearSeedKeysWithoutSeedWallet: a wallet with a seed keeps every key', () async {
+    final first = seedKeys();
+    await WalletRepository(db, first).createWallet('Primary', WalletType.software, _seed, _address);
+    await first.setPin('123456', () async {});
+    final before = Map<String, String>.of(keychain);
+
+    expect(await WalletRepository(db, seedKeys()).clearSeedKeysWithoutSeedWallet(), isFalse);
+
+    expect(keychain, before);
+    expect(hardware.calls, isNot(contains('deleteAll')));
+  });
 }
 
 /// SecureStorage over an in-memory keychain map.

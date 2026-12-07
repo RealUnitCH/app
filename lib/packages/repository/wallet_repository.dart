@@ -67,6 +67,17 @@ class WalletRepository {
     return _seedKeys.discardOrphanedBinding();
   }
 
+  /// Removes every copy of the seed key and both hardware keys when no stored
+  /// wallet holds a seed, also when no binding is stored any more. For the
+  /// wipe: a clean-up cut off after the keychain copies were deleted still
+  /// removes the hardware keys on the next start. The key of an existing
+  /// software wallet is never touched. Returns whether anything was deleted.
+  Future<bool> clearSeedKeysWithoutSeedWallet() async {
+    if (await _appDatabase.hasSeedWallet) return false;
+    await _seedKeys.deleteAll();
+    return true;
+  }
+
   Future<WalletInfo> _decryptWalletInfo(WalletInfo info) async {
     final key = await _seedKeys.keyForDecrypt();
     final decryptedSeed = SecureStorage.decryptSeed(key, info.seed);

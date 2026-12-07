@@ -263,17 +263,19 @@ void main() {
       // The retry boundary throws on a persistent empty read; createBitboxWallet
       // must propagate it so nothing lands on disk and the pairing flow's retry
       // path takes over.
-      test('propagates BitboxAddressUnavailableException from the boundary — nothing persisted',
-          () async {
-        when(() => bitbox.getEthAddress()).thenThrow(const BitboxAddressUnavailableException());
+      test(
+        'propagates BitboxAddressUnavailableException from the boundary — nothing persisted',
+        () async {
+          when(() => bitbox.getEthAddress()).thenThrow(const BitboxAddressUnavailableException());
 
-        await expectLater(
-          () => service.createBitboxWallet('Hardware'),
-          throwsA(isA<BitboxAddressUnavailableException>()),
-        );
-        verifyNever(() => repo.createViewWallet(any(), any(), any()));
-        verifyNever(() => settings.saveCurrentWalletId(any()));
-      });
+          await expectLater(
+            () => service.createBitboxWallet('Hardware'),
+            throwsA(isA<BitboxAddressUnavailableException>()),
+          );
+          verifyNever(() => repo.createViewWallet(any(), any(), any()));
+          verifyNever(() => settings.saveCurrentWalletId(any()));
+        },
+      );
 
       // Defence-in-depth: the boundary can't be empty, but a non-empty yet
       // malformed read still has to be rejected by the format guard before
@@ -561,6 +563,17 @@ void main() {
         expect(await service.discardOrphanedSeedKeys(), isTrue);
 
         verify(() => repo.discardOrphanedSeedKeys()).called(1);
+        verifyNever(() => repo.purgeWallet(any()));
+      });
+    });
+
+    group('clearSeedKeysWithoutSeedWallet', () {
+      test('delegates to the repository, which keeps the key of an existing wallet', () async {
+        when(() => repo.clearSeedKeysWithoutSeedWallet()).thenAnswer((_) async => true);
+
+        expect(await service.clearSeedKeysWithoutSeedWallet(), isTrue);
+
+        verify(() => repo.clearSeedKeysWithoutSeedWallet()).called(1);
         verifyNever(() => repo.purgeWallet(any()));
       });
     });

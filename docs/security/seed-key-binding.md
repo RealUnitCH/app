@@ -39,11 +39,16 @@ Code: `lib/packages/security/seed_key_service.dart`, `SeedKeyStore.kt` / `SeedKe
   which is excluded from backups. At every start, before the PIN state and the wallet are read
   (`WalletWipeService.finishPending`), a stored binding is removed together with every other
   copy and both hardware keys when no stored wallet holds a seed
-  (`WalletRepository.discardOrphanedSeedKeys`). If no existing wallet is current, the rest of
-  the left-over state goes with it (wallet id, PIN credential, biometric flag, lockout,
-  accepted terms), so the app starts at onboarding and the wallet is restored with its recovery
-  phrase. Nothing is touched while a wallet row with a seed exists; a current BitBox wallet
-  keeps its id and PIN.
+  (`WalletRepository.hasOrphanedSeedKeys`). The decision is taken first: if no existing wallet
+  is current, the wipe sets its pending flag before anything is deleted, then removes every copy
+  of the seed key and both hardware keys whenever no stored wallet holds a seed
+  (`WalletRepository.clearSeedKeysWithoutSeedWallet`, also when the binding is already gone, so
+  a clean-up cut off after the keychain copies finishes on the next start), and the rest of the
+  left-over state (wallet id, PIN credential, biometric flag, lockout, accepted terms), so the
+  app starts at onboarding and the wallet is restored with its recovery phrase. If a wallet
+  without a seed (BitBox) is current, only the orphaned binding is removed
+  (`WalletRepository.discardOrphanedSeedKeys`) and the wallet keeps its id and PIN. Nothing is
+  touched while a wallet row with a seed exists.
 - **Binding that does not open on this device.** If a wallet row with a seed exists but its
   binding does not open with the correct PIN (`SeedKeyUnavailableException`: the device key is
   missing or does not open the stored data), the lock screen shows the existing "PIN cannot be

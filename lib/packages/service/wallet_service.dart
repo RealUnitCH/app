@@ -70,9 +70,11 @@ class WalletService {
   /// wallet) — surfaced via [assert] in dev and tolerated in release by
   /// re-using the draft's seed.
   Future<SoftwareWallet> commitGeneratedWallet(SoftwareWallet draft) async {
-    assert(draft.id == 0,
-        'commitGeneratedWallet expects an uncommitted draft (id == 0); '
-        'got id=${draft.id} — likely double-commit or wrong caller.');
+    assert(
+      draft.id == 0,
+      'commitGeneratedWallet expects an uncommitted draft (id == 0); '
+      'got id=${draft.id} — likely double-commit or wrong caller.',
+    );
     return _persistSoftwareWallet(draft.name, draft.seed);
   }
 
@@ -353,6 +355,12 @@ class WalletService {
   /// [WalletRepository.discardOrphanedSeedKeys]). Returns whether a binding was
   /// removed.
   Future<bool> discardOrphanedSeedKeys() => _repository.discardOrphanedSeedKeys();
+
+  /// Removes all seed-key material when no stored wallet holds a seed, also
+  /// without a stored binding (see
+  /// [WalletRepository.clearSeedKeysWithoutSeedWallet]). Returns whether
+  /// anything was deleted.
+  Future<bool> clearSeedKeysWithoutSeedWallet() => _repository.clearSeedKeysWithoutSeedWallet();
 
   /// Whether a current wallet id is stored and its wallet row exists. False
   /// when the id is left over without its row (the wallet database does not

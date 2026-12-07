@@ -30,6 +30,9 @@ class _FakeHardware implements SeedKeyHardwarePort {
   /// the keychain copies are already gone.
   int failingDeleteAlls = 0;
 
+  /// Native deleteAll calls that completed.
+  int completedDeleteAlls = 0;
+
   @override
   bool get isSupported => true;
 
@@ -63,6 +66,7 @@ class _FakeHardware implements SeedKeyHardwarePort {
       failingDeleteAlls--;
       throw const SeedKeyHardwareException(SeedKeyHardwareFailure.unavailable, 'killed');
     }
+    completedDeleteAlls++;
   }
 }
 
@@ -188,6 +192,7 @@ void main() {
     final keys = seedKeys();
     await wipeService(keys).finishPending();
 
+    expect(hardware.completedDeleteAlls, greaterThan(0));
     expect(settings.currentWalletId, isNull);
     expect(await secureStorage.hasPinHash(), isFalse);
     expect(keychain.containsKey(_biometricEnabledKey), isFalse);
@@ -203,12 +208,19 @@ void main() {
     await leaveKeychainOfPreviousInstall();
     hardware.failingDeleteAlls = 1;
 
+    // First start: the native delete fails after the keychain copies are gone.
     await expectLater(
       wipeService(seedKeys()).finishPending(),
       throwsA(isA<SeedKeyHardwareException>()),
     );
+    expect(keychain.containsKey(_boundKey), isFalse);
+    expect(await secureStorage.isWalletWipePending(), isTrue);
+    expect(hardware.completedDeleteAlls, 0);
+
+    // Next start: no binding and no wallet id are left, the native keys still go.
     await wipeService(seedKeys()).finishPending();
 
+    expect(hardware.completedDeleteAlls, 1);
     expect(await secureStorage.hasPinHash(), isFalse);
     expect(keychain.containsKey(_boundKey), isFalse);
     expect(await secureStorage.isWalletWipePending(), isFalse);
@@ -239,6 +251,7 @@ void main() {
     await wipeService(seedKeys()).finishPending();
 
     expect(keychain, before);
+    expect(hardware.completedDeleteAlls, 0);
     expect(settings.currentWalletId, id);
     expect(settings.termsAccepted, isTrue);
     expect(await db.getWalletById(id), isNotNull);
