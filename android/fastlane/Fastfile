@@ -38,6 +38,13 @@ ensure
 end
 
 def upload_sentry_symbols(marketing_version:, version_code:, symbols_path:, dart_symbol_map_path:)
+  # Without an auth token there is no Sentry to upload to; the release must
+  # not stop for that. With a token, a failed upload still fails the lane.
+  if ENV.fetch("SENTRY_AUTH_TOKEN", "").empty?
+    UI.important("SENTRY_AUTH_TOKEN is empty: skipping the Sentry symbol upload")
+    return
+  end
+
   ENV["SENTRY_RELEASE"] = "swiss.realunit.app@#{marketing_version}+#{version_code}"
   ENV["SENTRY_DIST"] = version_code.to_s
   Dir.chdir("../..") do

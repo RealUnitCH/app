@@ -11,6 +11,7 @@ import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pay/pay_info_page.dart';
 import 'package:realunit_wallet/screens/pay/pay_locations_page.dart';
 import 'package:realunit_wallet/screens/pay/pay_scan_page.dart';
+import 'package:realunit_wallet/screens/pay/widgets/pay_flow_diagram.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 
 import '../../helper/helper.dart';
@@ -77,24 +78,51 @@ void main() {
         ),
       );
 
+      final details = S.current.payInfoBodyDetails(S.current.transactionSaleAndPayment);
       expect(find.text(S.current.payInfoTitle), findsOneWidget);
-      expect(find.text(S.current.payInfoBody), findsOneWidget);
+      expect(find.byType(PayFlowDiagram), findsOneWidget);
+      expect(find.text(S.current.payInfoBodyIntro), findsOneWidget);
+      expect(find.text(details), findsOneWidget);
       expect(find.text(S.current.payInfoLocationsLink), findsOneWidget);
+      // The picture sits between the two paragraphs, as RealUnit placed it.
+      final introBottom = tester.getBottomLeft(find.text(S.current.payInfoBodyIntro)).dy;
+      final diagramTop = tester.getTopLeft(find.byType(PayFlowDiagram)).dy;
+      final diagramBottom = tester.getBottomLeft(find.byType(PayFlowDiagram)).dy;
+      final detailsTop = tester.getTopLeft(find.text(details)).dy;
+      expect(introBottom, lessThanOrEqualTo(diagramTop));
+      expect(diagramBottom, lessThanOrEqualTo(detailsTop));
       await tester.tap(find.text(S.current.payInfoLocationsLink));
       await tester.pump();
       await tester.pump();
       expect(find.byType(PayLocationsPage), findsOneWidget);
       expect(find.text(S.current.next), findsOneWidget);
-      // The approved wording (RealUnit legal, 28.09.2026) states that every payment is a
-      // sale of REALU and that the sale is rounded up to whole REALU.
+      // Payment is not made with the shares. The proceeds, minus the fee, are
+      // received as ZCHF, and only whole shares are sold. The round-up is not
+      // credited to the wallet.
       expect(
-        S.current.payInfoBody,
+        details,
+        anyOf(
+          contains('nicht mit Ihren Aktien'),
+          contains('do not pay with your shares'),
+        ),
+      );
+      expect(details, contains('ZCHF'));
+      expect(
+        details,
         anyOf(contains('verkaufen Sie REALU'), contains('you sell REALU')),
       );
       expect(
-        S.current.payInfoBody,
-        anyOf(contains('ganze REALU'), contains('whole REALU')),
+        details,
+        anyOf(contains('ganze Aktien'), contains('whole shares')),
       );
+      expect(
+        details,
+        anyOf(contains('nicht gutgeschrieben'), contains('not credited to you')),
+      );
+      expect(details, isNot(contains('bleibt als ZCHF')));
+      expect(details, isNot(contains('stays as ZCHF')));
+      // The history names a payment «Verkauf und Zahlung»; the text says the same.
+      expect(details, contains(S.current.transactionSaleAndPayment));
     });
 
     testWidgets('continues to the scanner with the initial payload', (tester) async {
@@ -113,6 +141,7 @@ void main() {
       await tester.pumpApp(hosted(const PayInfoPage(), wallet: _BitboxWallet()));
 
       expect(find.text(S.current.payFailurePayUnavailable), findsOneWidget);
+      expect(find.byType(PayFlowDiagram), findsNothing);
       expect(find.text(S.current.payInfoLocationsLink), findsNothing);
       expect(find.text(S.current.next), findsNothing);
       expect(find.byType(PayScanPage), findsNothing);

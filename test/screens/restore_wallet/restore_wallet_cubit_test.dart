@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/packages/wallet/wallet_account.dart';
 import 'package:realunit_wallet/screens/restore_wallet/cubit/restore_wallet/restore_wallet_cubit.dart';
@@ -70,6 +71,22 @@ void main() {
       expect(errorState.hasError, isTrue);
       expect(errorState.isLoading, isFalse);
       expect(errorState.wallet, isNull);
+    });
+
+    test('restoreWallet hands over to the stored wallet when one already exists', () async {
+      when(
+        () => service.restoreWallet(any(), any()),
+      ).thenAnswer((_) async => throw const WalletAlreadyExistsException());
+      final cubit = RestoreWalletCubit(service, authService);
+
+      cubit.restoreWallet(_testMnemonic);
+      final state = await cubit.stream
+          .firstWhere((s) => s.walletAlreadySetUp)
+          .timeout(const Duration(seconds: 1));
+
+      expect(state.hasError, isFalse);
+      expect(state.isLoading, isFalse);
+      expect(state.wallet, isNull);
     });
 
     test('restoreWallet recovers on retry after a failure', () async {
