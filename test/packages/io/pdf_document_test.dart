@@ -113,6 +113,36 @@ void main() {
       expect(await outside.exists(), isTrue);
     });
 
+    test('removes the PDFs earlier versions left in the temporary directory once', () async {
+      final legacy = [
+        'receipt.pdf',
+        'receipt_123.pdf',
+        'receipt_exchange_456.pdf',
+        'receipt_payment_789.pdf',
+        'balance_report_31_12_2025.pdf',
+      ].map((name) => File('${temp.path}/$name')..writeAsBytesSync([1])).toList();
+      final unrelated = [
+        File('${temp.path}/other.pdf')..writeAsBytesSync([1]),
+        File('${temp.path}/receipt.txt')..writeAsStringSync('x'),
+      ];
+      final port = _TempDirectoryPort(temp);
+
+      await newPdfDocumentFile(port, 'receipt.pdf');
+
+      for (final file in legacy) {
+        expect(file.existsSync(), isFalse, reason: file.path);
+      }
+      for (final file in unrelated) {
+        expect(file.existsSync(), isTrue, reason: file.path);
+      }
+
+      // Only while the documents directory is new: later files in the
+      // temporary directory are not touched.
+      final later = File('${temp.path}/receipt_999.pdf')..writeAsBytesSync([1]);
+      await newPdfDocumentFile(port, 'receipt.pdf');
+      expect(later.existsSync(), isTrue);
+    });
+
     test('goes on when an earlier document cannot be removed', () async {
       final undeletable = _Entry(fails: true);
       final deletable = _Entry(fails: false);

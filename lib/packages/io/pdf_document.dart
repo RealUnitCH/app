@@ -18,24 +18,39 @@ const String pdfDocumentsDirectoryName = 'documents';
 /// Channel of the Android document viewer in `MainActivity.kt`.
 const MethodChannel pdfDocumentChannel = MethodChannel('swiss.realunit.app/documents');
 
+/// Names of the PDFs that earlier app versions wrote directly into the
+/// temporary directory (receipts and balance reports).
+final RegExp _legacyPdfDocumentName = RegExp(r'^(receipt|balance_report)(_[^/]*)?\.pdf$');
+
 /// Returns the file [fileName] in the PDF documents directory, after it
 /// removed every earlier document there: only the newest document is kept.
+///
+/// When it creates the documents directory, it first removes the PDFs that
+/// earlier app versions left directly in the temporary directory.
 Future<File> newPdfDocumentFile(DocumentsDirectoryPort directory, String fileName) async {
   final temporary = await directory.getTemporaryDirectory();
   final documents = Directory('${temporary.path}/$pdfDocumentsDirectoryName');
   if (await documents.exists()) {
     await for (final entry in documents.list()) {
-      try {
-        await entry.delete(recursive: true);
-      } on FileSystemException catch (e) {
-        developer.log('Could not remove an earlier document: $e', name: 'pdf_document');
-      }
+      await _delete(entry, recursive: true);
     }
   } else {
+    await for (final entry in temporary.list()) {
+      final name = entry.uri.pathSegments.last;
+      if (entry is File && _legacyPdfDocumentName.hasMatch(name)) await _delete(entry);
+    }
     // Not recursive: a missing temporary directory is an error of the caller.
     await documents.create();
   }
   return File('${documents.path}/$fileName');
+}
+
+Future<void> _delete(FileSystemEntity entry, {bool recursive = false}) async {
+  try {
+    await entry.delete(recursive: recursive);
+  } on FileSystemException catch (e) {
+    developer.log('Could not remove an earlier document: $e', name: 'pdf_document');
+  }
 }
 
 /// Opens the PDF at [path] in a viewer app.
