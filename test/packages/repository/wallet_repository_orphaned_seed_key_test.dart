@@ -102,7 +102,7 @@ void main() {
       reason: 'without the clean-up the orphaned binding blocks every new seed',
     );
 
-    await repo.discardOrphanedSeedKeys();
+    expect(await repo.discardOrphanedSeedKeys(), isTrue);
 
     expect(keychain.containsKey(_boundKey), isFalse);
     expect(hardware.calls, contains('deleteAll'));
@@ -120,7 +120,7 @@ void main() {
 
     final restarted = seedKeys();
     final repo = WalletRepository(db, restarted);
-    await repo.discardOrphanedSeedKeys();
+    expect(await repo.discardOrphanedSeedKeys(), isFalse);
 
     expect(keychain[_boundKey], binding);
     expect(hardware.calls, isNot(contains('deleteAll')));
@@ -148,7 +148,7 @@ void main() {
   test('without a binding nothing is deleted', () async {
     final repo = WalletRepository(db, seedKeys());
 
-    await repo.discardOrphanedSeedKeys();
+    expect(await repo.discardOrphanedSeedKeys(), isFalse);
 
     expect(hardware.calls, isEmpty);
   });

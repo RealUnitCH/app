@@ -556,12 +556,37 @@ void main() {
 
     group('discardOrphanedSeedKeys', () {
       test('delegates to the repository, which keeps the key of an existing wallet', () async {
-        when(() => repo.discardOrphanedSeedKeys()).thenAnswer((_) async {});
+        when(() => repo.discardOrphanedSeedKeys()).thenAnswer((_) async => true);
 
-        await service.discardOrphanedSeedKeys();
+        expect(await service.discardOrphanedSeedKeys(), isTrue);
 
         verify(() => repo.discardOrphanedSeedKeys()).called(1);
         verifyNever(() => repo.purgeWallet(any()));
+      });
+    });
+
+    group('currentWalletExists', () {
+      test('is false without a current wallet id', () async {
+        when(() => settings.currentWalletId).thenReturn(null);
+
+        expect(await service.currentWalletExists(), isFalse);
+        verifyNever(() => repo.getWalletInfo(any()));
+      });
+
+      test('is false when the current wallet id has no row', () async {
+        when(() => settings.currentWalletId).thenReturn(4);
+        when(() => repo.getWalletInfo(4)).thenAnswer((_) async => null);
+
+        expect(await service.currentWalletExists(), isFalse);
+      });
+
+      test('is true when the current wallet row exists', () async {
+        when(() => settings.currentWalletId).thenReturn(4);
+        when(() => repo.getWalletInfo(4)).thenAnswer(
+          (_) async => _info(id: 4, name: 'BitBox', address: '0x1', type: WalletType.bitbox),
+        );
+
+        expect(await service.currentWalletExists(), isTrue);
       });
     });
 

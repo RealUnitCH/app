@@ -58,7 +58,7 @@ void main() {
     when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {
       walletPresent = false;
     });
-    when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async {});
+    when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async => false);
     walletWipe = WalletWipeService(secureStorage, walletService, settings);
   });
 

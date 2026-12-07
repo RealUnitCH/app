@@ -69,7 +69,9 @@ void main() {
     });
     when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async {
       events.add('discardOrphanedSeedKeys');
+      return false;
     });
+    when(() => walletService.currentWalletExists()).thenAnswer((_) async => walletPresent);
   });
 
   WalletWipeService service() => WalletWipeService(secureStorage, walletService, settings);
@@ -167,6 +169,32 @@ void main() {
 
       expect(events.last, 'discardOrphanedSeedKeys');
       expect(events.indexOf('deleteWallet'), lessThan(events.indexOf('discardOrphanedSeedKeys')));
+    });
+
+    test(
+      'an orphaned binding without an existing current wallet wipes the left-over state',
+      () async {
+        // Restored backup: the wallet id and the PIN arrived, the wallet row did not.
+        when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async => true);
+        when(() => walletService.currentWalletExists()).thenAnswer((_) async => false);
+
+        await service().finishPending();
+
+        expect(await secureStorage.hasPinHash(), isFalse);
+        expect(settings.termsAccepted, isFalse);
+        expect(walletPresent, isFalse, reason: 'the left-over wallet id is removed');
+        expect(await secureStorage.isWalletWipePending(), isFalse);
+      },
+    );
+
+    test('an orphaned binding beside an existing current wallet (BitBox) wipes nothing', () async {
+      when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async => true);
+      when(() => walletService.currentWalletExists()).thenAnswer((_) async => true);
+
+      await service().finishPending();
+
+      expect(await secureStorage.hasPinHash(), isTrue);
+      verifyNever(() => walletService.deleteCurrentWallet());
     });
   });
 }

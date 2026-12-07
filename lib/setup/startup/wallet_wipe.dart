@@ -34,11 +34,20 @@ class WalletWipeService {
   }
 
   /// Completes a wipe that an earlier run started and did not finish, and
-  /// removes seed-key material that no stored wallet needs (on iOS the keychain
-  /// outlives an uninstall, the wallet database does not). Runs at app start
+  /// clears seed-key material that no stored wallet needs. Runs at app start
   /// before the PIN state and the wallet are read.
+  ///
+  /// On iOS the keychain (seed-key binding, PIN credential) outlives an
+  /// uninstall, and a device backup restored on another phone brings the
+  /// keychain and the stored wallet id but not the wallet database. When such
+  /// an orphaned binding is removed and no existing wallet is current, the
+  /// rest of that left-over state goes with it through [wipe], so the app
+  /// starts cleanly at onboarding. Nothing is touched while a wallet row with
+  /// a seed exists; a current wallet without a seed (BitBox) keeps its id and
+  /// PIN.
   Future<void> finishPending() async {
     if (await _secureStorage.isWalletWipePending()) await wipe();
-    await _walletService.discardOrphanedSeedKeys();
+    final discarded = await _walletService.discardOrphanedSeedKeys();
+    if (discarded && !await _walletService.currentWalletExists()) await wipe();
   }
 }

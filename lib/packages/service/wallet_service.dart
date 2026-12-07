@@ -346,8 +346,18 @@ class WalletService {
   bool hasWallet() => _settingsRepository.currentWalletId != null;
 
   /// Removes seed-key material that no stored wallet needs (see
-  /// [WalletRepository.discardOrphanedSeedKeys]).
-  Future<void> discardOrphanedSeedKeys() => _repository.discardOrphanedSeedKeys();
+  /// [WalletRepository.discardOrphanedSeedKeys]). Returns whether a binding was
+  /// removed.
+  Future<bool> discardOrphanedSeedKeys() => _repository.discardOrphanedSeedKeys();
+
+  /// Whether a current wallet id is stored and its wallet row exists. False
+  /// when the id is left over without its row (the wallet database does not
+  /// move with a device backup, the stored id does).
+  Future<bool> currentWalletExists() async {
+    final id = _settingsRepository.currentWalletId;
+    if (id == null) return false;
+    return await _repository.getWalletInfo(id) != null;
+  }
 
   bool validateSeed(String seed) => bip39.validateMnemonic(seed);
 }

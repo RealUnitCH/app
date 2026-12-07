@@ -33,17 +33,23 @@ Code: `lib/packages/security/seed_key_service.dart`, `SeedKeyStore.kt` / `SeedKe
   needs the PIN once after the update, which also writes the biometric copy.
 - **Delete / wipe.** Every copy (unbound, bound, staged, biometric) and both hardware keys are
   removed.
-- **Reinstall (iOS).** The keychain entries outlive an uninstall, the wallet database does not.
-  At every start, before the PIN state and the wallet are read, a stored binding is removed
-  together with every other copy and both hardware keys when no stored wallet holds a seed
-  (`WalletRepository.discardOrphanedSeedKeys`). A software wallet can then be created or
-  restored again. The binding of a wallet that still exists is never touched.
-- **Device backup restored on another device.** The device key does not move with a backup, so
-  the restored binding does not open there (`SeedKeyUnavailableException`). After the correct
-  PIN the lock screen shows the existing "PIN cannot be verified" state: the number pad is
-  blocked and the text points to "Forgot PIN?" and the restore with the recovery phrase. The
-  wallet is not opened. A device key that is only unusable for a moment does not lead there:
-  the wallet opens and the next unlock tries again.
+- **Left-over state without its wallet (iOS reinstall, restored device backup).** The keychain
+  (binding, PIN credential, biometric flag) outlives an uninstall, and a device backup restored
+  on another phone brings the keychain and the stored wallet id but not the wallet database,
+  which is excluded from backups. At every start, before the PIN state and the wallet are read
+  (`WalletWipeService.finishPending`), a stored binding is removed together with every other
+  copy and both hardware keys when no stored wallet holds a seed
+  (`WalletRepository.discardOrphanedSeedKeys`). If no existing wallet is current, the rest of
+  the left-over state goes with it (wallet id, PIN credential, biometric flag, lockout,
+  accepted terms), so the app starts at onboarding and the wallet is restored with its recovery
+  phrase. Nothing is touched while a wallet row with a seed exists; a current BitBox wallet
+  keeps its id and PIN.
+- **Binding that does not open on this device.** If a wallet row with a seed exists but its
+  binding does not open with the correct PIN (`SeedKeyUnavailableException`: the device key is
+  missing or does not open the stored data), the lock screen shows the existing "PIN cannot be
+  verified" state: the number pad is blocked and the text points to "Forgot PIN?" and the
+  restore with the recovery phrase. The wallet is not opened. A device key that is only
+  unusable for a moment does not lead there: the wallet opens and the next unlock tries again.
 
 ## Failure codes of the native key store
 
@@ -92,10 +98,11 @@ Run on one Android device and one iPhone, each with a screen lock and an enrolle
    small amount. Expected: signing works.
 10. Settings → delete wallet. Expected: onboarding; restoring the 12 words gives the same
     address.
-11. Restore a device backup of the phone onto a second phone, start the app and enter the PIN.
-    Expected: the PIN screen shows the "PIN cannot be verified" message with "Forgot PIN?";
-    after "Forgot PIN?" and restoring the 12 words the same address appears.
+11. iPhone: restore a device backup of the phone onto a second phone and start the app.
+    Expected: onboarding (no PIN screen of the old wallet); restoring the 12 words gives the
+    same address, then a new PIN is set; after a restart the PIN unlocks the wallet.
 12. iPhone only: with a wallet and a PIN set, uninstall the app and install this build again.
-    Start it. Expected: onboarding; creating a new wallet works (repeat with a restore of the
-    12 words: the same address); the PIN step that follows works and the dashboard opens;
-    after a restart the PIN unlocks the wallet and the recovery phrase can be shown.
+    Start it. Expected: onboarding (no PIN screen of the old wallet); creating a new wallet
+    works (repeat with a restore of the 12 words: the same address); a new PIN is set and the
+    dashboard opens; after a restart the PIN unlocks the wallet and the recovery phrase can be
+    shown.
