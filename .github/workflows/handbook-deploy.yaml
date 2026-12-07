@@ -1,6 +1,6 @@
 name: Handbook CI/CD
 
-# Handbook deploy pipeline: deploys `staging` directly to PRD
+# Handbook deploy pipeline: deploys `main` (production) to PRD
 # (handbook.realunit.app). There is no separate DEV environment anymore —
 # the former dev-handbook.realunit.app instance is deliberately
 # decommissioned and no longer served.
@@ -11,8 +11,12 @@ name: Handbook CI/CD
 # it gates screenshot-assembly, store-listing sync, legal-sync, and an
 # image build + container smoke test, not the deploy WIRING itself (SSH,
 # secrets, server rollout), which only the actual deploy run here
-# exercises. There is no intermediate staging-only deploy left to catch
+# exercises. There is no intermediate pre-production deploy left to catch
 # problems before PRD sees them.
+#
+# The deploy source is the production branch `main`: the branch flow is
+# develop (test environment) → staging (release candidate) → main
+# (production), and PRD shows only what is released.
 #
 # All build/deploy/smoke logic lives in the reusable workflow
 # .github/workflows/handbook.yaml. This file only wires the PRD parameters
@@ -22,9 +26,9 @@ name: Handbook CI/CD
 #
 # The handbook deploy is paused while the deploy target and its credentials
 # are replaced: the `if: false` below keeps even a manual dispatch from
-# deploying, and the automatic deploy on every push to `staging` is gone.
-# Restore `if: github.ref_name == 'staging'` and the
-# `push: branches: [staging]` trigger only together with the new target,
+# deploying, and the automatic deploy on every push is gone.
+# Restore `if: github.ref_name == 'main'` and the
+# `push: branches: [main]` trigger only together with the new target,
 # the new credentials in a protected environment, and a build that no
 # longer runs the mail-preview generator (code from another repository) in
 # the same job as those credentials.
@@ -47,13 +51,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # staging → PRD. Paused, see the header.
+  # main → PRD. Paused, see the header.
   deploy-prd:
     if: false
     uses: ./.github/workflows/handbook.yaml
     with:
       environment: PRD
-      ref: staging
+      ref: main
       docker_tag: dfxswiss/realunit-app-handbook:latest
       smoke_url: https://handbook.realunit.app/healthz
     secrets:

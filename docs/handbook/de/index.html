@@ -1244,10 +1244,10 @@
             <p>
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
-              <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>staging</code>
+              <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
               und assembliert die 463 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
-              <code>staging</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
+              <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
             </p>
           </div>
@@ -1617,6 +1617,19 @@
             primären <b>RealUnit kaufen</b>-CTA. Der Backend-Roundtrip nach dem
             Onboarding-Skip ist asynchron — der Wrapper wartet bis der Kauf-CTA gerendert
             ist, damit das Screenshot kein Loading-State ist.
+          </p>
+          <p class="spec-intro">
+            Nach einer <b>neu erstellten</b> Wallet öffnet die App beim ersten Landen auf
+            dem Dashboard (nach der PIN-Einrichtung) den Eröffnungsprozess direkt über dem
+            Dashboard, auf demselben Weg wie <b>Kaufen</b> und <b>Verkaufen</b>: Die API
+            bestimmt den Schritt, für eine frische Wallet ist das
+            <a href="#148-kyc-email-page-default"><b>E-Mail registrieren</b></a>. Der
+            Zurück-Pfeil führt auf das Dashboard; später bleibt der Prozess über Kaufen und
+            Verkaufen erreichbar. Scheitert die erste Abfrage (offline, API-Fehler),
+            schliesst sich der Prozess ohne Fehlerseite und das Dashboard bleibt sichtbar.
+            Eine wiederhergestellte Wallet, eine BitBox und jeder spätere App-Start landen
+            direkt auf dem Dashboard. Der Flow <code>11-dashboard</code> schliesst den
+            Prozess mit dem Zurück-Pfeil, bevor er auf das Dashboard wartet.
           </p>
 
           <div class="tests cols-1">
@@ -2374,7 +2387,9 @@
             </div>
           </summary>
           <p class="spec-intro">
-            KYC-Onboarding für Buy/Sell — Pflicht ab definierten Volumen-Schwellen. Der
+            KYC-Onboarding für Buy/Sell — Pflicht ab definierten Volumen-Schwellen. Nach
+            einer neu erstellten Wallet öffnet die App den Prozess zusätzlich von selbst
+            über dem Dashboard (siehe <a href="#spec-05">Dashboard</a>). Der
             Registrierungs-Wizard umfasst vier Schritte: Empfehlungscode (optional, siehe
             277), persönliche Daten, Adresse und als finalen Schritt die
             Steueransässigkeit; der Submit der KYC-Anfrage an das DFX-Backend erfolgt
