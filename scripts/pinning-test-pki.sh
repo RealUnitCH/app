@@ -12,27 +12,35 @@ out="${1:?usage: $0 <output.json>}"
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 
-printf 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n' > "$dir/ca.ext"
-printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n' > "$dir/leaf.ext"
+# The chain is built like a public one, because the iOS platform verifier is
+# stricter than BoringSSL: every certificate carries key identifiers, and each
+# validity period lies within its issuer's (root 4 days, issuer 3, leaf 2).
+printf 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > "$dir/root.ext"
+printf 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n' > "$dir/ca.ext"
+printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n' > "$dir/leaf.ext"
+
+key_and_csr() {
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+    -keyout "$dir/$1.key" -out "$dir/$1.csr" -subj "/CN=$2" 2>/dev/null
+}
 
 root() {
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-    -keyout "$dir/$1.key" -out "$dir/$1.pem" -days 2 -subj "/CN=$2" \
-    -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' 2>/dev/null
+  key_and_csr "$1" "$2"
+  openssl x509 -req -in "$dir/$1.csr" -signkey "$dir/$1.key" \
+    -out "$dir/$1.pem" -days 4 -extfile "$dir/root.ext" 2>/dev/null
 }
 
 issue() {
-  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
-    -keyout "$dir/$1.key" -out "$dir/$1.csr" -subj "/CN=$2" 2>/dev/null
+  key_and_csr "$1" "$2"
   openssl x509 -req -in "$dir/$1.csr" -CA "$dir/$3.pem" -CAkey "$dir/$3.key" -CAcreateserial \
-    -out "$dir/$1.pem" -days 2 -extfile "$dir/$4" 2>/dev/null
+    -out "$dir/$1.pem" -days "$5" -extfile "$dir/$4" 2>/dev/null
 }
 
 root pinned-root 'Pinning Test Root'
-issue pinned-issuer 'Pinning Test Issuer' pinned-root ca.ext
-issue pinned-leaf localhost pinned-issuer leaf.ext
+issue pinned-issuer 'Pinning Test Issuer' pinned-root ca.ext 3
+issue pinned-leaf localhost pinned-issuer leaf.ext 2
 root other-root 'Pinning Test Other Root'
-issue other-leaf localhost other-root leaf.ext
+issue other-leaf localhost other-root leaf.ext 2
 
 # Every key is a PEM; the JSON value is base64 so the define survives the
 # native build settings unchanged.
