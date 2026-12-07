@@ -1,6 +1,6 @@
 # Datenschutzerklärung der RealUnit Wallet App
 
-*Stand: Oktober 2026*
+*Stand: Dezember 2026*
 
 
 ## 1. Verantwortliche Stelle
@@ -44,10 +44,11 @@ Für den Kauf und Verkauf von RealUnit Aktientoken sowie die Eintragung in das A
 Diese Daten werden an folgende Unternehmen übermittelt und von diesen verarbeitet:
 
 - **RealUnit Schweiz AG** – zur Führung des Aktienbuchs und zur Erfüllung gesetzlicher Pflichten (z.B. Meldepflichten, AIA)
-- **DFX AG** – in unserem Auftrag zur Abwicklung von Kauf- und Verkaufstransaktionen sowie zur Durchführung der Identitätsprüfung (KYC) und zum Abgleich mit Sanktions-Embargolisten (Sanctions-Screening)
-- **DFX Services AG** – in unserem Auftrag zur Zuordnung der Zahlungseingänge auf unserem Konto bei der Hypothekarbank Lenzburg AG (Name und Konto der auftraggebenden Person, Betrag, Referenz)
+- **DFX AG** – mit der Registrierung werden Sie Kunde der DFX AG. Sie bearbeitet Ihre Daten in eigener Verantwortung nach ihrer eigenen Datenschutzerklärung, namentlich für die Identitätsprüfung (KYC) und die übrigen Sorgfaltspflichten nach dem Geldwäschereigesetz einschliesslich des Abgleichs mit Sanktions- und PEP-Listen (Sanctions-Screening), für ihre Finanzdienstleistungen wie den Tausch von ZCHF in CHF oder EUR mit Auszahlung auf Ihr Bankkonto (Off-Ramp) und für ihre übrigen gesetzlichen Pflichten (Abschnitt 4)
+- **DFX Services AG** – in unserem Auftrag für das Hosting der Daten der App (Betrieb unseres Servers in der Schweiz, Fehlerberichte der App) und zur Zuordnung der Zahlungseingänge auf unserem Konto bei der Hypothekarbank Lenzburg AG (Name und Konto der auftraggebenden Person, Betrag, Referenz)
 - **Aktionariat AG** – als registerführende Stelle, die in unserem Auftrag das Aktienbuch und das Register der Registerwertrechte führt, sowie zur technischen Unterstützung der Tokenisierung. Nutzen Sie neben der RealUnit App ein eigenes Konto bei der Aktionariat AG (etwa die Aktionariat-App oder die Investorenseite), bearbeitet die Aktionariat AG die Daten dieses Kontos in eigener Verantwortung nach ihrer eigenen Datenschutzerklärung (https://www.aktionariat.com/privacy-policy). Dazu gehört, dass Änderungen, die Sie in Ihrem Konto vornehmen, auch in den Aktienbüchern anderer Gesellschaften nachgeführt werden, bei denen Sie über die Aktionariat AG eingetragen sind.
 - **Hypothekarbank Lenzburg AG** – als kontoführende Bank für Einzahlungen auf unser Konto (Zahlungsverkehr)
+- **Auftragsbearbeiter in Ägypten** – in unserem Auftrag zur Unterstützung bei der Administration und der Kontrolle des Aktienbuchs (Abschnitt 5)
 
 Soweit gesetzlich vorgesehen, geben wir diese Daten zudem an Behörden und Stellen bekannt, namentlich an die Eidgenössische Steuerverwaltung (ESTV) im Rahmen des automatischen Informationsaustauschs, an das Staatssekretariat für Wirtschaft (SECO) bei Sanktionstreffern, an die Meldestelle für Geldwäscherei (MROS), an Strafverfolgungsbehörden und Gerichte sowie an unsere Selbstregulierungsorganisation nach dem Geldwäschereigesetz und die von ihr beauftragten Prüferinnen und Prüfer.
 
@@ -62,7 +63,7 @@ Für den Kauf und Verkauf ist unabhängig vom Betrag eine Identitätsprüfung (K
 - Biometrische Daten zur Gesichtserkennung (im Rahmen der Video-Identifikation)
 - Ungefährer und genauer Standort (als Signal zur Betrugsprävention, nur beim Start der Identitätsprüfung)
 
-Die DFX AG bearbeitet diese Daten in unserem Auftrag. Gehen Sie mit der DFX AG eine eigene Kundenbeziehung für den Tausch von ZCHF in CHF oder EUR und die Auszahlung auf Ihr Bankkonto ein (Off-Ramp), bearbeitet die DFX AG diese Daten und Ihre Registrierungsdaten (Abschnitt 3) für diese Kundenbeziehung auch in eigener Verantwortung nach ihrer eigenen Datenschutzerklärung.
+Die DFX AG führt die Identitätsprüfung in eigener Verantwortung durch (Abschnitt 3). Sie gibt die Identifikationsdaten uns für die Aktionärsbeziehung und der Aktionariat AG für die Führung des Aktienbuchs bekannt; zudem erhalten wir das vollständige Kundendossier. Für die erhaltenen Daten sind wir und die Aktionariat AG je eigene Verantwortliche.
 
 Die im Rahmen der Video-Identifikation erhobenen biometrischen Daten zur Gesichtserkennung sind besonders schützenswerte Personendaten (Art. 5 lit. c Ziff. 4 DSG) bzw. besondere Kategorien personenbezogener Daten (Art. 9 DSGVO). Ihre Bearbeitung erfolgt mit Ihrer ausdrücklichen Einwilligung (Art. 9 Abs. 2 lit. a DSGVO).
 
@@ -71,16 +72,20 @@ Die im Rahmen der Video-Identifikation erhobenen biometrischen Daten zur Gesicht
 
 - **DFX AG**: Für Kursabfragen, Guthabenabfragen, Kauf-/Verkaufs- und Registrierungsfunktionen sowie für Absturz- und Fehlerberichte. Dabei werden Ihre Wallet-Adresse und ggf. personenbezogene Daten übermittelt.
 - **Ethereum-Blockchain**: Kontostände und Transaktionsdaten fragt die App über die DFX AG ab, und signierte Transaktionen übermittelt sie über die DFX AG an das Ethereum-Netzwerk. Ihre IP-Adresse erhält dabei nur die DFX AG.
+- **WalletConnect**: Verbinden Sie die App mit einer Website (etwa zur Anmeldung), läuft die Verbindung über das Relay-Netz von WalletConnect, das die Reown, Inc. (USA) zusammen mit weiteren Knotenbetreibern betreibt. Dabei erhält der Betreiber Ihre IP-Adresse, Ihre Wallet-Adresse, eine zufällig erzeugte Kennung und technische Angaben zur App; die Nachrichten selbst (Anmelde- und Signaturanfragen) sind Ende-zu-Ende verschlüsselt. Zur Prüfung der Herkunft wird die Adresse der Website mit dem Dienst WalletConnect Verify abgeglichen. Die verbundene Website erhält Ihre Wallet-Adresse und die von Ihnen signierten Nachrichten.
 
-Die DFX AG handelt dabei in unserem Auftrag; zu ihrer eigenen Verantwortung bei der Off-Ramp siehe Abschnitt 4.
+Die Daten der App speichert die DFX Services AG in unserem Auftrag (Abschnitt 3); soweit sie Ihre Kundenbeziehung zur DFX AG betreffen, bearbeitet die DFX AG sie in eigener Verantwortung.
 
 Die DFX AG, die DFX Services AG, die Aktionariat AG und die Hypothekarbank Lenzburg AG haben ihren Sitz in der Schweiz. Einzelne der genannten Empfänger oder deren Subdienstleister können personenbezogene Daten ausserhalb der Schweiz bearbeiten, und zwar in folgenden Staaten:
 
 - **Sumsub** (Identitätsprüfung im Auftrag der DFX AG): Speicherung und Bearbeitung in Deutschland; für einzelne Dienstleistungen kann Sumsub Daten in das Vereinigte Königreich und in die USA übermitteln.
 - **dilisense GmbH** (Abgleich mit Sanktionslisten im Auftrag der DFX AG): Bearbeitung in Deutschland.
+- **Cloudflare, Inc.** (Netzwerkdienst vor unserem Server im Auftrag der DFX Services AG): Bearbeitung in den USA und weltweit.
 - **Aktionariat AG**: Bearbeitung in der Schweiz sowie in Staaten der Europäischen Union (EU) und des Europäischen Wirtschaftsraums (EWR).
 - **Ethereum-Netzwerk**: Transaktionen werden über das weltweit verteilte Ethereum-Netzwerk verbreitet und sind öffentlich (Abschnitt 6); sie enthalten Ihre Wallet-Adresse, nicht aber Ihren Namen oder Ihre IP-Adresse.
+- **WalletConnect-Relay-Netz** (Reown, Inc. und weitere Knotenbetreiber): Bearbeitung in den USA, in Europa sowie in weiteren Staaten weltweit, in denen die Knotenbetreiber Server betreiben.
 - **App-Store-Betreiber**: Apple und Google mit Sitz in Irland und in den USA.
+- **Auftragsbearbeiter in Ägypten** (Abschnitt 3): Zugriff von Ägypten aus auf Kunden- und Aktienbuchdaten, nicht aber auf biometrische Daten und Treffer aus dem Sanctions-Screening. Ägypten gehört nicht zu den Staaten, die nach dem Entscheid des Bundesrates einen angemessenen Datenschutz gewährleisten; die Bekanntgabe stützt sich auf die Standarddatenschutzklauseln der Europäischen Kommission mit den Anpassungen für das schweizerische Recht (Art. 16 Abs. 2 lit. d DSG). Eine Kopie können Sie bei uns anfordern (info@realunit.ch).
 
 Deutschland, die übrigen Staaten der EU und des EWR sowie das Vereinigte Königreich gewährleisten nach dem Entscheid des Bundesrates einen angemessenen Datenschutz (Art. 16 Abs. 1 DSG); für die USA gilt dies nur für Empfänger, die nach dem Swiss-U.S. Data Privacy Framework zertifiziert sind. Erfolgt eine Bekanntgabe in einen Staat ohne angemessenes Datenschutzniveau, werden geeignete Garantien sichergestellt, insbesondere Standarddatenschutzklauseln (Art. 16 Abs. 2 lit. d DSG), oder die Bekanntgabe stützt sich auf eine gesetzliche Ausnahme (Art. 17 DSG); im Anwendungsbereich der DSGVO gelten Art. 44 ff. DSGVO. Steuerdaten gelangen gestützt auf völkerrechtliche Verträge (Art. 16 Abs. 2 lit. a DSG) über die ESTV an die Partnerstaaten des automatischen Informationsaustauschs.
 

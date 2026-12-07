@@ -82,6 +82,16 @@ Future<String?> _legalRemote(BuildContext context, String id, String lang) {
   );
 }
 
+/// Builder of the [AppRoutes.kyc] route: reads the KYC context and the
+/// post-onboarding entry marker off the URL (see `kycRouteQuery` and
+/// `kycOnboardingRouteQuery`), so a restore by bare path rebuilds the same flow.
+Widget buildKycRoute(BuildContext _, GoRouterState state) => BindReferralOnKycExit(
+  child: KycPageManager(
+    kycContext: state.uri.queryParameters['context'],
+    leaveOnInitialFailure: state.uri.queryParameters[kycEntryQueryKey] == kycEntryOnboarding,
+  ),
+);
+
 final GoRouter routerConfig = GoRouter(
   navigatorKey: navigatorKey,
   observers: [ShareRegisterNameRouteObserver()],
@@ -280,9 +290,7 @@ final GoRouter routerConfig = GoRouter(
     GoRoute(
       name: AppRoutes.kyc,
       path: '/kyc',
-      builder: (_, state) => BindReferralOnKycExit(
-        child: KycPageManager(kycContext: state.uri.queryParameters['context']),
-      ),
+      builder: buildKycRoute,
     ),
 
     GoRoute(
