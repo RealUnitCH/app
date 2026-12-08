@@ -54,6 +54,9 @@ const _userJson = {
   'kyc': {'hash': 'kyc-hash-123', 'level': 20, 'dataComplete': true},
 };
 
+/// The testnet API host as the app configures it (CONTRIBUTING.md, API Access).
+final _testnetApiHost = const ApiConfig(networkMode: NetworkMode.testnet).apiHost;
+
 const _emptySessionJson = {
   'kycLevel': 20,
   'kycSteps': <Map<String, dynamic>>[],
@@ -293,13 +296,13 @@ void main() {
     });
 
     group('session URL', () {
-      const rejected = [
+      final rejected = [
         'https://other.example/v1/kyc/data/personal/1',
         'http://api.dfx.swiss/v1/kyc/data/personal/1',
         'https://api.dfx.swiss:8443/v1/kyc/data/personal/1',
         'https://user@api.dfx.swiss/v1/kyc/data/personal/1',
         'https://api.dfx.swiss.other.example/v1/kyc/data/personal/1',
-        'https://dev.api.dfx.swiss/v1/kyc/data/personal/1',
+        'https://$_testnetApiHost/v1/kyc/data/personal/1',
         '/v1/kyc/data/personal/1',
         'not a url',
       ];
@@ -358,9 +361,9 @@ void main() {
           return http.Response('{}', 201);
         });
 
-        await build(client).setData('https://dev.api.dfx.swiss/v1/kyc/data/personal/1', {});
+        await build(client).setData('https://$_testnetApiHost/v1/kyc/data/personal/1', {});
 
-        expect(uri.toString(), 'https://dev.api.dfx.swiss/v1/kyc/data/personal/1');
+        expect(uri.toString(), 'https://$_testnetApiHost/v1/kyc/data/personal/1');
       });
 
       test('the refusal is a typed KycSessionRefused, not an ApiException', () async {
