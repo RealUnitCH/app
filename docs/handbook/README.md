@@ -17,15 +17,15 @@ open docs/handbook/de/index.html
 ```
 
 Den gleichen Multi-Stage-Build macht `Dockerfile.handbook` automatisch beim
-deployten Image (`handbook.realunit.app` / `dev-handbook.realunit.app`).
+deployten Image (`handbook.realunit.app`).
 
 ## Screenshots regenerieren
 
-Es gibt keinen separaten Regeneration-Schritt: Die 279 Handbook-Screenshots
+Es gibt keinen separaten Regeneration-Schritt: Die Handbook-Screenshots
 sind direkt die Golden-Baselines unter `test/goldens/` (gemappt in
 `scripts/assemble-handbook-screenshots.sh`). Eine UI-Änderung an einer der
 gemappten Pages produziert beim `flutter test test/goldens` einen Diff —
-diesen via `golden-regenerate.yaml` auf dem self-hosted Runner regenerieren lassen, und der
+diesen via `golden-regenerate.yaml` auf dem gepinnten Image `macos-15` regenerieren lassen, und der
 nächste Handbook-Deploy zeigt das aktualisierte Bild.
 
 Workflow:
@@ -33,11 +33,11 @@ Workflow:
 1. Page in `lib/screens/**/*_page.dart` ändern
 2. `flutter test test/goldens/screens/<feature>` läuft rot mit Diff-Artefakt
 3. `gh workflow run golden-regenerate.yaml --ref <branch>` — der Workflow
-   regeneriert auf dem self-hosted Runner und committet die neuen PNGs als
+   regeneriert auf dem gepinnten Image `macos-15` und committet die neuen PNGs als
    `github-actions[bot]` zurück auf den Branch (siehe
    [`../visual-regression-tests.md`](../visual-regression-tests.md))
-4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline automatisch
-   (Push auf `staging` → DEV bzw. `develop` → PRD).
+4. Pullen → der nächste Handbook-Deploy zeigt die neue Baseline
+   (`handbook-deploy.yaml`, zurzeit pausiert).
 
 ## Selektive Läufe (Teilmenge)
 
@@ -64,20 +64,33 @@ Auch der Tier-3-GitHub-Workflow hat dafür einen `flows`-`workflow_dispatch`-Inp
 neu laufen lassen. (Die Screenshots zieht das Handbook aus den Goldens, nicht
 mehr aus diesen Maestro-Läufen.)
 
+## Live Geo-Filter-Tabelle
+
+Die Sektion **Aktientoken — Geo-Filter** (`#spec-geo`) lädt `GET /v1/country`
+zur Laufzeit. Länderzeilen gehören nicht ins Repo. Namen kommen als Deutsch und
+Englisch aus `Intl.DisplayNames` (ISO 3166), nicht aus `foreignName`. CSV, Excel
+und PDF exportieren die angezeigte Liste. Im Image proxied nginx `/v1/country`
+auf `https://api.dfx.swiss/v1/country`; eine lokale HTML-Vorschau fällt auf die
+öffentliche API zurück.
+
 ## Einen neuen Handbook-Eintrag hinzufügen
 
 1. **Page + Golden-Test**: `lib/screens/<feature>/<name>_page.dart` + zugehörigen
-   Golden-Test unter `test/goldens/screens/<feature>/`. Pattern siehe
+   Golden-Test unter `test/goldens/screens/<feature>/`. Widget-Goldens liegen unter
+   `test/goldens/widgets/<widget>/` (siehe
+   [`../visual-regression-tests.md`](../visual-regression-tests.md)). Pattern siehe
    [`../visual-regression-tests.md`](../visual-regression-tests.md) und bestehende
    Tests in `test/goldens/screens/`.
 2. **Screenshot-Mapping**: in `scripts/assemble-handbook-screenshots.sh` eine neue
-   Zeile in der `MAPPING`-Tabelle ergänzen — `"NN-<name>=<feature>/goldens/macos/<file>.png"`.
+   Zeile in der `MAPPING`-Tabelle ergänzen — `"NN-<name>=screens/<feature>/goldens/macos/<file>.png"`
+   oder `"NN-<name>=widgets/<widget>/goldens/macos/<file>.png"`.
    Die Nummer NN ist der Sortierschlüssel im Handbook (keine direkte Bindung mehr
-   an einen Maestro-Flow). Damit ändert sich die Screenshot-Anzahl: den
-   Count-Guard in `.github/workflows/handbook-build-check.yaml` (der
-   `if [ "$count" != "N" ]`-Check plus die `NN-…`-Kommentare/-Samples im
-   Smoke-Step) im selben Zug anpassen — analog zur `EXPECTED_PDF_COUNT`-Mechanik
-   weiter unten.
+   an einen Maestro-Flow). Eine neue Mapping-Zeile reicht für den Count, weil das
+   Skript prüft, dass die assemblierte PNG-Anzahl der Zahl der Mapping-Zeilen
+   entspricht. `.github/workflows/handbook-build-check.yaml` nicht editieren, um
+   die neue Gesamtzahl festzuhalten; die Namensliste im Smoke-Step ist eine
+   feste Stichprobe, kein Inventar, und ein neuer Slot kommt dort nicht hinzu,
+   nur weil sich die Gesamtzahl geändert hat.
 3. **HTML**: in `docs/handbook/de/index.html` einen neuen `<div class="test">`-Block
    in die thematisch passende `<details id="spec-NN" class="spec">`-Sektion
    einfügen (Muster siehe spec-01). Die Screenshots sind in wenige thematische
@@ -97,17 +110,24 @@ mehr aus diesen Maestro-Läufen.)
      wo der vorherige Flow ihn hingelegt hat.
    - Beende mit `assertVisible` oder `extendedWaitUntil`, damit die Assertion
      stabil ist (sonst trifft Maestro mitten in der Transition).
-2. Lauf: `scripts/run-handbook-flows.sh` (lokal) bzw. Tier-3-CI auf PR.
+2. Lauf: `scripts/run-handbook-flows.sh` (lokal) bzw. in CI von Hand mit
+   `gh workflow run tier3-handbook.yaml --ref <branch>` (kein Lauf bei
+   Pull Requests oder Pushes).
 
 ## E-Mail Previews
 
 Die HTML-Vorschauen aller vom Backend an Endkunden versendeten Mails liegen
-**nicht in diesem Repo**. Quelle ist `DFXswiss/api`:
+**nicht in diesem Repo**. Quelle für KYC-, Kauf- und Verkaufs-Mails ist
+`DFXswiss/api`:
 
 - Generator: `scripts/generate-realunit-previews.js`
-- Vorlage: `src/subdomains/supporting/notification/templates/realunit.hbs`
+- Vorlage: `realunit.hbs`
 - Übersetzungen: `src/shared/i18n/de/mail-realunit.json` (RealUnit-Texte) mit
   Fallback auf `src/shared/i18n/de/mail.json` (DFX-Defaults)
+
+Die Bestätigungs-E-Mail der Empfehlungsprämie (Anzahl, Datum D.M.YYYY, fixierter
+Frankenwert, TB Ziff. 6) kommt zur Sendezeit von der DFX-API als `html` /
+`htmlEn` — nicht aus `realunit.hbs`. Die Überwachung bleibt der Klartext.
 
 Der Handbook-CI-Build (`.github/workflows/handbook.yaml`) checkt das api-Repo
 zur Build-Zeit aus, führt den Generator aus und kopiert das Ergebnis nach
@@ -117,32 +137,28 @@ divergieren Image-Stand und Source-of-Truth.
 
 ### Trigger
 
-Der Handbook-Deploy läuft pro Branch in genau ein Environment: ein `push`
-auf `staging` deployt nach **DEV** (`dev-handbook.realunit.app`), ein `push`
-auf `develop` nach **PRD** (`handbook.realunit.app`) — jeweils mit Änderungen
-unter handbook-relevanten Pfaden (siehe `handbook-deploy.yaml`) oder per
-manuellem `workflow_dispatch` auf `handbook-deploy.yaml` in **diesem** Repo
-(das Ziel-Environment richtet sich nach dem dispatchten Branch). DEV und PRD
-nutzen getrennte Image-Tags (`:beta` bzw. `:latest`), damit sich staging- und
-develop-Builds nicht gegenseitig überschreiben. Eine reine Mail-Template-,
-i18n- oder Generator-Änderung im api-Repo löst **keinen** automatischen
-Rebuild aus — sie fliesst erst mit dem nächsten Handbook-Deploy hier rein.
+Der Handbook-Deploy läuft in genau ein Environment (PRD) und deployt
+`handbook.realunit.app` (Image `:latest`) aus `main`, dem
+Produktions-Branch. Er ist zurzeit ganz
+pausiert, bis Deploy-Ziel und Zugangsdaten ersetzt sind: Weder ein `push` auf
+`main` noch ein manueller `workflow_dispatch` auf `handbook-deploy.yaml`
+deployt (Header von `handbook-deploy.yaml`). Die frühere separate
+DEV-Instanz (`dev-handbook.realunit.app`, Image `:beta`) ist stillgelegt und
+wird nicht mehr bespielt; das Sicherheitsnetz für Handbook-INHALTE ist jetzt
+der PR-Check `handbook-build-check.yaml`, der bei jedem handbook-relevanten
+PR läuft (Screenshot-Assemblierung, Store-Listing-Sync, Legal-Sync sowie
+Image-Build + Container-Smoke) — die Deploy-VERDRAHTUNG selbst (SSH/Secrets/
+Rollout in `handbook-deploy.yaml`) prüft erst der Deploy-Lauf selbst. Eine
+reine Mail-Template-, i18n- oder Generator-Änderung im api-Repo löst
+**keinen** automatischen Rebuild aus — sie fliesst erst mit dem nächsten
+Handbook-Deploy hier rein.
 
-Wer eine reine Mail-Änderung sofort live haben will, hat zwei Optionen
-im realunit-app-Repo:
+Solange der Deploy pausiert ist, kommt auch eine reine Mail-Änderung nicht
+ins Handbook. Danach genügt ein manueller Start im realunit-app-Repo (kein
+Commit nötig):
 
 ```bash
-# Variante A: No-op-Touch unter einem handbook-relevanten Pfad,
-# damit der path-Filter von handbook-deploy.yaml zieht. `--allow-empty`
-# alleine reicht NICHT — der Push muss eine Datei unter docs/handbook/
-# (oder Dockerfile.handbook / handbook.nginx.conf / handbook.htpasswd /
-# einen der beiden handbook-Workflows) tatsächlich anfassen.
-touch docs/handbook/.sync && git add docs/handbook/.sync \
-  && git commit -m "chore(handbook): pull latest mail templates from api" \
-  && git push origin develop
-
-# Variante B: manuell dispatchen (kein Commit nötig)
-gh workflow run handbook-deploy.yaml --ref develop
+gh workflow run handbook-deploy.yaml --ref main
 ```
 
 ### Lokal regenerieren
@@ -178,12 +194,16 @@ Vorab-Anschauen während eines Template-Refactors.)
 
 ## Transaktionsbelege
 
-Die Sektion **B — Transaktionsbelege** verlinkt acht Muster-PDFs, die das
+Die Sektion **B — Transaktionsbelege** verlinkt sechzehn Muster-PDFs, die das
 Backend erzeugt — Transaktionshistorie, Transaktionsbestätigung,
-Verkauf-Bestätigung und Übertragung, jeweils in DE und EN.
+Verkauf-Bestätigung und Übertragung, jeweils in DE und EN, sowie den
+DFX-Beleg für den Tausch von ZCHF in CHF und von ZCHF in EUR, jeweils DE
+und EN, und den Zahlungsbeleg für eine Zahlung in einem Shop (DE, EN, FR, IT).
 Anders als die Mail-Previews werden diese PDFs **nicht** hier generiert — sie
 liegen bereits committet im api-Repo unter `docs/examples/realunit-receipt/`
-(gerendert vom `SwissQRService` via `realunit-receipt-example.spec.ts`) und
+(die acht `transaction-*.pdf` und vier `payment-merchant-*.pdf` gerendert vom
+`SwissQRService` via `realunit-receipt-example.spec.ts`, die vier
+`exchange-zchf-*.pdf` via `realunit-exchange-receipt-example.spec.ts`) und
 werden beim Handbook-Build nur ins Image kopiert (Step "Stage RealUnit receipt
 examples from api repo" in `handbook.yaml`; Zielverzeichnis
 `docs/handbook/receipts/` ist gitignored). Single Source of Truth ist das
@@ -204,7 +224,8 @@ open docs/handbook/de/index.html   # Sektion "B — Transaktionsbelege"
 ```
 
 Zum Regenerieren der Muster-PDFs selbst siehe das api-Repo
-(`GENERATE_RECEIPT_EXAMPLES=true npx jest realunit-receipt-example`).
+(`GENERATE_RECEIPT_EXAMPLES=true npm test -- realunit-receipt-example`,
+`GENERATE_EXCHANGE_RECEIPT_EXAMPLES=true npm test -- realunit-exchange-receipt-example`).
 
 ## Vermögensübersicht
 
@@ -213,7 +234,8 @@ Muster-PDFs (DE + EN): die Vermögensübersicht weist den REALU-Bestand mit dem
 massgeblichen Steuerwert aus. Wie die Transaktionsbelege werden diese PDFs
 **nicht** hier generiert — sie liegen bereits committet im api-Repo unter
 `docs/examples/realunit-statement/` (gerendert vom `BalancePdfService` via
-`realunit-balance-example.spec.ts`) und werden beim Handbook-Build nur ins Image
+`realunit-statement-example.spec.ts`, Regeneration mit
+`GENERATE_STATEMENT_EXAMPLE=true npm test -- realunit-statement-example`) und werden beim Handbook-Build nur ins Image
 kopiert (Step "Stage RealUnit balance examples from api repo" in `handbook.yaml`;
 Zielverzeichnis `docs/handbook/balance/` ist gitignored). Single Source of Truth
 ist das api-Repo. Kommt upstream ein Beispiel hinzu oder weg, failt der Build am
@@ -224,7 +246,7 @@ eigenen `EXPECTED_PDF_COUNT`-Guard des balance-Steps — dann die Zahl in
 
 Die Sektion **W — Web / realunit.app** (`#spec-web`) zeigt die
 Visual-Regression-Baselines der öffentlichen Website `realunit.app`
-(Landingpage + Aktionariat-Adressbestätigungs-Flow). Sie sind das Web-Pendant
+(Landingpage + Zahlungsorte unter `/pay/` + Aktionariat-Adressbestätigungs-Flow + Adresse-hinzufügen-Flow unter `/account-merge/`). Sie sind das Web-Pendant
 zu den Golden-Screenshots der App: Jedes Bild ist eine **Playwright-Baseline**,
 die im `RealUnitCH/web`-Repo unter `tests/__screenshots__/` committet und von
 dessen Visual-Regression-CI abgesichert ist — driftet das Seitenrendering, wird
@@ -236,15 +258,15 @@ Handbook-Build eingezogen: der Step "Stage web e2e baselines from web repo" in
 `tests/__screenshots__/{desktop-chromium,tablet-chromium,mobile-safari}/` nach
 `docs/handbook/web/` (gitignored). Single Source of Truth ist das web-Repo; die
 Ref bleibt — wie der api-Checkout — auf `develop` gepinnt (Integrations-Branch =
-aktuell akzeptierte Baselines), unabhängig vom DEV/PRD-Ziel.
+aktuell akzeptierte Baselines), unabhängig vom Deploy-Branch `main` dieses Repos.
 
-Kommt im web-Repo eine View hinzu oder weg, failt der Build am
-`EXPECTED_WEB_BASELINE_COUNT`-Guard des Steps — dann die Zahl in `handbook.yaml`
-**und** die Bild-Karten in `#spec-web` (`docs/handbook/de/index.html`) im selben
-Zug anpassen. Eine reine Website-Änderung im web-Repo löst hier **keinen**
+Kommt im web-Repo eine View hinzu oder weg, failt der Build: die Bild-Karten
+in `#spec-web` (`docs/handbook/de/index.html`) müssen dieselben Pfade sein wie
+die PNGs unter `tests/__screenshots__/`. Die Karte wird im selben Zug ergänzt
+oder entfernt. Die Anzahl steht nicht in `handbook.yaml`. Eine reine
+Website-Änderung im web-Repo löst hier **keinen**
 automatischen Rebuild aus — sie fliesst erst mit dem nächsten Handbook-Deploy
-rein (Push auf `staging` → DEV bzw. `develop` → PRD, oder manueller
-`workflow_dispatch` auf `handbook-deploy.yaml`).
+rein (`handbook-deploy.yaml`, zurzeit pausiert).
 
 ### Lokal ansehen
 

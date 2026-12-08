@@ -11,8 +11,6 @@ const _signatureKey = 'debugAuthSignature';
 class DebugAuthService {
   final AppStore _appStore;
   final SharedPreferences _prefs;
-  String? _fetchedSignMessage;
-  String? _fetchedSignMessageAddress;
 
   DebugAuthService(this._appStore, this._prefs);
 
@@ -33,20 +31,12 @@ class DebugAuthService {
 
     if (response.statusCode == 200) {
       final body = jsonDecode(response.body);
-      final message = body['message'] as String;
-      _fetchedSignMessage = message;
-      _fetchedSignMessageAddress = address;
-      return message;
+      return body['message'] as String;
     }
     throw Exception('Failed to fetch sign message (${response.statusCode})');
   }
 
-  Future<void> authenticate(String address, String signature) async {
-    final signedMessage = _fetchedSignMessageAddress == address ? _fetchedSignMessage : null;
-    if (signedMessage == null) {
-      throw StateError('No fetched sign message for address $address');
-    }
-
+  Future<void> authenticate(String address, String signature, {required String message}) async {
     final uri = buildUri(_appStore.apiConfig.apiHost, '/v1/auth');
     final response = await _appStore.httpClient.post(
       uri,
@@ -62,11 +52,7 @@ class DebugAuthService {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final checksumAddress = EthereumAddress.fromHex(address).hexEip55;
       _appStore.sessionCache.setAuthToken(body['accessToken'] as String, checksumAddress);
-      await _appStore.sessionCache.saveSignature(
-        checksumAddress,
-        signature,
-        signedMessage,
-      );
+      await _appStore.sessionCache.saveSignature(checksumAddress, signature, message);
       await _prefs.setString(_addressKey, address);
       await _prefs.setString(_signatureKey, signature);
     } else {

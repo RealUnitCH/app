@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
@@ -13,14 +16,38 @@ import 'package:realunit_wallet/screens/support/cubits/support_create_ticket/sup
 import 'package:realunit_wallet/screens/support/cubits/support_create_ticket/support_create_ticket_state.dart';
 import 'package:realunit_wallet/screens/support/subpages/support_create_ticket_page.dart';
 import 'package:realunit_wallet/styles/themes.dart';
+import 'package:realunit_wallet/widgets/form/file_preview_field.dart';
 
 import '../../../helper/helper.dart';
 
 class _MockSupportCreateTicketCubit extends MockCubit<SupportCreateTicketState>
     implements SupportCreateTicketCubit {}
 
+/// Stable name shown in the filled-attachment golden (no random/timestamp).
+const _attachedFileName = 'beleg.png';
+
+/// Message for the filled golden — state and enterText must share one value so
+/// the snapshot does not show different text than the state this golden claims.
+const _filledMessage = 'Ich habe eine Frage zu meinem Konto.';
+
 void main() {
   late _MockSupportCreateTicketCubit cubit;
+  late Directory tempDir;
+  late File imageFile;
+
+  setUpAll(() async {
+    tempDir = await Directory.systemTemp.createTemp('support_create_ticket_golden_');
+    imageFile = File('${tempDir.path}${Platform.pathSeparator}$_attachedFileName');
+    final bytes =
+        await File('assets/icons/realunit_wallet_logo_full.png').readAsBytes();
+    await imageFile.writeAsBytes(bytes);
+  });
+
+  tearDownAll(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
 
   setUp(() {
     cubit = _MockSupportCreateTicketCubit();
@@ -86,19 +113,95 @@ void main() {
 
     // `selectType` sets `selectedReason` to `other` alongside `selectedType`,
     // and a non-empty `message` flips `canSubmit` to true, so the Send button
-    // renders enabled. The message TextField renders empty because the field is
-    // not bound to state (it drives the cubit via `onChanged` only); the
-    // enabled button is what proves the filled state.
+    // renders enabled. The message TextField is uncontrolled (onChanged only),
+    // so it does not render `state.message` — pumpBeforeTest types the same
+    // text into the field. State still drives canSubmit / the enabled button.
     goldenTest(
       'filled form — type tag selected, send button enabled',
       fileName: 'support_create_ticket_page_filled',
       constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.enterText(find.byType(TextField), _filledMessage);
+        FocusManager.instance.primaryFocus?.unfocus();
+        // InputDecorator animates focusedBorder → enabledBorder
+        // (_kTransitionDuration = 167 ms). A single pump() advances one frame
+        // with no elapsed time, so the border freezes blue. unfocus keeps
+        // cursor and focus ring out of the capture; pumpAndSettle drains the
+        // border animation before snapshot.
+        await tester.pumpAndSettle();
+        expect(
+          find.text(_filledMessage),
+          findsOneWidget,
+          reason: 'Message TextField should show the typed filled-message text',
+        );
+        // Field focus only — not the border animation. primaryFocus stays non-null
+        // (FocusScope), so check the EditableText node.
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isFalse,
+          reason: 'Message field must not hold focus (cursor / focusedBorder)',
+        );
+      },
       builder: () {
         when(() => cubit.state).thenReturn(
           const SupportCreateTicketState(
             selectedType: SupportIssueType.genericIssue,
             selectedReason: SupportIssueReason.other,
+            message: _filledMessage,
+          ),
+        );
+        return wrapForGolden(buildSubject());
+      },
+    );
+
+    // Filled form plus attachment — covers FilePreviewField with a selected
+    // file (cacheWidth / thumbnail path). Image.file decodes on the real async
+    // timeline; the default precacheImages ends in pumpAndSettle, which does
+    // not return here. Poll until RawImage.image is set (decode done), fail
+    // loudly if the budget elapses — never snapshot a blank thumbnail.
+    goldenTest(
+      'filled form with attachment selected',
+      fileName: 'support_create_ticket_page_attached',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        final rawImage = find.descendant(
+          of: find.byType(FilePreviewField),
+          matching: find.byType(RawImage),
+        );
+        // Bounded: 60 × 50 ms ≈ 3 s. Breaks early when decode completes.
+        const maxAttempts = 60;
+        for (var i = 0; i < maxAttempts; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+          await tester.pump();
+          if (rawImage.evaluate().isNotEmpty &&
+              tester.widget<RawImage>(rawImage).image != null) {
+            break;
+          }
+        }
+        expect(
+          rawImage,
+          findsOneWidget,
+          reason: 'FilePreviewField should host a RawImage for the attachment',
+        );
+        expect(
+          tester.widget<RawImage>(rawImage).image,
+          isNotNull,
+          reason:
+              'Attachment thumbnail did not decode within ${maxAttempts * 50} ms',
+        );
+      },
+      builder: () {
+        when(() => cubit.state).thenReturn(
+          SupportCreateTicketState(
+            selectedType: SupportIssueType.genericIssue,
+            selectedReason: SupportIssueReason.other,
             message: 'Ich habe eine Frage zu meinem Konto.',
+            attachment: XFile(imageFile.path),
           ),
         );
         return wrapForGolden(buildSubject());

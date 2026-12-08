@@ -9,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_language_service.dart';
 
 class _MockAppStore extends Mock implements AppStore {}
@@ -45,7 +46,7 @@ void main() {
   });
 
   DfxLanguageService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return DfxLanguageService(appStore);
   }
 
@@ -74,6 +75,36 @@ void main() {
       final service = build(client);
 
       expect(() => service.getAllLanguages(), throwsException);
+    });
+
+    test('getAllLanguages fails after 20 s instead of hanging forever', () {
+      // Ohne Timeout blieb der FutureBuilder auf der Sprachseite unendlich
+      // im Ladezustand, statt die Fehleransicht mit "Wiederholen" zu zeigen.
+      fakeAsync((async) {
+        final service = build(
+          MockClient((_) => Completer<http.Response>().future),
+        );
+
+        Object? failure;
+        unawaited(() async {
+          try {
+            await service.getAllLanguages();
+          } catch (error) {
+            failure = error;
+          }
+        }());
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 19));
+        expect(
+          failure,
+          isNull,
+          reason: 'request must still be in flight before the 20 s budget',
+        );
+
+        async.elapse(const Duration(seconds: 2));
+        expect(failure, isA<TimeoutException>());
+      });
     });
 
     test('invalidateCache forces the next call to refetch', () async {

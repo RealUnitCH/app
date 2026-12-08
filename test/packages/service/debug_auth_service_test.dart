@@ -9,6 +9,7 @@ import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/debug_auth_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,7 +39,7 @@ void main() {
   });
 
   Future<DebugAuthService> build(http.Client client) async {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     final prefs = await SharedPreferences.getInstance();
     return DebugAuthService(appStore, prefs);
   }
@@ -116,11 +117,10 @@ void main() {
       const addressLower = '0x9f5713deacb8e9cab6c2d3fae1afc2715f8d2d71';
       const checksum = '0x9F5713DEacB8e9CAB6c2d3FaE1AFc2715F8D2D71';
       const signature = '0xdeadbeef';
-      const signMessage = 'Sign me exactly';
 
       final svc = await build(client);
-      await svc.fetchSignMessage(addressLower);
-      await svc.authenticate(addressLower, signature);
+      const message = 'sign-this-please';
+      await svc.authenticate(addressLower, signature, message: message);
 
       expect(sentUri!.path, '/v1/auth');
       expect(body!['wallet'], 'RealUnit');
@@ -132,35 +132,20 @@ void main() {
       expect(session.authTokenAddress, checksum);
       // Signature lands under the EIP-55 checksum address.
       expect(session.signatureAddress, checksum);
-      expect(session.signedMessage, signMessage);
+      expect(session.signatureMessage, message);
       // The raw address + signature persist to SharedPreferences.
       expect(svc.savedAddress, addressLower);
       expect(svc.savedSignature, signature);
     });
 
     test('non-201 → throws Exception with the status code', () async {
-      final client = MockClient(
-        (request) async => request.url.path.endsWith('/signMessage')
-            ? http.Response(jsonEncode({'message': 'Sign me'}), 200)
-            : http.Response('boom', 500),
-      );
-      final service = await build(client);
-      await service.fetchSignMessage('0xabc');
+      final client = MockClient((_) async => http.Response('boom', 500));
 
       expect(
-        () async => service.authenticate('0xabc', '0xsig'),
+        () async => (await build(client)).authenticate('0xabc', '0xsig', message: 'm'),
         throwsA(
           predicate((e) => e.toString().contains('500')),
         ),
-      );
-    });
-
-    test('requires a sign message fetched for the same address', () async {
-      final service = await build(MockClient((_) async => http.Response('{}', 500)));
-
-      await expectLater(
-        service.authenticate('0xabc', '0xsig'),
-        throwsA(isA<StateError>()),
       );
     });
   });

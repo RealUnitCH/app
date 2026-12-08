@@ -12,6 +12,9 @@ class ConnectBitboxPage extends StatelessWidget {
   const ConnectBitboxPage({super.key, required this.onFinish, this.acquireWallet});
 
   final void Function(AWallet wallet) onFinish;
+
+  /// Wallet step of the pairing, see [ConnectBitboxCubit]. Null keeps the
+  /// cubit's default.
   final Future<BitboxWallet> Function()? acquireWallet;
 
   @override

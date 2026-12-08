@@ -6,6 +6,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_payment_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
@@ -50,7 +51,7 @@ Map<String, dynamic> _validEip7702Json() => {
       'delegatorAddress': _metaMaskDelegator,
       'userNonce': 7,
       'domain': {
-        'name': 'RealUnit',
+        'name': 'DelegationManager',
         'version': '1',
         'chainId': 1, // mainnet
         'verifyingContract': _delegationManager,
@@ -62,7 +63,7 @@ Map<String, dynamic> _validEip7702Json() => {
       'message': {
         'delegate': '0xrelay',
         'delegator': _walletAddress,
-        'authority': '0xauth',
+        'authority': '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
         'caveats': <Map<String, dynamic>>[],
         'salt': 0,
       },
@@ -94,6 +95,8 @@ SellPaymentInfo _info({
     );
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -119,13 +122,16 @@ void main() {
     // Wallet address must match message.delegator for the validation guard
     // to pass the delegator check.
     when(() => account.primaryAddress).thenReturn(_PrivKeyCreds(_walletAddress));
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitSellPaymentInfoService build({http.Client? client}) {
-    when(() => appStore.httpClient)
-        .thenReturn(client ?? MockClient((_) async => http.Response('{}', 200)));
+    when(() => appStore.httpClient).thenReturn(
+      RealUnitApiClient(client ?? MockClient((_) async => http.Response('{}', 200))),
+    );
     return RealUnitSellPaymentInfoService(appStore, walletService);
   }
 

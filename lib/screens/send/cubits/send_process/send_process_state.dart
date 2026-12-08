@@ -19,6 +19,11 @@ enum SendProcessFailureReason {
   /// API message carries the specific detail.
   invalidRequest,
 
+  /// The recipient address is not registered with RealUnit (API 400
+  /// `RECIPIENT_NOT_REGISTERED`). Rendered with RealUnit's approved copy, not
+  /// the API's English message.
+  recipientNotRegistered,
+
   /// The API requires the user to complete registration or a higher KYC level
   /// before this transfer can proceed (403 REGISTRATION_REQUIRED /
   /// KYC_LEVEL_REQUIRED).
@@ -51,7 +56,13 @@ class SendProcessPreparing extends SendProcessState {
 
 /// Signing the EIP-712 delegation + EIP-7702 authorization and confirming.
 class SendProcessSigning extends SendProcessState {
-  const SendProcessSigning();
+  /// Whole REALU the customer pays on top of the amount the recipient gets.
+  final int networkFeeRealu;
+
+  const SendProcessSigning({this.networkFeeRealu = 0});
+
+  @override
+  List<Object?> get props => [networkFeeRealu];
 }
 
 class SendProcessSuccess extends SendProcessState {
@@ -66,7 +77,9 @@ class SendProcessSuccess extends SendProcessState {
 class SendProcessFailure extends SendProcessState {
   final SendProcessFailureReason reason;
 
-  /// Diagnostic detail for logs — not the user-facing copy.
+  /// User-facing text from the API error body when this failure came from
+  /// the API. Local hardware/signature failures leave this null; the view
+  /// then uses its own copy for those reasons only.
   final String? message;
 
   /// When true, the prepared transfer `id` is retained and the user may call

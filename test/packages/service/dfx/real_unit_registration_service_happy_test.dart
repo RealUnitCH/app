@@ -8,6 +8,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/dto/real_unit_registration_request_dto.dart';
@@ -38,6 +39,8 @@ const _testPrivateKeyHex = 'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701
 final _privKey = EthPrivateKey.fromHex(_testPrivateKeyHex);
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -58,12 +61,14 @@ void main() {
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => wallet.currentAccount).thenReturn(account);
     when(() => account.primaryAddress).thenReturn(_privKey);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitRegistrationService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return RealUnitRegistrationService(appStore, walletService);
   }
 
@@ -145,9 +150,10 @@ void main() {
           return http.Response(jsonEncode({'status': 'completed'}), 201);
         });
 
-        final status = await build(client).completeRegistration(buildRegistration());
+        final response = await build(client).completeRegistration(buildRegistration());
 
-        expect(status, RegistrationStatus.completed);
+        expect(response.status, RegistrationStatus.completed);
+        expect(response.rejectionMessage, isNull);
         expect(sentUri!.path, '/v1/realunit/register/complete');
         expect(headers!['authorization'], 'Bearer jwt-1');
 
@@ -199,7 +205,7 @@ void main() {
           return http.Response(jsonEncode({'status': 'completed'}), 201);
         });
 
-        final status = await build(client).completeRegistration(
+        final response = await build(client).completeRegistration(
           buildRegistration(
             swissTaxResidence: false,
             countryAndTINs: const [
@@ -208,7 +214,8 @@ void main() {
           ),
         );
 
-        expect(status, RegistrationStatus.completed);
+        expect(response.status, RegistrationStatus.completed);
+        expect(response.rejectionMessage, isNull);
         expect(sentUri!.path, '/v1/realunit/register/complete');
         expect(body!['swissTaxResidence'], isFalse);
         expect(
@@ -259,7 +266,7 @@ void main() {
         // owes the relock.
         expect(calls, 1);
         verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
   });
@@ -291,7 +298,7 @@ void main() {
         );
         expect(calls, 1);
         verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
   });

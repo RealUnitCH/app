@@ -2,9 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
+import 'package:realunit_wallet/packages/utils/marketing_version.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
+import 'package:realunit_wallet/screens/update_required/bloc/client_policy_cubit.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/referral_bind.dart';
+import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 
 /// Custom URL scheme the app is opened with. Registered in
@@ -56,6 +62,240 @@ String? extractPaymentDeeplinkPayload(String rawUri) {
   final isHttpLnurlp = remainder.startsWith('http://') || remainder.startsWith('https://');
   if (!isLightning && !isBareLnurl && !isHttpLnurlp) return null;
   return remainder;
+}
+
+const _referralLinkHosts = {
+  'realunit.app',
+  'www.realunit.app',
+  'dev.realunit.app',
+};
+
+/// Schemes an invite or promo link can arrive with.
+const _referralLinkSchemes = {
+  appLinkScheme,
+  'https',
+  'http',
+  'intent',
+  'android-app',
+  'ios-app',
+};
+
+bool _isReferralPathKind(String? value) => value == 'invite' || value == 'promo';
+
+bool _isWebReferralLink(Uri uri) =>
+    (uri.scheme == 'https' || uri.scheme == 'http' || uri.scheme == 'intent') &&
+    _referralLinkHosts.contains(uri.host);
+
+String? _referralCodeFromQuery(Uri uri) {
+  return referralCodeFromQueryParameters(uri.queryParameters);
+}
+
+String? _referralCodeFromRawQuery(String remainder) {
+  final q = remainder.indexOf('?');
+  if (q < 0) return null;
+  return referralCodeFromQueryParameters(
+    Uri.splitQueryString(remainder.substring(q + 1)),
+  );
+}
+
+String? _referralCodeFromFragment(Uri uri) {
+  if (uri.fragment.isEmpty) return null;
+  return referralCodeFromInput(uri.fragment) ?? normalizeReferralCode(uri.fragment);
+}
+
+String? _rawQueryValue(String raw, String key) {
+  final q = raw.indexOf('?');
+  if (q < 0) return null;
+  return Uri.splitQueryString(raw.substring(q + 1))[key];
+}
+
+/// Extracts a referral/promo invite code from a custom-scheme or https App Link.
+///
+/// Matches:
+/// - `realunit-wallet://invite/{code}` and `realunit-wallet://promo/{code}`
+/// - `realunit-wallet:invite/{code}` and `realunit-wallet:promo/{code}`
+/// - `https://realunit.app/invite/{code}` and `/promo/{code}`
+///   (Android App Links / iOS Universal Links)
+/// - `intent://realunit.app/invite/{code}#Intent;scheme=https;…` (Chrome)
+/// - `intent://invite/{code}#Intent;scheme=realunit-wallet;…`
+/// - `android-app://swiss.realunit.app/https/realunit.app/invite/{code}`
+/// - `ios-app://6759720010/realunit-wallet/invite/{code}`
+/// - a share message or nested invite URL in `app-argument`
+///
+/// Returns the last path segment (trimmed, percent-decoded, capped at
+/// [kReferralCodeMaxLength]) or null when not a referral/promo link.
+/// Invite and promo share one code field. A link longer than
+/// [kReferralInputMaxLength] carries no code.
+String? extractReferralInviteCode(Uri uri) {
+  if (uri.toString().length > kReferralInputMaxLength) return null;
+  return withReferralParseBudget(() => _extractReferralInviteCodeFromLink(uri));
+}
+
+String? _extractReferralInviteCodeFromLink(Uri uri) {
+  final direct = _extractReferralInviteCode(uri);
+  if (direct != null) return direct;
+  final fromRaw = referralCodeFromInput(uri.toString());
+  if (fromRaw != null) return fromRaw;
+  final argument =
+      uri.queryParameters['app-argument'] ?? _rawQueryValue(uri.toString(), 'app-argument');
+  if (argument == null || argument.isEmpty) return null;
+  final nestedUri = Uri.tryParse(argument);
+  if (nestedUri != null && nestedUri.toString() != uri.toString()) {
+    final nested = _extractReferralInviteCode(nestedUri);
+    if (nested != null) return nested;
+  }
+  return referralCodeFromInput(argument);
+}
+
+final _invitePathRemainder = RegExp(
+  r'^/+(invite|promo)/(.*)$',
+  caseSensitive: false,
+);
+
+final _opaqueInviteRemainder = RegExp(
+  r'^(invite|promo)/(.*)$',
+  caseSensitive: false,
+);
+
+String? _codeFromKindPath(String path) {
+  final rest = path.startsWith('/') ? path.substring(1) : path;
+  if (rest.isEmpty) return null;
+  return referralCodeFromPathRemainder(rest);
+}
+
+String? _extractReferralInviteCode(Uri uri) {
+  if (_isWebReferralLink(uri)) {
+    final match = _invitePathRemainder.firstMatch(uri.path);
+    if (match != null && match.group(2)!.isNotEmpty) {
+      final fromRest = referralCodeFromPathRemainder(match.group(2));
+      if (fromRest != null) return fromRest;
+    }
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (segments.isEmpty || !_isReferralPathKind(segments.first)) {
+      return null;
+    }
+    if (segments.length >= 2) {
+      final fromSeg = referralCodeFromInput(segments[1]);
+      if (fromSeg != null) return fromSeg;
+    }
+    return _referralCodeFromQuery(uri) ?? _referralCodeFromFragment(uri);
+  }
+
+  if (uri.scheme == 'intent' && _isReferralPathKind(uri.host)) {
+    final fromRest = _codeFromKindPath(uri.path);
+    if (fromRest != null) return fromRest;
+    return _referralCodeFromQuery(uri) ?? _referralCodeFromFragment(uri);
+  }
+
+  if (uri.scheme == 'android-app') {
+    final match = RegExp(
+      r'^/+(https|http)/([^/]+)/(invite|promo)/(.*)$',
+      caseSensitive: false,
+    ).firstMatch(uri.path);
+    if (match != null && _referralLinkHosts.contains(match.group(2)!.toLowerCase())) {
+      return referralCodeFromPathRemainder(match.group(4));
+    }
+    return null;
+  }
+
+  if (uri.scheme == 'ios-app') {
+    final match = RegExp(
+      r'^/+(?:realunit-wallet/)?(invite|promo)/(.*)$',
+      caseSensitive: false,
+    ).firstMatch(uri.path);
+    if (match != null && match.group(2)!.isNotEmpty) {
+      return referralCodeFromPathRemainder(match.group(2));
+    }
+    return null;
+  }
+
+  if (uri.scheme != appLinkScheme) return null;
+
+  // Prefer structured Uri parts when hierarchical (`://invite/{code}`).
+  if (_isReferralPathKind(uri.host)) {
+    final fromRest = _codeFromKindPath(uri.path);
+    if (fromRest != null) return fromRest;
+    return _referralCodeFromQuery(uri) ?? _referralCodeFromFragment(uri);
+  }
+
+  // Fall back to raw-string parsing for opaque `realunit-wallet:invite/{code}`
+  // and any path-form the Uri parser did not split into host/path.
+  final raw = uri.toString();
+  const prefix = '$appLinkScheme:';
+  if (!raw.startsWith(prefix)) return null;
+  var remainder = raw.substring(prefix.length);
+  if (remainder.startsWith('//')) remainder = remainder.substring(2);
+  final withoutQuery = remainder.split('?').first;
+  final opaque = _opaqueInviteRemainder.firstMatch(withoutQuery);
+  if (opaque != null && opaque.group(2)!.isNotEmpty) {
+    final fromRest = referralCodeFromPathRemainder(opaque.group(2));
+    if (fromRest != null) return fromRest;
+  }
+  final segments = withoutQuery.split('/').where((s) => s.isNotEmpty).toList();
+  if (segments.length >= 2 && _isReferralPathKind(segments.first)) {
+    final fromSeg = referralCodeFromInput(segments[1]);
+    if (fromSeg != null) return fromSeg;
+  }
+  if (segments.isNotEmpty && _isReferralPathKind(segments.first)) {
+    return _referralCodeFromRawQuery(remainder) ?? _referralCodeFromFragment(uri);
+  }
+  return null;
+}
+
+/// WalletConnect pairing / scan deeplink: stash when locked or cold-start,
+/// deferred push when unlocked — same security properties as the payment
+/// carve-out on [appLinkSchemeRedirect].
+///
+/// Warm resume returns [appLinkUrl] whatever the link carries, locked or not:
+/// it matches no route, so [appLinkOnException] keeps the current screen.
+/// Returning null would let go_router match the link's own path as an in-app
+/// route (`realunit-wallet://investorpage/settings/seed`).
+//
+// @no-integration-test: OS-level custom-scheme / `wc:` delivery; covered by
+// app_link_entry_test.dart.
+String? _handleWalletConnectRedirect({
+  required String raw,
+  required bool isInAppRoute,
+  required GoRouter router,
+}) {
+  final pairingUri = WalletConnectUri.extractPairingUri(raw);
+
+  void stash() {
+    if (pairingUri != null) {
+      stashPendingWalletConnectPairing(pairingUri);
+    } else {
+      stashPendingWalletConnectScan();
+    }
+  }
+
+  if (!isInAppRoute) {
+    stash();
+    return appLinkColdStartLocation;
+  }
+  if (!(getIt<PinAuthCubit>().state.isPinVerified && getIt<PinAuthCubit>().state.isPinSetup)) {
+    stash();
+    return appLinkUrl;
+  }
+  // Unlocked: defer the push out of the redirect and re-check the PIN pair and
+  // the hard client policy at execution time, like the payment carve-out.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final pinState = getIt<PinAuthCubit>().state;
+    if (!(pinState.isPinVerified && pinState.isPinSetup)) {
+      stash();
+      return;
+    }
+    if (getIt.isRegistered<ClientPolicyCubit>() &&
+        getIt<ClientPolicyCubit>().severity == ClientPolicySeverity.hard) {
+      stash();
+      return;
+    }
+    if (pairingUri != null) {
+      unawaited(router.pushNamed(AppRoutes.walletConnectSession, extra: pairingUri));
+    } else {
+      unawaited(router.pushNamed(AppRoutes.walletConnectScan));
+    }
+  });
+  return appLinkUrl;
 }
 
 /// Top-level go_router redirect for custom-scheme opens.
@@ -134,16 +374,66 @@ String? extractPaymentDeeplinkPayload(String rawUri) {
 /// [applyBootNavAction] replays the payload as an imperative `/pay` push only
 /// once that ladder lands on the dashboard.
 ///
-/// Non-scheme (in-app) navigation is left untouched (`null`).
+/// Invite and promo links (custom scheme, https, intent, android-app, ios-app;
+/// see [extractReferralInviteCode]) only hand over their code: it is stashed,
+/// or bound once the app is unlocked. They never select a route by their path:
+/// a cold start hands off to [appLinkColdStartLocation], a warm resume —
+/// locked or unlocked — is rewritten to [appLinkUrl], the same no-op as a
+/// path-carrying scheme URL above. Any other link with a scheme is treated the
+/// same way.
+///
+/// Non-scheme (in-app) navigation is left untouched (`null`); the router's PIN
+/// check (`pin_route_guard.dart`) runs after this redirect.
 //
 // @no-integration-test: OS-level custom-scheme delivery and foregrounding can
 // only be exercised on a real device, and no integration_test/ harness exists
 // in this repo yet. The redirect is covered by widget tests in
-// app_link_entry_test.dart.
-String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRouter router) {
-  if (state.uri.scheme != appLinkScheme) return null;
+// app_link_entry_test.dart and app_link_invite_no_route_test.dart.
+String? appLinkSchemeRedirect(
+  GoRouterState state,
+  String currentLocation,
+  GoRouter router,
+) {
+  // In-app navigation carries no scheme.
+  if (!state.uri.hasScheme) return null;
   final current = Uri.parse(currentLocation);
   final isInAppRoute = current.scheme.isEmpty && current.path.startsWith('/');
+
+  // Invite and promo links of every kind: the custom scheme, https App Links
+  // (Android) that go_router receives as hierarchical https URIs, Chrome
+  // intent URLs (`intent://realunit.app/invite/{code}#Intent;scheme=https;…`,
+  // the same App Link once the fragment is ignored), `android-app://` referrers
+  // and `ios-app://` Smart App Banner arguments. They only hand the code over;
+  // their path never selects a route.
+  if (_referralLinkSchemes.contains(state.uri.scheme)) {
+    final inviteCode = extractReferralInviteCode(state.uri);
+    if (inviteCode != null) {
+      return _handleReferralInviteRedirect(
+        code: inviteCode,
+        isInAppRoute: isInAppRoute,
+        router: router,
+      );
+    }
+  }
+
+  // WalletConnect pairing and scan links (`wc:`, `realunit-wallet://wc?uri=…`,
+  // `realunit-wallet://investorpage` and their intent forms) only hand the
+  // pairing over; their path never selects a route.
+  final raw = state.uri.toString();
+  if (WalletConnectUri.extractPairingUri(raw) != null ||
+      WalletConnectUri.isScanDeeplink(raw)) {
+    return _handleWalletConnectRedirect(
+      raw: raw,
+      isInAppRoute: isInAppRoute,
+      router: router,
+    );
+  }
+
+  // Any other link from outside the app foregrounds it and nothing else: its
+  // path never selects a route.
+  if (state.uri.scheme != appLinkScheme) {
+    return isInAppRoute ? appLinkUrl : appLinkColdStartLocation;
+  }
 
   final paymentPayload = extractPaymentDeeplinkPayload(state.uri.toString());
   if (paymentPayload != null) {
@@ -165,6 +455,13 @@ String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRou
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final pinState = getIt<PinAuthCubit>().state;
           if (!(pinState.isPinVerified && pinState.isPinSetup)) {
+            stashPendingPaymentDeeplink(paymentPayload);
+            return;
+          }
+          // Re-check hard policy at execution time (same TOCTOU window as the
+          // PIN pair): never push /pay while the live gate is hard.
+          if (getIt.isRegistered<ClientPolicyCubit>() &&
+              getIt<ClientPolicyCubit>().severity == ClientPolicySeverity.hard) {
             stashPendingPaymentDeeplink(paymentPayload);
             return;
           }
@@ -198,6 +495,32 @@ String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRou
   return hasPath ? appLinkUrl : null;
 }
 
+/// Shared cold/warm handling for invite codes — same security properties as
+/// the payment carve-out (never `go` over KYC `extra` / back stack; defer bind).
+///
+/// Warm resume returns [appLinkUrl] whatever the link carries, locked or not:
+/// it matches no route, so [appLinkOnException] keeps the current screen (the
+/// same no-op as a path-carrying `realunit-wallet://` open). Returning null
+/// would let go_router match the link's own path as an in-app route.
+String? _handleReferralInviteRedirect({
+  required String code,
+  required bool isInAppRoute,
+  required GoRouter router,
+}) {
+  if (isInAppRoute) {
+    if (getIt<PinAuthCubit>().state.isPinVerified && getIt<PinAuthCubit>().state.isPinSetup) {
+      // Unlocked: schedule stashes then take-binds once. Do not stash here or
+      // a dashboard boot bind can take the same code in parallel.
+      scheduleReferralBind(router, code);
+      return appLinkUrl;
+    }
+    unawaited(stashPendingReferralCode(code));
+    return appLinkUrl;
+  }
+  unawaited(stashPendingReferralCode(code));
+  return appLinkColdStartLocation;
+}
+
 /// go_router exception handler paired with [appLinkSchemeRedirect].
 ///
 /// With an `onException` handler installed, go_router keeps the current route
@@ -213,8 +536,17 @@ String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRou
 // only be exercised on a real device, and no integration_test/ harness exists
 // in this repo yet. The handler is covered by widget tests in
 // app_link_entry_test.dart.
-void appLinkOnException(BuildContext context, GoRouterState state, GoRouter router) {
+void appLinkOnException(
+  BuildContext context,
+  GoRouterState state,
+  GoRouter router,
+) {
   if (state.uri.scheme == appLinkScheme) return;
+  // https / intent / android-app / ios-app App Links for /invite and /promo
+  // are rewritten by [appLinkSchemeRedirect]; one that still arrives here
+  // unmatched is the same no-op as the custom scheme. Do not assert: those
+  // URIs are OS-delivered.
+  if (extractReferralInviteCode(state.uri) != null) return;
   // A non-scheme URL that matches no route is a programming error. Installing
   // onException removes go_router's default error screen, so fail loud where
   // tests and debug builds can see it; in release the user stays on the

@@ -40,21 +40,16 @@ abstract class DFXAuthService {
   static const _maxIdentityAttempts = 3;
   static const _httpTimeout = Duration(seconds: 20);
 
-  /// Auth sign-in message body (without environment scoping), derived
-  /// locally from the address. Mirrors the server's
-  /// `Config.auth.signMessageGeneral` template (DFXswiss/api): the backend
-  /// re-derives this string from the address on every verify (stateless, no
-  /// nonce) and accepts it, so there is no need to first round-trip through
-  /// `GET /v1/auth/signMessage`. Dropping that call also removes a
-  /// network-timeout failure mode from the onboarding/pairing flow.
-  ///
-  /// Non-PRD environments prefix the full message with `[<env>]_` via
-  /// [buildSignMessage] so a signature from one environment cannot
-  /// authenticate on another (api `signMessagePrefix`); PRD keeps this
-  /// historical body byte-for-byte.
-  static const _signMessagePrefix =
+  /// Auth sign-in message, derived locally from the address. Mirrors the
+  /// server's `Config.auth.signMessageGeneral` template (DFXswiss/api): the
+  /// backend re-derives this exact string from the address on every verify
+  /// (stateless, no nonce) and accepts it, so there is no need to first
+  /// round-trip through `GET /v1/auth/signMessage`. Dropping that call also
+  /// removes a network-timeout failure mode from the onboarding/pairing flow.
+  static const signMessageBody =
       'By_signing_this_message,_you_confirm_that_you_are_the_sole_owner_'
       'of_the_provided_Blockchain_address._Your_ID:_';
+  static const devSignMessageMarker = '[dev]_';
 
   final String authPath = '/v1/auth';
   final AppStore appStore;
@@ -70,14 +65,23 @@ abstract class DFXAuthService {
 
   String getSignMessage() => buildSignMessage(walletAddress);
 
-  /// Mirrors the server template INCLUDING its environment scoping (DFXswiss/api
-  /// config.ts `signMessagePrefix`): non-PRD environments prefix the message
-  /// with `[<env>]_` so a signature from one environment cannot authenticate on
-  /// another; PRD keeps the historical text byte-for-byte. The app only ever
-  /// talks to dev (testnet) or prd (mainnet), so the dev prefix is the single
-  /// non-PRD case here.
-  String buildSignMessage(String address) =>
-      '${appStore.apiConfig.networkMode.isTestnet ? '[dev]_' : ''}$_signMessagePrefix$address';
+  String unprefixedSignMessage(String address) => '$signMessageBody$address';
+
+  String buildSignMessage(String address) {
+    final marker =
+        appStore.apiConfig.networkMode.isTestnet ? devSignMessageMarker : '';
+    return '$marker${unprefixedSignMessage(address)}';
+  }
+
+  bool _cachedSignatureMatches(String address, String message) {
+    final cache = appStore.sessionCache;
+    if (cache.signature == null || cache.signatureAddress != address) return false;
+    // Rows written before the message was stored were signed with the
+    // unprefixed mainnet text. A missing message is that text, not a hit
+    // for the dev prefix.
+    final stored = cache.signatureMessage ?? unprefixedSignMessage(address);
+    return stored == message;
+  }
 
   /// Authenticates [account]'s address against `POST /v1/auth` while sending
   /// [linkBearerToken] (the JWT of the CURRENTLY signed-in wallet) as
@@ -97,17 +101,10 @@ abstract class DFXAuthService {
     final address = account.primaryAddress.address.hexEip55;
 
     await appStore.sessionCache.loadSignature();
-    final cachedSignature = appStore.sessionCache.signature;
-    final signatureAddress = appStore.sessionCache.signatureAddress;
     final message = buildSignMessage(address);
     late final String signature;
-    // Legacy entries without a message scope intentionally miss here: the
-    // environment-prefixed sign-message change made those signatures unsafe
-    // to reuse across dev and production.
-    if (cachedSignature != null &&
-        signatureAddress == address &&
-        appStore.sessionCache.signedMessage == message) {
-      signature = cachedSignature;
+    if (_cachedSignatureMatches(address, message)) {
+      signature = appStore.sessionCache.signature!;
     } else {
       signature = await account.signMessage(message).timeout(_signMessageTimeout);
       if (signature.isEmpty || signature == '0x') {
@@ -155,11 +152,9 @@ abstract class DFXAuthService {
   /// No-op if a signature for this address is already in the cache.
   Future<void> ensureSignatureFor(AWalletAccount account) async {
     final address = account.primaryAddress.address.hexEip55;
-    final message = buildSignMessage(address);
     await appStore.sessionCache.loadSignature();
-    if (appStore.sessionCache.signature != null &&
-        appStore.sessionCache.signatureAddress == address &&
-        appStore.sessionCache.signedMessage == message) {
+    final message = buildSignMessage(address);
+    if (_cachedSignatureMatches(address, message)) {
       return;
     }
 
@@ -204,12 +199,9 @@ abstract class DFXAuthService {
     String address,
     String message,
   ) async {
-    final cached = appStore.sessionCache.signature;
-    final cachedAddress = appStore.sessionCache.signatureAddress;
-    if (cached != null &&
-        cachedAddress == address &&
-        appStore.sessionCache.signedMessage == message) {
-      return cached;
+    await appStore.sessionCache.loadSignature();
+    if (_cachedSignatureMatches(address, message)) {
+      return appStore.sessionCache.signature!;
     }
 
     // Cache miss — we actually need the private key. Decrypt the mnemonic on
@@ -218,7 +210,7 @@ abstract class DFXAuthService {
     // resident for the 60 s idle window — matches the pattern in
     // RealUnitSellPaymentInfoService.confirmPayment and
     // RealUnitRegistrationService.completeRegistration / registerWallet.
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     try {
       final currentAccount = wallet;
       if (currentAccount.primaryAddress.address.hexEip55 != address) {
@@ -233,7 +225,7 @@ abstract class DFXAuthService {
       await appStore.sessionCache.saveSignature(address, signature, message);
       return signature;
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
   }
 

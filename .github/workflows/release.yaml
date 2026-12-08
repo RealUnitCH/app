@@ -3,20 +3,28 @@ name: Release
 # Single store-release pipeline. Triggers on every plain `vX.Y.Z` tag and
 # routes based on the PATCH component:
 #
-#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. Manually pushed
-#                             MAJOR/MINOR tag marking an App-Store-update
+#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. MAJOR/MINOR
+#                             tag that auto-tag creates after a
+#                             pubspec bump on develop (no tag push by
+#                             hand), marking an App-Store-update
 #                             candidate. GitHub release is created with
 #                             prerelease: false.
 #   * PATCH >= 1 (vX.Y.Z)   → Internal Release. Tag produced by auto-tag on
 #                             develop. GitHub release is created with
 #                             prerelease: true.
 #
-# Both lanes ship to the same Test tracks (TestFlight + Play Internal).
-# Production promotion is still done manually in the store backends.
+# Both lanes ship to the same Test tracks (TestFlight + Play open testing,
+# track `beta`). Production promotion is a person's decision, done by hand
+# in the store backends.
 #
 # The `concurrency: store-release` mutex serialises store uploads so a fast
 # back-to-back push of `vX.Y.0` followed by `vX.Y.1` cannot race for the
 # same store slot.
+#
+# Signing and store credentials live only in the `store` environment, which
+# admits `main` and `v*` tags. The two deploy jobs bind to it; no other job
+# and no other ref can read them. Jobs that hold these credentials restore no
+# Actions cache and run third-party actions only by full commit SHA.
 
 on:
   workflow_dispatch:
@@ -91,6 +99,11 @@ jobs:
     needs: [guard, store-metadata-preflight]
     if: needs.guard.outputs.proceed == 'true'
     runs-on: ubuntu-latest
+    environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 45
 
     steps:
@@ -101,25 +114,31 @@ jobs:
       # Setup Environment
       # -------------------
 
+      # maplibre_gl compiles its Java sources with release 21; with 17 the
+      # build stops in :maplibre_gl:compileReleaseJavaWithJavac with
+      # "invalid source release: 21".
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "21"
 
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
-          cache: true
+          cache: false
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version: "1.25.5"
+          cache: false
 
       - name: Init GoMobile
         run: |
@@ -129,10 +148,12 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: "3.4"
-          bundler-cache: true
+          # The "Install Gems" step below installs the bundle from the
+          # lockfile (BUNDLE_FROZEN above); no cache.
+          bundler-cache: false
           working-directory: android
 
       - name: Install Bundler
@@ -177,8 +198,8 @@ jobs:
       # Build & Deploy
       # -------------------
 
-      - name: Upload to Play Store
-        run: bundle exec fastlane beta
+      - name: Build Android release packages
+        run: bundle exec fastlane build_release
         working-directory: android
         env:
           NEW_VERSION: ${{ github.ref_name }}
@@ -186,16 +207,44 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           SENTRY_ENVIRONMENT: ${{ needs.guard.outputs.sentry_environment }}
 
+      # Archive before Play is contacted. A rejected upload must leave
+      # the bundle on the run. The APK name stays android-apk because
+      # the GitHub release job downloads that artifact. Both uploads run
+      # whenever their file was built, also when a step around them failed.
       - name: Upload APK artifact
+        if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/realunit-*.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: build/app/outputs/flutter-apk/realunit-*.apk
+          if-no-files-found: error
+
+      - name: Upload Android App Bundle
+        if: ${{ !cancelled() && hashFiles('build/app/outputs/bundle/release/app-release.aab') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Upload to Play Store
+        run: bundle exec fastlane upload_release
+        working-directory: android
+        env:
+          NEW_VERSION: ${{ github.ref_name }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          SENTRY_ENVIRONMENT: ${{ needs.guard.outputs.sentry_environment }}
 
   ios-deploy:
     needs: [guard, store-metadata-preflight]
     if: needs.guard.outputs.proceed == 'true'
     runs-on: macos-26
+    environment: store
+    # The lockfile stays binding without setup-ruby's bundler cache: Bundler
+    # refuses to install anything that differs from Gemfile.lock.
+    env:
+      BUNDLE_FROZEN: "true"
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -205,21 +254,22 @@ jobs:
       # -------------------
 
       - name: Setup SSH access for Fastlane Match
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
         with:
           ssh-private-key: ${{ secrets.MATCH_SSH_KEY }}
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.41.6"
           channel: "stable"
-          cache: true
+          cache: false
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version: "1.25.5"
+          cache: false
 
       - name: Init GoMobile
         run: |
@@ -229,10 +279,12 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           ruby-version: "3.4"
-          bundler-cache: true
+          # The "Install Gems" step below installs the bundle from the
+          # lockfile (BUNDLE_FROZEN above); no cache.
+          bundler-cache: false
           working-directory: ios
 
       - name: Install Bundler
@@ -313,7 +365,7 @@ jobs:
 
       - name: Generate Changelog
         id: changelog
-        uses: mikepenz/release-changelog-builder-action@v6.0.1
+        uses: mikepenz/release-changelog-builder-action@439f79b5b5428107c7688c1d2b0e8bacc9b8792c # v6.0.1
         with:
           configurationJson: |
             {
@@ -365,7 +417,7 @@ jobs:
           path: .
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_name }}
           body: ${{ steps.changelog.outputs.changelog }}

@@ -13,14 +13,16 @@ class SessionCache {
   String? _authTokenAddress;
   String? _signature;
   String? _signatureAddress;
-  String? _signedMessage;
+  String? _signatureMessage;
 
   String? get authToken => _authToken;
   String? get authTokenAddress => _authTokenAddress;
   String? get signature => _signature;
   String? get signatureAddress => _signatureAddress;
-  String? get signedMessage => _signedMessage;
+  String? get signatureMessage => _signatureMessage;
 
+  /// Stores [token] as the session token of [address]. A token is only ever
+  /// handed out for the address it was issued to.
   void setAuthToken(String token, String address) {
     _authToken = token;
     _authTokenAddress = address;
@@ -31,35 +33,25 @@ class SessionCache {
     _authTokenAddress = null;
   }
 
-  Future<void> saveSignature(
-    String address,
-    String signature, [
-    String? signedMessage,
-  ]) async {
-    final message = signedMessage ??
-        (_signatureAddress == address && _signature == signature ? _signedMessage : null);
+  Future<void> saveSignature(String address, String signature, String message) async {
     _signature = signature;
     _signatureAddress = address;
-    _signedMessage = message;
+    _signatureMessage = message;
     await _cacheRepository.write(_signatureKey, signature);
     await _cacheRepository.write(_signatureAddressKey, address);
-    if (message != null) {
-      await _cacheRepository.write(_signatureMessageKey, message);
-    } else {
-      await _cacheRepository.delete(_signatureMessageKey);
-    }
+    await _cacheRepository.write(_signatureMessageKey, message);
   }
 
   Future<void> loadSignature() async {
     _signature ??= await _cacheRepository.read(_signatureKey);
     _signatureAddress ??= await _cacheRepository.read(_signatureAddressKey);
-    _signedMessage ??= await _cacheRepository.read(_signatureMessageKey);
+    _signatureMessage ??= await _cacheRepository.read(_signatureMessageKey);
   }
 
   Future<void> clear() async {
     _signature = null;
     _signatureAddress = null;
-    _signedMessage = null;
+    _signatureMessage = null;
     clearAuthToken();
     await _cacheRepository.delete(_signatureKey);
     await _cacheRepository.delete(_signatureAddressKey);

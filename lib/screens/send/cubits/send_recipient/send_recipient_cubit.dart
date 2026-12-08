@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/transfer_exceptions.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
 import 'package:web3dart/web3dart.dart' show EthereumAddress;
 
 part 'send_recipient_state.dart';
@@ -20,8 +21,19 @@ class SendRecipientCubit extends Cubit<SendRecipientState> {
   /// Called once per detected barcode while the scanner is open. Guards against
   /// re-entry after a successful decode so a continuously-detecting scanner does
   /// not re-emit.
+  ///
+  /// This guard is necessary and not sufficient: the page must not call
+  /// [reset] until [pushThenRearm] finishes (`Route.completed` or thrown push),
+  /// never in the same listener turn. Resetting in the same turn as the
+  /// push drops the [SendRecipientValid] hold and the next camera frame
+  /// pushes a second amount page.
   void onCodeDetected(String raw) {
-    if (state is SendRecipientValid) {
+    if (state is SendRecipientValid || state is SendRecipientWalletConnect) {
+      return;
+    }
+    final walletConnectUri = WalletConnectUri.extractPairingUri(raw);
+    if (walletConnectUri != null) {
+      emit(SendRecipientWalletConnect(walletConnectUri));
       return;
     }
     submit(raw);

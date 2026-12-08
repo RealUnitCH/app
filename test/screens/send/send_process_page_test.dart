@@ -2,10 +2,13 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_transfer_service.dart';
@@ -13,8 +16,17 @@ import 'package:realunit_wallet/packages/utils/default_assets.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/send/cubits/send_process/send_process_cubit.dart';
 import 'package:realunit_wallet/screens/send/send_process_page.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
+import 'package:realunit_wallet/screens/transaction_history/completed_transaction.dart';
+import 'package:realunit_wallet/screens/transaction_history/cubits/receipt/transaction_history_receipt_cubit.dart';
+import 'package:realunit_wallet/screens/transaction_history/transaction_detail_page.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/styles/themes.dart';
 
 import '../../helper/helper.dart';
+
+class _MockReceiptCubit extends MockCubit<TransactionHistoryReceiptState>
+    implements TransactionHistoryReceiptCubit {}
 
 class _MockSendProcessCubit extends MockCubit<SendProcessState> implements SendProcessCubit {}
 
@@ -31,9 +43,11 @@ void main() {
 
   setUpAll(() {
     final getIt = GetIt.instance;
-    // SendProcessPage resolves the service + AppStore from getIt and calls
-    // start(). A debug wallet makes start() settle immediately
-    // (signatureUnsupported) without touching the network.
+    // SendProcessPage resolves the service + AppStore from getIt and creates
+    // the cubit without start(); a route gate starts it after the route
+    // animation completes (immediately when pumped as home). A debug wallet
+    // makes start() settle immediately (signatureUnsupported) without
+    // touching the network.
     getIt.registerSingleton<RealUnitTransferService>(_MockTransferService());
     final appStore = _MockAppStore();
     final apiConfig = _MockApiConfig();
@@ -63,6 +77,58 @@ void main() {
       await tester.pump();
 
       expect(find.byType(SendProcessView), findsOne);
+    });
+
+    testWidgets('keeps preparing UI during route slide; starts only after animation completes', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    TimedMaterialPageRoute<void>(
+                      transitionDuration: const Duration(milliseconds: 300),
+                      builder: (_) => const SendProcessPage(recipient: '0xRecipient', amount: 5),
+                    ),
+                  );
+                },
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('go'));
+      await tester.pump();
+      await tester.pump(); // flush the post-frame callback
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(SendProcessView), findsOne);
+      expect(
+        find.text(S.current.sendPreparing, skipOffstage: false),
+        findsOne,
+      );
+      expect(
+        find.text(S.current.sendFailureTitle, skipOffstage: false),
+        findsNothing,
+      );
+      expect(
+        find.text(S.current.close, skipOffstage: false),
+        findsNothing,
+      );
+
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Body label and the result sheet both use sendFailureTitle.
+      expect(find.text(S.current.sendFailureTitle), findsAtLeast(1));
+      expect(find.text(S.current.close), findsOne);
+      expect(find.byIcon(Icons.error_rounded), findsOne);
     });
   });
 
@@ -109,12 +175,12 @@ void main() {
       expect(popScope.canPop, isFalse);
     });
 
-    testWidgets('allows back navigation on success (terminal)', (tester) async {
+    testWidgets('blocks back navigation on success', (tester) async {
       when(() => processCubit.state).thenReturn(const SendProcessSuccess('0xtx'));
       await tester.pumpApp(buildSubject());
 
       final popScope = tester.widget<PopScope>(find.byType(PopScope));
-      expect(popScope.canPop, isTrue);
+      expect(popScope.canPop, isFalse);
     });
 
     testWidgets('blocks back navigation on failure (closes the retry stale-window)', (
@@ -158,21 +224,119 @@ void main() {
   }
 
   group('$SendProcessView result sheet', () {
-    testWidgets('success emits a success sheet with title + description', (tester) async {
-      await pumpWithState(tester, const SendProcessSuccess('0xtx'));
+    testWidgets(
+      'success navigates to transaction detail with returnToDashboard',
+      (tester) async {
+        when(() => processCubit.amount).thenReturn(5);
+        when(() => processCubit.recipient).thenReturn('0xRecipient');
 
-      expect(find.text(S.current.sendSuccessDescription), findsOne);
-      expect(find.byIcon(Icons.check_circle_rounded), findsOne);
-      expect(find.text(S.current.close), findsOne);
-      // Non-retryable terminal states never offer Retry.
-      expect(find.text(S.current.retry), findsNothing);
+        final tx = Transaction(
+          height: 0,
+          txId: '0xabc',
+          chainId: realUnitAsset.chainId,
+          senderAddress: '0x1111111111111111111111111111111111111111',
+          receiverAddress: '0x2222222222222222222222222222222222222222',
+          amount: BigInt.from(5),
+          asset: realUnitAsset,
+          type: TransactionTypes.tokenTransfer,
+          category: TransferCategory.transferOut,
+          note: '',
+          data: null,
+          timestamp: DateTime.utc(2026, 10, 8),
+        );
+        final receiptCubit = _MockReceiptCubit();
+        when(
+          () => receiptCubit.state,
+        ).thenReturn(const TransactionHistoryReceiptInitial());
+        whenListen(
+          receiptCubit,
+          const Stream<TransactionHistoryReceiptState>.empty(),
+          initialState: const TransactionHistoryReceiptInitial(),
+        );
+        final settings = MockSettingsBloc();
+        when(() => settings.state).thenReturn(const SettingsState());
+        whenListen(
+          settings,
+          const Stream<SettingsState>.empty(),
+          initialState: const SettingsState(),
+        );
 
-      await tester.tap(find.text(S.current.close));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+        whenListen(
+          processCubit,
+          Stream<SendProcessState>.fromIterable([
+            const SendProcessSuccess('0xabc'),
+          ]),
+          initialState: const SendProcessSigning(),
+        );
 
-      expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
-    });
+        final router = GoRouter(
+          initialLocation: '/send-process',
+          routes: [
+            GoRoute(
+              path: '/send-process',
+              builder: (_, _) => BlocProvider<SendProcessCubit>.value(
+                value: processCubit,
+                child: SendProcessView(
+                  resolveCompleted: (_) async => CompletedTransaction(
+                    transaction: tx,
+                    walletAddress: '0x1111111111111111111111111111111111111111',
+                  ),
+                ),
+              ),
+            ),
+            GoRoute(
+              name: AppRoutes.dashboard,
+              path: '/dashboard',
+              builder: (_, _) => const Scaffold(body: Text('dashboard-home')),
+              routes: [
+                GoRoute(
+                  name: AppRoutes.transactionDetail,
+                  path: 'transactionDetail',
+                  builder: (_, state) {
+                    final args = state.extra! as TransactionDetailArgs;
+                    return MultiBlocProvider(
+                      providers: [
+                        BlocProvider<TransactionHistoryReceiptCubit>.value(
+                          value: receiptCubit,
+                        ),
+                        BlocProvider<SettingsBloc>.value(value: settings),
+                      ],
+                      child: TransactionDetailView(args: args),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: realUnitTheme,
+            localizationsDelegates: const [
+              S.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            supportedLocales: S.delegate.supportedLocales,
+            routerConfig: router,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+        expect(find.byType(TransactionDetailView), findsOneWidget);
+        expect(
+          find.text(S.current.transactionDetailBackToMain),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('signature-unsupported failure message', (tester) async {
       await pumpWithState(
@@ -203,6 +367,35 @@ void main() {
       expect(find.text(S.current.sendFailureGasUnavailable), findsOne);
     });
 
+    testWidgets('gas-unavailable with API message shows the API text', (tester) async {
+      await pumpWithState(
+        tester,
+        const SendProcessFailure(
+          SendProcessFailureReason.gasFundingUnavailable,
+          message: 'Transfers are currently unavailable',
+        ),
+      );
+
+      expect(find.text('Transfers are currently unavailable'), findsOne);
+      expect(find.text(S.current.sendFailureGasUnavailable), findsNothing);
+    });
+
+    testWidgets('unregistered recipient shows RealUnit copy, not the API text', (tester) async {
+      await pumpWithState(
+        tester,
+        const SendProcessFailure(
+          SendProcessFailureReason.recipientNotRegistered,
+          message: 'Recipient is not a registered RealUnit shareholder',
+        ),
+      );
+
+      expect(find.text(S.current.sendFailureRecipientNotRegistered), findsOne);
+      expect(
+        find.text('Recipient is not a registered RealUnit shareholder'),
+        findsNothing,
+      );
+    });
+
     testWidgets('invalid-request failure message', (tester) async {
       await pumpWithState(
         tester,
@@ -213,7 +406,7 @@ void main() {
     });
 
     testWidgets(
-      'registration/KYC failure always shows localized copy, never raw API message',
+      'registration/KYC failure shows the API message as-is',
       (tester) async {
         await pumpWithState(
           tester,
@@ -223,8 +416,8 @@ void main() {
           ),
         );
 
-        expect(find.text(S.current.sendFailureRegistrationOrKycRequired), findsOne);
-        expect(find.text('Please complete KYC'), findsNothing);
+        expect(find.text('Please complete KYC'), findsOne);
+        expect(find.text(S.current.sendFailureRegistrationOrKycRequired), findsNothing);
       },
     );
 
@@ -248,6 +441,33 @@ void main() {
       expect(find.text(S.current.sendFailureGeneric), findsOne);
       expect(find.text(S.current.retry), findsNothing);
     });
+
+    testWidgets(
+      'generic failure with raw viem message still shows sendFailureGeneric; Retry when canRetry',
+      (tester) async {
+        const viemMessage =
+            'Timed out while waiting for transaction with hash '
+            '"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n'
+            'Version: viem@2.21.0';
+        when(() => processCubit.retryConfirm()).thenAnswer((_) async {});
+
+        await pumpWithState(
+          tester,
+          const SendProcessFailure(
+            SendProcessFailureReason.generic,
+            message: viemMessage,
+            canRetry: true,
+          ),
+        );
+
+        expect(find.text(S.current.sendFailureGeneric), findsOne);
+        expect(find.text(viemMessage), findsNothing);
+        expect(find.textContaining('viem@'), findsNothing);
+        expect(find.textContaining('Timed out while waiting for transaction'), findsNothing);
+        expect(find.text(S.current.retry), findsOne);
+        expect(find.text(S.current.close), findsOne);
+      },
+    );
 
     testWidgets('confirm-mismatch failure message (non-retryable)', (tester) async {
       await pumpWithState(
@@ -274,6 +494,8 @@ void main() {
           ),
         );
 
+        expect(find.text(S.current.sendFailureGeneric), findsOne);
+        expect(find.text('socket hung up'), findsNothing);
         expect(find.text(S.current.retry), findsOne);
         expect(find.text(S.current.close), findsOne);
         expect(find.byType(SendProcessView), findsOne);

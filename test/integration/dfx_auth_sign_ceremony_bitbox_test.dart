@@ -33,6 +33,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
@@ -63,11 +64,7 @@ class _BitboxAuthService extends DFXAuthService {
 }
 
 void main() {
-  setUpAll(() {
-    // Required by mocktail for the `appStore.httpClient` stub when the test
-    // overrides it with a fresh MockClient mid-flow.
-    registerFallbackValue(MockClient((_) async => http.Response('', 200)));
-  });
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
 
   group('DFXAuthService.getAuthToken × BitboxCredentials sign ceremony', () {
     late _MockAppStore appStore;
@@ -100,12 +97,14 @@ void main() {
       // Software-wallet unlock/lock are no-ops on a BitBox path — every sign
       // crosses BLE/USB, never the local AES-GCM mnemonic store. Stubbing
       // them lets the production `getSignature` finally-block run unchanged.
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _BitboxAuthService buildService(http.Client client) {
-      when(() => appStore.httpClient).thenReturn(client);
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
       return _BitboxAuthService(appStore, walletService, account);
     }
 
@@ -185,7 +184,7 @@ void main() {
         // The cancel path still walks the unlock/lock finally — verify the
         // lock fires exactly once so a future refactor can't leak an unlocked
         // software-wallet state on the BitBox path.
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
 
@@ -224,7 +223,7 @@ void main() {
           // The unlock/lock finally MUST run even on timeout — otherwise a
           // hung BitBox would leak the decrypted-mnemonic state on the
           // software-wallet side of the same code path.
-          verify(() => walletService.lockCurrentWallet()).called(1);
+          verify(() => walletService.lockCurrentWallet(any())).called(1);
         });
       },
     );

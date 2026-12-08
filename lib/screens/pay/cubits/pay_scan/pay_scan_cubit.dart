@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/pay_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/lnurl_decoder.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
 
 part 'pay_scan_state.dart';
 
@@ -13,8 +14,19 @@ class PayScanCubit extends Cubit<PayScanState> {
 
   /// Called once per detected barcode. Guards against re-entry after a
   /// successful decode so a continuously-detecting scanner does not re-emit.
+  ///
+  /// This guard is necessary and not sufficient: the page must not call
+  /// [reset] until [pushThenRearm] finishes (`Route.completed` or thrown push),
+  /// never in the same listener turn. Resetting in the same turn as the
+  /// push drops the [PayScanDecoded] hold and the next camera frame pushes
+  /// a second quote page.
   void onCodeDetected(String raw) {
-    if (state is PayScanDecoded) return;
+    if (state is PayScanDecoded || state is PayScanWalletConnect) return;
+    final walletConnectUri = WalletConnectUri.extractPairingUri(raw);
+    if (walletConnectUri != null) {
+      emit(PayScanWalletConnect(walletConnectUri));
+      return;
+    }
     try {
       final decoded = LnurlDecoder.decode(raw);
       emit(PayScanDecoded(decoded));

@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/address_already_linked_exception.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
@@ -48,6 +49,7 @@ class _StubWalletAccount extends AWalletAccount {
   final String _signature;
   final String? _addressOverride;
   int signCallCount = 0;
+  final List<String> signedMessages = [];
 
   @override
   CredentialsWithKnownAddress get primaryAddress {
@@ -60,6 +62,7 @@ class _StubWalletAccount extends AWalletAccount {
   @override
   Future<String> signMessage(String message, {int addressIndex = 0}) async {
     signCallCount++;
+    signedMessages.add(message);
     return _signature;
   }
 }
@@ -176,7 +179,7 @@ class _RetryTestAppStore extends AppStore {
   final http.Client _client;
 
   @override
-  http.Client get httpClient => _client;
+  RealUnitApiClient get httpClient => RealUnitApiClient(_client);
 }
 
 class _RetryTestAuthService extends DFXAuthService {
@@ -205,6 +208,8 @@ class _RetryTestAuthService extends DFXAuthService {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   // -------------------------------------------------------------------------
   // getSignature / getAuthToken — signature cache + empty-sig guards.
   // -------------------------------------------------------------------------
@@ -223,7 +228,7 @@ void main() {
       appStore = _MockAppStore();
       sessionCache = _MockSessionCache();
       // The account must carry the same address the service reports — the
-      // identity guard in _getSignatureFor compares the two since round 3.
+      // identity guard in _getSignatureFor compares the two.
       walletAccount = _StubWalletAccount(validSig, address: address);
       walletService = _MockWalletService();
 
@@ -231,11 +236,13 @@ void main() {
       when(() => appStore.apiConfig).thenReturn(
         const ApiConfig(networkMode: NetworkMode.mainnet),
       );
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
       when(() => sessionCache.signature).thenReturn(null);
       when(() => sessionCache.signatureAddress).thenReturn(null);
-      when(() => sessionCache.signedMessage).thenReturn(null);
+      when(() => sessionCache.signatureMessage).thenReturn(null);
       when(() => sessionCache.authToken).thenReturn(null);
       when(() => sessionCache.authTokenAddress).thenReturn(null);
       when(() => sessionCache.loadSignature()).thenAnswer((_) async {});
@@ -249,7 +256,7 @@ void main() {
       test('returns the cached signature when address matches (no re-sign)', () async {
         when(() => sessionCache.signature).thenReturn(validSig);
         when(() => sessionCache.signatureAddress).thenReturn(address);
-        when(() => sessionCache.signedMessage).thenReturn('msg');
+        when(() => sessionCache.signatureMessage).thenReturn('msg');
 
         final result = await buildService().getSignature('msg');
 
@@ -284,7 +291,7 @@ void main() {
         );
         when(() => sessionCache.signature).thenReturn(validSig);
         when(() => sessionCache.signatureAddress).thenReturn(address);
-        when(() => sessionCache.signedMessage).thenReturn(null);
+        when(() => sessionCache.signatureMessage).thenReturn(null);
         final service = buildService();
         final message = service.buildSignMessage(address);
 
@@ -301,7 +308,7 @@ void main() {
         );
         when(() => sessionCache.signature).thenReturn(validSig);
         when(() => sessionCache.signatureAddress).thenReturn(address);
-        when(() => sessionCache.signedMessage).thenReturn('mainnet-message');
+        when(() => sessionCache.signatureMessage).thenReturn('mainnet-message');
         final service = buildService();
         final message = service.buildSignMessage(address);
 
@@ -326,6 +333,7 @@ void main() {
           when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {
             unlockCalls++;
             if (unlockCalls == 1) service.currentAccount = accountB;
+            return WalletUnlockHold.forTest();
           });
           service = _MutableIdentityAuthService(
             appStore,
@@ -338,7 +346,7 @@ void main() {
           expect(signature, '0xsignature-b');
           expect(accountB.signCallCount, 1);
           expect(unlockCalls, 2);
-          verify(() => walletService.lockCurrentWallet()).called(2);
+          verify(() => walletService.lockCurrentWallet(any())).called(2);
         },
       );
 
@@ -358,6 +366,7 @@ void main() {
           service.currentAccount = identical(service.currentAccount, accountA)
               ? accountB
               : accountA;
+          return WalletUnlockHold.forTest();
         });
         service = _MutableIdentityAuthService(
           appStore,
@@ -379,7 +388,7 @@ void main() {
         expect(unlockCalls, 3);
         expect(accountA.signCallCount, 0);
         expect(accountB.signCallCount, 0);
-        verify(() => walletService.lockCurrentWallet()).called(3);
+        verify(() => walletService.lockCurrentWallet(any())).called(3);
       });
 
       for (final emptySignature in const ['', '0x']) {
@@ -642,19 +651,26 @@ void main() {
 
       when(() => appStore.sessionCache).thenReturn(sessionCache);
       when(() => appStore.httpClient).thenReturn(
-        MockClient((_) async => http.Response('{"message":"unused"}', 200)),
+        RealUnitApiClient(
+          MockClient((_) async => http.Response('{"message":"unused"}', 200)),
+        ),
       );
       when(() => sessionCache.loadSignature()).thenAnswer((_) async {});
       when(() => sessionCache.signature).thenReturn(null);
       when(() => sessionCache.signatureAddress).thenReturn(null);
-      when(() => sessionCache.signedMessage).thenReturn(null);
+      when(() => sessionCache.signatureMessage).thenReturn(null);
       when(() => sessionCache.saveSignature(any(), any(), any())).thenAnswer((_) async {});
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
-    _SignatureTestAuthService buildService({String? walletAddressOverride}) {
-      when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
+    _SignatureTestAuthService buildService({
+      String? walletAddressOverride,
+      NetworkMode networkMode = NetworkMode.mainnet,
+    }) {
+      when(() => appStore.apiConfig).thenReturn(ApiConfig(networkMode: networkMode));
       return _SignatureTestAuthService(
         appStore,
         walletService,
@@ -667,7 +683,7 @@ void main() {
       when(() => sessionCache.signature).thenReturn(stubSignature);
       when(() => sessionCache.signatureAddress).thenReturn(accountAddressEip55);
       final service = buildService();
-      when(() => sessionCache.signedMessage).thenReturn(
+      when(() => sessionCache.signatureMessage).thenReturn(
         service.buildSignMessage(accountAddressEip55),
       );
 
@@ -684,10 +700,9 @@ void main() {
         httpCalled = true;
         return http.Response('unexpected', 500);
       });
-      when(() => appStore.httpClient).thenReturn(client);
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
 
-      final service = buildService();
-      await service.ensureSignatureFor(account);
+      await buildService().ensureSignatureFor(account);
 
       // No /v1/auth/signMessage round-trip — the message is derived locally
       // from the account address (EIP-55 checksummed), the BitBox-pairing
@@ -698,7 +713,7 @@ void main() {
         () => sessionCache.saveSignature(
           accountAddressEip55,
           stubSignature,
-          service.buildSignMessage(accountAddressEip55),
+          '${DFXAuthService.signMessageBody}$accountAddressEip55',
         ),
       ).called(1);
     });
@@ -709,20 +724,57 @@ void main() {
         EthereumAddress.fromHex('0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb').hexEip55,
       );
       when(() => appStore.httpClient).thenReturn(
-        MockClient(
-          (_) async => http.Response(jsonEncode({'message': 'm'}), 200),
+        RealUnitApiClient(
+          MockClient(
+            (_) async => http.Response(jsonEncode({'message': 'm'}), 200),
+          ),
         ),
       );
 
-      final service = buildService();
-      await service.ensureSignatureFor(account);
+      await buildService().ensureSignatureFor(account);
 
       expect(account.signCallCount, 1);
       verify(
         () => sessionCache.saveSignature(
           accountAddressEip55,
           stubSignature,
-          service.buildSignMessage(accountAddressEip55),
+          '${DFXAuthService.signMessageBody}$accountAddressEip55',
+        ),
+      ).called(1);
+    });
+
+    test('reuses a legacy cached signature on mainnet when signatureMessage is null', () async {
+      when(() => sessionCache.signature).thenReturn(stubSignature);
+      when(() => sessionCache.signatureAddress).thenReturn(accountAddressEip55);
+      when(() => sessionCache.signatureMessage).thenReturn(null);
+
+      await buildService().ensureSignatureFor(account);
+
+      expect(account.signCallCount, 0);
+      verifyNever(() => sessionCache.saveSignature(any(), any(), any()));
+    });
+
+    test('does not reuse a legacy cached signature on testnet when signatureMessage is null', () async {
+      when(() => sessionCache.signature).thenReturn(stubSignature);
+      when(() => sessionCache.signatureAddress).thenReturn(accountAddressEip55);
+      when(() => sessionCache.signatureMessage).thenReturn(null);
+      var httpCalled = false;
+      final client = MockClient((_) async {
+        httpCalled = true;
+        return http.Response('unexpected', 500);
+      });
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
+
+      await buildService(networkMode: NetworkMode.testnet).ensureSignatureFor(account);
+
+      expect(httpCalled, isFalse);
+      expect(account.signCallCount, 1);
+      verify(
+        () => sessionCache.saveSignature(
+          accountAddressEip55,
+          stubSignature,
+          '${DFXAuthService.devSignMessageMarker}'
+          '${DFXAuthService.signMessageBody}$accountAddressEip55',
         ),
       ).called(1);
     });
@@ -731,8 +783,10 @@ void main() {
       test('throws SigningCancelledException when the device returns "$empty"', () async {
         account = _StubWalletAccount(empty, address: accountAddress);
         when(() => appStore.httpClient).thenReturn(
-          MockClient(
-            (_) async => http.Response(jsonEncode({'message': 'm'}), 200),
+          RealUnitApiClient(
+            MockClient(
+              (_) async => http.Response(jsonEncode({'message': 'm'}), 200),
+            ),
           ),
         );
 
@@ -809,12 +863,14 @@ void main() {
 
       when(() => appStore.sessionCache).thenReturn(sessionCache);
       when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _SignatureTestAuthService buildService(http.Client client) {
-      when(() => appStore.httpClient).thenReturn(client);
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
       return _SignatureTestAuthService(appStore, walletService, account, walletAddress);
     }
 
@@ -857,6 +913,25 @@ void main() {
         '[dev]_By_signing_this_message,_you_confirm_that_you_are_the_sole_owner_'
         'of_the_provided_Blockchain_address._Your_ID:_$walletAddress',
       );
+    });
+
+    test('getSignMessage prepends [dev]_ on testnet, no HTTP', () async {
+      when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.testnet));
+      var httpCalled = false;
+      final client = MockClient((_) async {
+        httpCalled = true;
+        return http.Response('unexpected', 500);
+      });
+
+      final message = buildService(client).getSignMessage();
+
+      expect(
+        message,
+        '[dev]_'
+        'By_signing_this_message,_you_confirm_that_you_are_the_sole_owner_'
+        'of_the_provided_Blockchain_address._Your_ID:_$walletAddress',
+      );
+      expect(httpCalled, isFalse, reason: 'no /v1/auth/signMessage round-trip');
     });
 
     test(
@@ -967,13 +1042,14 @@ void main() {
         when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {
           unlockCalls++;
           if (unlockCalls == 1) service.currentAccount = accountB;
+          return WalletUnlockHold.forTest();
         });
         Map<String, dynamic>? sentBody;
         final client = MockClient((request) async {
           sentBody = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(jsonEncode({'accessToken': 'jwt-b'}), 201);
         });
-        when(() => appStore.httpClient).thenReturn(client);
+        when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
         service = _MutableIdentityAuthService(
           appStore,
           walletService,
@@ -989,7 +1065,7 @@ void main() {
           accountB.primaryAddress.address.hexEip55,
         );
         expect(unlockCalls, 2);
-        verify(() => walletService.lockCurrentWallet()).called(2);
+        verify(() => walletService.lockCurrentWallet(any())).called(2);
       },
     );
 
@@ -1049,13 +1125,14 @@ void main() {
         when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {
           unlockCalls++;
           if (unlockCalls == 1) service.currentAccount = accountB;
+          return WalletUnlockHold.forTest();
         });
         Map<String, dynamic>? sentBody;
         final client = MockClient((request) async {
           sentBody = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(jsonEncode({'accessToken': 'jwt-b'}), 201);
         });
-        when(() => appStore.httpClient).thenReturn(client);
+        when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
         service = _MutableIdentityAuthService(
           appStore,
           walletService,
@@ -1071,7 +1148,7 @@ void main() {
           sentBody!['address'],
           accountB.primaryAddress.address.hexEip55,
         );
-        verify(() => walletService.lockCurrentWallet()).called(2);
+        verify(() => walletService.lockCurrentWallet(any())).called(2);
       },
     );
 
@@ -1093,13 +1170,14 @@ void main() {
           service.currentAccount = identical(service.currentAccount, accountA)
               ? accountB
               : accountA;
+          return WalletUnlockHold.forTest();
         });
         var authCalls = 0;
         final client = MockClient((_) async {
           authCalls++;
           return http.Response(jsonEncode({'accessToken': 'unexpected'}), 201);
         });
-        when(() => appStore.httpClient).thenReturn(client);
+        when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
         service = _MutableIdentityAuthService(
           appStore,
           walletService,
@@ -1121,7 +1199,7 @@ void main() {
         expect(authCalls, 0);
         expect(accountA.signCallCount, 0);
         expect(accountB.signCallCount, 0);
-        verify(() => walletService.lockCurrentWallet()).called(3);
+        verify(() => walletService.lockCurrentWallet(any())).called(3);
       },
     );
 
@@ -1147,7 +1225,7 @@ void main() {
         requestArrivals[index].complete();
         return pendingResponses[index].future;
       });
-      when(() => appStore.httpClient).thenReturn(client);
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
       final service = _MutableIdentityAuthService(
         appStore,
         walletService,
@@ -1211,7 +1289,7 @@ void main() {
             : accountA;
         return http.Response(jsonEncode({'accessToken': 'jwt-$authCalls'}), 201);
       });
-      when(() => appStore.httpClient).thenReturn(client);
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
       service = _MutableIdentityAuthService(
         appStore,
         walletService,
@@ -1281,7 +1359,9 @@ void main() {
       when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
       when(() => appStore.sessionCache).thenReturn(SessionCache(_MockCacheRepository()));
       when(() => appStore.httpClient).thenReturn(
-        MockClient((_) async => http.Response('', 200)),
+        RealUnitApiClient(
+          MockClient((_) async => http.Response('', 200)),
+        ),
       );
 
       final service = _BaseGetterAuthService(appStore, _MockWalletService());
@@ -1322,14 +1402,16 @@ void main() {
       when(() => sessionCache.loadSignature()).thenAnswer((_) async {});
       when(() => sessionCache.signature).thenReturn(null);
       when(() => sessionCache.signatureAddress).thenReturn(null);
-      when(() => sessionCache.signedMessage).thenReturn(null);
+      when(() => sessionCache.signatureMessage).thenReturn(null);
       when(() => sessionCache.saveSignature(any(), any(), any())).thenAnswer((_) async {});
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _SignatureTestAuthService buildService(http.Client client) {
-      when(() => appStore.httpClient).thenReturn(client);
+      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
       return _SignatureTestAuthService(
         appStore,
         walletService,
@@ -1398,7 +1480,7 @@ void main() {
       });
 
       final service = buildService(client);
-      when(() => sessionCache.signedMessage).thenReturn(
+      when(() => sessionCache.signatureMessage).thenReturn(
         service.buildSignMessage(accountAddressEip55),
       );
       final token = await service.authenticateLinkedAccount(
@@ -1423,7 +1505,7 @@ void main() {
       });
       when(() => sessionCache.signature).thenReturn(stubSignature);
       when(() => sessionCache.signatureAddress).thenReturn(accountAddressEip55);
-      when(() => sessionCache.signedMessage).thenReturn('wrong-environment-message');
+      when(() => sessionCache.signatureMessage).thenReturn('wrong-environment-message');
       final client = MockClient(
         (_) async => http.Response(jsonEncode({'accessToken': 'jwt-linked'}), 201),
       );
@@ -1505,10 +1587,13 @@ void main() {
         when(() => appStore.sessionCache).thenReturn(sessionCache);
         when(() => sessionCache.signature).thenReturn(null);
         when(() => sessionCache.signatureAddress).thenReturn(null);
-        when(() => sessionCache.signedMessage).thenReturn(null);
+        when(() => sessionCache.signatureMessage).thenReturn(null);
+        when(() => sessionCache.loadSignature()).thenAnswer((_) async {});
         when(() => sessionCache.saveSignature(any(), any(), any())).thenAnswer((_) async {});
-        when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-        when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+        when(
+          () => walletService.ensureCurrentWalletUnlocked(),
+        ).thenAnswer((_) async => WalletUnlockHold.forTest());
+        when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
 
         // The service address must match the hanging account's real derived
         // address, otherwise the identity guard fires before the hang.
@@ -1534,8 +1619,108 @@ void main() {
         expect(caught, isA<TimeoutException>());
         // ensureCurrentWalletUnlocked is called once; lockCurrentWallet runs
         // in the `finally` even when the sign hangs out.
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // The auth message is derived locally from the address and never fetched.
+  // -------------------------------------------------------------------------
+
+  group('$DFXAuthService signs only the locally built auth message', () {
+    late _MockAppStore appStore;
+    late _MockWalletService walletService;
+    late _StubWalletAccount account;
+    late List<http.Request> requests;
+
+    const address = '0xdddddddddddddddddddddddddddddddddddddddd';
+    final addressEip55 = EthereumAddress.fromHex(address).hexEip55;
+    const signature = '0xfeedface';
+    const mainnetMessagePrefix =
+        'By_signing_this_message,_you_confirm_that_you_are_the_sole_owner_'
+        'of_the_provided_Blockchain_address._Your_ID:_';
+
+    setUp(() {
+      appStore = _MockAppStore();
+      walletService = _MockWalletService();
+      account = _StubWalletAccount(signature, address: address);
+      requests = [];
+      final cacheRepo = _MockCacheRepository();
+      when(() => cacheRepo.read(any())).thenAnswer((_) async => null);
+      when(() => cacheRepo.write(any(), any())).thenAnswer((_) async => 1);
+      when(() => cacheRepo.delete(any())).thenAnswer((_) async {});
+
+      when(() => appStore.sessionCache).thenReturn(SessionCache(cacheRepo));
+      when(() => appStore.httpClient).thenReturn(
+        RealUnitApiClient(
+          MockClient((request) async {
+            requests.add(request);
+            return http.Response(jsonEncode({'accessToken': 'jwt'}), 201);
+          }),
+        ),
+      );
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
+    });
+
+    _SignatureTestAuthService buildService(NetworkMode networkMode) {
+      when(() => appStore.apiConfig).thenReturn(ApiConfig(networkMode: networkMode));
+      return _SignatureTestAuthService(appStore, walletService, account, address);
+    }
+
+    void expectNoSignMessageRequest() {
+      expect(
+        requests.where((r) => r.url.path.endsWith('/v1/auth/signMessage')),
+        isEmpty,
+        reason: 'the sign message must not be requested from the API',
+      );
+    }
+
+    test('ensureSignatureFor on mainnet signs exactly buildSignMessage(address)', () async {
+      final service = buildService(NetworkMode.mainnet);
+
+      await service.ensureSignatureFor(account);
+
+      expect(account.signedMessages, ['$mainnetMessagePrefix$addressEip55']);
+      expect(account.signedMessages.single, service.buildSignMessage(addressEip55));
+      expectNoSignMessageRequest();
+      expect(requests, isEmpty);
+    });
+
+    test('ensureSignatureFor on testnet signs the [dev]_ prefixed message', () async {
+      final service = buildService(NetworkMode.testnet);
+
+      await service.ensureSignatureFor(account);
+
+      expect(account.signedMessages, ['[dev]_$mainnetMessagePrefix$addressEip55']);
+      expect(account.signedMessages.single, service.buildSignMessage(addressEip55));
+      expectNoSignMessageRequest();
+      expect(requests, isEmpty);
+    });
+
+    test('getAuthResponse on mainnet signs exactly buildSignMessage(address)', () async {
+      final service = buildService(NetworkMode.mainnet);
+
+      await service.getAuthResponse();
+
+      expect(account.signedMessages, ['$mainnetMessagePrefix$address']);
+      expect(account.signedMessages.single, service.buildSignMessage(address));
+      expectNoSignMessageRequest();
+      expect(requests.map((r) => '${r.method} ${r.url.path}'), ['POST /v1/auth']);
+    });
+
+    test('getAuthResponse on testnet signs the [dev]_ prefixed message', () async {
+      final service = buildService(NetworkMode.testnet);
+
+      await service.getAuthResponse();
+
+      expect(account.signedMessages, ['[dev]_$mainnetMessagePrefix$address']);
+      expect(account.signedMessages.single, service.buildSignMessage(address));
+      expectNoSignMessageRequest();
+      expect(requests.map((r) => '${r.method} ${r.url.path}'), ['POST /v1/auth']);
     });
   });
 }

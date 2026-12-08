@@ -42,10 +42,27 @@ class SecureStorage {
   static const _biometricEnabledKey = 'biometric.enabled';
   static const _pinFailedAttemptsKey = 'pin.failedAttempts';
   static const _pinLockedUntilKey = 'pin.lockedUntil';
+  static const _walletWipePendingKey = 'wallet.wipePending';
 
   final FlutterSecureStorage _secureStorage;
 
-  const SecureStorage() : _secureStorage = const FlutterSecureStorage();
+  /// WalletKit keeps its sessions in the same default store and opens it on
+  /// Android with `AndroidOptions(resetOnError: false)` (reown_core 1.5.2).
+  /// Both readers use exactly these options. The plugin moves the entries of
+  /// the earlier encrypted store (`encryptedSharedPreferences`, plugin v9)
+  /// into its current cipher on first access, and `resetOnError: false` keeps
+  /// a read error from wiping the PIN, the mnemonic key and the database key.
+  /// The store name, namespace and key prefix stay at their defaults on
+  /// purpose: the Android plugin keeps them for the whole process, so two
+  /// differently named stores cannot be used side by side.
+  static const _androidOptions = AndroidOptions(resetOnError: false);
+
+  const SecureStorage()
+    : _secureStorage = const FlutterSecureStorage(aOptions: _androidOptions);
+
+  /// The plugin instance, so a test can pin the options production uses.
+  @visibleForTesting
+  FlutterSecureStorage get pluginForTesting => _secureStorage;
 
   /// Test-only constructor that injects a [FlutterSecureStorage] (typically a
   /// mock or the platform-interface-backed `TestFlutterSecureStoragePlatform`).
@@ -65,6 +82,29 @@ class SecureStorage {
 
   Future<void> setEncryptionKey(String key) =>
       _secureStorage.write(key: _databaseEncryptionKey, value: key);
+
+  /// Whether protected data is currently available on Apple platforms; `null` on
+  /// platforms without the concept.
+  // @no-integration-test: the difference between an absent entry and a failed
+  // keychain query can only be observed on a real device; the unit tests mock
+  // the plugin.
+  Future<bool?> isProtectedDataAvailable() => _secureStorage.isCupertinoProtectedDataAvailable();
+
+  /// Whether the database encryption key is verifiably absent from secure storage.
+  ///
+  /// A `null` read is not enough: on Apple platforms the plugin can return
+  /// `null` both when the item is missing and when a keychain query failed
+  /// (for example while the device is locked). This method therefore also
+  /// consults protected-data availability and `containsKey`; an exception from
+  /// `containsKey` propagates so the caller can treat it as unreadable.
+  // @no-integration-test: the difference between an absent entry and a failed
+  // keychain query can only be observed on a real device; the unit tests mock
+  // the plugin.
+  Future<bool> isEncryptionKeyAbsent() async {
+    if (await getEncryptionKey() != null) return false;
+    if (await isProtectedDataAvailable() == false) return false;
+    return !await _secureStorage.containsKey(key: _databaseEncryptionKey);
+  }
 
   // Pin
 
@@ -228,6 +268,25 @@ class SecureStorage {
       _secureStorage.write(key: _biometricEnabledKey, value: enabled.toString());
 
   Future<void> deleteBiometricEnabled() => _secureStorage.delete(key: _biometricEnabledKey);
+
+  // Wallet wipe
+
+  /// Records that a wipe of the wallet and its PIN has started. Written before
+  /// anything is deleted and removed by [clearWalletWipePending] only once
+  /// both are gone, so a wipe cut short can be finished on the next start.
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<void> setWalletWipePending() =>
+      _secureStorage.write(key: _walletWipePendingKey, value: 'true');
+
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<bool> isWalletWipePending() async =>
+      await _secureStorage.read(key: _walletWipePendingKey) != null;
+
+  // @no-integration-test: forwards to FlutterSecureStorage (Android Keystore /
+  // iOS Keychain) over a platform channel; the unit test mocks the plugin.
+  Future<void> clearWalletWipePending() => _secureStorage.delete(key: _walletWipePendingKey);
 
   // Mnemonic
 

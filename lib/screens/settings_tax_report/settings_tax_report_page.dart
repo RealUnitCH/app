@@ -1,8 +1,8 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_file/open_file.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/io/pdf_document.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pdf_service.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/settings_tax_report/cubit/settings_tax_report_cubit.dart';
@@ -44,7 +44,7 @@ class SettingsTaxReportView extends StatelessWidget {
           );
         }
         if (state is SettingsTaxReportSuccess) {
-          await OpenFile.open(state.taxReportPath);
+          await openPdfDocument(state.taxReportPath);
         }
       },
       child: Scaffold(

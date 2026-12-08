@@ -37,6 +37,12 @@ class ResponsiveSurface {
 /// Living catalog — extend when adding sticky-CTA sheets/pages.
 const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
   ResponsiveSurface(
+    id: 'pay_flow_sheet',
+    description: 'Payment flow explanation sheet opened from the scanner (close-only)',
+    matrixTestPath: 'test/screens/pay/pay_flow_sheet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/pay/widgets/pay_flow_sheet.dart',
+  ),
+  ResponsiveSurface(
     id: 'bitbox_connect_sheet',
     description: 'BitBox pairing bottom sheet (all button-bearing states)',
     matrixTestPath:
@@ -56,6 +62,13 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/create_wallet/create_wallet_view.dart',
   ),
   ResponsiveSurface(
+    id: 'walletconnect_session_page',
+    description: 'WalletConnect session confirm (proposal / sign)',
+    matrixTestPath:
+        'test/screens/walletconnect/walletconnect_session_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/walletconnect/walletconnect_session_page.dart',
+  ),
+  ResponsiveSurface(
     id: 'verify_pin_page',
     description: 'Verify PIN page',
     matrixTestPath: 'test/screens/pin/verify_pin_responsive_matrix_test.dart',
@@ -64,36 +77,31 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
   ResponsiveSurface(
     id: 'kyc_completed_page',
     description: 'KYC completed status page',
-    matrixTestPath:
-        'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
     productionPath: 'lib/screens/kyc/subpages/kyc_completed_page.dart',
   ),
   ResponsiveSurface(
     id: 'kyc_manual_review_page',
     description: 'KYC manual review status page',
-    matrixTestPath:
-        'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
     productionPath: 'lib/screens/kyc/subpages/kyc_manual_review_page.dart',
   ),
   ResponsiveSurface(
     id: 'kyc_pending_page',
     description: 'KYC pending status page',
-    matrixTestPath:
-        'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
     productionPath: 'lib/screens/kyc/subpages/kyc_pending_page.dart',
   ),
   ResponsiveSurface(
     id: 'kyc_unsupported_step_page',
     description: 'KYC unsupported-step handoff page',
-    matrixTestPath:
-        'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
     productionPath: 'lib/screens/kyc/subpages/kyc_unsupported_step_page.dart',
   ),
   ResponsiveSurface(
     id: 'kyc_personal_data_missing_user_data_page',
     description: 'KYC personal-data missing-payload refresh page',
-    matrixTestPath:
-        'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/kyc/subpages/kyc_status_pages_responsive_matrix_test.dart',
     productionPath: 'lib/screens/kyc/steps/personal_data/kyc_personal_data_page.dart',
   ),
   ResponsiveSurface(
@@ -115,6 +123,14 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/kyc/steps/link_wallet/kyc_link_wallet_page.dart',
   ),
   ResponsiveSurface(
+    id: 'kyc_update_share_register_name_page',
+    description: 'KYC update share register name page',
+    matrixTestPath:
+        'test/screens/kyc/steps/update_share_register_name/kyc_update_share_register_name_responsive_matrix_test.dart',
+    productionPath:
+        'lib/screens/kyc/steps/update_share_register_name/kyc_update_share_register_name_page.dart',
+  ),
+  ResponsiveSurface(
     id: 'kyc_financial_data_questions_page',
     description: 'KYC financial data questions page',
     matrixTestPath:
@@ -125,15 +141,13 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
   ResponsiveSurface(
     id: 'onboarding_completed_page',
     description: 'Onboarding completed page',
-    matrixTestPath:
-        'test/screens/onboarding/onboarding_completed_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/onboarding/onboarding_completed_responsive_matrix_test.dart',
     productionPath: 'lib/screens/onboarding/onboarding_completed_page.dart',
   ),
   ResponsiveSurface(
     id: 'support_create_ticket_page',
     description: 'Support create ticket page',
-    matrixTestPath:
-        'test/screens/support/support_create_ticket_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/support/support_create_ticket_responsive_matrix_test.dart',
     productionPath: 'lib/screens/support/subpages/support_create_ticket_page.dart',
   ),
   ResponsiveSurface(
@@ -145,12 +159,26 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
         'lib/screens/settings_user_data/subpages/edit_address/settings_edit_address_page.dart',
   ),
   ResponsiveSurface(
+    id: 'settings_wallet_address_page',
+    description: 'Wallet address QR page (sticky Send CTA)',
+    matrixTestPath:
+        'test/screens/settings_wallet_address/settings_wallet_address_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/settings_wallet_address/settings_wallet_address_page.dart',
+  ),
+  ResponsiveSurface(
     id: 'settings_edit_name_page',
     description: 'Settings edit name form',
     matrixTestPath:
         'test/screens/settings_user_data/settings_user_data_responsive_matrix_test.dart',
     productionPath:
         'lib/screens/settings_user_data/subpages/edit_name/settings_edit_name_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'settings_user_data_page',
+    description: 'Settings account data page (share-register name signing CTA)',
+    matrixTestPath:
+        'test/screens/settings_user_data/settings_user_data_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/settings_user_data/settings_user_data_page.dart',
   ),
   ResponsiveSurface(
     id: 'settings_edit_phone_number_page',
@@ -201,6 +229,18 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/pay/pay_quote_page.dart',
   ),
   ResponsiveSurface(
+    id: 'pay_info_page',
+    description: 'Pay info disclosure (Continue CTA)',
+    matrixTestPath: 'test/screens/pay/pay_info_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/pay/pay_info_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'receive_page',
+    description: 'Receive QR page (sticky Send CTA)',
+    matrixTestPath: 'test/screens/receive/receive_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/receive/receive_page.dart',
+  ),
+  ResponsiveSurface(
     id: 'sell_page',
     description: 'Sell page (primary CTA)',
     matrixTestPath: 'test/screens/sell/sell_responsive_matrix_test.dart',
@@ -213,6 +253,12 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/send/send_amount_page.dart',
   ),
   ResponsiveSurface(
+    id: 'send_info_page',
+    description: 'Send info disclosure (Continue CTA)',
+    matrixTestPath: 'test/screens/send/send_info_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/send/send_info_page.dart',
+  ),
+  ResponsiveSurface(
     id: 'send_confirm_page',
     description: 'Send confirmation page (confirm CTA)',
     matrixTestPath: 'test/screens/send/send_confirm_responsive_matrix_test.dart',
@@ -221,8 +267,7 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
   ResponsiveSurface(
     id: 'send_process_result_sheet',
     description: 'Send process terminal result sheet (shrinkWrap mode)',
-    matrixTestPath:
-        'test/screens/send/send_process_result_sheet_responsive_matrix_test.dart',
+    matrixTestPath: 'test/screens/send/send_process_result_sheet_responsive_matrix_test.dart',
     productionPath: 'lib/screens/send/send_process_page.dart',
   ),
   ResponsiveSurface(
@@ -245,9 +290,11 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
   ),
   ResponsiveSurface(
     id: 'kyc_signature_unsupported_page',
-    description: 'KYC signature-unsupported status page (no CTA — gates overflow + message reachability only)',
+    description:
+        'KYC signature-unsupported status page (no CTA — gates overflow + message reachability only)',
     matrixTestPath: 'test/screens/kyc/kyc_static_pages_responsive_matrix_test.dart',
-    productionPath: 'lib/screens/kyc/steps/signature_unsupported/kyc_signature_unsupported_page.dart',
+    productionPath:
+        'lib/screens/kyc/steps/signature_unsupported/kyc_signature_unsupported_page.dart',
   ),
   ResponsiveSurface(
     id: 'sell_confirm_sheet',
@@ -262,6 +309,12 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/sell/widgets/sell_executed_sheet.dart',
   ),
   ResponsiveSurface(
+    id: 'pay_result_sheet',
+    description: 'Pay success and failure bottom sheet (shrinkWrap mode)',
+    matrixTestPath: 'test/screens/pay/pay_result_sheet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/pay/widgets/pay_result_sheet.dart',
+  ),
+  ResponsiveSurface(
     id: 'forgot_pin_bottom_sheet',
     description: 'Forgot-PIN bottom sheet (shrinkWrap mode)',
     matrixTestPath: 'test/screens/pin/pin_sheets_responsive_matrix_test.dart',
@@ -272,6 +325,60 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     description: 'Enable-biometric bottom sheet (shrinkWrap mode)',
     matrixTestPath: 'test/screens/pin/pin_sheets_responsive_matrix_test.dart',
     productionPath: 'lib/screens/pin/widgets/enable_biometric_bottom_sheet.dart',
+  ),
+  ResponsiveSurface(
+    id: 'referral_terms_page',
+    description: 'Referral terms acceptance page (sticky create CTA)',
+    matrixTestPath: 'test/screens/referral/referral_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/referral/referral_terms_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'referral_create_page',
+    description: 'Referral invite create page (sticky create CTA)',
+    matrixTestPath: 'test/screens/referral/referral_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/referral/referral_create_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'referral_overview_page',
+    description: 'Referral overview page (sticky create CTA)',
+    matrixTestPath: 'test/screens/referral/referral_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/referral/referral_overview_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'kyc_registration_referral_step',
+    description: 'KYC registration invite/promo code step (sticky next/skip CTAs)',
+    matrixTestPath: 'test/screens/referral/referral_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/kyc/steps/registration/steps/kyc_registration_referral_step.dart',
+  ),
+  ResponsiveSurface(
+    id: 'update_required_page',
+    description: 'hard-update gate (sticky Update / GitHub / Backup / Receive CTAs)',
+    matrixTestPath: 'test/screens/update_required/update_required_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/update_required/update_required_page.dart',
+  ),
+  // Migration covers 45 surfaces total (bitbox_connect_sheet + 44 above). No
+  // further known candidates remain from the prior sweep. welcome_page was
+  // reviewed and found safe (scrolls end-to-end, no separate sticky CTA) — not
+  // a migration candidate. Not exhaustive — review responsibility for every
+  // new sticky-CTA surface.
+  ResponsiveSurface(
+    id: 'startup_failure_page',
+    description: 'Startup failure page (Retry / Reset wallet / Contact support)',
+    matrixTestPath: 'test/screens/startup_failure/startup_failure_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/startup_failure/startup_failure_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'startup_failure_reset_sheet',
+    description: 'Startup failure reset-wallet confirmation sheet (shrinkWrap mode)',
+    matrixTestPath: 'test/screens/startup_failure/startup_failure_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/startup_failure/widgets/startup_failure_reset_sheet.dart',
+  ),
+  ResponsiveSurface(
+    id: 'transaction_detail_return_to_dashboard',
+    description: 'transaction detail after pay or transfer, with the button back to the dashboard',
+    matrixTestPath:
+        'test/screens/transaction_history/transaction_detail_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/transaction_history/transaction_detail_page.dart',
   ),
   ResponsiveSurface(
     id: 'migrate_bitbox_intro_view',
@@ -336,7 +443,4 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
         'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
     productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_transfer_view.dart',
   ),
-  // welcome_page remains intentionally excluded because it scrolls end-to-end
-  // and has no separate sticky CTA. Not exhaustive — review responsibility
-  // remains for every new sticky-CTA surface.
 ];

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
@@ -9,6 +11,10 @@ part 'settings_seed_state.dart';
 class SettingsSeedCubit extends Cubit<SettingsSeedState> {
   final AppStore _appStore;
   final WalletService _walletService;
+
+  /// The unlock taken in [_loadSeed]; null when it failed. [close] releases it,
+  /// also when the page closes before the unlock finished.
+  late final Future<WalletUnlockHold?> _hold;
 
   // Seed the state synchronously when the wallet is already a full
   // SoftwareWallet so the first render of MnemonicReadOnlyField sees the
@@ -28,7 +34,10 @@ class SettingsSeedCubit extends Cubit<SettingsSeedState> {
   Future<void> _loadSeed() async {
     // Revealing the recovery phrase needs the actual mnemonic in memory —
     // promote a view-wallet to its unlocked form before reading the seed.
-    await _walletService.ensureCurrentWalletUnlocked();
+    final unlock = _walletService.ensureCurrentWalletUnlocked();
+    // A failed unlock holds nothing, so close() must not release anything.
+    _hold = unlock.then<WalletUnlockHold?>((hold) => hold, onError: (Object _) => null);
+    await unlock;
     // The user can navigate away during DB decryption — emit() after close()
     // throws StateError as an unhandled async error, so bail before the cast.
     if (isClosed) return;
@@ -45,7 +54,13 @@ class SettingsSeedCubit extends Cubit<SettingsSeedState> {
     // The mnemonic is on screen only while this cubit is alive — once the user
     // navigates away, drop it back to the locked view so the key isn't
     // resident for the rest of the foreground session.
-    await _walletService.lockCurrentWallet();
+    // An unlock still in flight is released once it lands, without holding up
+    // the close.
+    unawaited(
+      _hold.then((hold) async {
+        if (hold != null) await _walletService.lockCurrentWallet(hold);
+      }),
+    );
     return super.close();
   }
 }

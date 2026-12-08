@@ -9,6 +9,7 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_date_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_rejected_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/kyc/kyc_personal_data.dart';
@@ -25,6 +26,7 @@ import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_step/kyc_registration_step_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_submit/kyc_registration_submit_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/kyc_registration_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helper/helper.dart';
 
@@ -153,6 +155,7 @@ void main() {
   // (which resolves a Bitbox/Wallet service on build). The country service is the
   // fixture-backed real service so the citizenship/residence dropdowns populate.
   setUpAll(() {
+    SharedPreferences.setMockInitialValues({});
     final getIt = GetIt.instance;
     getIt.registerSingleton<RealUnitRegistrationService>(
       _MockRealUnitRegistrationService(),
@@ -227,13 +230,17 @@ void main() {
       'prefilled form — initialUserData seeds the personal step',
       fileName: 'kyc_registration_page_prefilled',
       constraints: phoneConstraints,
-      // Real `KycRegistrationPage`: the scalar fields seed synchronously in
-      // initState and the two country symbols resolve through the
+      // Keep the pager on personal so this golden still captures the seeded
+      // name/address fields. The live page now starts on the optional
+      // referral step (Entwurf 4). Country symbols resolve through the
       // fixture-backed DfxCountryService; the default `precacheImages`
       // pump-and-settle lets both country lookups complete before capture.
-      builder: () => wrapForGolden(
-        const KycRegistrationPage(initialUserData: _fixtureUserData),
-      ),
+      builder: () {
+        when(() => registrationStepCubit.state).thenReturn(personalState);
+        return buildView(
+          const KycRegistrationView(initialUserData: _fixtureUserData),
+        );
+      },
     );
 
     goldenTest(
@@ -265,6 +272,31 @@ void main() {
             const KycRegistrationSubmitFailure(
               'registration rejected',
               cause: SigningCancelledException(),
+            ),
+          ]),
+          initialState: KycRegistrationSubmitInitial(),
+        );
+        return buildView(const KycRegistrationView());
+      },
+    );
+
+    goldenTest(
+      'submit failure SnackBar — registration date unavailable (red)',
+      fileName: 'kyc_registration_page_registration_date_unavailable_snackbar',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump(); // deliver the whenListen emission to the listener
+        await tester.pumpAndSettle(); // run the SnackBar entrance to completion
+      },
+      builder: () {
+        whenListen(
+          registrationSubmitCubit,
+          Stream.fromIterable([
+            const KycRegistrationSubmitFailure(
+              'Missing registration date in API response',
+              cause: RegistrationDateUnavailableException(
+                message: 'Missing registration date in API response',
+              ),
             ),
           ]),
           initialState: KycRegistrationSubmitInitial(),

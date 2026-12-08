@@ -8,6 +8,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pdf_service.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
@@ -26,6 +27,8 @@ const _address = '0x000000000000000000000000000000000000beef';
 const _authMnemonic = 'test test test test test test test test test test test junk';
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWalletService walletService;
   late SessionCache sessionCache;
@@ -45,12 +48,14 @@ void main() {
       'jwt-pdf',
       authWallet.currentAccount.primaryAddress.address.hexEip55,
     );
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitPdfService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return RealUnitPdfService(appStore, walletService);
   }
 
@@ -207,6 +212,73 @@ void main() {
 
         expect(
           () => build(client).getTransactionReceipt('0xmissing', language: Language.en),
+          throwsA(isA<ApiException>()),
+        );
+      });
+    });
+
+    group('getExchangeReceipt', () {
+      test('POSTs the txHash to the exchange-receipt endpoint', () async {
+        Map<String, dynamic>? body;
+        String? path;
+        final client = MockClient((request) async {
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          path = request.url.path;
+          return http.Response(jsonEncode({'pdfData': 'EXCHANGE'}), 200);
+        });
+
+        final pdf = await build(client).getExchangeReceipt('0xabc');
+
+        expect(pdf.pdfData, 'EXCHANGE');
+        expect(path, '/v1/realunit/transactions/receipt/exchange');
+        expect(body!['txHash'], '0xabc');
+        expect(body!.containsKey('currency'), isFalse);
+        expect(body!.containsKey('language'), isFalse);
+      });
+
+      test('throws ApiException on non-2xx', () async {
+        final client = MockClient((_) async => http.Response(
+              jsonEncode({'statusCode': 404, 'message': 'no tx'}),
+              404,
+            ));
+
+        expect(
+          () => build(client).getExchangeReceipt('0xmissing'),
+          throwsA(isA<ApiException>()),
+        );
+      });
+    });
+
+    group('getPaymentReceipt', () {
+      test('POSTs the txHash and the language to the payment-receipt endpoint', () async {
+        Map<String, dynamic>? body;
+        String? path;
+        final client = MockClient((request) async {
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          path = request.url.path;
+          return http.Response(jsonEncode({'pdfData': 'PAYMENT'}), 201);
+        });
+
+        final pdf = await build(client).getPaymentReceipt('0xabc', language: Language.de);
+
+        expect(pdf.pdfData, 'PAYMENT');
+        expect(path, '/v1/realunit/transactions/receipt/payment');
+        expect(body!['txHash'], '0xabc');
+        expect(body!['language'], 'DE');
+        expect(body!.containsKey('currency'), isFalse);
+      });
+
+      test('throws ApiException on non-2xx', () async {
+        final client = MockClient((_) async => http.Response(
+              jsonEncode({
+                'statusCode': 404,
+                'message': 'Payment receipt is only available for a payment',
+              }),
+              404,
+            ));
+
+        expect(
+          () => build(client).getPaymentReceipt('0xsale', language: Language.en),
           throwsA(isA<ApiException>()),
         );
       });

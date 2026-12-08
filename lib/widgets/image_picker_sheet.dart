@@ -1,30 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/widgets/image_source_sheet.dart';
 
 class ImagePickerSheet {
+// @no-integration-test: ImagePicker().pickImage drives the camera and gallery
+// MethodChannels and can only be exercised on a real device with live media
+// access.
   static Future<XFile?> show(BuildContext context) async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const .all(8.0),
-          child: Column(
-            mainAxisSize: .min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.camera_alt_rounded),
-                title: Text(S.of(context).choosePhoto),
-                onTap: () => Navigator.pop(context, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_rounded),
-                title: Text(S.of(context).choosePhotoLibrary),
-                onTap: () => Navigator.pop(context, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
+      builder: (context) => ImageSourceSheet(
+        onCamera: () => Navigator.pop(context, ImageSource.camera),
+        onLibrary: () => Navigator.pop(context, ImageSource.gallery),
       ),
     );
 

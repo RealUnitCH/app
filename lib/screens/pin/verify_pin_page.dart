@@ -13,6 +13,7 @@ import 'package:realunit_wallet/screens/pin/widgets/forgot_pin_bottom_sheet.dart
 import 'package:realunit_wallet/screens/pin/widgets/pin_indicator.dart';
 import 'package:realunit_wallet/screens/pin/widgets/verifying_indicator.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/number_pad.dart';
@@ -297,6 +298,9 @@ class _ForgotPinButton extends StatelessWidget {
           );
           if (isReset == true) {
             await Future.delayed(const Duration(milliseconds: 300));
+            if (context.mounted) {
+              await getIt<WalletWipeService>().wipe();
+            }
             if (context.mounted) {
               await context.read<PinAuthCubit>().reset();
               if (context.mounted) {
