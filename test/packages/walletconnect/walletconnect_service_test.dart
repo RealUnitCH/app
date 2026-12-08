@@ -212,6 +212,50 @@ void main() {
     expect(prompts, isEmpty);
   });
 
+  group('a replayed attestation of an allowlisted origin', () {
+    // reown_core 1.5.2 does not trust an attestation that belongs to another
+    // message, and reown_sign 1.3.8 then reports UNKNOWN with the origin the
+    // dApp claims for itself: the allowlisted website.
+    test('rejects the proposal, disconnects its pairing and shows no prompt', () async {
+      engine.emit(
+        const WalletConnectSessionProposal(
+          proposalId: 'replayed',
+          originUrl: 'https://shares.realunit.ch',
+          verifyStatus: WalletConnectVerifyStatus.unknown,
+          proposerName: 'RealUnit',
+          proposerUrl: 'https://shares.realunit.ch',
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // The engine's rejectSession also disconnects the proposal's pairing.
+      expect(engine.rejectedSessions, ['replayed']);
+      expect(engine.approvedSessions, isEmpty);
+      expect(prompts, isEmpty);
+      expect(errors.single.type, WalletConnectServiceErrorType.invalidVerification);
+    });
+
+    test('rejects a request of the session and disconnects it', () async {
+      engine.emit(
+        const WalletConnectSessionRequest(
+          requestId: 950,
+          topic: 'topic',
+          method: 'personal_sign',
+          params: ['login', address],
+          originUrl: 'https://app.dfx.swiss',
+          verifyStatus: WalletConnectVerifyStatus.unknown,
+          chainId: 1,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(engine.rejectedRequests, [950]);
+      expect(engine.disconnectedTopics, ['topic']);
+      expect(engine.approvedRequests, isEmpty);
+      expect(prompts, isEmpty);
+    });
+  });
+
   test('disconnects a policy-fail request even if reject throws', () async {
     engine.rejectRequestError = StateError('relay down');
     engine.emit(
