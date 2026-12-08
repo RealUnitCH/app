@@ -3,16 +3,19 @@ name: Release
 # Single store-release pipeline. Triggers on every plain `vX.Y.Z` tag and
 # routes based on the PATCH component:
 #
-#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. Manually pushed
-#                             MAJOR/MINOR tag marking an App-Store-update
+#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. MAJOR/MINOR
+#                             tag that auto-tag creates after a
+#                             pubspec bump on develop (no tag push by
+#                             hand), marking an App-Store-update
 #                             candidate. GitHub release is created with
 #                             prerelease: false.
 #   * PATCH >= 1 (vX.Y.Z)   → Internal Release. Tag produced by auto-tag on
 #                             develop. GitHub release is created with
 #                             prerelease: true.
 #
-# Both lanes ship to the same Test tracks (TestFlight + Play Internal).
-# Production promotion is still done manually in the store backends.
+# Both lanes ship to the same Test tracks (TestFlight + Play open testing,
+# track `beta`). Production promotion is a person's decision, done by hand
+# in the store backends.
 #
 # The `concurrency: store-release` mutex serialises store uploads so a fast
 # back-to-back push of `vX.Y.0` followed by `vX.Y.1` cannot race for the
@@ -28,8 +31,9 @@ name: Release
 # store credentials starts: the run must be for a tag (also when it is
 # dispatched), the tag on the remote must still point at the commit the run
 # was started for, and that commit must be reachable from `origin/main` or
-# `origin/develop` (auto-tag.yaml tags the head of `develop`; manual vX.Y.0
-# tags are set on `develop` or `main`). Anything else fails the guard, so the
+# `origin/develop` (auto-tag.yaml tags the head of `develop`, the `vX.Y.0` tag
+# of a pubspec bump included; release tags are not pushed by hand, see
+# CONTRIBUTING.md). Anything else fails the guard, so the
 # deploy jobs never start. The guard is part of the tagged commit, so it is
 # no boundary against people who may push tags: the tag ruleset and the
 # `store` environment rules are (see docs/ci-security.md).

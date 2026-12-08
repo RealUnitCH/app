@@ -89,7 +89,9 @@ These settings are required and are kept by the repository admins:
 
 - A tag ruleset for `refs/tags/v*` that restricts creation, update and
   deletion, with a bypass list limited to the auto-tag deploy key and the
-  named release maintainers.
+  named release maintainers. Release tags are not pushed by hand
+  (CONTRIBUTING.md, *Release Versioning*); the maintainers' bypass is for
+  repairs only.
 - The `store` environment admits only branch `main` and tags `v*`; the
   `tagging` environment only `develop`; `handbook-source` and `handbook` only
   `main`.
