@@ -77,6 +77,17 @@ void main() {
     expect(port.calls, 1);
   });
 
+  test('consumes the referrer also when storing its code fails', () async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await captureInstallReferrer(
+      prefs: prefs,
+      port: _FakePort('invite=AB12CD'),
+      stash: (code, {kind}) async => throw StateError('storage full'),
+    );
+    expect(prefs.getBool(installReferrerConsumedKey), isTrue);
+  });
+
   test('does not consume a null referrer (Play timeout) so the next launch retries', () async {
     final prefs = await SharedPreferences.getInstance();
     final port = _FakePort(null);

@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 import 'package:realunit_wallet/packages/io/install_referrer_port.dart';
 import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// SharedPreferences flag: the Play referrer has been read for this install.
 const String installReferrerConsumedKey = 'install_referrer_consumed';
@@ -16,9 +17,13 @@ const String installReferrerConsumedKey = 'install_referrer_consumed';
 /// the next cold start can retry. Any other failure of the read, and every
 /// referrer that was read, sets the flag: a referrer that cannot be read or
 /// stashed must not break each later app start again.
+///
+/// [stash] is replaced in tests to make storing the code fail.
 Future<void> captureInstallReferrer({
   required SharedPreferences prefs,
   required InstallReferrerPort port,
+  @visibleForTesting
+  Future<void> Function(String code, {ReferralLinkKind? kind}) stash = stashPendingReferralCode,
 }) async {
   if (prefs.getBool(installReferrerConsumedKey) == true) return;
 
@@ -44,7 +49,7 @@ Future<void> captureInstallReferrer({
     final result = readInstallReferrer(raw);
     final code = result.code;
     if (code != null) {
-      await stashPendingReferralCode(code, kind: result.kind);
+      await stash(code, kind: result.kind);
     }
   } catch (_) {
     // Stashing failed; the referrer is still consumed below.

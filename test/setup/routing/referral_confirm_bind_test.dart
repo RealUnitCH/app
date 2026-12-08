@@ -133,6 +133,30 @@ void main() {
     expect(await peekPendingReferral(), isNull);
   });
 
+  for (final link in [
+    'https://realunit.app/invite/DUMMY1',
+    'realunit-wallet:invite/DUMMY1',
+    'intent://realunit.app/invite/DUMMY1#Intent;scheme=https;package=swiss.realunit.app;end',
+    'intent://invite/DUMMY1#Intent;scheme=realunit-wallet;end',
+    'android-app://swiss.realunit.app/https/realunit.app/invite/DUMMY1',
+    'ios-app://6759720010/realunit-wallet/invite/DUMMY1',
+  ]) {
+    testWidgets('a warm $link asks first and binds nothing before apply', (tester) async {
+      final router = await pump(tester);
+
+      router.go(link);
+      await tester.pumpAndSettle();
+
+      expect(prompt, findsOneWidget);
+      expect(find.textContaining('Einladungscode DUMMY1'), findsOneWidget);
+      verifyNever(() => service.bind(code: any(named: 'code')));
+
+      await tester.tap(find.text('Einlösen'));
+      await tester.pumpAndSettle();
+      verify(() => service.bind(code: 'DUMMY1')).called(1);
+    });
+  }
+
   testWidgets('a promo link names the promo code', (tester) async {
     final router = await pump(tester);
 

@@ -339,8 +339,8 @@ int _hex(int c) {
 }
 
 /// Thrown inside the evaluation to reject the whole link (R7). Never leaves
-/// this file.
-class _Rejected implements Exception {
+/// this file, so it is a private signal and no typed exception of the app.
+class _Rejected {
   const _Rejected();
 
   @override
