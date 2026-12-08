@@ -77,7 +77,7 @@ void main() {
         throwsA(isA<HandshakeException>()),
       );
       await expectLater(
-        client.get(Uri.parse('http://dev.api.dfx.swiss./v1/realunit/price')),
+        client.get(Uri.parse('http://dev-api.dfx.swiss./v1/realunit/price')),
         throwsA(isA<HandshakeException>()),
       );
     });

@@ -293,7 +293,7 @@ void main() {
         throwsA(isA<HandshakeException>()),
       );
       expect(unpinnedCalls, 0);
-      expect(PinnedApiClient.normalizeHost('Dev.Api.Dfx.Swiss..'), 'dev.api.dfx.swiss');
+      expect(PinnedApiClient.normalizeHost('Dev-Api.Dfx.Swiss..'), 'dev-api.dfx.swiss');
     });
 
     test('refuses an untrusted chain on the trailing-dot host form', () async {
