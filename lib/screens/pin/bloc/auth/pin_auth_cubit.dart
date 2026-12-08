@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/screens/pin/constants/pin_constants.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
@@ -13,14 +14,17 @@ class PinAuthCubit extends Cubit<PinAuthState> {
   PinAuthCubit(
     SecureStorage secureStorage, {
     SeedKeyService? seedKeys,
+    WalletConnectService? walletConnectService,
   }) : _secureStorage = secureStorage,
        _seedKeys = seedKeys,
+       _walletConnectService = walletConnectService,
        super(const PinAuthState());
 
   final SecureStorage _secureStorage;
 
   /// Drops the released seed key whenever the PIN gate locks again.
   final SeedKeyService? _seedKeys;
+  final WalletConnectService? _walletConnectService;
 
   DateTime? _lastBackgroundTime;
   String? _resumeLocation;
@@ -94,7 +98,9 @@ class PinAuthCubit extends Cubit<PinAuthState> {
     // pending referral code: binding is irreversible, so it must never be
     // credited to whoever onboards next on this device.
     clearPendingPaymentDeeplink();
+    clearPendingWalletConnect();
     await clearPendingReferralCode();
+    await _walletConnectService?.reset();
     emit(const PinAuthState());
   }
 }

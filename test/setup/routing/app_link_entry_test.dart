@@ -85,6 +85,18 @@ void main() {
           path: '/pay',
           builder: (_, state) => Scaffold(body: Text('PAY:${state.extra}', key: const Key('pay'))),
         ),
+        GoRoute(
+          name: AppRoutes.walletConnectScan,
+          path: '/walletConnect',
+          builder: (_, _) => const Scaffold(body: Text('WCSCAN', key: Key('wcScan'))),
+        ),
+        GoRoute(
+          name: AppRoutes.walletConnectSession,
+          path: '/walletConnect/session',
+          builder: (_, state) => Scaffold(
+            body: Text('WC:${state.extra}', key: const Key('wcSession')),
+          ),
+        ),
       ],
     );
     return router;
@@ -986,5 +998,240 @@ void main() {
         isTrue,
       );
     });
+  });
+
+  testWidgets(
+    'warm resume: a WalletConnect pairing deeplink pushes the session route',
+    (tester) async {
+      const pairing =
+          'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('realunit-wallet://wc?uri=${Uri.encodeComponent(pairing)}');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('wcSession')), findsOneWidget);
+      expect(find.text('WC:$pairing'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'warm resume: an Android intent WalletConnect wrapper pushes the session route',
+    (tester) async {
+      const pairing =
+          'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('intent://wc?uri=${Uri.encodeComponent(pairing)}#Intent;scheme=wc;end');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('wcSession')), findsOneWidget);
+      expect(find.text('WC:$pairing'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'warm resume: an Android intent investorpage wrapper pushes the scan route',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('intent://investorpage/REALU#Intent;scheme=realunit-wallet;end');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('wcScan')), findsOneWidget);
+      expect(find.text('WCSCAN'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'warm resume on /verifyPin while locked: WalletConnect pairing deeplink '
+    'stashes and does not push the session route',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      when(
+        () => pinAuthCubit.state,
+      ).thenReturn(const PinAuthState(isPinVerified: false));
+      const pairing =
+          'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      final router = await pump(tester);
+      router.go('/verifyPin');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('verifyPin')), findsOneWidget);
+
+      router.go('realunit-wallet://wc?uri=${Uri.encodeComponent(pairing)}');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('wcSession')), findsNothing);
+      expect(find.byKey(const Key('verifyPin')), findsOneWidget);
+      expect(currentPath(router), '/verifyPin');
+      final pending = peekPendingWalletConnect();
+      expect(pending, isNotNull);
+      expect(pending!.action, PendingWalletConnectAction.pair);
+      expect(pending.uri, pairing);
+    },
+  );
+
+  testWidgets(
+    'cold start on a WalletConnect pairing deeplink boots to /home and stashes the pairing',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      const pairing =
+          'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+      final router = await pump(
+        tester,
+        initial: 'realunit-wallet://wc?uri=${Uri.encodeComponent(pairing)}',
+      );
+
+      expect(currentPath(router), appLinkColdStartLocation);
+      expect(find.byKey(const Key('home')), findsOneWidget);
+      expect(find.byKey(const Key('wcSession')), findsNothing);
+      final pending = peekPendingWalletConnect();
+      expect(pending, isNotNull);
+      expect(pending!.action, PendingWalletConnectAction.pair);
+      expect(pending.uri, pairing);
+    },
+  );
+
+  testWidgets(
+    'warm resume unlocked: an investorpage deeplink pushes the WalletConnect scan route',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('realunit-wallet://investorpage/REALU');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('wcScan')), findsOneWidget);
+      expect(find.text('WCSCAN'), findsOneWidget);
+      expect(peekPendingWalletConnect(), isNull);
+    },
+  );
+
+  testWidgets(
+    'warm resume unlocked: a WalletConnect scan link that carries an in-app '
+    'path never selects that route',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('realunit-wallet://investorpage/settings');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings')), findsNothing);
+      expect(find.byKey(const Key('wcScan')), findsOneWidget);
+      expect(
+        router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+        ['/dashboard', '/walletConnect'],
+      );
+    },
+  );
+
+  testWidgets(
+    'warm resume unlocked: a WalletConnect pairing link that carries an in-app '
+    'path never selects that route',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      const pairing =
+          'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('realunit-wallet://wc/settings?uri=${Uri.encodeComponent(pairing)}');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings')), findsNothing);
+      expect(
+        router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+        isNot(contains('/settings')),
+      );
+    },
+  );
+
+  testWidgets(
+    'warm resume locked: a WalletConnect scan link that carries an in-app '
+    'path stays on the lock screen and stashes the scan',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      when(
+        () => pinAuthCubit.state,
+      ).thenReturn(const PinAuthState(isPinVerified: false, isPinSetup: true));
+      final router = await pump(tester);
+      router.go('/verifyPin');
+      await tester.pumpAndSettle();
+
+      router.go('realunit-wallet://investorpage/settings');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings')), findsNothing);
+      expect(currentPath(router), '/verifyPin');
+      expect(peekPendingWalletConnect()?.action, PendingWalletConnectAction.scan);
+    },
+  );
+
+  testWidgets(
+    'warm resume unlocked with a hard client policy never pushes the '
+    'WalletConnect session and stashes the pairing',
+    (tester) async {
+      addTearDown(clearPendingWalletConnect);
+      final policyCubit = _MockClientPolicyCubit();
+      when(() => policyCubit.severity).thenReturn(ClientPolicySeverity.hard);
+      GetIt.instance.registerSingleton<ClientPolicyCubit>(policyCubit);
+      const pairing =
+          'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      final router = await pump(tester);
+      router.go('/dashboard');
+      await tester.pumpAndSettle();
+
+      router.go('realunit-wallet://wc?uri=${Uri.encodeComponent(pairing)}');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('wcSession')), findsNothing);
+      expect(find.byKey(const Key('dashboard')), findsOneWidget);
+      expect(peekPendingWalletConnect()?.uri, pairing);
+    },
+  );
+
+  testWidgets('warm resume unlocked: a bare wc: pairing link pushes the session route', (
+    tester,
+  ) async {
+    addTearDown(clearPendingWalletConnect);
+    const pairing =
+        'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    final router = await pump(tester);
+    router.go('/dashboard');
+    await tester.pumpAndSettle();
+
+    router.go(pairing);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('wcSession')), findsOneWidget);
+    expect(find.text('WC:$pairing'), findsOneWidget);
+    expect(peekPendingWalletConnect(), isNull);
+  });
+
+  testWidgets('cold start on a bare wc: pairing link boots to /home and stashes the pairing', (
+    tester,
+  ) async {
+    addTearDown(clearPendingWalletConnect);
+    const pairing =
+        'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    final router = await pump(tester, initial: pairing);
+
+    expect(currentPath(router), '/home');
+    expect(find.byKey(const Key('wcSession')), findsNothing);
+    expect(peekPendingWalletConnect()?.uri, pairing);
   });
 }

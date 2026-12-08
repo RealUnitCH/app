@@ -50,7 +50,23 @@ class SecureStorage {
 
   final FlutterSecureStorage _secureStorage;
 
-  const SecureStorage() : _secureStorage = const FlutterSecureStorage();
+  /// WalletKit keeps its sessions in the same default store and opens it on
+  /// Android with `encryptedSharedPreferences`. The plugin then moves every
+  /// entry of the default store into the encrypted one, so a reader without
+  /// that option would no longer find the PIN, the mnemonic key or the
+  /// database key. Both therefore use the same Android options; the plugin
+  /// carries existing entries over on first use. The store name and key prefix
+  /// stay at their defaults on purpose: the Android plugin keeps both for the
+  /// whole process, so two differently named stores cannot be used side by
+  /// side.
+  static const _androidOptions = AndroidOptions(encryptedSharedPreferences: true);
+
+  const SecureStorage()
+    : _secureStorage = const FlutterSecureStorage(aOptions: _androidOptions);
+
+  /// The plugin instance, so a test can pin the options production uses.
+  @visibleForTesting
+  FlutterSecureStorage get pluginForTesting => _secureStorage;
 
   /// Test-only constructor that injects a [FlutterSecureStorage] (typically a
   /// mock or the platform-interface-backed `TestFlutterSecureStoragePlatform`).

@@ -15,6 +15,7 @@ import 'package:realunit_wallet/screens/pay/cubits/pay_scan/pay_scan_cubit.dart'
 import 'package:realunit_wallet/screens/pay/pay_quote_page.dart';
 import 'package:realunit_wallet/screens/pay/widgets/pay_flow_diagram.dart';
 import 'package:realunit_wallet/screens/pay/widgets/pay_flow_sheet.dart';
+import 'package:realunit_wallet/screens/walletconnect/walletconnect_session_page.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/scanner/push_then_rearm.dart';
@@ -98,6 +99,7 @@ class _PayScanViewState extends State<PayScanView> {
     return BlocConsumer<PayScanCubit, PayScanState>(
       listenWhen: (previous, current) =>
           (current is PayScanDecoded && previous is! PayScanDecoded) ||
+          (current is PayScanWalletConnect && previous is! PayScanWalletConnect) ||
           (current is PayScanInvalid && previous is! PayScanInvalid),
       listener: (context, state) {
         if (state is PayScanDecoded) {
@@ -106,6 +108,16 @@ class _PayScanViewState extends State<PayScanView> {
             pushThenRearm(
               context,
               page: PayQuotePage(paymentLinkId: state.link.id),
+              rearm: () => context.read<PayScanCubit>().reset(),
+            ),
+          );
+        }
+        if (state is PayScanWalletConnect) {
+          setState(() => _awaitingInitialDecode = false);
+          unawaited(
+            pushThenRearm(
+              context,
+              page: WalletConnectSessionPage(pairingUri: state.uri),
               rearm: () => context.read<PayScanCubit>().reset(),
             ),
           );
