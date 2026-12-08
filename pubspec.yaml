@@ -60,7 +60,7 @@ dependencies:
   flutter_inappwebview: ^6.1.5
   flutter_markdown_plus: ^1.0.7
   flutter_native_splash: ^2.4.7
-  flutter_secure_storage: ^9.2.4
+  flutter_secure_storage: ^10.3.4
   flutter_svg: ^2.1.0
   get_it: ^8.0.3
   go_router: ^14.8.0
@@ -75,6 +75,14 @@ dependencies:
   path_provider: 2.1.5
   pointycastle: ^3.9.1
   qr_flutter: ^4.1.0
+  # reown_core 1.5.2 binds the Verify attestation to the message it attests
+  # and resolves an attestation it cannot trust to UNKNOWN. reown_sign stays at
+  # 1.3.8 (from 1.3.9 it needs web3dart 3 and pointycastle 4) and
+  # reown_walletkit at 1.3.8 (from 1.4.0 it starts the WalletConnect Pay
+  # client, which the API Access rule does not allow).
+  reown_core: 1.5.2
+  reown_sign: 1.3.8
+  reown_walletkit: 1.3.8
   sentry_flutter: ^9.25.0
   share_plus: ^11.0.0
   shared_preferences: ^2.5.2

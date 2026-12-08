@@ -7,6 +7,7 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/utils/device_info.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 part 'connect_bitbox_state.dart';
@@ -64,8 +65,11 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
   /// row instead of creating a second wallet.
   final Future<BitboxWallet> Function()? _acquireWallet;
 
+  /// Name of the wallet row a pairing creates.
+  static const walletName = 'Luke-Skywallet';
+
   Future<BitboxWallet> _acquireWalletOrDefault() =>
-      (_acquireWallet ?? (() => _walletService.createBitboxWallet('Luke-Skywallet')))();
+      (_acquireWallet ?? (() => _walletService.createBitboxWallet(walletName)))();
 
   Future<void> _startScanning() async {
     if (DeviceInfo.instance.isIOS) await _service.startScan();
@@ -193,6 +197,13 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
         return;
       }
       await _acquireWalletAndConnect();
+    } on WalletAlreadyExistsException catch (e) {
+      // A wallet is stored and the device does not belong to it (or the host
+      // takes over the stored wallet); pairing again cannot succeed.
+      developer.log(e.toString(), name: '$ConnectBitboxCubit');
+      _releasePendingInit();
+      if (isClosed) return;
+      emit(BitboxNotConnected());
     } catch (e) {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       _releasePendingInit();
@@ -251,6 +262,10 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
       if (isClosed) return;
       emit(BitboxPairing(currentState.device));
       await _acquireWalletAndConnect();
+    } on WalletAlreadyExistsException catch (e) {
+      developer.log(e.toString(), name: '$ConnectBitboxCubit');
+      if (isClosed) return;
+      emit(BitboxNotConnected());
     } catch (e) {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       if (isClosed) return;

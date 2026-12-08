@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,8 +12,10 @@ import 'package:realunit_wallet/screens/pin/verify_pin_page.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/pin_route_guard.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
+import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,9 +36,18 @@ const _locations = {
   PinRoutes.gate: '/pinGate',
   PinRoutes.setup: '/setupPin',
   PinRoutes.verify: '/verifyPin',
+  OnboardingRoutes.welcome: '/welcome',
+  OnboardingRoutes.createWallet: '/createWallet',
+  OnboardingRoutes.restoreWallet: '/restoreWallet',
+  OnboardingRoutes.verifySeed: '/verifySeed',
+  OnboardingRoutes.debugAuth: '/debugAuth',
+  AppRoutes.bitboxAddressRecovery: '/bitboxAddressRecovery',
 };
 
 String _locationOf(String name) => _locations[name]!;
+
+String? _nameOf(String path) =>
+    _locations.entries.where((entry) => entry.value == path).firstOrNull?.key;
 
 void main() {
   group('resolvePinRouteGuard', () {
@@ -45,13 +57,18 @@ void main() {
       bool isPinSetup = true,
       String currentLocation = '/dashboard',
       String? freshPinRoute,
+      bool hasWallet = true,
+      bool isBitboxAddressRecoveryNeeded = false,
     }) => resolvePinRouteGuard(
       path: path,
+      routeName: _nameOf(path),
       currentLocation: currentLocation,
       locationOf: _locationOf,
       isLocked: isLocked,
       isPinSetup: isPinSetup,
       freshPinRoute: freshPinRoute,
+      hasWallet: () => hasWallet,
+      isBitboxAddressRecoveryNeeded: () => isBitboxAddressRecoveryNeeded,
     );
 
     test('a locked app sends every page to the PIN prompt', () {
@@ -88,6 +105,80 @@ void main() {
       for (final path in ['/home', '/dashboard', '/settings', '/kyc', '/updateRequired']) {
         expect(decide(path), isNull, reason: path);
       }
+    });
+
+    test('the wallet setup opens only while there is no wallet', () {
+      for (final routeName in walletSetupRoutes) {
+        final path = _locationOf(routeName);
+        expect(decide(path), appLinkUrl, reason: path);
+        expect(decide(path, hasWallet: false), isNull, reason: path);
+        expect(decide(path, hasWallet: false, isPinSetup: false), isNull, reason: path);
+      }
+    });
+
+    test('the wallet setup routes are the app routes whose screens set up a wallet', () {
+      // Screens that generate, store or pair a new wallet: a call of a
+      // WalletService setup method, or the debug sign-in event HomeBloc turns
+      // into a stored wallet.
+      final setupCall = RegExp(
+        r'\.(restoreWallet|commitGeneratedWallet|createInitialBitboxWallet|createSeedWallet|'
+        r'generateUncommittedSeedWallet)\(|\.add\(\s*DebugAuthCompleteEvent\(',
+      );
+      final setupScreenDirs = <String>{};
+      for (final entity in Directory('lib/screens').listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        if (!setupCall.hasMatch(entity.readAsStringSync())) continue;
+        final segments = entity.uri.pathSegments;
+        setupScreenDirs.add(segments[segments.indexOf('screens') + 1]);
+      }
+      final setupClasses = <String>{};
+      for (final dir in setupScreenDirs) {
+        for (final entity in Directory('lib/screens/$dir').listSync(recursive: true)) {
+          if (entity is! File || !entity.path.endsWith('.dart')) continue;
+          setupClasses.addAll(
+            RegExp(
+              r'^class (\w+)',
+              multiLine: true,
+            ).allMatches(entity.readAsStringSync()).map((match) => match.group(1)!),
+          );
+        }
+      }
+
+      // The paths of the routes in router_config.dart whose builder uses one
+      // of those screens.
+      final setupPaths = <String>{};
+      final routeSources = File(
+        'lib/setup/routing/router_config.dart',
+      ).readAsStringSync().split('GoRoute(').skip(1);
+      for (final source in routeSources) {
+        final usesSetupScreen = setupClasses.any(
+          (name) => RegExp('\\b$name\\b').hasMatch(source),
+        );
+        if (!usesSetupScreen) continue;
+        setupPaths.add(RegExp(r"path:\s*'([^']*)'").firstMatch(source)!.group(1)!);
+      }
+
+      // Their names in the production router.
+      final setupRouteNames = <String?>{};
+      void collect(List<RouteBase> routes) {
+        for (final route in routes) {
+          if (route is GoRoute && setupPaths.contains(route.path)) {
+            setupRouteNames.add(route.name);
+          }
+          collect(route.routes);
+        }
+      }
+
+      collect(routerConfig.configuration.routes);
+
+      expect(setupScreenDirs, isNotEmpty);
+      expect(setupRouteNames, walletSetupRoutes);
+    });
+
+    test('the BitBox address recovery opens only while the wallet needs it', () {
+      expect(decide('/bitboxAddressRecovery'), appLinkUrl);
+      expect(decide('/bitboxAddressRecovery', hasWallet: false), appLinkUrl);
+      expect(decide('/bitboxAddressRecovery', isBitboxAddressRecoveryNeeded: true), isNull);
     });
   });
 
@@ -181,6 +272,16 @@ void main() {
             },
           ),
           GoRoute(name: PinRoutes.setup, path: '/setupPin', builder: (_, _) => page('setupPin')),
+          GoRoute(
+            name: OnboardingRoutes.restoreWallet,
+            path: '/restoreWallet',
+            builder: (_, _) => page('restoreWallet'),
+          ),
+          GoRoute(
+            name: AppRoutes.bitboxAddressRecovery,
+            path: '/bitboxAddressRecovery',
+            builder: (_, _) => page('bitboxAddressRecovery'),
+          ),
           GoRoute(
             name: PinRoutes.verify,
             path: '/verifyPin',
@@ -408,6 +509,45 @@ void main() {
       unawaited(router.pushNamed(AppRoutes.receive));
       await tester.pumpAndSettle();
       expect(shows('receive'), findsOneWidget);
+    });
+
+    testWidgets('an unlocked app with a wallet does not open the wallet restore', (tester) async {
+      final router = await pump(tester, initial: '/settings');
+
+      unawaited(router.pushNamed(OnboardingRoutes.restoreWallet));
+      await tester.pumpAndSettle();
+      router.go('/restoreWallet/');
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(shows('settings'), findsOneWidget);
+      expect(shows('restoreWallet'), findsNothing);
+    });
+
+    testWidgets('the wallet restore opens while there is no wallet', (tester) async {
+      when(() => homeBloc.state).thenReturn(const HomeState());
+      final router = await pump(tester, initial: '/home');
+
+      unawaited(router.pushNamed(OnboardingRoutes.restoreWallet));
+      await tester.pumpAndSettle();
+
+      expect(shows('restoreWallet'), findsOneWidget);
+    });
+
+    testWidgets('the BitBox address recovery opens only while it is needed', (tester) async {
+      final router = await pump(tester, initial: '/settings');
+
+      router.goNamed(AppRoutes.bitboxAddressRecovery);
+      await tester.pumpAndSettle();
+      expect(shows('settings'), findsOneWidget);
+      expect(shows('bitboxAddressRecovery'), findsNothing);
+
+      when(
+        () => homeBloc.state,
+      ).thenReturn(const HomeState(hasWallet: true, bitboxAddressRecoveryNeeded: true));
+      router.goNamed(AppRoutes.bitboxAddressRecovery);
+      await tester.pumpAndSettle();
+      expect(shows('bitboxAddressRecovery'), findsOneWidget);
     });
 
     testWidgets('an invite link keeps the PIN prompt in place', (tester) async {

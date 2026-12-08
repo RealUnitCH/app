@@ -40,6 +40,8 @@ const _testPrivateKeyHex = 'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701
 final _privKey = EthPrivateKey.fromHex(_testPrivateKeyHex);
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -59,8 +61,10 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => account.primaryAddress).thenReturn(_privKey);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitRegistrationService build(http.Client client) {
@@ -350,7 +354,7 @@ void main() {
         // owes the relock.
         expect(calls, 1);
         verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
   });
@@ -382,7 +386,7 @@ void main() {
         );
         expect(calls, 1);
         verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
   });

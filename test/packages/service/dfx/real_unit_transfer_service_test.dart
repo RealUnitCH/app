@@ -152,6 +152,8 @@ Future<String> _confirm(
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -175,8 +177,8 @@ void main() {
     when(() => account.primaryAddress).thenReturn(_privKey);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
-    ).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitTransferService build(http.Client client) {
@@ -341,7 +343,7 @@ void main() {
       await _confirm(build(client), _info());
 
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
 
     test(

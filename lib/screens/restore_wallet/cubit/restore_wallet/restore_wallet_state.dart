@@ -8,12 +8,17 @@ class RestoreWalletState extends Equatable {
   final bool hasError;
   final SoftwareWallet? wallet;
 
+  /// True when a wallet was already stored on the device (an earlier setup was
+  /// interrupted). The view lets `HomeBloc` take that wallet over.
+  final bool walletAlreadySetUp;
+
   const RestoreWalletState({
     this.isLoading = false,
     this.hasError = false,
     this.wallet,
+    this.walletAlreadySetUp = false,
   });
 
   @override
-  List<Object?> get props => [isLoading, hasError, wallet];
+  List<Object?> get props => [isLoading, hasError, wallet, walletAlreadySetUp];
 }

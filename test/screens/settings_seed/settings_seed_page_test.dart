@@ -27,6 +27,8 @@ class MockWalletService extends Mock implements WalletService {}
 class MockWallet extends Mock implements SoftwareWallet {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late SettingsSeedCubit settingsSeedCubit;
   final AppStore appStore = MockAppStore();
   final WalletService walletService = MockWalletService();
@@ -48,8 +50,10 @@ void main() {
     // calls WalletService.ensureCurrentWalletUnlocked() before reading the
     // seed and lockCurrentWallet() on close. Stub both so mocktail returns
     // real Future<void>s instead of null.
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   void setupDependencyInjection() {
@@ -145,8 +149,9 @@ void main() {
       when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {
         await unlockCompleter.future;
         currentWallet = softwareWallet;
+        return WalletUnlockHold.forTest();
       });
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
 
       // Drive a real SettingsSeedCubit — the production path — so the empty
       // initial seed actually shows up in the first frame.
