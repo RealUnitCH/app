@@ -54,10 +54,12 @@ New `QrScannerView` consumer without catalog entry + `pushThenRearm` + double-ca
 
 ## Branch Flow
 
+The DFX branch flow is feature branch → `develop` → `staging` → `main`. `develop` deploys DEV only, `staging` deploys STG only, and `main` is production. Deployments run automatically after the merge, without a manual step and without a manual approval between merge and rollout; only the decision about production belongs to a person. Where this repository deviates from that today, *Environments: target state and today* below says so.
+
 Three branches participate in the release lane:
 
-- `develop` — integration branch and test environment. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal (see *Release Versioning* below). An AI agent merges its own pull request into `develop` without a human review once every condition of *Merge authority* below is met on its final head.
-- `staging` — release candidate. Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. An AI agent may merge it once every condition of *Merge authority* below is met; a person may merge it as well.
+- `develop` — integration branch; deploys DEV. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal, which serve as DEV today (see *Release Versioning* below). An AI agent merges its own pull request into `develop` without a human review once every condition of *Merge authority* below is met on its final head.
+- `staging` — release candidate; deploys STG (today it deploys nothing, see below). Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. An AI agent may merge it once every condition of *Merge authority* below is met; a person may merge it as well.
 - `main` — production. Receives changes only through the release PR `staging → main`, which [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml) opens on every push to `staging`. A person merges it.
 
 ```
@@ -65,6 +67,8 @@ feature/* ──(PR)──> develop ──(release PR)──> staging ──(rel
 ```
 
 Any other pull request whose base is `staging` or `main` fails the `Release base guard` check ([`pr-base.yaml`](.github/workflows/pr-base.yaml)), including while it is a draft. Only a same-repo `develop` may target `staging`, and only a same-repo `staging` may target `main`; a fork branch with one of those names is not a release.
+
+The release PRs `develop → staging` and `staging → main` come only from the release automation ([`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) and [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml)). Neither a person nor an agent opens one: not in the GitHub interface, not with the GitHub CLI or API, and not by starting one of these workflows by hand. If no release PR is open although one should be, report it to the owner. `Release base guard` checks the branches of a release PR, not who opened it.
 
 The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They do not start `RealUnit Build`: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks. An agent may then merge the release PR into `staging` under *Merge authority* below; only a person merges the release PR into `main`. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
 
@@ -75,9 +79,9 @@ The DFX team rule set makes its development and release workflow rule binding fo
 - Development, deployment and the activation of a feature are separate steps.
 - Every new feature is defined explicitly in the versioned feature configuration below: enabled in Develop, disabled in Staging and Production. A missing value is not allowed. Staging and Production have the same configuration; they differ only for a while during a release a person ordered explicitly, to test the coming change on Staging. In this repository that difference lies between branches (the `staging` branch already carries an activation that `main` does not have yet), never between the Staging and the Production file of one branch.
 - A feature must be safe to merge and deploy while it is disabled, in the frontend, the backend, the API and background processes. Existing behaviour must not change unintentionally.
-- An agent develops and tests locally, creates the feature pull request, merges it into Develop and tests the feature there, promotes to Staging and tests there that the feature is really off and has no side effects, runs regression tests, and then reports to a person that the change is ready for Production. The steps up to Staging run on its own within its existing permissions. After a failed test it does not promote and does not report a release as ready.
+- An agent develops and tests locally, creates the feature pull request, merges it into Develop and tests the feature there, promotes to Staging by merging the release PR that the release automation opened (it never opens one) and tests there that the feature is really off and has no side effects, runs regression tests, and then reports to a person that the change is ready for Production. The steps up to Staging run on its own within its existing permissions. After a failed test it does not promote and does not report a release as ready.
 - Activating or deactivating an existing feature is a pull request of its own that changes only the feature configuration: no code, no fixes, no refactorings, no unrelated configuration. Configuration changes go through GitHub and need a merge. An agent prepares such a pull request only after an explicit order from a person and never decides an activation or a deactivation itself. Tests that pin the value of a switch and documents that state it are part of the feature configuration for this purpose: they change in the same configuration-only pull request.
-- Activating a feature: after a person ordered the activation of that feature explicitly, the agent creates the configuration-only pull request, which changes the Staging and the Production file together, merges it into Develop (a new functional test there is not needed, because the feature was already on and tested there), merges from Develop to Staging, tests on Staging that the feature now works, runs regression tests, and reports to a person that the activation is ready for Production. After a failed test it does not recommend a release. The feature is on in Production only once a person merged into Production.
+- Activating a feature: after a person ordered the activation of that feature explicitly, the agent creates the configuration-only pull request, which changes the Staging and the Production file together, merges it into Develop (a new functional test there is not needed, because the feature was already on and tested there), merges the release PR `develop → staging` that the release automation opened, tests on Staging that the feature now works, runs regression tests, and reports to a person that the activation is ready for Production. After a failed test it does not recommend a release. The feature is on in Production only once a person merged into Production.
 - Only a person merges into Production.
 - Emergency exception: switching a feature off at runtime without a pull request, through an operational kill switch that can only switch off, and switching it back to the value of the configuration file, is allowed in an emergency. Whoever does it must follow up with a configuration pull request. Switching a feature on beyond the configuration file is never allowed without a pull request.
 - Still open: the test procedure for deactivations, and the technical enforcement of the rule through GitHub permissions and CI checks, which is not part of the rule and has not been examined yet.
@@ -107,7 +111,7 @@ The DFX team rule set makes its development and release workflow rule binding fo
 - The local Insider toggle, after the hidden unlock in the settings, switches any of the five features on in any build, including the one promoted to Production. That contradicts point 6. Recommendation: let it switch on only in `dev` builds.
 - *API as Decision Authority* below makes the DFX API decide what the user may do, through capability flags. Recommendation for the owner: the configuration decides whether a feature is released in an environment, and the API's capability flags decide per user within that, only further off.
 
-**Environments: target state and today.** The target state: Develop deploys `develop` with `FEATURE_ENV=dev`; Staging deploys `staging` with `FEATURE_ENV=stg`, which equals Production's feature configuration (the test checks it); Production is `main`, which only a person merges, with `FEATURE_ENV=prd`. Today the branches deploy as follows:
+**Environments: target state and today.** The target state: `develop` deploys DEV only, with `FEATURE_ENV=dev`; `staging` deploys STG only, with `FEATURE_ENV=stg`, which equals Production's feature configuration (the test checks it); `main` is production (PRD), which only a person merges, with `FEATURE_ENV=prd`. Every deployment runs automatically after the merge, without a manual step and without a manual approval between merge and rollout. Today the branches deploy as follows:
 
 | Environment | Branch | What deploys it today |
 | --- | --- | --- |
@@ -117,15 +121,22 @@ The DFX team rule set makes its development and release workflow rule binding fo
 
 A build carries no environment of its own: apart from the crash-reporting environment name, which `release.yaml` derives from the tag, the build a person promotes to Production is the one the test tracks received, and what it shows differs only at runtime, by the DFX API values above, the Insider toggles and the network switch (mainnet or testnet).
 
-Today's deviations from the target state: the `staging` branch deploys nothing, so there is no Staging build and no Staging test track, and what testing on Staging means for a store app is not decided yet. No build is built from `main`, and the Production app is a test-track build that a person promotes by hand. Until a Staging build exists, an agent that merged the release PR into `staging` cannot run the tests on Staging: it reports that they could not run and does not report the change as ready for Production.
+Today's deviations from the target state:
 
-Follow-up work, outside the pull request that added this section (it changes no workflow and no branch flow):
+- DEV: today DEV is TestFlight and the Play Store test track, which every `develop` tag reaches automatically. These builds are not DEV only: the Production app is promoted from them, so `develop` deploys more than DEV.
+- STG: the `staging` branch deploys nothing, so there is no STG build and no STG test track, and what testing on STG means for a store app is not decided yet.
+- PRD: no build is built from `main`, and nothing rolls out automatically after a merge into `main`. The Production app is a test-track build that a person promotes by hand in the store backends; on iOS a person also submits the staged App Store version. That manual store promotion is the person's decision about production, not an automatic deployment.
+- Manual starts: a tag pushed by hand and a manual start of [`release.yaml`](.github/workflows/release.yaml) ship a build without a merge. They are not part of the workflow; MINOR and MAJOR start from a `pubspec.yaml` bump on `develop` (see *Release Versioning* below).
 
-- Build `staging` with `FEATURE_ENV=stg` (equal to Production's feature configuration) into a Staging channel of its own (for example a separate TestFlight group and Play test track), after the owner has decided what Staging means for a store app.
+Until an STG build exists, an agent that merged the release PR into `staging` cannot run the tests on Staging: it reports that they could not run and does not report the change as ready for Production.
+
+Follow-up work, outside the pull request that added this section (it changes no workflow step and no branch flow):
+
+- Set up the build and track layout: `develop` into a DEV channel only, and `staging` with `FEATURE_ENV=stg` (equal to Production's feature configuration) into an STG channel of its own (for example a separate TestFlight group and Play test track), after the owner has decided what STG means for a store app; each automatic after the merge.
 - Pass `FEATURE_ENV` in every build (`release.yaml`, the Fastfiles) and gate each feature through `isFeatureEnabled`.
 - Decide which build is Production, for example only builds of `main`.
+- Remove the manual start (`workflow_dispatch`) of `auto-staging-pr.yaml` and `auto-release-pr.yaml` if the owner wants the rule above enforced, and let `Release base guard` accept only release PRs the release automation opened.
 - An off-only kill switch for the emergency exception, and the changes to the server value and the Insider toggle listed above.
-- The header comment of [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) still says that a person merges the release PR `develop → staging`; *Merge authority* above replaces it.
 - This file and the README call the Play test track "Play Internal", while the Android Fastfile's `release_track` is `beta`.
 
 ## A38
@@ -170,7 +181,7 @@ access to `RealUnitCH/app` do not need a report.
 
 ## API Access — CRITICAL
 
-- The app is **only allowed to talk to the DFX API**: `api.dfx.swiss` (mainnet) and `dev.api.dfx.swiss` (testnet/Sepolia). No other hosts.
+- The app is **only allowed to talk to the DFX API**: `api.dfx.swiss` (mainnet) and the DEV API (testnet/Sepolia). No other hosts. DFX host names follow `<env>-<service>.<zone>`, so the DEV API is `dev-api.dfx.swiss`; until that name resolves in DNS, the code still calls the earlier name `dev.api.dfx.swiss`. Do not add the earlier form anywhere else.
 - **No third-party APIs**: no direct Ethereum JSON-RPC calls (Infura, Alchemy, public nodes, etc.), no block explorer APIs (Etherscan, …), no price feeds, no analytics endpoints, no third-party SDKs that call out over the network.
 - If a feature needs on-chain data (e.g. native ETH balance, transaction status, token balance), add a new endpoint to [`DFXswiss/api`](https://github.com/DFXswiss/api) and let the app call that endpoint. The API is the single gateway.
 - All network calls must go through `AppStore.httpClient` with `buildUri(_host, …)` — `_host` resolves to the DFX API host via `ApiConfig`. Do not instantiate `http.Client`/`Dio`/`Web3Client` against other hosts.
@@ -316,7 +327,7 @@ This applies to `assets/languages/strings_de.arb`, `docs/handbook/de/`, and any 
 ## Release Versioning
 
 - Single source of truth for a published build: the git tag. Tags are plain SemVer `vX.Y.Z` — no pre-release suffix. The previous `vX.Y.Z-beta.N` schema has been retired and tags carrying any suffix are rejected by the generator.
-- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`; the tag starts the internal release to the test tracks. MINOR / MAJOR are manual tag pushes — they mark an App-Store-update candidate.
+- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`; the tag starts the internal release to the test tracks. MINOR / MAJOR start from a bump of `pubspec.yaml` on `develop` (see below), for which `auto-tag.yaml` creates the `vX.Y.0` tag — it marks an App-Store-update candidate. Do not push release tags by hand.
 - Both release workflows ship to Test tracks only (TestFlight + Play Internal). Production promotion is done manually in the store backends, never by a tag push.
 - `tool/generate_release_info.dart` derives the in-app `releaseTag`, the platform-identical `versionCode` and the `marketingVersion` from the tag. Schema: `MAJOR * 10_000_000 + MINOR * 100_000 + PATCH * 1_000 + 999`. The fixed `+999` suffix keeps new build codes strictly above the legacy beta train (highest published was `v1.0.0-beta.14` → `10_000_014`).
 - Local builds carry `releaseTag = 'dev'` (versionCode `0`) so the settings footer reads `Version dev` instead of a stale pinned build number.

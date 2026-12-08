@@ -1,8 +1,10 @@
 name: Auto Staging PR
 
 # First release step: every push to `develop` makes sure one release pull
-# request `develop → staging` is open. A person merges it. The second
-# release step (`staging → main`) is opened by auto-release-pr.yaml.
+# request `develop → staging` is open. Only this workflow opens it; an
+# AI agent merges it under "Merge authority" in CONTRIBUTING.md, or a
+# person does. The second release step (`staging → main`) is opened by
+# auto-release-pr.yaml.
 
 on:
   push:

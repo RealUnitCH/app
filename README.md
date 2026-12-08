@@ -12,11 +12,11 @@ A Flutter wallet for Real Unit investors. Multi-chain, BitBox-ready, KYC-aware.
 
 | Branch | Role | Receives changes from | Deploys to |
 | --- | --- | --- | --- |
-| `develop` | Integration branch and test environment | Feature pull requests (an AI agent merges its own pull request once every condition of *Merge authority* in `CONTRIBUTING.md` is met on its final head) | Every push creates the next patch tag (`auto-tag.yaml`), and `release.yaml` ships that build to TestFlight + Play Internal |
-| `staging` | Release candidate | Release PR `develop → staging`, opened by `auto-staging-pr.yaml`, merged by an AI agent once every condition of *Merge authority* in `CONTRIBUTING.md` is met, or by a person | No deployment of its own |
-| `main` | Production | Release PR `staging → main`, opened by `auto-release-pr.yaml`, merged by a person | Store listing sync (`store-metadata.yaml`) and the handbook at handbook.realunit.app (`handbook-deploy.yaml`, paused today); production promotion of a build stays manual in the store backends |
+| `develop` | Integration branch; deploys DEV | Feature pull requests (an AI agent merges its own pull request once every condition of *Merge authority* in `CONTRIBUTING.md` is met on its final head) | DEV. Today: every push creates the next patch tag (`auto-tag.yaml`), and `release.yaml` ships that build to TestFlight + Play Internal, the builds production is promoted from (a deviation) |
+| `staging` | Release candidate; deploys STG | Release PR `develop → staging`, opened only by `auto-staging-pr.yaml`, merged by an AI agent once every condition of *Merge authority* in `CONTRIBUTING.md` is met, or by a person | STG. Today: no deployment of its own (a deviation) |
+| `main` | Production | Release PR `staging → main`, opened only by `auto-release-pr.yaml`, merged by a person | Production. Today: store listing sync (`store-metadata.yaml`) and the handbook at handbook.realunit.app (`handbook-deploy.yaml`, paused today); no app build — a person promotes a test-track build to production by hand in the store backends, which is the person's production decision |
 
-Release path: `feature/* → develop → staging → main`. Details in [`CONTRIBUTING.md`](CONTRIBUTING.md#branch-flow).
+Release path: `feature/* → develop → staging → main`. Deployments run automatically after the merge; nobody opens a release PR by hand. Today's deviations and details in [`CONTRIBUTING.md`](CONTRIBUTING.md#branch-flow).
 
 ### Coverage rule
 
@@ -199,8 +199,8 @@ Tags follow plain SemVer: `vMAJOR.MINOR.PATCH`. There is no pre-release suffix �
 | Component | When does it bump? | Workflow | Distribution |
 | --- | --- | --- | --- |
 | `PATCH` (`v1.0.X` with X >= 1) | Automatically on every push to `develop` (see `auto-tag.yaml`). | `release.yaml` (internal lane) | TestFlight + Play Internal. |
-| `MINOR` (`v1.X.0`) | Manual tag push (App-Store-update marker). | `release.yaml` (production-candidate lane) | TestFlight + Play Internal. Production promotion is done manually in the store backends. |
-| `MAJOR` (`vX.0.0`) | Manual tag push. | `release.yaml` (production-candidate lane) | TestFlight + Play Internal. Production promotion is done manually in the store backends. |
+| `MINOR` (`v1.X.0`) | `auto-tag.yaml` after a MINOR bump of `pubspec.yaml` on `develop` (App-Store-update marker); no tag push by hand. | `release.yaml` (production-candidate lane) | TestFlight + Play Internal. Production promotion is done manually in the store backends. |
+| `MAJOR` (`vX.0.0`) | `auto-tag.yaml` after a MAJOR bump of `pubspec.yaml` on `develop`; no tag push by hand. | `release.yaml` (production-candidate lane) | TestFlight + Play Internal. Production promotion is done manually in the store backends. |
 
 A single release workflow (`release.yaml`) listens on the `v*` tag pattern and uses a guard job to route based on the PATCH component: patch tags go through the internal lane (`prerelease: true` on GitHub), MAJOR/MINOR tags through the production-candidate lane (`prerelease: false`). Either way the build lands in the Test tracks first — the App Store / Play Store production track is never updated by a tag push.
 
