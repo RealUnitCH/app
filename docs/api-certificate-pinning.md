@@ -14,10 +14,12 @@ certificate authorities. Every other host keeps the platform trust store.
   run it on an Android emulator. The iOS simulator run takes longer than a pull
   request run may take, so it is started by hand
   (`gh workflow run pinning-platform-tests.yaml --ref <branch>`), for example
-  after a change of the pin set. It runs inside the probe app
+  after a change of the pin set. Both runs use the probe app
   [`tool/pinning_probe`](../tool/pinning_probe), which holds copies of the two
-  files above and of that test. After a change to them run
-  `bash tool/pinning_probe/sync.sh`; CI fails with `--check` while a copy differs.
+  files above and of that test, so a run builds the probe and not the whole
+  wallet. After a change to them run `bash tool/pinning_probe/sync.sh`; CI fails
+  with `--check` while a copy differs. CI resolves the probe's `http` at the
+  version of the app's `pubspec.lock` (`tool/pinning_probe/use-app-http.sh`).
 
 ## Behaviour
 

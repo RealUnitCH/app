@@ -47,7 +47,7 @@ for entry in "${files[@]}"; do
 done
 
 if leftovers="$(grep -rn --include='*.dart' --include='*.yaml' -F "$app_package" "$probe" \
-  --exclude-dir=.dart_tool --exclude-dir=build --exclude-dir=ios)"; then
+  --exclude-dir=.dart_tool --exclude-dir=build --exclude-dir=ios --exclude-dir=android)"; then
   echo "$leftovers" >&2
   echo "::error::tool/pinning_probe imports the app package ($app_package); copy the code instead" >&2
   status=1

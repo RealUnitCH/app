@@ -1,6 +1,8 @@
-# Generated in CI by `flutter create --platforms=ios .` (see
+# Generated in CI by `flutter create --platforms=ios .` and
+# `flutter create --platforms=android .` (see
 # .github/workflows/pinning-platform-tests.yaml); not kept in the repository.
 /ios/
+/android/
 /test/
 /README.md
 /.metadata

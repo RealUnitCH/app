@@ -1,7 +1,8 @@
 # Minimal app that carries only the DFX API certificate pinning library, so the
 # on-device pinning test builds in minutes instead of building the whole
-# wallet. Run by the iOS job of .github/workflows/pinning-platform-tests.yaml.
-# lib/ and integration_test/ are copies kept in sync by tool/pinning_probe/sync.sh.
+# wallet. Run by both jobs of .github/workflows/pinning-platform-tests.yaml.
+# lib/ and integration_test/ are copies kept in sync by tool/pinning_probe/sync.sh;
+# CI pins `http` to the app's locked version with tool/pinning_probe/use-app-http.sh.
 name: pinning_probe
 description: "On-device probe for the DFX API certificate pinning"
 publish_to: "none"
