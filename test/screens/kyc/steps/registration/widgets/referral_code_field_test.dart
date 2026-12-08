@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_code_lookup_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
@@ -1608,5 +1609,36 @@ void main() {
     tester.state<ReferralCodeFieldState>(find.byType(ReferralCodeField)).dismissPromoDialog();
     await tester.pump();
     expect(find.byType(ReferralCodeField), findsOneWidget);
+  });
+
+  testWidgets('text longer than the input limit is refused as a whole, never cut', (
+    tester,
+  ) async {
+    final ctrl = TextEditingController();
+    final lookups = <String>[];
+    await pumpField(
+      tester,
+      controller: ctrl,
+      lookup: (code) async {
+        lookups.add(code);
+        return const ReferralCodeLookupDto(kind: 'invite');
+      },
+    );
+    // Cut after kReferralInputMaxLength characters, this link would carry
+    // AB12CD; as a whole it names a second code and carries none.
+    final link =
+        'https://realunit.app/invite/AB12CD?x=${'A' * (kReferralInputMaxLength - 40)}&code=CD34EF';
+    expect(link.length, greaterThan(kReferralInputMaxLength));
+
+    await tester.enterText(find.byType(TextField), link);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(ctrl.text, isEmpty);
+    expect(lookups, isEmpty);
+
+    final fits = link.substring(0, kReferralInputMaxLength);
+    await tester.enterText(find.byType(TextField), fits);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(lookups, ['AB12CD']);
   });
 }

@@ -334,14 +334,18 @@ row.
   ([`referral-link-rule.md`](referral-link-rule.md)): a malformed or
   ambiguous link (an encoded slash, more than one path segment, a code in
   the fragment, two different codes, a nested link of another kind,
-  invalid percent escapes) carries no code, and nothing is guessed. Other
+  invalid percent escapes, more than 2048 characters from the kind to the
+  end of the query) carries no code, and nothing is guessed; the kind is
+  exactly `invite` or `promo` in lower case. Other
   pasted text is cleaned up first (quotes, HTML entities, fullwidth
   characters, line breaks and spaces from mail clients, messenger and
   mail wrappers such as Facebook `l.php?u=`, Google `url?q=`, Outlook Safe
   Links and Proofpoint URL Defense); a RealUnit link found in it is again
   read with the rule. What remains must be a code of the rule (R1,
   `^[A-Z0-9][A-Z0-9_-]{2,31}$` after upper-casing ASCII letters): text
-  longer than 32 characters is rejected, never cut. Format characters
+  longer than 32 characters is rejected, never cut. The field refuses an
+  edit or paste that would make its text longer than 2048 characters as a
+  whole instead of cutting it. Format characters
   that messengers inject (zero-width, LRM/RLM, bidi) and spaces are
   stripped as they are typed. The field never reads the clipboard on its
   own: only a tap on the paste control reads it (a clipboard of only

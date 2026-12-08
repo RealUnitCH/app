@@ -15,6 +15,17 @@ import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/form/labeled_text_field.dart';
 
+/// Keeps the field as it was when an edit or a paste would make its text
+/// longer than [kReferralInputMaxLength]. The text is never cut.
+@visibleForTesting
+class RejectOverlongReferralInputFormatter extends TextInputFormatter {
+  const RejectOverlongReferralInputFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.text.length > kReferralInputMaxLength ? oldValue : newValue;
+}
+
 /// Optional invite/promo code on registration. Looks up the public code
 /// route (including a pasted `realunit.app/invite/…` URL) and shows the
 /// invite recognition copy or the promo campaign dialog.
@@ -509,8 +520,9 @@ class ReferralCodeFieldState extends State<ReferralCodeField> {
               replacementString: '',
             ),
             // Room for a pasted invite URL; the extracted code is still
-            // [kReferralCodeMaxLength].
-            LengthLimitingTextInputFormatter(1024),
+            // [kReferralCodeMaxLength]. Longer text is refused as a whole:
+            // a cut link could carry another code than the whole link.
+            const RejectOverlongReferralInputFormatter(),
           ],
           suffixIcon: widget.enabled
               ? IconButton(
