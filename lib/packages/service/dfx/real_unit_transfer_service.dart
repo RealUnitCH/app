@@ -76,10 +76,11 @@ class RealUnitTransferService extends DFXAuthService {
   /// the prepare response echoes different values before any signature is
   /// produced.
   ///
-  /// Unlocks the wallet only for signing with the shared
-  /// `Eip712Signer.signDelegation` / `Eip7702Signer.signAuthorization`, locks it
-  /// again before the confirm request is sent, and only then waits for the
-  /// network. A wallet that cannot produce these
+  /// Holds the wallet unlocked only for signing with the shared
+  /// `Eip712Signer.signDelegation` / `Eip7702Signer.signAuthorization` and
+  /// releases this flow's unlock hold before the confirm request is sent; the
+  /// wallet returns to its view form then unless another signing flow still
+  /// holds it. A wallet that cannot produce these
   /// signatures (debug wallet, or hardware firmware without raw EIP-7702
   /// support) raises [TransferSignatureUnsupportedException] — the capability
   /// gate, not a wallet-type branch.
@@ -136,7 +137,8 @@ class RealUnitTransferService extends DFXAuthService {
       // Drop the mnemonic from memory as soon as signing is done — runs on the
       // throw path too so a validation/sign failure mid-sequence does not leave
       // the key resident. The confirm request below is sent only after this
-      // lock, so the key is not held during the HTTP round trip.
+      // flow released its hold, so this flow does not keep the key during the
+      // HTTP round trip.
       await walletService.lockCurrentWallet(unlockHold);
     }
 
