@@ -168,6 +168,16 @@ class WalletConnectService {
         // The reset reports its own failure to its caller.
       }
     }
+    // An engine reset that outlived its timeout still owns the WalletKit
+    // instance it is shutting down.
+    final lingering = _engineReset;
+    if (lingering != null) {
+      try {
+        await lingering;
+      } catch (_) {
+        // The reset that started it already reported the outcome.
+      }
+    }
     if (_initialized) return;
     if (_appStore != null && !_appStore.isWalletLoaded) return;
     await (_initialization ??= _initialize().whenComplete(() {
@@ -213,8 +223,22 @@ class WalletConnectService {
     if (!_used) return;
     // The marker stays set until WalletKit holds no session and no pairing
     // any more (a disconnect needs the relay), so a later reset tries again.
-    if (await _engine.reset()) _used = false;
+    // A relay that stops answering must not hold up the wipe of the wallet:
+    // after [engineResetTimeout] the reset counts as not clean, and the next
+    // pairing waits until the engine reset that still runs has finished.
+    final engineReset = _engineReset ??= _engine.reset().whenComplete(() => _engineReset = null);
+    // After a timeout nobody waits for this reset any more; a later failure
+    // of it must not surface as an unhandled error.
+    engineReset.ignore();
+    final clean = await engineReset.timeout(engineResetTimeout, onTimeout: () => false);
+    if (clean) _used = false;
   }
+
+  /// How long a reset waits for WalletKit to disconnect its sessions.
+  static const engineResetTimeout = Duration(seconds: 15);
+
+  /// The engine reset that is still running, also after its reset timed out.
+  Future<bool>? _engineReset;
 
   Future<void> _initialize() async {
     try {

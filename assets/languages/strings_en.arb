@@ -602,6 +602,7 @@
   "walletAddressDisclaimer": "Send only REALU to this address. Other tokens are not shown in the app.",
   "walletConnectApprove": "Connect",
   "walletConnectApproveFailed": "The request could not be completed. Please try again.",
+  "walletConnectConfirmOnlyOwn": "Only confirm what you started yourself on this website.",
   "walletConnectConnect": "Connect",
   "walletConnectConnectedInfo": "Requests from this provider appear on this page. The connection ends when you leave the page.",
   "walletConnectConnectedTitle": "Connected",

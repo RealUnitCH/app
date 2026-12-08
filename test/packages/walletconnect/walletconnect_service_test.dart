@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:convert/convert.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/signing_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
@@ -1712,6 +1713,44 @@ void main() {
     await service.reset();
 
     expect(errors, isEmpty);
+  });
+
+  test('a relay that stops answering does not hold up the reset of a wiped wallet', () {
+    fakeAsync((async) {
+      final stuckEngine = _FakeEngine()..resetHold = Completer<void>();
+      final stuck = WalletConnectService.forTesting(
+        engine: stuckEngine,
+        address: address,
+        signMessage: (_) async => 'sig',
+      );
+      unawaited(stuck.pair(pairing));
+      async.flushMicrotasks();
+      expect(stuckEngine.pairCalls, 1);
+
+      var resetDone = false;
+      unawaited(stuck.reset().then((_) => resetDone = true));
+      async.elapse(WalletConnectService.engineResetTimeout - const Duration(seconds: 1));
+      expect(resetDone, isFalse);
+      async.elapse(const Duration(seconds: 1));
+      expect(resetDone, isTrue, reason: 'the wipe goes on after the timeout');
+
+      // The next pairing waits for the engine reset that still runs.
+      var paired = false;
+      unawaited(stuck.pair(pairing).then((_) => paired = true));
+      async.flushMicrotasks();
+      expect(paired, isFalse);
+      expect(stuckEngine.pairCalls, 1);
+
+      stuckEngine.resetHold!.complete();
+      async.flushMicrotasks();
+      expect(paired, isTrue);
+      expect(stuckEngine.pairCalls, 2);
+
+      // The timed-out reset counted as not clean: the next one runs again.
+      unawaited(stuck.reset());
+      async.flushMicrotasks();
+      expect(stuckEngine.resetCalls, 2);
+    });
   });
 
   test('a reset that leaves sessions behind is repeated by the next reset', () async {

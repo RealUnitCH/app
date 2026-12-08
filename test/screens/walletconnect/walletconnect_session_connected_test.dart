@@ -80,6 +80,8 @@ void main() {
 
   testWidgets('approving a proposal shows the connected state with its origin', (tester) async {
     await openPage(tester, const WalletConnectSessionPage(initialPrompt: _proposal));
+    expect(find.text(_origin), findsOne);
+    expect(find.text('Only confirm what you started yourself on this website.'), findsOne);
 
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
@@ -100,6 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sign message'), findsOne);
     expect(find.text('hello'), findsOne);
+    expect(find.text('Only confirm what you started yourself on this website.'), findsOne);
 
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();

@@ -306,6 +306,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             Text(prompt.proposal.originUrl ?? ''),
+            Text(S.of(context).walletConnectConfirmOnlyOwn),
           ],
         );
       case WalletConnectRequestPrompt():
@@ -319,6 +320,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
             ),
             Text(prompt.originUrl ?? ''),
             Text(prompt.messagePreview),
+            Text(S.of(context).walletConnectConfirmOnlyOwn),
           ],
         );
     }
