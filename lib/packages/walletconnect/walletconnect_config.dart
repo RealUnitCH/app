@@ -7,10 +7,15 @@ abstract final class WalletConnectConfig {
   static const metadataName = 'RealUnit Wallet';
   static const metadataUrl = 'https://realunit.app';
   static const redirectNative = 'realunit-wallet://wc';
-  static const chainIds = [1, 10, 137];
+
+  /// Ethereum mainnet and Sepolia, the only chains a session offers and the
+  /// only chains a request or a chain switch may name.
+  static const chainIds = [1, 11155111];
+
+  /// `personal_sign` is the only signing method; the others answer without a
+  /// signature.
   static const methods = <String>[
     'personal_sign',
-    'eth_signTypedData_v4',
     'wallet_switchEthereumChain',
     'eth_chainId',
     'eth_accounts',

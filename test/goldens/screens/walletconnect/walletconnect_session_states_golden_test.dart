@@ -15,10 +15,10 @@ class _MockWalletConnectService extends Mock implements WalletConnectService {}
 const _proposal = WalletConnectProposalPrompt(
   WalletConnectSessionProposal(
     proposalId: '1',
-    originUrl: 'https://tokeninfo.aktionariat.com',
+    originUrl: 'https://shares.realunit.ch',
     verifyStatus: WalletConnectVerifyStatus.valid,
-    proposerName: 'Aktionariat',
-    proposerUrl: 'https://tokeninfo.aktionariat.com',
+    proposerName: 'RealUnit',
+    proposerUrl: 'https://shares.realunit.ch',
   ),
 );
 
@@ -136,7 +136,7 @@ void main() {
       constraints: phoneConstraints,
       builder: () => wrapForGolden(
         const WalletConnectSessionPage(
-          initialConnectedOrigin: 'https://tokeninfo.aktionariat.com',
+          initialConnectedOrigin: 'https://shares.realunit.ch',
         ),
       ),
     );

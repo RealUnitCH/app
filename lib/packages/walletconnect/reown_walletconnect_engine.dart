@@ -12,6 +12,12 @@ import 'package:realunit_wallet/packages/walletconnect/walletconnect_http_client
 // Reown WalletKit plugin/relay boundary; FakeEngine unit tests cover the port.
 // coverage:ignore-file
 class ReownWalletConnectEngine implements WalletConnectEngine {
+  /// How long one disconnect of a session or pairing may take on the relay.
+  static const _disconnectTimeout = Duration(seconds: 5);
+
+  /// How long the relay stays open after a session delete was sent.
+  static const _deliveryGrace = Duration(milliseconds: 750);
+
   final _events = StreamController<WalletConnectIncoming>.broadcast();
   final _requestTopics = <int, String>{};
   final _proposalPairings = <String, String>{};
@@ -99,7 +105,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
           params: event.params,
           originUrl: attestedOriginUrl(verifyContext?.origin),
           verifyStatus: _mapVerify(verifyContext),
-          chainId: _parseChainId(event.chainId),
+          chainId: parseEip155ChainId(event.chainId),
         ),
       );
     });
@@ -114,11 +120,6 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       isScam: context?.isScam == true,
       validationName: context?.validation.name,
     );
-  }
-
-  int? _parseChainId(String chainId) {
-    final value = chainId.split(':').lastOrNull;
-    return value == null ? null : int.tryParse(value);
   }
 
   ReownWalletKit get _kit {
@@ -139,21 +140,25 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     final ApproveResponse approved;
     try {
       approved = await _kit.approveSession(
-      id: int.parse(proposalId),
-      namespaces: {
-        'eip155': Namespace(
-          accounts: [
-            for (final chainId in WalletConnectConfig.chainIds)
-              'eip155:$chainId:$address',
-          ],
-          methods: WalletConnectConfig.methods,
-          events: WalletConnectConfig.events,
-        ),
-      },
-    );
+        id: int.parse(proposalId),
+        namespaces: {
+          'eip155': Namespace(
+            accounts: [
+              for (final chainId in WalletConnectConfig.chainIds)
+                'eip155:$chainId:$address',
+            ],
+            methods: WalletConnectConfig.methods,
+            events: WalletConnectConfig.events,
+          ),
+        },
+      );
     } finally {
       _approvingPairingTopic = null;
     }
+    // The proposal is answered; its pairing lives on with the session. A
+    // failed approval keeps the entry, so a later reject still drops the
+    // pairing.
+    _proposalPairings.remove(proposalId);
     return approved.topic;
   }
 
@@ -244,19 +249,24 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       }
     }
 
+    var disconnected = false;
     try {
       final sessions = walletKit.getActiveSessions();
       for (final session in sessions.values) {
         try {
-          await walletKit.disconnectSession(
-            topic: session.topic,
-            reason: const ReownSignError(
-              code: 6000,
-              message: 'User disconnected.',
-            ),
-          );
+          // A relay that does not answer must not hold up the wipe.
+          await walletKit
+              .disconnectSession(
+                topic: session.topic,
+                reason: const ReownSignError(
+                  code: 6000,
+                  message: 'User disconnected.',
+                ),
+              )
+              .timeout(_disconnectTimeout);
+          disconnected = true;
         } catch (_) {
-          // Session may already be gone.
+          // Session may already be gone, or the relay did not answer.
         }
       }
     } catch (_) {
@@ -267,14 +277,19 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       final pairings = walletKit.core.pairing.getPairings();
       for (final pairing in pairings) {
         try {
-          await walletKit.core.pairing.disconnect(topic: pairing.topic);
+          await walletKit.core.pairing.disconnect(topic: pairing.topic).timeout(_disconnectTimeout);
         } catch (_) {
-          // Pairing may already be gone.
+          // Pairing may already be gone, or the relay did not answer.
         }
       }
     } catch (_) {
       // Listing pairings must not block clearing the kit.
     }
+
+    // WalletKit sends the session delete to the dApp without waiting for it.
+    // Give it a moment on the relay before the relay connection is closed, so
+    // the website learns that the wallet disconnected.
+    if (disconnected) await Future<void>.delayed(_deliveryGrace);
 
     // Only sessions and pairings are removed, one by one. Never clear
     // WalletKit's whole store: it is the secure store the app keeps its PIN,

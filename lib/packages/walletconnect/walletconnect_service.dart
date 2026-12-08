@@ -8,7 +8,6 @@ import 'package:convert/convert.dart';
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
-import 'package:realunit_wallet/packages/wallet/eip712_signer.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/signing_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_allowlist.dart';
@@ -62,10 +61,9 @@ final class WalletConnectRequestPrompt extends WalletConnectUserPrompt {
 
 /// Signs [message] as an EIP-191 personal message and returns the 0x signature.
 typedef WalletConnectMessageSigner = Future<String> Function(Uint8List message);
-typedef WalletConnectTypedDataSigner = Future<String> Function(
-  int chainId,
-  String jsonData,
-);
+
+/// Stands in for the wallet unlock that runs before a signature in tests.
+typedef WalletConnectUnlock = Future<void> Function();
 
 class WalletConnectService {
   static const sendTransactionUnsupportedMessage =
@@ -82,7 +80,7 @@ class WalletConnectService {
   final SettingsRepository? _settingsRepository;
   final String? _testAddress;
   final WalletConnectMessageSigner? _testMessageSigner;
-  final WalletConnectTypedDataSigner? _testTypedDataSigner;
+  final WalletConnectUnlock? _testUnlock;
   final WalletType? _testWalletType;
 
   final _prompts = StreamController<WalletConnectUserPrompt>.broadcast();
@@ -112,7 +110,7 @@ class WalletConnectService {
         _settingsRepository = settingsRepository,
         _testAddress = null,
         _testMessageSigner = null,
-        _testTypedDataSigner = null,
+        _testUnlock = null,
         _testWalletType = null {
     _listen();
   }
@@ -122,7 +120,7 @@ class WalletConnectService {
     required WalletConnectEngine engine,
     required String address,
     required WalletConnectMessageSigner signMessage,
-    WalletConnectTypedDataSigner? signTypedData,
+    WalletConnectUnlock? unlock,
     WalletType? walletType,
   })  : _engine = engine,
         _walletService = null,
@@ -130,7 +128,7 @@ class WalletConnectService {
         _settingsRepository = null,
         _testAddress = address,
         _testMessageSigner = signMessage,
-        _testTypedDataSigner = signTypedData,
+        _testUnlock = unlock,
         _testWalletType = walletType {
     _listen();
   }
@@ -168,6 +166,16 @@ class WalletConnectService {
         await resetting;
       } catch (_) {
         // The reset reports its own failure to its caller.
+      }
+    }
+    // An engine reset that outlived its timeout still owns the WalletKit
+    // instance it is shutting down.
+    final lingering = _engineReset;
+    if (lingering != null) {
+      try {
+        await lingering;
+      } catch (_) {
+        // The reset that started it already reported the outcome.
       }
     }
     if (_initialized) return;
@@ -215,8 +223,22 @@ class WalletConnectService {
     if (!_used) return;
     // The marker stays set until WalletKit holds no session and no pairing
     // any more (a disconnect needs the relay), so a later reset tries again.
-    if (await _engine.reset()) _used = false;
+    // A relay that stops answering must not hold up the wipe of the wallet:
+    // after [engineResetTimeout] the reset counts as not clean, and the next
+    // pairing waits until the engine reset that still runs has finished.
+    final engineReset = _engineReset ??= _engine.reset().whenComplete(() => _engineReset = null);
+    // After a timeout nobody waits for this reset any more; a later failure
+    // of it must not surface as an unhandled error.
+    engineReset.ignore();
+    final clean = await engineReset.timeout(engineResetTimeout, onTimeout: () => false);
+    if (clean) _used = false;
   }
+
+  /// How long a reset waits for WalletKit to disconnect its sessions.
+  static const engineResetTimeout = Duration(seconds: 15);
+
+  /// The engine reset that is still running, also after its reset timed out.
+  Future<bool>? _engineReset;
 
   Future<void> _initialize() async {
     try {
@@ -293,6 +315,19 @@ class WalletConnectService {
           }
           return;
         }
+        if (!WalletConnectConfig.chainIds.contains(incoming.chainId)) {
+          // Only Ethereum and Sepolia: a request on any other chain, or one
+          // whose chain cannot be read, is answered at once, whatever it asks
+          // for.
+          await _engine.rejectRequest(incoming.requestId);
+          return;
+        }
+        if (!_prompts.hasListener) {
+          // No session page is open: a session lives only while its page
+          // does, so no request is answered without one.
+          await _engine.rejectRequest(incoming.requestId);
+          return;
+        }
         _sessionLive = true;
         await _handleRequest(incoming);
       case WalletConnectSessionConnected():
@@ -341,12 +376,10 @@ class WalletConnectService {
       case 'eth_requestAccounts':
         await _engine.approveRequest(request.requestId, jsonEncode([_address]));
       case 'eth_chainId':
-        final chainId = WalletConnectConfig.chainIds.contains(request.chainId)
-            ? request.chainId!
-            : 1;
+        // The chain was checked against the configured chains above.
         await _engine.approveRequest(
           request.requestId,
-          '0x${chainId.toRadixString(16)}',
+          '0x${request.chainId!.toRadixString(16)}',
         );
       case 'wallet_switchEthereumChain':
         final chainId = _requestedChainId(request.params);
@@ -364,18 +397,15 @@ class WalletConnectService {
           request,
           preview: () => _messagePreview(_messageBytes(request.params)),
         );
-      case 'eth_signTypedData_v4':
-        final jsonData = _namesWalletAddress(request.params) ? _signableTypedData(request) : null;
-        if (jsonData == null) {
-          // Nothing the user could confirm can be signed: answer at once.
-          await _rejectUnsignable(request);
-          return;
-        }
-        await _promptForSignature(request, preview: () => jsonData);
       case 'eth_signTransaction':
       case 'eth_sendTransaction':
+      case 'eth_sendRawTransaction':
+      case 'wallet_sendCalls':
         await _rejectUnsupportedTransaction(request.requestId);
       default:
+        // Every other method, among them every other signing method
+        // (`eth_sign` and the typed data methods such as a Permit), is
+        // answered without a signing dialog.
         await _engine.rejectRequest(request.requestId);
         _errors.add(
           WalletConnectServiceError(
@@ -386,18 +416,14 @@ class WalletConnectService {
     }
   }
 
-  /// Hands a signing request to the open session page. Without a page nobody
-  /// can confirm it, so it is rejected instead of waiting until it expires.
+  /// Hands a signing request to the open session page; a request that arrives
+  /// without one was already rejected in [_handleIncoming].
   Future<void> _promptForSignature(
     WalletConnectSessionRequest request, {
     required String Function() preview,
   }) async {
     if (_walletType == WalletType.debug) {
       await _rejectDebugSigning(request.requestId);
-      return;
-    }
-    if (!_prompts.hasListener) {
-      await _engine.rejectRequest(request.requestId);
       return;
     }
     _prompts.add(
@@ -425,33 +451,31 @@ class WalletConnectService {
         final request = prompt.request;
         switch (request.method) {
           case 'personal_sign':
+            await _requireRequestLive(request);
             String signature;
             try {
-              signature = await _signMessage(_messageBytes(request.params));
+              signature = await _signMessage(request, _messageBytes(request.params));
             } on SigningCancelledException {
               await _engine.rejectRequest(request.requestId);
               rethrow;
             }
-            await _respondSignature(request.requestId, signature);
-          case 'eth_signTypedData_v4':
-            final jsonData = _signableTypedData(request);
-            final chainId = request.chainId;
-            if (jsonData == null || chainId == null) {
-              await _engine.rejectRequest(request.requestId);
-              throw const FormatException('Invalid EIP-712 typed data.');
-            }
-            String signature;
-            try {
-              signature = await _signTypedData(chainId, jsonData);
-            } on SigningCancelledException {
-              await _engine.rejectRequest(request.requestId);
-              rethrow;
-            }
-            await _respondSignature(request.requestId, signature);
+            await _respondSignature(request, signature);
           default:
             await _engine.rejectRequest(request.requestId);
         }
     }
+  }
+
+  /// Whether [request] still belongs to a live session the user approved.
+  bool _isRequestLive(WalletConnectSessionRequest request) =>
+      _sessionLive && _approvedTopics.contains(request.topic);
+
+  /// Rejects [request] and throws when its session ended (the dApp dropped it
+  /// or a reset ran), so nothing is signed for a session that is gone.
+  Future<void> _requireRequestLive(WalletConnectSessionRequest request) async {
+    if (_isRequestLive(request)) return;
+    await _engine.rejectRequest(request.requestId);
+    throw StateError(sessionEndedMessage);
   }
 
   Future<void> rejectPrompt(WalletConnectUserPrompt prompt) async {
@@ -463,36 +487,27 @@ class WalletConnectService {
     }
   }
 
-  Future<String> _signMessage(Uint8List message) async {
+  /// Unlocks the wallet, checks once more that the session of [request] is
+  /// still live, and only then signs [message].
+  Future<String> _signMessage(
+    WalletConnectSessionRequest request,
+    Uint8List message,
+  ) async {
     final testSigner = _testMessageSigner;
-    if (testSigner != null) return testSigner(message);
+    if (testSigner != null) {
+      await _testUnlock?.call();
+      await _requireRequestLive(request);
+      return testSigner(message);
+    }
 
     // Live wallet unlock/sign cannot run in flutter test without a real wallet.
     // coverage:ignore-start
     final unlockHold = await _walletService!.ensureCurrentWalletUnlocked();
     try {
+      await _requireRequestLive(request);
       final signature = await _appStore!.wallet.currentAccount.primaryAddress
           .signPersonalMessage(message);
       return '0x${hex.encode(signature)}';
-    } finally {
-      await _walletService.lockCurrentWallet(unlockHold);
-    }
-    // coverage:ignore-end
-  }
-
-  Future<String> _signTypedData(int chainId, String jsonData) async {
-    final testSigner = _testTypedDataSigner;
-    if (testSigner != null) return testSigner(chainId, jsonData);
-
-    // Live EIP-712 sign cannot run in flutter test without a real wallet.
-    // coverage:ignore-start
-    final unlockHold = await _walletService!.ensureCurrentWalletUnlocked();
-    try {
-      return await Eip712Signer.signTypedDataJson(
-        credentials: _appStore!.wallet.currentAccount.primaryAddress,
-        chainId: chainId,
-        jsonData: jsonData,
-      );
     } finally {
       await _walletService.lockCurrentWallet(unlockHold);
     }
@@ -509,20 +524,18 @@ class WalletConnectService {
     );
   }
 
-  Future<void> _respondSignature(int requestId, String signature) async {
+  Future<void> _respondSignature(
+    WalletConnectSessionRequest request,
+    String signature,
+  ) async {
     if (signature.isEmpty || signature == '0x') {
-      await _engine.rejectRequest(requestId);
+      await _engine.rejectRequest(request.requestId);
       throw const SigningCancelledException();
     }
-    await _respondIfSessionLive(requestId, signature);
-  }
-
-  Future<void> _respondIfSessionLive(int requestId, String signature) async {
-    if (!_sessionLive) {
-      await _engine.rejectRequest(requestId);
-      throw StateError(sessionEndedMessage);
-    }
-    await _engine.approveRequest(requestId, signature);
+    // A hardware wallet signs on the device and cannot be stopped there: a
+    // signature of a session that ended meanwhile is never sent.
+    await _requireRequestLive(request);
+    await _engine.approveRequest(request.requestId, signature);
   }
 
   Future<void> _rejectDebugSigning(int requestId) async {
@@ -596,48 +609,5 @@ class WalletConnectService {
     } on FormatException {
       return '0x${hex.encode(message)}';
     }
-  }
-
-  /// The typed data of an `eth_signTypedData_v4` request when it can be
-  /// signed: a JSON object on a configured chain whose `domain.chainId`, when
-  /// present, is that same chain. Anything else is rejected before the user
-  /// sees it.
-  String? _signableTypedData(WalletConnectSessionRequest request) {
-    final chainId = request.chainId;
-    if (chainId == null || !WalletConnectConfig.chainIds.contains(chainId)) return null;
-    final json = _typedDataJson(request.params);
-    if (json == null) return null;
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(json);
-    } on FormatException {
-      return null;
-    }
-    if (decoded is! Map) return null;
-    final domain = decoded['domain'];
-    if (domain is! Map || decoded['types'] is! Map || decoded['primaryType'] is! String) {
-      return null;
-    }
-    if (domain.containsKey('chainId') && _parseChainId(domain['chainId']) != chainId) {
-      return null;
-    }
-    return json;
-  }
-
-  int? _parseChainId(Object? value) {
-    if (value is int) return value;
-    if (value is! String) return null;
-    final normalized = value.toLowerCase();
-    if (normalized.startsWith('0x')) return int.tryParse(normalized.substring(2), radix: 16);
-    return int.tryParse(normalized);
-  }
-
-  String? _typedDataJson(dynamic params) {
-    if (params is! List) return null;
-    for (final param in params) {
-      if (param is Map) return jsonEncode(param);
-      if (param is String && param.trimLeft().startsWith('{')) return param;
-    }
-    return null;
   }
 }
