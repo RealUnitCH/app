@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox_credentials.dart
 import 'package:realunit_wallet/packages/repository/settings_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
@@ -36,6 +37,8 @@ class _MockWalletRepository extends Mock implements WalletRepository {}
 class _MockSettingsRepository extends Mock implements SettingsRepository {}
 
 class _MockAppStore extends Mock implements AppStore {}
+
+class _MockBalanceService extends Mock implements BalanceService {}
 
 class _FakeBitboxDevice extends Fake implements sdk.BitboxDevice {}
 
@@ -129,7 +132,13 @@ void main() {
       when(() => repo.createViewWallet(any(), any(), any())).thenAnswer((_) async => 11);
       when(() => bitbox.getEthAddress()).thenAnswer((_) async => _address);
       when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_address));
-      final walletService = WalletService(bitbox, repo, settings, _MockAppStore());
+      final walletService = WalletService(
+        bitbox,
+        repo,
+        settings,
+        _MockAppStore(),
+        _MockBalanceService(),
+      );
 
       // First attempt: the wallet row is written and marked current, then the
       // pairing ends before the app took the wallet over (sheet dismissed
