@@ -78,6 +78,8 @@ Column meaning:
 | Dashboard & trading | `PayQuotePage` | — | — | `301`, `302`, `335`, `336`, `337` |
 | Dashboard & trading | `PayProcessPage` | — | — | `332`, `334` |
 | Dashboard & trading | `PayResultSheet` | — | — | `420` |
+| Dashboard & trading | `WalletConnectScanPage` | `walletConnectScan` | `/walletConnect` | `458`, `459`, `460`, `461` |
+| Dashboard & trading | `WalletConnectSessionPage` | `walletConnectSession` | `/walletConnect/session` | `462`, `463`, `464`, `465`, `466`, `467`, `468`, `469`, `470`, `471`, `472`, `473`, `474` |
 | Dashboard & trading | `ConnectBitboxPage` | — | — | `137`, `138`, `139`, `140`, `141`, `142`, `143`, `144`, `145`, `146` |
 | Dashboard & trading | `BitboxAddressRecoveryPage` | `bitboxAddressRecovery` | `/bitboxAddressRecovery` | `147` |
 | Dashboard & trading | `WebViewPage` | `webView` | `/webView` | `394`, `395` |
@@ -149,7 +151,7 @@ Column meaning:
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
-100 screens — 54 routed (`GoRoute`) + 46 non-routed. The table also carries
+102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
 which are not screens.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook

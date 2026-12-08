@@ -1699,7 +1699,7 @@
               <div class="desc">
                 Vollständige Settings-Liste: Sprachen, Währung, Netzwerk (nur in
                 Entwickler-Builds sichtbar, siehe Spec 58), Steuerbericht, Nutzerdaten,
-                Rechtsdokumente, Kontakt / Support, Sicherheit, Wallet-Adresse,
+                Rechtsdokumente, dApp verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
                 Wallet-Sicherung, Wallet zurücksetzen. Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
@@ -7824,6 +7824,278 @@
               <div class="desc">
                 Mit eingeschalteten Netzwerk-Optionen ist die Zeile
                 <b>Netzwerk</b> sichtbar.
+              </div>
+            </div>
+            <div class="test" id="458-walletconnect-scan-page-scanning">
+              <div class="head">
+                <a class="name permalink" href="#458-walletconnect-scan-page-scanning">458-walletconnect-scan-page-scanning</a>
+                <button class="copy-link" type="button" data-target="458-walletconnect-scan-page-scanning" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_scan_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/458-walletconnect-scan-page-scanning.png"
+                  alt="WalletConnect, Scan mit Kamera-Platzhalter"
+                />
+              </div>
+              <div class="desc">
+                Scan-Seite für WalletConnect mit Platzhalter für die Kamera. Titel <b>WalletConnect-Code scannen</b>. Sie öffnet sich über die Zeile <b>dApp verbinden</b> in den Einstellungen (12).
+              </div>
+            </div>
+            <div class="test" id="459-walletconnect-scan-page-invalid-code">
+              <div class="head">
+                <a class="name permalink" href="#459-walletconnect-scan-page-invalid-code">459-walletconnect-scan-page-invalid-code</a>
+                <button class="copy-link" type="button" data-target="459-walletconnect-scan-page-invalid-code" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_scan_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/459-walletconnect-scan-page-invalid-code.png"
+                  alt="WalletConnect-Scan, Meldung bei einem fremden Code"
+                />
+              </div>
+              <div class="desc">
+                Ein gescannter Code, der kein WalletConnect-Code ist: rote Meldung <b>Das ist kein WalletConnect-Code.</b> Der Scanner bleibt offen.
+              </div>
+            </div>
+            <div class="test" id="460-walletconnect-scan-page-camera-permission-denied">
+              <div class="head">
+                <a class="name permalink" href="#460-walletconnect-scan-page-camera-permission-denied">460-walletconnect-scan-page-camera-permission-denied</a>
+                <button class="copy-link" type="button" data-target="460-walletconnect-scan-page-camera-permission-denied" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_scan_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/460-walletconnect-scan-page-camera-permission-denied.png"
+                  alt="WalletConnect-Scan ohne Kamerazugriff"
+                />
+              </div>
+              <div class="desc">
+                Scan-Seite ohne Kamerazugriff. Text <b>Für das Scannen eines WalletConnect-Codes wird Kamerazugriff benötigt. Bitte aktivieren Sie den Kamerazugriff für diese App in den Geräteeinstellungen.</b>
+              </div>
+            </div>
+            <div class="test" id="461-walletconnect-scan-page-camera-unavailable">
+              <div class="head">
+                <a class="name permalink" href="#461-walletconnect-scan-page-camera-unavailable">461-walletconnect-scan-page-camera-unavailable</a>
+                <button class="copy-link" type="button" data-target="461-walletconnect-scan-page-camera-unavailable" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_scan_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/461-walletconnect-scan-page-camera-unavailable.png"
+                  alt="WalletConnect-Scan, Kamera startet nicht"
+                />
+              </div>
+              <div class="desc">
+                Scan-Seite, wenn die Kamera nicht startet. Text <b>Die Kamera konnte nicht gestartet werden. Bitte versuchen Sie es erneut.</b>
+              </div>
+            </div>
+            <div class="test" id="462-walletconnect-session-page-loading">
+              <div class="head">
+                <a class="name permalink" href="#462-walletconnect-session-page-loading">462-walletconnect-session-page-loading</a>
+                <button class="copy-link" type="button" data-target="462-walletconnect-session-page-loading" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/462-walletconnect-session-page-loading.png"
+                  alt="WalletConnect-Sitzung, Warten auf die Anfrage"
+                />
+              </div>
+              <div class="desc">
+                Sitzungsseite mit dem Titel <b>dApp verbinden</b>, solange noch keine Anfrage des Anbieters eingetroffen ist: Ladeanzeige in der Mitte.
+              </div>
+            </div>
+            <div class="test" id="463-walletconnect-session-page-proposal">
+              <div class="head">
+                <a class="name permalink" href="#463-walletconnect-session-page-proposal">463-walletconnect-session-page-proposal</a>
+                <button class="copy-link" type="button" data-target="463-walletconnect-session-page-proposal" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/463-walletconnect-session-page-proposal.png"
+                  alt="WalletConnect-Sitzung, Verbindungsanfrage von Aktionariat"
+                />
+              </div>
+              <div class="desc">
+                Verbindungsanfrage eines zugelassenen Anbieters. Überschrift <b>Mit Aktionariat verbinden</b>, darunter die von WalletConnect geprüfte Herkunft <b>https://tokeninfo.aktionariat.com</b>. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind nur Aktionariat und Frankencoin. Nach dem Verbinden folgt 473.
+              </div>
+            </div>
+            <div class="test" id="464-walletconnect-session-page-sign">
+              <div class="head">
+                <a class="name permalink" href="#464-walletconnect-session-page-sign">464-walletconnect-session-page-sign</a>
+                <button class="copy-link" type="button" data-target="464-walletconnect-session-page-sign" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/464-walletconnect-session-page-sign.png"
+                  alt="WalletConnect-Sitzung, Nachricht signieren"
+                />
+              </div>
+              <div class="desc">
+                Signaturanfrage einer verbundenen Sitzung. Überschrift <b>Nachricht signieren</b>, darunter die geprüfte Herkunft und der Text der Nachricht. Schaltflächen <b>Signieren</b> und <b>Ablehnen</b>.
+              </div>
+            </div>
+            <div class="test" id="465-walletconnect-session-page-unsupported-provider">
+              <div class="head">
+                <a class="name permalink" href="#465-walletconnect-session-page-unsupported-provider">465-walletconnect-session-page-unsupported-provider</a>
+                <button class="copy-link" type="button" data-target="465-walletconnect-session-page-unsupported-provider" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/465-walletconnect-session-page-unsupported-provider.png"
+                  alt="WalletConnect-Sitzung, Anbieter nicht zugelassen"
+                />
+              </div>
+              <div class="desc">
+                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt.
+              </div>
+            </div>
+            <div class="test" id="466-walletconnect-session-page-invalid-verification">
+              <div class="head">
+                <a class="name permalink" href="#466-walletconnect-session-page-invalid-verification">466-walletconnect-session-page-invalid-verification</a>
+                <button class="copy-link" type="button" data-target="466-walletconnect-session-page-invalid-verification" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/466-walletconnect-session-page-invalid-verification.png"
+                  alt="WalletConnect-Sitzung, Anbieter nicht verifiziert"
+                />
+              </div>
+              <div class="desc">
+                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt.
+              </div>
+            </div>
+            <div class="test" id="467-walletconnect-session-page-invalid-uri">
+              <div class="head">
+                <a class="name permalink" href="#467-walletconnect-session-page-invalid-uri">467-walletconnect-session-page-invalid-uri</a>
+                <button class="copy-link" type="button" data-target="467-walletconnect-session-page-invalid-uri" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/467-walletconnect-session-page-invalid-uri.png"
+                  alt="WalletConnect-Sitzung, ungültige URI"
+                />
+              </div>
+              <div class="desc">
+                Der Verbindungscode ist ungültig: rote Meldung <b>Das ist keine gültige WalletConnect-URI.</b> Die Seite schliesst sich. Eine fehlgeschlagene Kopplung mit gültigem Code zeigt 474.
+              </div>
+            </div>
+            <div class="test" id="468-walletconnect-session-page-unsupported-method">
+              <div class="head">
+                <a class="name permalink" href="#468-walletconnect-session-page-unsupported-method">468-walletconnect-session-page-unsupported-method</a>
+                <button class="copy-link" type="button" data-target="468-walletconnect-session-page-unsupported-method" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/468-walletconnect-session-page-unsupported-method.png"
+                  alt="WalletConnect-Sitzung, Methode nicht unterstützt"
+                />
+              </div>
+              <div class="desc">
+                Der Anbieter verlangt eine Funktion, die die App nicht anbietet: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b> Die Meldung ist eine Absicherung: WalletConnect lehnt Funktionen, die bei der Verbindung nicht freigegeben wurden, schon selbst ab.
+              </div>
+            </div>
+            <div class="test" id="469-walletconnect-session-page-send-transaction-unsupported">
+              <div class="head">
+                <a class="name permalink" href="#469-walletconnect-session-page-send-transaction-unsupported">469-walletconnect-session-page-send-transaction-unsupported</a>
+                <button class="copy-link" type="button" data-target="469-walletconnect-session-page-send-transaction-unsupported" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/469-walletconnect-session-page-send-transaction-unsupported.png"
+                  alt="WalletConnect-Sitzung, Transaktion nicht unterstützt"
+                />
+              </div>
+              <div class="desc">
+                Der Anbieter verlangt das Senden einer Transaktion: rote Meldung <b>Transaktionen über WalletConnect werden nicht unterstützt.</b> Die App signiert über WalletConnect nur Nachrichten. Die Meldung ist eine Absicherung: WalletConnect lehnt Transaktionen schon selbst ab, weil sie bei der Verbindung nicht freigegeben werden.
+              </div>
+            </div>
+            <div class="test" id="470-walletconnect-session-page-signing-failed">
+              <div class="head">
+                <a class="name permalink" href="#470-walletconnect-session-page-signing-failed">470-walletconnect-session-page-signing-failed</a>
+                <button class="copy-link" type="button" data-target="470-walletconnect-session-page-signing-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/470-walletconnect-session-page-signing-failed.png"
+                  alt="WalletConnect-Sitzung, Debug-Wallet kann nicht signieren"
+                />
+              </div>
+              <div class="desc">
+                Signaturanfrage bei einer Debug-Wallet: rote Meldung <b>Debug-Wallets können nicht signieren.</b>
+              </div>
+            </div>
+            <div class="test" id="471-walletconnect-session-page-session-ended">
+              <div class="head">
+                <a class="name permalink" href="#471-walletconnect-session-page-session-ended">471-walletconnect-session-page-session-ended</a>
+                <button class="copy-link" type="button" data-target="471-walletconnect-session-page-session-ended" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/471-walletconnect-session-page-session-ended.png"
+                  alt="WalletConnect-Sitzung beendet"
+                />
+              </div>
+              <div class="desc">
+                Der Anbieter hat die Sitzung beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b>
+              </div>
+            </div>
+            <div class="test" id="472-walletconnect-session-page-approve-failed">
+              <div class="head">
+                <a class="name permalink" href="#472-walletconnect-session-page-approve-failed">472-walletconnect-session-page-approve-failed</a>
+                <button class="copy-link" type="button" data-target="472-walletconnect-session-page-approve-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/472-walletconnect-session-page-approve-failed.png"
+                  alt="WalletConnect-Sitzung, Bestätigung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Das Verbinden oder Signieren schlägt fehl: rote Meldung <b>Die Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.</b> Die Anfrage bleibt offen.
+              </div>
+            </div>
+            <div class="test" id="473-walletconnect-session-page-connected">
+              <div class="head">
+                <a class="name permalink" href="#473-walletconnect-session-page-connected">473-walletconnect-session-page-connected</a>
+                <button class="copy-link" type="button" data-target="473-walletconnect-session-page-connected" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/473-walletconnect-session-page-connected.png"
+                  alt="WalletConnect-Sitzung verbunden"
+                />
+              </div>
+              <div class="desc">
+                Nach dem Verbinden: Überschrift <b>Verbunden</b>, darunter die geprüfte Herkunft und der Hinweis <b>Anfragen dieses Anbieters erscheinen auf dieser Seite. Die Verbindung endet, sobald Sie die Seite verlassen.</b> Schaltfläche <b>Trennen</b>. Eine Signaturanfrage (464) ersetzt diese Ansicht, bis sie beantwortet ist.
+              </div>
+            </div>
+            <div class="test" id="474-walletconnect-session-page-pairing-failed">
+              <div class="head">
+                <a class="name permalink" href="#474-walletconnect-session-page-pairing-failed">474-walletconnect-session-page-pairing-failed</a>
+                <button class="copy-link" type="button" data-target="474-walletconnect-session-page-pairing-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">walletconnect_session_states_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/474-walletconnect-session-page-pairing-failed.png"
+                  alt="WalletConnect-Sitzung, Kopplung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Die Kopplung mit einem gültigen Code kommt nicht zustande, zum Beispiel ohne Netz oder mit einem abgelaufenen Code: rote Meldung <b>Die Verbindung konnte nicht hergestellt werden. Bitte versuchen Sie es erneut.</b> Die Seite schliesst sich.
               </div>
             </div>
             <div class="test" id="212-settings-confirm-logout-wallet-sheet-checked">
