@@ -524,14 +524,14 @@ MAPPING=(
   "472-walletconnect-session-page-approve-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_approve_failed.png"
   "473-walletconnect-session-page-connected=screens/walletconnect/goldens/macos/walletconnect_session_page_connected.png"
   "474-walletconnect-session-page-pairing-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_pairing_failed.png"
-  "458-kyc-financial-data-page-refused=screens/kyc/goldens/macos/kyc_financial_data_page_refused.png"
-  "459-kyc-financial-data-page-submit-refused=screens/kyc/goldens/macos/kyc_financial_data_page_submit_refused.png"
-  "460-kyc-nationality-page-submit-refused=screens/kyc/goldens/macos/kyc_nationality_page_submit_refused.png"
-  "461-kyc-personal-data-page-submit-refused=screens/kyc/goldens/macos/kyc_personal_data_page_submit_refused.png"
-  "462-settings-edit-name-page-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_refused.png"
-  "463-settings-edit-name-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png"
-  "464-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
-  "465-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
+  "475-kyc-financial-data-page-refused=screens/kyc/goldens/macos/kyc_financial_data_page_refused.png"
+  "476-kyc-financial-data-page-submit-refused=screens/kyc/goldens/macos/kyc_financial_data_page_submit_refused.png"
+  "477-kyc-nationality-page-submit-refused=screens/kyc/goldens/macos/kyc_nationality_page_submit_refused.png"
+  "478-kyc-personal-data-page-submit-refused=screens/kyc/goldens/macos/kyc_personal_data_page_submit_refused.png"
+  "479-settings-edit-name-page-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_refused.png"
+  "480-settings-edit-name-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png"
+  "481-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
+  "482-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
 )
 
 missing=()
