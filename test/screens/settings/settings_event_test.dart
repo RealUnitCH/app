@@ -70,6 +70,17 @@ void main() {
     });
   });
 
+  group('ClearAccountCurrencyEvent', () {
+    test('all instances are equal (singleton-style event, no payload)', () {
+      const a = ClearAccountCurrencyEvent();
+      const b = ClearAccountCurrencyEvent();
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, isEmpty);
+    });
+  });
+
   group('ToggleHideAmountEvent', () {
     test('all instances are equal (singleton-style event, no payload)', () {
       const a = ToggleHideAmountEvent();
@@ -145,6 +156,7 @@ void main() {
       final net = SetNetworkModeEvent(NetworkMode.mainnet);
       final toggle = ToggleHideAmountEvent();
       final unlock = UnlockInsiderFeaturesEvent();
+      final clear = ClearAccountCurrencyEvent();
       final feature = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
 
       expect(lang, equals(const SetLanguageEvent(Language.de)));
@@ -152,6 +164,7 @@ void main() {
       expect(net, equals(const SetNetworkModeEvent(NetworkMode.mainnet)));
       expect(toggle, equals(const ToggleHideAmountEvent()));
       expect(unlock, equals(const UnlockInsiderFeaturesEvent()));
+      expect(clear, equals(const ClearAccountCurrencyEvent()));
       expect(
         feature,
         equals(const SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true)),
@@ -162,6 +175,7 @@ void main() {
       expect(net.props, [NetworkMode.mainnet]);
       expect(toggle.props, isEmpty);
       expect(unlock.props, isEmpty);
+      expect(clear.props, isEmpty);
       expect(feature.props, [InsiderFeature.pay, true]);
     });
   });
