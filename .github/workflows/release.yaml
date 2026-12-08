@@ -3,16 +3,18 @@ name: Release
 # Single store-release pipeline. Triggers on every plain `vX.Y.Z` tag and
 # routes based on the PATCH component:
 #
-#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. Manually pushed
-#                             MAJOR/MINOR tag marking an App-Store-update
-#                             candidate. GitHub release is created with
+#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. MAJOR/MINOR
+#                             tag that auto-tag creates after a pubspec
+#                             bump on develop (no tag push by hand),
+#                             marking an App-Store-update candidate. GitHub release is created with
 #                             prerelease: false.
 #   * PATCH >= 1 (vX.Y.Z)   → Internal Release. Tag produced by auto-tag on
 #                             develop. GitHub release is created with
 #                             prerelease: true.
 #
-# Both lanes ship to the same Test tracks (TestFlight + Play Internal).
-# Production promotion is still done manually in the store backends.
+# Both lanes ship to the same Test tracks (TestFlight + Play open testing,
+# track `beta`). Production promotion is a person's decision, done by hand
+# in the store backends.
 #
 # The `concurrency: store-release` mutex serialises store uploads so a fast
 # back-to-back push of `vX.Y.0` followed by `vX.Y.1` cannot race for the

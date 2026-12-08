@@ -58,7 +58,7 @@ The DFX branch flow is feature branch → `develop` → `staging` → `main`. `d
 
 Three branches participate in the release lane:
 
-- `develop` — integration branch; deploys DEV. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play Internal, which serve as DEV today (see *Release Versioning* below). An AI agent merges its own pull request into `develop` without a human review once every condition of *Merge authority* below is met on its final head.
+- `develop` — integration branch; deploys DEV. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play open testing (`beta`), which serve as DEV today (see *Release Versioning* below). An AI agent merges its own pull request into `develop` without a human review once every condition of *Merge authority* below is met on its final head.
 - `staging` — release candidate; deploys STG (today it deploys nothing, see below). Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. An AI agent may merge it once every condition of *Merge authority* below is met; a person may merge it as well.
 - `main` — production. Receives changes only through the release PR `staging → main`, which [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml) opens on every push to `staging`. A person merges it.
 
@@ -117,13 +117,13 @@ The DFX team rule set makes its development and release workflow rule binding fo
 | --- | --- | --- |
 | Develop | `develop` | Every push creates the next tag ([`auto-tag.yaml`](.github/workflows/auto-tag.yaml)): a patch tag, or `vX.Y.0` when `pubspec.yaml` is ahead. [`release.yaml`](.github/workflows/release.yaml) ships that build to TestFlight and the Play Store test track and pushes the store listings with it: the Play listing, which every track shares, and the App Store listing, staged and not submitted. |
 | Staging | `staging` | Nothing. A push to `staging` runs analysis and tests and opens the release PR to `main`; there is no Staging build and no Staging deployment. |
-| Production | `main` | No app build. A push to `main` that changes the listing files syncs the store listings ([`store-metadata.yaml`](.github/workflows/store-metadata.yaml)); the handbook deploy from `main` ([`handbook-deploy.yaml`](.github/workflows/handbook-deploy.yaml)) is paused. The production app is a build from the test tracks that a person promotes by hand in the store backends; `release.yaml` builds every plain `vX.Y.Z` tag, including `vX.Y.0` (from the pubspec jump of `auto-tag.yaml` or a manual tag push), for the test tracks only. |
+| Production | `main` | Nothing deploys on a merge. There is no app build; the listing sync on a push to `main` ([`store-metadata.yaml`](.github/workflows/store-metadata.yaml)) is disabled in Actions, so the listings reach the stores only with the `develop` tag builds above; the handbook deploy from `main` ([`handbook-deploy.yaml`](.github/workflows/handbook-deploy.yaml)) is paused. The production app is a build from the test tracks that a person promotes by hand in the store backends; `release.yaml` builds every plain `vX.Y.Z` tag, including `vX.Y.0` (from the pubspec jump of `auto-tag.yaml` or a manual tag push), for the test tracks only. |
 
 A build carries no environment of its own: apart from the crash-reporting environment name, which `release.yaml` derives from the tag, the build a person promotes to Production is the one the test tracks received, and what it shows differs only at runtime, by the DFX API values above, the Insider toggles and the network switch (mainnet or testnet).
 
 Today's deviations from the target state:
 
-- DEV: today DEV is TestFlight and the Play Store test track, which every `develop` tag reaches automatically. These builds are not DEV only: the Production app is promoted from them, so `develop` deploys more than DEV.
+- DEV: today DEV is TestFlight and the Play Store open testing track (`beta`), a public, link-shareable track, which every `develop` tag reaches automatically. These builds are not DEV only: they reach a public test audience, and the Production app is promoted from them, so `develop` deploys more than DEV.
 - STG: the `staging` branch deploys nothing, so there is no STG build and no STG test track, and what testing on STG means for a store app is not decided yet.
 - PRD: no build is built from `main`, and nothing rolls out automatically after a merge into `main`. The Production app is a test-track build that a person promotes by hand in the store backends; on iOS a person also submits the staged App Store version. That manual store promotion is the person's decision about production, not an automatic deployment.
 - Manual starts: a tag pushed by hand and a manual start of [`release.yaml`](.github/workflows/release.yaml) ship a build without a merge. They are not part of the workflow; MINOR and MAJOR start from a `pubspec.yaml` bump on `develop` (see *Release Versioning* below).
@@ -137,7 +137,6 @@ Follow-up work, outside the pull request that added this section (it changes no 
 - Decide which build is Production, for example only builds of `main`.
 - Remove the manual start (`workflow_dispatch`) of `auto-staging-pr.yaml` and `auto-release-pr.yaml` if the owner wants the rule above enforced, and let `Release base guard` accept only release PRs the release automation opened.
 - An off-only kill switch for the emergency exception, and the changes to the server value and the Insider toggle listed above.
-- This file and the README call the Play test track "Play Internal", while the Android Fastfile's `release_track` is `beta`.
 
 ## A38
 
@@ -328,7 +327,7 @@ This applies to `assets/languages/strings_de.arb`, `docs/handbook/de/`, and any 
 
 - Single source of truth for a published build: the git tag. Tags are plain SemVer `vX.Y.Z` — no pre-release suffix. The previous `vX.Y.Z-beta.N` schema has been retired and tags carrying any suffix are rejected by the generator.
 - PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`; the tag starts the internal release to the test tracks. MINOR / MAJOR start from a bump of `pubspec.yaml` on `develop` (see below), for which `auto-tag.yaml` creates the `vX.Y.0` tag — it marks an App-Store-update candidate. Do not push release tags by hand.
-- Both release workflows ship to Test tracks only (TestFlight + Play Internal). Production promotion is done manually in the store backends, never by a tag push.
+- Both release workflows ship to Test tracks only (TestFlight + Play open testing (`beta`)). Production promotion is done manually in the store backends, never by a tag push.
 - `tool/generate_release_info.dart` derives the in-app `releaseTag`, the platform-identical `versionCode` and the `marketingVersion` from the tag. Schema: `MAJOR * 10_000_000 + MINOR * 100_000 + PATCH * 1_000 + 999`. The fixed `+999` suffix keeps new build codes strictly above the legacy beta train (highest published was `v1.0.0-beta.14` → `10_000_014`).
 - Local builds carry `releaseTag = 'dev'` (versionCode `0`) so the settings footer reads `Version dev` instead of a stale pinned build number.
 - `pubspec.yaml`'s `version:` field has two roles:
