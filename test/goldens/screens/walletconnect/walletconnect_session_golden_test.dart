@@ -66,7 +66,7 @@ void main() {
     );
 
     goldenTest(
-      'proposal from Aktionariat',
+      'proposal from an allowlisted origin',
       fileName: 'walletconnect_session_page_proposal',
       constraints: phoneConstraints,
       builder: () => wrapForGolden(
@@ -74,10 +74,10 @@ void main() {
           initialPrompt: WalletConnectProposalPrompt(
             WalletConnectSessionProposal(
               proposalId: '1',
-              originUrl: 'https://tokeninfo.aktionariat.com',
+              originUrl: 'https://shares.realunit.ch',
               verifyStatus: WalletConnectVerifyStatus.valid,
-              proposerName: 'Aktionariat',
-              proposerUrl: 'https://tokeninfo.aktionariat.com',
+              proposerName: 'RealUnit',
+              proposerUrl: 'https://shares.realunit.ch',
             ),
           ),
         ),
@@ -99,7 +99,7 @@ void main() {
                 '0x68656c6c6f',
                 '0x1111111111111111111111111111111111111111',
               ],
-              originUrl: 'https://tokeninfo.aktionariat.com',
+              originUrl: 'https://shares.realunit.ch',
               verifyStatus: WalletConnectVerifyStatus.valid,
               chainId: 1,
             ),

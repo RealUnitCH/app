@@ -59,7 +59,13 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     _prompt = widget.initialPrompt;
     _connectedOrigin = widget.initialConnectedOrigin;
     _prompts = _service.prompts.listen((prompt) {
-      if (!mounted || _closeWhenShown) return;
+      if (!mounted) return;
+      if (_closeWhenShown) {
+        // This page is about to close and shows nothing: answer the prompt
+        // now instead of leaving the dApp waiting until the page is gone.
+        unawaited(_service.rejectPrompt(prompt).catchError((Object _) {}));
+        return;
+      }
       final replaced = _prompt;
       final isReplacement = replaced != null && !identical(replaced, prompt);
       setState(() {

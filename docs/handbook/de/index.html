@@ -1699,7 +1699,7 @@
               <div class="desc">
                 Vollständige Settings-Liste: Sprachen, Währung, Netzwerk (nur in
                 Entwickler-Builds sichtbar, siehe Spec 58), Steuerbericht, Nutzerdaten,
-                Rechtsdokumente, dApp verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
+                Rechtsdokumente, Verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
                 Wallet-Sicherung, Wallet zurücksetzen. Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
@@ -7775,7 +7775,7 @@
                 />
               </div>
               <div class="desc">
-                Scan-Seite für WalletConnect mit Platzhalter für die Kamera. Titel <b>WalletConnect-Code scannen</b>. Sie öffnet sich über die Zeile <b>dApp verbinden</b> in den Einstellungen (12).
+                Scan-Seite für WalletConnect mit Platzhalter für die Kamera. Titel <b>WalletConnect-Code scannen</b>. Sie öffnet sich über die Zeile <b>Verbinden</b> in den Einstellungen (12), zum Beispiel für die Anmeldung auf shares.realunit.ch. Auch die Scanner unter Bezahlen und Senden erkennen einen WalletConnect-Code und öffnen dieselbe Verbindung.
               </div>
             </div>
             <div class="test" id="459-walletconnect-scan-page-invalid-code">
@@ -7839,7 +7839,7 @@
                 />
               </div>
               <div class="desc">
-                Sitzungsseite mit dem Titel <b>dApp verbinden</b>, solange noch keine Anfrage des Anbieters eingetroffen ist: Ladeanzeige in der Mitte.
+                Sitzungsseite mit dem Titel <b>Verbinden</b>, solange noch keine Anfrage des Anbieters eingetroffen ist: Ladeanzeige in der Mitte.
               </div>
             </div>
             <div class="test" id="463-walletconnect-session-page-proposal">
@@ -7851,11 +7851,11 @@
               <div class="img">
                 <img
                   src="../screenshots/463-walletconnect-session-page-proposal.png"
-                  alt="WalletConnect-Sitzung, Verbindungsanfrage von Aktionariat"
+                  alt="WalletConnect-Sitzung, Verbindungsanfrage von shares.realunit.ch"
                 />
               </div>
               <div class="desc">
-                Verbindungsanfrage eines zugelassenen Anbieters. Überschrift <b>Mit Aktionariat verbinden</b>, darunter die von WalletConnect geprüfte Herkunft <b>https://tokeninfo.aktionariat.com</b>. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind nur Aktionariat und Frankencoin. Nach dem Verbinden folgt 473.
+                Verbindungsanfrage einer zugelassenen Website. Überschrift <b>Mit RealUnit verbinden</b>, darunter die von WalletConnect Verify bestätigte Herkunft <b>https://shares.realunit.ch</b>. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind genau die Websites https://shares.realunit.ch und https://app.dfx.swiss, ohne Subdomains und nur über HTTPS. Nach dem Verbinden folgt 473.
               </div>
             </div>
             <div class="test" id="464-walletconnect-session-page-sign">
@@ -7935,7 +7935,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter verlangt eine Funktion, die die App nicht anbietet: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b> Die Meldung ist eine Absicherung: WalletConnect lehnt Funktionen, die bei der Verbindung nicht freigegeben wurden, schon selbst ab.
+                Der Anbieter verlangt eine Funktion, die die App nicht anbietet, zum Beispiel eine Signatur über typisierte Daten wie ein Permit: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b> Die App signiert über WalletConnect nur Nachrichten (<code>personal_sign</code>) und zeigt für alles andere keinen Signaturdialog. Die Meldung ist eine Absicherung: WalletConnect lehnt Funktionen, die bei der Verbindung nicht freigegeben wurden, schon selbst ab.
               </div>
             </div>
             <div class="test" id="469-walletconnect-session-page-send-transaction-unsupported">

@@ -115,10 +115,10 @@ Future<void> _connect(WalletConnectService service, _FakeEngine engine) async {
   engine.emit(
     const WalletConnectSessionProposal(
       proposalId: 'connect',
-      originUrl: 'https://tokeninfo.aktionariat.com',
+      originUrl: 'https://shares.realunit.ch',
       verifyStatus: WalletConnectVerifyStatus.valid,
-      proposerName: 'Aktionariat',
-      proposerUrl: 'https://tokeninfo.aktionariat.com',
+      proposerName: 'RealUnit',
+      proposerUrl: 'https://shares.realunit.ch',
     ),
   );
   await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -127,8 +127,13 @@ Future<void> _connect(WalletConnectService service, _FakeEngine engine) async {
   engine.approvedSessions.clear();
 }
 
-/// A signable EIP-712 payload without a domain chain.
-const _typedData = '{"domain":{"name":"Test"},"types":{"EIP712Domain":[]},"primaryType":"EIP712Domain","message":{}}';
+/// An EIP-2612 Permit, the typed data a dApp would ask for to move tokens.
+const _permit =
+    '{"domain":{"name":"Token","version":"1","chainId":1,"verifyingContract":"0x3333333333333333333333333333333333333333"},'
+    '"types":{"Permit":[{"name":"owner","type":"address"},{"name":"spender","type":"address"},'
+    '{"name":"value","type":"uint256"},{"name":"nonce","type":"uint256"},{"name":"deadline","type":"uint256"}]},'
+    '"primaryType":"Permit","message":{"owner":"0x1111111111111111111111111111111111111111",'
+    '"spender":"0x2222222222222222222222222222222222222222","value":"1","nonce":0,"deadline":1}}';
 
 void main() {
   const address = '0x1111111111111111111111111111111111111111';
@@ -179,10 +184,10 @@ void main() {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '8',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.invalid,
         proposerName: 'Fake',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -195,10 +200,10 @@ void main() {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '7',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.unknown,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -283,10 +288,10 @@ void main() {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '1',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -301,7 +306,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -318,7 +323,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -359,7 +364,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -394,7 +399,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -417,7 +422,7 @@ void main() {
         params: [
           {'to': '0x2222222222222222222222222222222222222222'},
         ],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -431,10 +436,10 @@ void main() {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '6',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.scam,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -452,7 +457,7 @@ void main() {
         params: [
           {'to': '0x2222222222222222222222222222222222222222'},
         ],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -468,8 +473,8 @@ void main() {
         proposalId: '10',
         originUrl: null,
         verifyStatus: WalletConnectVerifyStatus.valid,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -502,10 +507,10 @@ void main() {
         const WalletConnectProposalPrompt(
           WalletConnectSessionProposal(
             proposalId: '1',
-            originUrl: 'https://tokeninfo.aktionariat.com',
+            originUrl: 'https://shares.realunit.ch',
             verifyStatus: WalletConnectVerifyStatus.valid,
-            proposerName: 'Aktionariat',
-            proposerUrl: 'https://tokeninfo.aktionariat.com',
+            proposerName: 'RealUnit',
+            proposerUrl: 'https://shares.realunit.ch',
           ),
         ),
       ),
@@ -559,10 +564,10 @@ void main() {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '70',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -594,7 +599,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -613,7 +618,7 @@ void main() {
         topic: 'topic',
         method: 'eth_accounts',
         params: [],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -629,7 +634,7 @@ void main() {
         topic: 'topic',
         method: 'eth_chainId',
         params: [],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
         chainId: 1,
       ),
@@ -647,7 +652,7 @@ void main() {
         params: [
           {'chainId': '0x1'},
         ],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -664,7 +669,7 @@ void main() {
         params: [
           {'chainId': '0x38'},
         ],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -679,7 +684,7 @@ void main() {
         topic: 'topic',
         method: 'wallet_watchAsset',
         params: [],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -688,66 +693,66 @@ void main() {
     expect(errors.first.type, WalletConnectServiceErrorType.unsupportedMethod);
   });
 
-  test('eth_signTypedData_v4 prompts and signs', () async {
+  test('personal_sign is the only signing method a session offers', () {
+    expect(WalletConnectConfig.methods.where((m) => m.contains('sign')), ['personal_sign']);
+    expect(WalletConnectConfig.methods, isNot(contains('eth_signTypedData_v4')));
+  });
+
+  test('every typed data method, a Permit among them, is rejected without a prompt', () async {
+    final signed = <List<int>>[];
     final typedEngine = _FakeEngine();
     final typedService = WalletConnectService.forTesting(
       engine: typedEngine,
       address: address,
-      signMessage: (message) async => 'sig:${utf8.decode(message)}',
-      signTypedData: (chainId, json) async => 'typed:$chainId:$json',
+      signMessage: (message) async {
+        signed.add(message);
+        return '0xsig';
+      },
     );
     final typedPrompts = <WalletConnectUserPrompt>[];
+    final typedErrors = <WalletConnectServiceError>[];
     typedService.prompts.listen(typedPrompts.add);
+    typedService.errors.listen(typedErrors.add);
     await typedService.ensureInitialized();
     await _connect(typedService, typedEngine);
     typedPrompts.clear();
 
-    typedEngine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 35,
-        topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: [
-          address,
-          _typedData,
-        ],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(typedPrompts, hasLength(1));
-    await typedService.approvePrompt(typedPrompts.first);
-    expect(typedEngine.approvedRequests[35], startsWith('typed:1:'));
-  });
-
-  test('eth_signTypedData_v4 without a configured chain is rejected without a prompt', () async {
-    engine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 37,
-        topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: [address, _typedData],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-
-    expect(prompts, isEmpty);
-    expect(engine.rejectedRequests, [37]);
-    expect(errors.single.type, WalletConnectServiceErrorType.unsupportedMethod);
+    var id = 35;
+    for (final method in [
+      'eth_signTypedData',
+      'eth_signTypedData_v1',
+      'eth_signTypedData_v3',
+      'eth_signTypedData_v4',
+    ]) {
+      id += 1;
+      typedEngine.emit(
+        WalletConnectSessionRequest(
+          requestId: id,
+          topic: 'topic',
+          method: method,
+          params: const [address, _permit],
+          originUrl: 'https://app.dfx.swiss',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 1,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(typedPrompts, isEmpty, reason: method);
+      expect(typedEngine.rejectedRequests.last, id, reason: method);
+      expect(typedErrors.last.type, WalletConnectServiceErrorType.unsupportedMethod, reason: method);
+    }
+    expect(typedEngine.approvedRequests, isEmpty);
+    expect(signed, isEmpty);
   });
 
   test('approvePrompt then rejectPrompt on a proposal', () async {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '40',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -757,10 +762,10 @@ void main() {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '41',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
-        proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerName: 'RealUnit',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -775,7 +780,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['0x68656c6c6f', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -794,26 +799,26 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', '0xabc'],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
       messagePreview: 'hello',
     );
-    expect(prompt.originUrl, 'https://app.frankencoin.com');
+    expect(prompt.originUrl, 'https://app.dfx.swiss');
   });
 
   test('proposal prompt exposes the attested origin', () async {
     engine.emit(
       const WalletConnectSessionProposal(
         proposalId: '50',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
-        proposerName: 'Aktionariat',
+        proposerName: 'RealUnit',
         proposerUrl: 'https://evil.example',
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(prompts.first.originUrl, 'https://tokeninfo.aktionariat.com');
+    expect(prompts.first.originUrl, 'https://shares.realunit.ch');
   });
 
   test('init failure is swallowed so a later pair can retry', () async {
@@ -830,120 +835,130 @@ void main() {
     expect(failingEngine.pairCalls, 1);
   });
 
-  test('debug wallet rejects typed data without prompting', () async {
-    final debugEngine = _FakeEngine();
-    final debugService = WalletConnectService.forTesting(
-      engine: debugEngine,
-      address: address,
-      signMessage: (message) async => 'sig:${utf8.decode(message)}',
-      signTypedData: (chainId, json) async => 'typed',
-      walletType: WalletType.debug,
+  group('chains', () {
+    WalletConnectSessionRequest signOn(int chainId, int id) => WalletConnectSessionRequest(
+      requestId: id,
+      topic: 'topic',
+      method: 'personal_sign',
+      params: const ['hello', address],
+      originUrl: 'https://app.dfx.swiss',
+      verifyStatus: WalletConnectVerifyStatus.valid,
+      chainId: chainId,
     );
-    final debugPrompts = <WalletConnectUserPrompt>[];
-    debugService.prompts.listen(debugPrompts.add);
-    await debugService.ensureInitialized();
-    await _connect(debugService, debugEngine);
-    debugPrompts.clear();
-    debugEngine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 51,
-        topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: [
-          address,
-          _typedData,
-        ],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(debugPrompts, isEmpty);
-    expect(debugEngine.rejectedRequests, [51]);
-  });
 
-  test('typed data that cannot be signed is rejected without a prompt', () async {
-    final unsignable = <String, Object>{
-      'no JSON payload': [address],
-      'a v1 array payload': [
-        [
-          {'type': 'string', 'name': 'm', 'value': 'hi'},
-        ],
-        address,
-      ],
-      'malformed JSON': [address, '{"domain":'],
-      'no types': [address, '{"domain":{"chainId":1},"primaryType":"M","message":{}}'],
-      'no primaryType': [address, '{"domain":{"chainId":1},"types":{},"message":{}}'],
-      'no domain': [address, '{"types":{},"primaryType":"M","message":{}}'],
-      'a domain of another chain': [address, '{"domain":{"chainId":137},"types":{},"primaryType":"M","message":{}}'],
-      'a domain chain as hex of another chain': [
-        address,
-        '{"domain":{"chainId":"0x89"},"types":{},"primaryType":"M","message":{}}',
-      ],
-      'an unreadable domain chain': [address, '{"domain":{"chainId":true},"types":{},"primaryType":"M","message":{}}'],
-    };
-    var id = 600;
-    for (final entry in unsignable.entries) {
-      id += 1;
+    test('a session offers Ethereum and Sepolia and nothing else', () {
+      expect(WalletConnectConfig.chainIds, [1, 11155111]);
+    });
+
+    test('a chain switch to Ethereum or Sepolia is accepted', () async {
+      var id = 900;
+      for (final chain in ['0x1', '1', '0xaa36a7', '11155111']) {
+        id += 1;
+        engine.emit(
+          WalletConnectSessionRequest(
+            requestId: id,
+            topic: 'topic',
+            method: 'wallet_switchEthereumChain',
+            params: [
+              {'chainId': chain},
+            ],
+            originUrl: 'https://app.dfx.swiss',
+            verifyStatus: WalletConnectVerifyStatus.valid,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(engine.approvedRequests[id], 'null', reason: chain);
+      }
+      expect(engine.rejectedRequests, isEmpty);
+      expect(prompts, isEmpty);
+    });
+
+    test('a chain switch to any other chain is rejected', () async {
+      var id = 910;
+      for (final Object? chain in ['0xa', '0x89', '0x38', '0x5', '137', 'sepolia', '', 1, null]) {
+        id += 1;
+        engine.emit(
+          WalletConnectSessionRequest(
+            requestId: id,
+            topic: 'topic',
+            method: 'wallet_switchEthereumChain',
+            params: [
+              {'chainId': chain},
+            ],
+            originUrl: 'https://app.dfx.swiss',
+            verifyStatus: WalletConnectVerifyStatus.valid,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(engine.rejectedRequests.last, id, reason: '$chain');
+      }
+      for (final params in <Object>[<Object>[], 'x', <Object>['0x1']]) {
+        id += 1;
+        engine.emit(
+          WalletConnectSessionRequest(
+            requestId: id,
+            topic: 'topic',
+            method: 'wallet_switchEthereumChain',
+            params: params,
+            originUrl: 'https://app.dfx.swiss',
+            verifyStatus: WalletConnectVerifyStatus.valid,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(engine.rejectedRequests.last, id, reason: '$params');
+      }
+      expect(engine.approvedRequests, isEmpty);
+    });
+
+    test('a signing request on another chain is rejected without a prompt', () async {
+      var id = 930;
+      for (final chain in [10, 137, 56, 5]) {
+        id += 1;
+        engine.emit(signOn(chain, id));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(engine.rejectedRequests.last, id, reason: '$chain');
+      }
+      expect(prompts, isEmpty);
+      expect(engine.approvedRequests, isEmpty);
+    });
+
+    test('a signing request on Sepolia is offered for signing', () async {
+      engine.emit(signOn(11155111, 940));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(prompts, hasLength(1));
+      await service.approvePrompt(prompts.single);
+      expect(engine.approvedRequests[940], 'sig:hello');
+    });
+
+    test('eth_chainId on another chain is rejected, on Sepolia it is answered', () async {
       engine.emit(
-        WalletConnectSessionRequest(
-          requestId: id,
+        const WalletConnectSessionRequest(
+          requestId: 941,
           topic: 'topic',
-          method: 'eth_signTypedData_v4',
-          params: entry.value,
-          originUrl: 'https://app.frankencoin.com',
+          method: 'eth_chainId',
+          params: [],
+          originUrl: 'https://app.dfx.swiss',
           verifyStatus: WalletConnectVerifyStatus.valid,
-          chainId: 1,
+          chainId: 137,
+        ),
+      );
+      engine.emit(
+        const WalletConnectSessionRequest(
+          requestId: 942,
+          topic: 'topic',
+          method: 'eth_chainId',
+          params: [],
+          originUrl: 'https://app.dfx.swiss',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 11155111,
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 10));
-      expect(prompts, isEmpty, reason: entry.key);
-      expect(engine.rejectedRequests.last, id, reason: entry.key);
-    }
-  });
 
-  test('typed data whose domain names the request chain is offered for signing', () async {
-    for (final (id, chain) in [(701, '1'), (702, '"0x1"'), (703, '"1"')]) {
-      engine.emit(
-        WalletConnectSessionRequest(
-          requestId: id,
-          topic: 'topic',
-          method: 'eth_signTypedData_v4',
-          params: [
-            address,
-            '{"domain":{"chainId":$chain},"types":{},"primaryType":"M","message":{}}',
-          ],
-          originUrl: 'https://app.frankencoin.com',
-          verifyStatus: WalletConnectVerifyStatus.valid,
-          chainId: 1,
-        ),
-      );
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-
-    expect(prompts, hasLength(3));
-    expect(engine.rejectedRequests, isEmpty);
-  });
-
-  test('the old eth_signTypedData method is not offered and is rejected', () async {
-    expect(WalletConnectConfig.methods, isNot(contains('eth_signTypedData')));
-
-    engine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 704,
-        topic: 'topic',
-        method: 'eth_signTypedData',
-        params: [address, _typedData],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-
-    expect(prompts, isEmpty);
-    expect(engine.rejectedRequests, [704]);
+      expect(engine.rejectedRequests, [941]);
+      expect(engine.approvedRequests[942], '0xaa36a7');
+    });
   });
 
   test('rejectPrompt rejects a sign request', () async {
@@ -953,7 +968,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -971,7 +986,7 @@ void main() {
         params: [
           {'chainId': '1'},
         ],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -986,7 +1001,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: [address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -1002,7 +1017,7 @@ void main() {
         topic: 'topic',
         method: 'wallet_watchAsset',
         params: [],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
       messagePreview: '',
@@ -1031,7 +1046,7 @@ void main() {
         topic: 'topic',
         method: 'personal_sign',
         params: ['hello', address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -1044,96 +1059,23 @@ void main() {
     expect(emptyEngine.rejectedRequests, contains(31));
   });
 
-  test('empty 0x typed data is rejected not approved', () async {
-    final typedEngine = _FakeEngine();
-    final typedService = WalletConnectService.forTesting(
-      engine: typedEngine,
-      address: address,
-      signMessage: (message) async => 'sig:${utf8.decode(message)}',
-      signTypedData: (_, _) async => '0x',
-    );
-    final typedPrompts = <WalletConnectUserPrompt>[];
-    typedService.prompts.listen(typedPrompts.add);
-    await typedService.ensureInitialized();
-    await _connect(typedService, typedEngine);
-    typedPrompts.clear();
-
-    typedEngine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 38,
-        topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: [
-          address,
-          _typedData,
-        ],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    await expectLater(
-      typedService.approvePrompt(typedPrompts.first),
-      throwsA(isA<SigningCancelledException>()),
-    );
-    expect(typedEngine.approvedRequests, isEmpty);
-    expect(typedEngine.rejectedRequests, contains(38));
-  });
-
-  test('device-cancel during typed data rejects the request', () async {
-    final typedEngine = _FakeEngine();
-    final typedService = WalletConnectService.forTesting(
-      engine: typedEngine,
-      address: address,
-      signMessage: (message) async => 'sig:${utf8.decode(message)}',
-      signTypedData: (_, _) async => throw const SigningCancelledException(),
-    );
-    final typedPrompts = <WalletConnectUserPrompt>[];
-    typedService.prompts.listen(typedPrompts.add);
-    await typedService.ensureInitialized();
-    await _connect(typedService, typedEngine);
-    typedPrompts.clear();
-
-    typedEngine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 39,
-        topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: [
-          address,
-          _typedData,
-        ],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    await expectLater(
-      typedService.approvePrompt(typedPrompts.first),
-      throwsA(isA<SigningCancelledException>()),
-    );
-    expect(typedEngine.rejectedRequests, contains(39));
-  });
-
   WalletConnectSessionRequest personalSign(Object message, {String topic = 'topic', int id = 500}) =>
       WalletConnectSessionRequest(
         requestId: id,
         topic: topic,
         method: 'personal_sign',
         params: [message, address],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
         chainId: 1,
       );
 
   const proposal = WalletConnectSessionProposal(
     proposalId: '900',
-    originUrl: 'https://tokeninfo.aktionariat.com',
+    originUrl: 'https://shares.realunit.ch',
     verifyStatus: WalletConnectVerifyStatus.valid,
-    proposerName: 'Aktionariat',
-    proposerUrl: 'https://tokeninfo.aktionariat.com',
+    proposerName: 'RealUnit',
+    proposerUrl: 'https://shares.realunit.ch',
   );
 
   group('approved sessions only', () {
@@ -1231,22 +1173,6 @@ void main() {
       expect(quietEngine.approvedRequests, isEmpty);
     });
 
-    test('a typed data request is rejected instead of waiting unseen', () async {
-      quietEngine.emit(
-        const WalletConnectSessionRequest(
-          requestId: 501,
-          topic: 'topic',
-          method: 'eth_signTypedData_v4',
-          params: [address, _typedData],
-          originUrl: 'https://app.frankencoin.com',
-          verifyStatus: WalletConnectVerifyStatus.valid,
-          chainId: 1,
-        ),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-
-      expect(quietEngine.rejectedRequests, [501]);
-    });
   });
 
   group('signed bytes', () {
@@ -1332,7 +1258,7 @@ void main() {
             topic: 'topic',
             method: 'personal_sign',
             params: params,
-            originUrl: 'https://app.frankencoin.com',
+            originUrl: 'https://app.dfx.swiss',
             verifyStatus: WalletConnectVerifyStatus.valid,
           ),
         );
@@ -1353,7 +1279,7 @@ void main() {
           topic: 'topic',
           method: 'personal_sign',
           params: ['hi', address.toUpperCase().replaceFirst('0X', '0x')],
-          originUrl: 'https://app.frankencoin.com',
+          originUrl: 'https://app.dfx.swiss',
           verifyStatus: WalletConnectVerifyStatus.valid,
         ),
       );
@@ -1371,7 +1297,7 @@ void main() {
         topic: 'topic',
         method: 'eth_sign',
         params: [address, '0xff00'],
-        originUrl: 'https://app.frankencoin.com',
+        originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
       ),
     );
@@ -1497,22 +1423,137 @@ void main() {
     expect(engine.disconnectedTopics, ['stray']);
   });
 
-  test('typed data for another account is rejected before a prompt', () async {
-    engine.emit(
-      const WalletConnectSessionRequest(
-        requestId: 811,
-        topic: 'topic',
-        method: 'eth_signTypedData_v4',
-        params: ['0x2222222222222222222222222222222222222222', _typedData],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      ),
+  group('a session that ends while a signature is prepared', () {
+    late Completer<void> unlocking;
+    late List<List<int>> signed;
+    late _FakeEngine prepEngine;
+    late WalletConnectService prepService;
+    late List<WalletConnectUserPrompt> prepPrompts;
+
+    setUp(() async {
+      unlocking = Completer<void>();
+      signed = [];
+      prepEngine = _FakeEngine();
+      prepService = WalletConnectService.forTesting(
+        engine: prepEngine,
+        address: address,
+        unlock: () => unlocking.future,
+        signMessage: (message) async {
+          signed.add(message);
+          return '0xsig';
+        },
+      );
+      prepPrompts = [];
+      prepService.prompts.listen(prepPrompts.add);
+      prepService.errors.listen((_) {});
+      await prepService.ensureInitialized();
+      await _connect(prepService, prepEngine);
+      prepPrompts.clear();
+      prepEngine.emit(personalSign('login', id: 820));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    });
+
+    test('signs nothing when the dApp drops the session during the unlock', () async {
+      final approving = prepService.approvePrompt(prepPrompts.single);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      prepEngine.emit(const WalletConnectSessionDeleted(topic: 'topic'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      unlocking.complete();
+
+      await expectLater(approving, throwsA(isA<StateError>()));
+      expect(signed, isEmpty);
+      expect(prepEngine.approvedRequests, isEmpty);
+      expect(prepEngine.rejectedRequests, [820]);
+    });
+
+    test('signs nothing when a reset runs during the unlock', () async {
+      final approving = prepService.approvePrompt(prepPrompts.single);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await prepService.reset();
+      unlocking.complete();
+
+      await expectLater(approving, throwsA(isA<StateError>()));
+      expect(signed, isEmpty);
+      expect(prepEngine.approvedRequests, isEmpty);
+      expect(prepEngine.rejectedRequests, [820]);
+    });
+
+    test('signs once the unlock finished and the session is still live', () async {
+      unlocking.complete();
+      await prepService.approvePrompt(prepPrompts.single);
+
+      expect(signed.single, utf8.encode('login'));
+      expect(prepEngine.approvedRequests[820], '0xsig');
+    });
+  });
+
+  test('a prompt of a session that ended before the approval signs nothing', () async {
+    final signed = <List<int>>[];
+    final endEngine = _FakeEngine();
+    final endService = WalletConnectService.forTesting(
+      engine: endEngine,
+      address: address,
+      signMessage: (message) async {
+        signed.add(message);
+        return '0xsig';
+      },
     );
+    final endPrompts = <WalletConnectUserPrompt>[];
+    endService.prompts.listen(endPrompts.add);
+    endService.errors.listen((_) {});
+    await endService.ensureInitialized();
+    await _connect(endService, endEngine);
+    endPrompts.clear();
+    // Two approved sessions: the end of one keeps the service live but its
+    // own prompt must not be signed.
+    endEngine.sessionTopic = 'second';
+    endEngine.emit(proposal);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await endService.approvePrompt(endPrompts.single);
+    endPrompts.clear();
+    endEngine.emit(personalSign('login', id: 830));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    endEngine.emit(const WalletConnectSessionDeleted(topic: 'topic'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    endEngine.emit(personalSign('other', topic: 'second', id: 831));
     await Future<void>.delayed(const Duration(milliseconds: 10));
 
+    await expectLater(endService.approvePrompt(endPrompts.first), throwsA(isA<StateError>()));
+    expect(signed, isEmpty);
+    expect(endEngine.rejectedRequests, contains(830));
+  });
+
+  test('every transaction method is rejected without a prompt', () async {
+    var id = 840;
+    for (final method in [
+      'eth_sendTransaction',
+      'eth_signTransaction',
+      'eth_sendRawTransaction',
+      'wallet_sendCalls',
+    ]) {
+      id += 1;
+      engine.emit(
+        WalletConnectSessionRequest(
+          requestId: id,
+          topic: 'topic',
+          method: method,
+          params: const [
+            {'to': '0x2222222222222222222222222222222222222222', 'value': '0x1'},
+          ],
+          originUrl: 'https://app.dfx.swiss',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 1,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(engine.rejectedRequests.last, id, reason: method);
+      expect(errors.last.type, WalletConnectServiceErrorType.sendTransactionUnsupported, reason: method);
+    }
     expect(prompts, isEmpty);
-    expect(engine.rejectedRequests, [811]);
+    expect(engine.approvedRequests, isEmpty);
+    for (final method in ['eth_sendTransaction', 'eth_signTransaction', 'eth_sendRawTransaction']) {
+      expect(WalletConnectConfig.methods, isNot(contains(method)));
+    }
   });
 
   test('a personal_sign the signer cancels is rejected, not left open', () async {

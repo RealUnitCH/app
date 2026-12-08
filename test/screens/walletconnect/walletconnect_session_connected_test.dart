@@ -17,7 +17,7 @@ import '../../helper/helper.dart';
 
 class _MockWalletConnectService extends Mock implements WalletConnectService {}
 
-const _origin = 'https://tokeninfo.aktionariat.com';
+const _origin = 'https://shares.realunit.ch';
 
 const _proposal = WalletConnectProposalPrompt(
   WalletConnectSessionProposal(
@@ -200,6 +200,39 @@ void main() {
     expect(find.byType(WalletConnectSessionPage, skipOffstage: false), findsNothing);
     expect(find.text('open'), findsOne);
     verify(() => service.reset()).called(1);
+  });
+
+  testWidgets('a covered page that ended rejects a later prompt at once', (tester) async {
+    final errors = StreamController<WalletConnectServiceError>.broadcast();
+    addTearDown(errors.close);
+    when(() => service.errors).thenAnswer((_) => errors.stream);
+    when(() => service.rejectPrompt(any())).thenAnswer((_) async {});
+    await openPage(tester, const WalletConnectSessionPage(initialConnectedOrigin: _origin));
+    final navigator = Navigator.of(tester.element(find.byType(WalletConnectSessionPage)));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('covering'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    errors.add(
+      const WalletConnectServiceError(
+        WalletConnectServiceErrorType.sessionEnded,
+        WalletConnectService.sessionEndedMessage,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    prompts.add(_signRequest);
+    await tester.pumpAndSettle();
+
+    verify(() => service.rejectPrompt(_signRequest)).called(1);
+    verifyNever(() => service.approvePrompt(any()));
+    expect(find.text('covering'), findsOne);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletConnectSessionPage, skipOffstage: false), findsNothing);
   });
 
   testWidgets('a covered router page that ended closes once on top and never pairs again', (
