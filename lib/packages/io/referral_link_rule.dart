@@ -89,7 +89,7 @@ ReferralLinkResult readReferralLink(String input) {
     if (inner == null) return const ReferralLinkResult.none();
     final link = _parseRealUnitLink(inner);
     if (link == null) return const ReferralLinkResult.none();
-    return _evaluateLink(link, nested: false);
+    return _evaluateLink(link);
   } catch (_) {
     return const ReferralLinkResult.rejected();
   }
@@ -374,7 +374,7 @@ class _Collector {
   }
 }
 
-ReferralLinkResult _evaluateLink(_Link link, {required bool nested}) {
+ReferralLinkResult _evaluateLink(_Link link) {
   final kind = link.elements.isEmpty ? null : _kindOf(link.elements.first);
   if (kind == null) return const ReferralLinkResult.none();
   if (_measuredLength(link) > kReferralLinkMaxLength) return ReferralLinkResult.rejected(kind);
@@ -382,7 +382,7 @@ ReferralLinkResult _evaluateLink(_Link link, {required bool nested}) {
   try {
     _readPath(link.elements.sublist(1), state);
     final query = link.query;
-    if (query != null) _readQuery(query, state, nested: nested);
+    if (query != null) _readQuery(query, state, nested: false);
   } on _Rejected {
     return ReferralLinkResult.rejected(kind);
   }
@@ -419,7 +419,9 @@ void _readPath(List<String> rest, _Collector state) {
   state.codes.add(code);
 }
 
-/// R4 (and R5 when [nested]): reads a raw query into [state].
+/// R4 (and, when [nested], the R5 reading of a nested query or of the query
+/// of a nested link, where nothing nests further): reads a raw query into
+/// [state].
 void _readQuery(String query, _Collector state, {required bool nested}) {
   for (final part in query.split('&')) {
     final eq = part.indexOf('=');
@@ -442,77 +444,134 @@ void _readQuery(String query, _Collector state, {required bool nested}) {
   }
 }
 
+/// R4: a value that starts with `http://`, `https://` or `realunit-wallet:`
+/// (ASCII letters in any case) is a link value.
+bool _isLinkValue(String value) =>
+    _startsWithAsciiCaseless(value, 'http://') ||
+    _startsWithAsciiCaseless(value, 'https://') ||
+    _startsWithAsciiCaseless(value, '$_appScheme:');
+
+bool _startsWithAsciiCaseless(String value, String lowerPrefix) =>
+    value.length >= lowerPrefix.length &&
+    _foldAsciiLower(value.substring(0, lowerPrefix.length)) == lowerPrefix;
+
+String _foldAsciiLower(String value) {
+  final out = List<int>.of(value.codeUnits);
+  for (var i = 0; i < out.length; i++) {
+    final c = out[i];
+    if (c >= 0x41 && c <= 0x5A) out[i] = c + 0x20;
+  }
+  return String.fromCharCodes(out);
+}
+
+/// R4 code key: a code, or (not nested) a link value whose nested link
+/// carries a code; anything else rejects.
 void _readCodeValue(String value, _Collector state, {required bool nested}) {
   final code = referralCodeOrNull(value);
   if (code != null) {
     state.codes.add(code);
     return;
   }
-  if (nested) throw const _Rejected();
-  final link = _nestedLink(value);
+  if (nested || !_isLinkValue(value)) throw const _Rejected();
+  final link = _parseNestedLink(value);
   if (link == null) throw const _Rejected();
   final found = _readNestedLink(link, state);
   if (found == null) throw const _Rejected();
   state.codes.add(found);
 }
 
+/// R4 wrapper key: a link value is read as a nested link (ignored when it is
+/// foreign or carries no code), any other value with `=` as a nested query,
+/// anything else is ignored. Nested (R5), a link value or a value with `=`
+/// rejects.
 void _readWrapperValue(String value, _Collector state, {required bool nested}) {
-  final link = _nestedLink(value);
-  if (link != null) {
+  if (_isLinkValue(value)) {
     if (nested) throw const _Rejected();
+    final link = _parseNestedLink(value);
+    if (link == null) return;
     final found = _readNestedLink(link, state);
     if (found != null) state.codes.add(found);
     return;
   }
-  if (_schemePattern.hasMatch(value)) return;
-  if (value.contains('=')) {
-    if (nested) throw const _Rejected();
-    _readQuery(value, state, nested: true);
-  }
+  if (!value.contains('=')) return;
+  if (nested) throw const _Rejected();
+  // R5: the whole value is the nested query; a leading `?` stays part of the
+  // first key.
+  _readQuery(value, state, nested: true);
 }
 
-/// A RealUnit link of R2 without the app carriers, as a nested value. The
-/// value is cleaned the way a browser cleans a URL first (R4). A value with a
-/// scheme of R2 whose host holds anything but ASCII letters, digits, `.`, `-`
-/// and `:` (a percent-escape or a non-ASCII character included) rejects the
-/// link (R2); it is never mapped onto a RealUnit host.
-_Link? _nestedLink(String value) {
-  final cleaned = _browserClean(value);
-  if (_hasUnsafeNestedHost(cleaned)) throw const _Rejected();
-  return _parseRealUnitLink(cleaned);
+/// A nested link of R5, read literally.
+class _NestedLink {
+  final ReferralLinkKind kind;
+
+  /// The raw path after the kind: empty, `/`, `/SEG`, `/SEG/` or another
+  /// shape that R3 rejects.
+  final String pathAfterKind;
+
+  /// The text between the first `?` and the next `#`, or null without `?`.
+  final String? query;
+
+  const _NestedLink(this.kind, this.pathAfterKind, this.query);
 }
 
-final _nestedHostPattern = RegExp(r'^[A-Za-z0-9.:\-]*$');
-
-/// R2: true when [value] has a scheme of R2 and its host, the text between
-/// `//` and the next `/`, `?`, `#` or the end, holds another character.
-bool _hasUnsafeNestedHost(String value) {
-  final scheme = _scheme(value);
-  if (scheme != 'http' && scheme != 'https' && scheme != _appScheme) return false;
-  final rest = value.substring(scheme!.length + 1);
-  if (!rest.startsWith('//')) return false;
-  final body = rest.substring(2);
-  var end = body.length;
-  for (var i = 0; i < body.length; i++) {
-    final c = body[i];
-    if (c == '/' || c == '?' || c == '#') {
-      end = i;
-      break;
-    }
+/// R5: splits a link value literally: no characters are removed, `\` is an
+/// ordinary character and dot segments are not resolved. Null when the
+/// nested link is foreign (another host, or a first path element that is not
+/// exactly `invite` or `promo`).
+_NestedLink? _parseNestedLink(String value) {
+  String rest;
+  if (_startsWithAsciiCaseless(value, 'http://') || _startsWithAsciiCaseless(value, 'https://')) {
+    rest = value.substring(value.indexOf('//') + 2);
+    final hostEnd = _indexOfAny(rest, const ['/', '?', '#']);
+    final host = rest.substring(0, hostEnd);
+    if (!_referralHosts.contains(_foldAsciiLower(host))) return null;
+    rest = rest.substring(hostEnd);
+  } else if (_startsWithAsciiCaseless(value, '$_appScheme:')) {
+    rest = value.substring(_appScheme.length + 1);
+    if (rest.startsWith('//')) rest = rest.substring(2);
+  } else {
+    return null;
   }
-  return !_nestedHostPattern.hasMatch(body.substring(0, end));
+  final pathEnd = _indexOfAny(rest, const ['?', '#']);
+  var path = rest.substring(0, pathEnd);
+  String? query;
+  if (pathEnd < rest.length && rest[pathEnd] == '?') {
+    final afterMark = rest.substring(pathEnd + 1);
+    final hash = afterMark.indexOf('#');
+    query = hash >= 0 ? afterMark.substring(0, hash) : afterMark;
+  }
+  if (path.startsWith('/')) path = path.substring(1);
+  final slash = path.indexOf('/');
+  final kind = _kindOf(slash >= 0 ? path.substring(0, slash) : path);
+  if (kind == null) return null;
+  return _NestedLink(kind, slash >= 0 ? path.substring(slash) : '', query);
+}
+
+int _indexOfAny(String value, List<String> marks) {
+  for (var i = 0; i < value.length; i++) {
+    if (marks.contains(value[i])) return i;
+  }
+  return value.length;
 }
 
 /// R5: the code of a nested link, or null when it carries none. A nested link
-/// of another kind, or one that is rejected, rejects the outer link.
-String? _readNestedLink(_Link link, _Collector state) {
-  final inner = _evaluateLink(link, nested: true);
-  final innerKind = inner.kind;
-  if (innerKind == null) throw const _Rejected();
-  state.requireKind(innerKind);
-  return switch (inner.status) {
+/// of another kind than the outer link, or one that is rejected, rejects the
+/// outer link.
+String? _readNestedLink(_NestedLink link, _Collector state) {
+  state.requireKind(link.kind);
+  final path = link.pathAfterKind;
+  final query = link.query;
+  // R0 for the nested link itself; it only binds in an install referrer,
+  // which has no outer link whose size would already hold it.
+  final measured = link.kind.name.length + path.length + (query == null ? 0 : 1 + query.length);
+  if (measured > kReferralLinkMaxLength) throw const _Rejected();
+  final inner = _Collector(kind: link.kind, kindOpen: false);
+  _readPath(path.isEmpty ? const [] : path.substring(1).split('/'), inner);
+  if (query != null) _readQuery(query, inner, nested: true);
+  final result = inner.result();
+  return switch (result.status) {
     ReferralLinkStatus.rejected => throw const _Rejected(),
     ReferralLinkStatus.none => null,
-    ReferralLinkStatus.code => inner.code,
+    ReferralLinkStatus.code => result.code,
   };
 }
