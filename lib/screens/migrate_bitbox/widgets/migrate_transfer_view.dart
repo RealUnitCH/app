@@ -203,6 +203,7 @@ String _failureMessage(BuildContext context, SendProcessFailureReason reason) =>
   SendProcessFailureReason.registrationOrKycRequired =>
     S.of(context).sendFailureRegistrationOrKycRequired,
   SendProcessFailureReason.confirmMismatch => S.of(context).sendFailureConfirmMismatch,
+  SendProcessFailureReason.recipientNotRegistered => S.of(context).sendFailureRecipientNotRegistered,
   SendProcessFailureReason.generic => S.of(context).sendFailureGeneric,
 };
 
