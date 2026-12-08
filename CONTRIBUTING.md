@@ -123,10 +123,10 @@ A build carries no environment of its own: apart from the crash-reporting enviro
 
 Today's deviations from the target state:
 
-- DEV: today DEV is TestFlight and the Play Store open testing track (`beta`), a public, link-shareable track, which every `develop` tag reaches automatically. These builds are not DEV only: they reach a public test audience, and the Production app is promoted from them, so `develop` deploys more than DEV.
+- DEV: today DEV is TestFlight and the Play Store open testing track (`beta`), a public, link-shareable track, which every `develop` tag reaches automatically. These builds are not DEV only: they reach a public test audience, the Production app is promoted from them, and each of them pushes the Play listing, which every track shares, so every merge into `develop` changes the listing production users see without a person deciding. `develop` therefore deploys more than DEV.
 - STG: the `staging` branch deploys nothing, so there is no STG build and no STG test track, and what testing on STG means for a store app is not decided yet.
 - PRD: no build is built from `main`, and nothing rolls out automatically after a merge into `main`. The Production app is a test-track build that a person promotes by hand in the store backends; on iOS a person also submits the staged App Store version. That manual store promotion is the person's decision about production, not an automatic deployment.
-- Manual starts: a tag pushed by hand and a manual start of [`release.yaml`](.github/workflows/release.yaml) ship a build without a merge. They are not part of the workflow; MINOR and MAJOR start from a `pubspec.yaml` bump on `develop` (see *Release Versioning* below).
+- Manual starts: a tag pushed by hand and a manual start of [`release.yaml`](.github/workflows/release.yaml) on a `vX.Y.Z` tag ship a build without a merge (a manual start on a branch ships nothing). They are not part of the workflow; MINOR and MAJOR start from a `pubspec.yaml` bump on `develop` (see *Release Versioning* below).
 
 Until an STG build exists, an agent that merged the release PR into `staging` cannot run the tests on Staging: it reports that they could not run and does not report the change as ready for Production.
 
@@ -135,6 +135,7 @@ Follow-up work, outside the pull request that added this section (it changes no 
 - Set up the build and track layout: `develop` into a DEV channel only, and `staging` with `FEATURE_ENV=stg` (equal to Production's feature configuration) into an STG channel of its own (for example a separate TestFlight group and Play test track), after the owner has decided what STG means for a store app; each automatic after the merge.
 - Pass `FEATURE_ENV` in every build (`release.yaml`, the Fastfiles) and gate each feature through `isFeatureEnabled`.
 - Decide which build is Production, for example only builds of `main`.
+- Push the store listings only from production (for example the listing sync on `main`), not with every `develop` build.
 - Remove the manual start (`workflow_dispatch`) of `auto-staging-pr.yaml` and `auto-release-pr.yaml` if the owner wants the rule above enforced, and let `Release base guard` accept only release PRs the release automation opened.
 - An off-only kill switch for the emergency exception, and the changes to the server value and the Insider toggle listed above.
 

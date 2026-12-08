@@ -4,9 +4,10 @@ name: Release
 # routes based on the PATCH component:
 #
 #   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. MAJOR/MINOR
-#                             tag that auto-tag creates after a pubspec
-#                             bump on develop (no tag push by hand),
-#                             marking an App-Store-update candidate. GitHub release is created with
+#                             tag that auto-tag creates after a
+#                             pubspec bump on develop (no tag push by
+#                             hand), marking an App-Store-update
+#                             candidate. GitHub release is created with
 #                             prerelease: false.
 #   * PATCH >= 1 (vX.Y.Z)   → Internal Release. Tag produced by auto-tag on
 #                             develop. GitHub release is created with
