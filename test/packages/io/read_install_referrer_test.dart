@@ -66,7 +66,13 @@ void main() {
     }
   });
 
-  test('a referrer longer than the link limit carries no code', () {
-    expect(code('invite=AB12CD&x=${'y' * kReferralLinkMaxLength}'), isNull);
+  test('the link size limit does not apply to the referrer itself', () {
+    expect(code('invite=AB12CD&x=${'y' * kReferralLinkMaxLength}'), 'AB12CD');
+  });
+
+  test('a nested link in the referrer keeps the link size limit', () {
+    final long = 'https://realunit.app/invite/AB12CD?x=${'y' * kReferralLinkMaxLength}';
+    final referrer = 'utm_content=${Uri.encodeComponent(long)}';
+    expect(readInstallReferrer(referrer).status, ReferralLinkStatus.rejected);
   });
 }

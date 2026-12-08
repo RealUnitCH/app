@@ -39,7 +39,9 @@ class ReferralLinkResult {
   String toString() => 'ReferralLinkResult($status, $kind, $code)';
 }
 
-/// R0: longest link (and install referrer) that is read at all.
+/// R0: longest part of a link from its kind to the end of its query (without
+/// the fragment); in an app carrier it is measured on the RealUnit link
+/// inside. A longer link is rejected.
 const int kReferralLinkMaxLength = 2048;
 
 const _referralHosts = {'realunit.app', 'www.realunit.app', 'dev.realunit.app'};
@@ -83,7 +85,6 @@ String _foldAsciiUpper(String value) {
 /// `android-app:` and `ios-app:`).
 ReferralLinkResult readReferralLink(String input) {
   try {
-    if (input.length > kReferralLinkMaxLength) return const ReferralLinkResult.rejected();
     final inner = _unwrapCarrier(_browserClean(input));
     if (inner == null) return const ReferralLinkResult.none();
     final link = _parseRealUnitLink(inner);
@@ -99,7 +100,6 @@ ReferralLinkResult readReferralLink(String input) {
 /// whatever its path.
 bool isRealUnitLink(String input) {
   try {
-    if (input.length > kReferralLinkMaxLength) return false;
     final inner = _unwrapCarrier(_browserClean(input));
     return inner != null && _parseRealUnitLink(inner) != null;
   } catch (_) {
@@ -111,7 +111,6 @@ bool isRealUnitLink(String input) {
 /// [ReferralLinkStatus.none].
 ReferralLinkResult readInstallReferrer(String input) {
   try {
-    if (input.length > kReferralLinkMaxLength) return const ReferralLinkResult.none();
     var query = input;
     if (!query.contains('=') && query.toLowerCase().contains('%3d')) {
       final decoded = _strictPercentDecode(query);
@@ -160,8 +159,8 @@ String? _unwrapCarrier(String value) {
       if (!rest.startsWith('//')) return null;
       final body = rest.substring(2);
       final end = _authorityEnd(body);
-      final authority = body.substring(0, end).toLowerCase();
-      if (_referralHosts.contains(authority)) return 'https://$body';
+      final authority = body.substring(0, end);
+      if (_referralHosts.contains(authority.toLowerCase())) return 'https://$body';
       if (_kindOf(authority) != null) return '$_appScheme://$body';
       return null;
     case 'android-app':
@@ -194,7 +193,9 @@ int _authorityEnd(String body) {
   return body.length;
 }
 
-ReferralLinkKind? _kindOf(String element) => switch (element.toLowerCase()) {
+/// R2: the kind is exactly `invite` or `promo` in lower case; `Invite` or
+/// `PROMO` is no referral link.
+ReferralLinkKind? _kindOf(String element) => switch (element) {
   'invite' => ReferralLinkKind.invite,
   'promo' => ReferralLinkKind.promo,
   _ => null,
@@ -376,6 +377,7 @@ class _Collector {
 ReferralLinkResult _evaluateLink(_Link link, {required bool nested}) {
   final kind = link.elements.isEmpty ? null : _kindOf(link.elements.first);
   if (kind == null) return const ReferralLinkResult.none();
+  if (_measuredLength(link) > kReferralLinkMaxLength) return ReferralLinkResult.rejected(kind);
   final state = _Collector(kind: kind, kindOpen: false);
   try {
     _readPath(link.elements.sublist(1), state);
@@ -385,6 +387,17 @@ ReferralLinkResult _evaluateLink(_Link link, {required bool nested}) {
     return ReferralLinkResult.rejected(kind);
   }
   return state.result();
+}
+
+/// R0: length of the part from the kind to the end of the query; the
+/// fragment is already cut.
+int _measuredLength(_Link link) {
+  var length = link.elements.length - 1;
+  for (final element in link.elements) {
+    length += element.length;
+  }
+  final query = link.query;
+  return query == null ? length : length + 1 + query.length;
 }
 
 /// R3: the elements after the kind.
@@ -459,10 +472,7 @@ void _readWrapperValue(String value, _Collector state, {required bool nested}) {
 }
 
 /// A RealUnit link of R2 without the app carriers, as a nested value.
-_Link? _nestedLink(String value) {
-  if (value.length > kReferralLinkMaxLength) return null;
-  return _parseRealUnitLink(_browserClean(value));
-}
+_Link? _nestedLink(String value) => _parseRealUnitLink(_browserClean(value));
 
 /// R5: the code of a nested link, or null when it carries none. A nested link
 /// of another kind, or one that is rejected, rejects the outer link.
