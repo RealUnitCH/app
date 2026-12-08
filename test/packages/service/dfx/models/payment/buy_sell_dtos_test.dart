@@ -196,7 +196,7 @@ void main() {
   group('$PaymentInfoError', () {
     test('has the documented variants', () {
       // Pin the wire contract — any new variant has to be added intentionally.
-      expect(PaymentInfoError.values, hasLength(10));
+      expect(PaymentInfoError.values, hasLength(11));
       expect(
         PaymentInfoError.values.toSet(),
         {
@@ -210,6 +210,7 @@ void main() {
           PaymentInfoError.priceSourceUnavailable,
           PaymentInfoError.shareCountMismatch,
           PaymentInfoError.unknown,
+          PaymentInfoError.invalidAmountFormat,
         },
       );
     });
