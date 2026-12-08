@@ -121,7 +121,7 @@ abstract class DFXAuthService {
     // resident for the 60 s idle window — matches the pattern in
     // RealUnitSellPaymentInfoService.confirmPayment and
     // RealUnitRegistrationService.completeRegistration / registerWallet.
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     try {
       final signature = await wallet.signMessage(message).timeout(_signMessageTimeout);
       if (signature.isEmpty || signature == '0x') {
@@ -130,7 +130,7 @@ abstract class DFXAuthService {
       await appStore.sessionCache.saveSignature(walletAddress, signature, message);
       return signature;
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
   }
 

@@ -1,13 +1,36 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/verify_seed/cubit/verify_seed_cubit.dart';
 import 'package:realunit_wallet/widgets/mnemonic_field.dart';
 
 class _MockWalletService extends Mock implements WalletService {}
+
+/// Returns the scripted values in order and records each requested bound.
+class _ScriptedRandom implements Random {
+  _ScriptedRandom(this._values, this._bounds);
+
+  final List<int> _values;
+  final List<int> _bounds;
+  var _next = 0;
+
+  @override
+  int nextInt(int max) {
+    _bounds.add(max);
+    return _values[_next++];
+  }
+
+  @override
+  bool nextBool() => throw UnimplementedError();
+
+  @override
+  double nextDouble() => throw UnimplementedError();
+}
 
 const _testMnemonic =
     'test test test test test test test test test test test junk';
@@ -47,6 +70,26 @@ void main() {
       for (final i in cubit.state.wordIndices) {
         expect(i, inInclusiveRange(0, _testMnemonic.seedWords.length - 1));
       }
+    });
+
+    test('uses the cryptographically secure generator by default', () {
+      final generator = VerifySeedCubit.defaultRandom();
+
+      expect(generator.runtimeType, Random.secure().runtimeType);
+      expect(generator.runtimeType, isNot(Random().runtimeType));
+    });
+
+    test('draws the asked words from the injected generator', () {
+      final picks = <int>[];
+      final cubit = VerifySeedCubit(
+        wallet,
+        service,
+        random: _ScriptedRandom([9, 2, 9, 5, 0], picks),
+      );
+
+      // The duplicate 9 is drawn again until four distinct indices exist.
+      expect(cubit.state.wordIndices, [0, 2, 5, 9]);
+      expect(picks, everyElement(_testMnemonic.seedWords.length));
     });
 
     test('initial enteredWords are populated in debug mode (4 entries non-empty)', () {
@@ -181,6 +224,22 @@ void main() {
       // is written for a rejected verification. Pairs with the
       // CreateWalletCubit "zero commits across regenerates" pin.
       verifyNever(() => service.commitGeneratedWallet(any()));
+      verifyNever(() => service.setCurrentWallet(any()));
+    });
+
+    test('verify hands over to the stored wallet when one already exists', () async {
+      when(
+        () => service.commitGeneratedWallet(any()),
+      ).thenThrow(const WalletAlreadyExistsException());
+
+      final cubit = VerifySeedCubit(wallet, service);
+      final result = await cubit.verify();
+
+      expect(result, isFalse);
+      expect(cubit.state.walletAlreadySetUp, isTrue);
+      expect(cubit.state.commitFailed, isFalse);
+      expect(cubit.state.isVerifying, isFalse);
+      expect(cubit.state.isVerified, isFalse);
       verifyNever(() => service.setCurrentWallet(any()));
     });
 

@@ -165,6 +165,11 @@
       "workflow": ".github/workflows/a38-guard.yml",
       "job": "guard",
       "reason": "This job is the A38 guard itself, which audits the author report rather than being part of it."
+    },
+    {
+      "workflow": ".github/workflows/a38-pr-event.yml",
+      "job": "event",
+      "reason": "Permissionless no-op that only starts the A38 guard through workflow_run on pull request events. It performs no author-measurable test."
     }
   ]
 }

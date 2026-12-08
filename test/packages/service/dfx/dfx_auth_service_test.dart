@@ -181,6 +181,8 @@ class _RetryTestAuthService extends DFXAuthService {
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   // -------------------------------------------------------------------------
   // getSignature / getAuthToken — signature cache + empty-sig guards.
   // -------------------------------------------------------------------------
@@ -202,8 +204,10 @@ void main() {
       walletService = _MockWalletService();
 
       when(() => appStore.sessionCache).thenReturn(sessionCache);
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
       when(() => sessionCache.signature).thenReturn(null);
       when(() => sessionCache.signatureAddress).thenReturn(null);
       when(() => sessionCache.signatureMessage).thenReturn(null);
@@ -439,8 +443,10 @@ void main() {
       when(() => sessionCache.signatureAddress).thenReturn(null);
       when(() => sessionCache.signatureMessage).thenReturn(null);
       when(() => sessionCache.saveSignature(any(), any(), any())).thenAnswer((_) async {});
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _SignatureTestAuthService buildService({
@@ -633,8 +639,10 @@ void main() {
 
       when(() => appStore.sessionCache).thenReturn(sessionCache);
       when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _SignatureTestAuthService buildService(http.Client client) {
@@ -876,8 +884,10 @@ void main() {
         when(() => sessionCache.signatureMessage).thenReturn(null);
         when(() => sessionCache.loadSignature()).thenAnswer((_) async {});
         when(() => sessionCache.saveSignature(any(), any(), any())).thenAnswer((_) async {});
-        when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-        when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+        when(
+          () => walletService.ensureCurrentWalletUnlocked(),
+        ).thenAnswer((_) async => WalletUnlockHold.forTest());
+        when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
 
         final service = _SignatureTestAuthService(
           appStore,
@@ -901,7 +911,7 @@ void main() {
         expect(caught, isA<TimeoutException>());
         // ensureCurrentWalletUnlocked is called once; lockCurrentWallet runs
         // in the `finally` even when the sign hangs out.
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       });
     });
   });
@@ -942,8 +952,10 @@ void main() {
           }),
         ),
       );
-      when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-      when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+      when(
+        () => walletService.ensureCurrentWalletUnlocked(),
+      ).thenAnswer((_) async => WalletUnlockHold.forTest());
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
     });
 
     _SignatureTestAuthService buildService(NetworkMode networkMode) {
