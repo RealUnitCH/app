@@ -14,7 +14,7 @@ import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
 /// pinned so a change to one copy fails here until both are changed together.
 void main() {
   const fixturePath = 'test/fixtures/referral-link-vectors.json';
-  const fixtureSha256 = '6898e8aba8a6685d7922d36c7888232dacc53d3694b1e96610f31a85b40e43e6';
+  const fixtureSha256 = '904af7da186c55c803557bb6a7c3af93744b3263e21ce86ddd6fee0b7a3871a4';
 
   final bytes = File(fixturePath).readAsBytesSync();
   final fixture = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;

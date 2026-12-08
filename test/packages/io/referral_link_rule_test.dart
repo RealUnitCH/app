@@ -227,6 +227,114 @@ void main() {
     );
   });
 
+  group('the outer link from the operating system (R2)', () {
+    ReferralLinkResult read(String link) => readReferralLink(link);
+
+    test('leading and trailing C0 controls and spaces, tab and newline are removed', () {
+      for (final link in [
+        '\u0000 https://realunit.app/invite/AB12CD \u001f',
+        'https://realunit.app/inv\tite/AB\n12CD\r',
+        '\u0001realunit-wallet:invite/AB12CD\u0002',
+      ]) {
+        expect(read(link).code, 'AB12CD', reason: link);
+      }
+    });
+
+    test('\\ counts as / only before the first ?', () {
+      expect(read(r'https:\\realunit.app\invite\AB12CD').code, 'AB12CD');
+      expect(read(r'https://realunit.app\invite\AB12CD?x=1').code, 'AB12CD');
+      // In the query `\` stays: the nested link has the kind `invite\AB12CD`
+      // and is foreign, so the wrapper is ignored.
+      final nested = read(r'https://realunit.app/invite?u=realunit-wallet:invite\AB12CD');
+      expect(nested.status, ReferralLinkStatus.none);
+      expect(nested.kind, ReferralLinkKind.invite);
+      expect(
+        read(r'https://realunit.app/invite?code=realunit-wallet:invite\AB12CD').status,
+        ReferralLinkStatus.rejected,
+      );
+    });
+
+    test('a host with a character outside ASCII is no RealUnit link', () {
+      for (final link in [
+        'https://réalunit.app/invite/AB12CD',
+        'https://ｒealunit.app/invite/AB12CD',
+        'https://realunit.app%C3%A9/invite/AB12CD',
+        'https://xn--realunit.appİ/invite/AB12CD',
+        // Unicode lower case maps `İ` onto `i`; the host still is no RealUnit
+        // host.
+        'https://realunİt.app/invite/AB12CD',
+        'https://REALUNİT.APP/invite/AB12CD',
+        'https://realun%C4%B0t.app/invite/AB12CD',
+        'intent://réalunit.app/invite/AB12CD#Intent;scheme=https;end',
+      ]) {
+        final result = read(link);
+        expect(result.status, ReferralLinkStatus.none, reason: link);
+        expect(result.kind, isNull, reason: link);
+      }
+      expect(read('https://REALUNIT.App/invite/AB12CD').code, 'AB12CD');
+    });
+
+    test('characters outside printable ASCII count as their UTF-8 escapes for R0', () {
+      // `invite/AB12CD?x=` is 16 characters; each `é` counts as `%C3%A9`.
+      final fits = 'https://realunit.app/invite/AB12CD?x=${'é' * 338}AAAA';
+      expect(read(fits).code, 'AB12CD');
+      expect(read('${fits}A').status, ReferralLinkStatus.rejected);
+      // Read literally this link has only 417 characters.
+      expect(
+        read('https://realunit.app/invite/AB12CD?x=${'é' * 400}').status,
+        ReferralLinkStatus.rejected,
+      );
+      // A space and a control character inside count as escapes too.
+      final spaces = 'https://realunit.app/invite/AB12CD?x=${' ' * 677}A';
+      expect(read(spaces).code, 'AB12CD');
+      expect(read('${spaces}A').status, ReferralLinkStatus.rejected);
+      expect(
+        read('realunit-wallet:invite/AB12CD?x=${'é' * 400}').status,
+        ReferralLinkStatus.rejected,
+      );
+    });
+
+    test('encoding does not change what a value decodes to', () {
+      expect(read('https://realunit.app/invite?code=ＡＢ１２ＣＤ').status, ReferralLinkStatus.rejected);
+      expect(read('https://realunit.app/invite?Cöde=AB12CD&code=BBB222').code, 'BBB222');
+      expect(read('https://realunit.app/invite/AB12CD?x=ä b').code, 'AB12CD');
+    });
+  });
+
+  group('decoding keeps every character (R3, R4)', () {
+    test('a leading byte-order mark stays part of the value', () {
+      for (final link in [
+        'https://realunit.app/invite/%EF%BB%BFAB12CD',
+        'https://realunit.app/invite?code=%EF%BB%BFAB12CD',
+        'https://realunit.app/invite?u=code%3D%25EF%25BB%25BFAB12CD',
+        'https://realunit.app/invite?u=https%3A%2F%2Frealunit.app%2Finvite%2F%25EF%25BB%25BFAB12CD',
+        'https://realunit.app/invite/\uFEFFAB12CD',
+      ]) {
+        expect(readReferralLink(link).status, ReferralLinkStatus.rejected, reason: link);
+      }
+      expect(readInstallReferrer('code=%EF%BB%BFAB12CD').status, ReferralLinkStatus.rejected);
+      expect(
+        readReferralLink('https://realunit.app/invite/AB12CD?%EF%BB%BFcode=BBB222').code,
+        'AB12CD',
+      );
+    });
+
+    test('index.html folds ASCII letters only', () {
+      expect(
+        readReferralLink('https://realunit.app/invite/INDEX.HTML').status,
+        ReferralLinkStatus.none,
+      );
+      for (final link in [
+        'https://realunit.app/invite/%C4%B0NDEX.html',
+        'https://realunit.app/invite/İNDEX.html',
+        'https://realunit.app/invite/%C4%B1ndex.html',
+        'https://realunit.app/promo/ıNDEX.HTML',
+      ]) {
+        expect(readReferralLink(link).status, ReferralLinkStatus.rejected, reason: link);
+      }
+    });
+  });
+
   test('// after the kind is rejected in every form', () {
     for (final link in [
       'https://realunit.app/invite//',

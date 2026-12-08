@@ -129,8 +129,10 @@ ReferralLinkResult readInstallReferrer(String input) {
   }
 }
 
-/// WHATWG preprocessing: leading and trailing C0 controls and spaces are
-/// trimmed, ASCII tab and newline removed, and the fragment cut (R6).
+/// R2, the outer link from the operating system: leading and trailing C0
+/// controls and spaces are trimmed, ASCII tab and newline removed, and the
+/// fragment cut (R6). Path and query are percent-encoded later
+/// ([_encodeOutsidePrintableAscii]), once the host is known.
 String _browserClean(String input) {
   var start = 0;
   var end = input.length;
@@ -160,7 +162,7 @@ String? _unwrapCarrier(String value) {
       final body = rest.substring(2);
       final end = _authorityEnd(body);
       final authority = body.substring(0, end);
-      if (_referralHosts.contains(authority.toLowerCase())) return 'https://$body';
+      if (_referralHosts.contains(_foldAsciiLower(authority))) return 'https://$body';
       if (_kindOf(authority) != null) return '$_appScheme://$body';
       return null;
     case 'android-app':
@@ -210,17 +212,53 @@ class _Link {
   const _Link(this.elements, this.query);
 }
 
-/// The lower-case host of an http(s) link, or null when it has none.
-String? _httpHost(String value) {
-  final scheme = _scheme(value);
-  if (scheme != 'http' && scheme != 'https') return null;
-  final rest = value.substring(scheme!.length + 1).replaceAll('\\', '/');
+/// R2: in an http(s) link `\` counts as `/` only before the first `?`; the
+/// query keeps it as it is.
+String _backslashAsSlashBeforeQuery(String value) {
+  final q = value.indexOf('?');
+  if (q < 0) return value.replaceAll('\\', '/');
+  return value.substring(0, q).replaceAll('\\', '/') + value.substring(q);
+}
+
+/// The text after `http:`/`https:` and the slashes that follow it, with `\`
+/// read as `/` before the query.
+String _httpBody(String value, String scheme) {
+  final rest = _backslashAsSlashBeforeQuery(value.substring(scheme.length + 1));
   var i = 0;
   while (i < rest.length && rest[i] == '/') {
     i++;
   }
-  final body = rest.substring(i);
+  return rest.substring(i);
+}
+
+/// R2: every character outside printable ASCII (`!` to `~`) is
+/// percent-encoded as UTF-8, as a browser does before R0 is measured.
+String _encodeOutsidePrintableAscii(String value) {
+  final out = StringBuffer();
+  for (final rune in value.runes) {
+    if (rune >= 0x21 && rune <= 0x7E) {
+      out.writeCharCode(rune);
+    } else {
+      for (final byte in utf8.encode(String.fromCharCode(rune))) {
+        out
+          ..write('%')
+          ..write(byte.toRadixString(16).toUpperCase().padLeft(2, '0'));
+      }
+    }
+  }
+  return out.toString();
+}
+
+bool _hasNonAscii(String value) => value.codeUnits.any((c) => c > 0x7F);
+
+/// The lower-case host of an http(s) link, or null when it has none. A host
+/// with a character outside ASCII is no RealUnit host (R2).
+String? _httpHost(String value) {
+  final scheme = _scheme(value);
+  if (scheme != 'http' && scheme != 'https') return null;
+  final body = _httpBody(value, scheme!);
   var authority = body.substring(0, _authorityEnd(body));
+  if (_hasNonAscii(authority)) return null;
   final at = authority.lastIndexOf('@');
   if (at >= 0) authority = authority.substring(at + 1);
   final colon = authority.lastIndexOf(':');
@@ -231,7 +269,8 @@ String? _httpHost(String value) {
     authority = authority.substring(0, colon);
   }
   final decoded = _strictPercentDecode(authority);
-  return decoded?.toLowerCase();
+  if (decoded == null || _hasNonAscii(decoded)) return null;
+  return _foldAsciiLower(decoded);
 }
 
 /// Splits a RealUnit link (R2, without carriers) into kind, path and query.
@@ -241,13 +280,8 @@ _Link? _parseRealUnitLink(String value) {
   if (scheme == 'http' || scheme == 'https') {
     final host = _httpHost(value);
     if (host == null || !_referralHosts.contains(host)) return null;
-    final rest = value.substring(scheme!.length + 1).replaceAll('\\', '/');
-    var i = 0;
-    while (i < rest.length && rest[i] == '/') {
-      i++;
-    }
-    final body = rest.substring(i);
-    final afterAuthority = body.substring(_authorityEnd(body));
+    final body = _httpBody(value, scheme!);
+    final afterAuthority = _encodeOutsidePrintableAscii(body.substring(_authorityEnd(body)));
     final q = afterAuthority.indexOf('?');
     final path = q >= 0 ? afterAuthority.substring(0, q) : afterAuthority;
     final query = q >= 0 ? afterAuthority.substring(q + 1) : null;
@@ -255,7 +289,7 @@ _Link? _parseRealUnitLink(String value) {
     return _Link(elements, query);
   }
   if (scheme == _appScheme) {
-    final rest = value.substring(scheme!.length + 1);
+    final rest = _encodeOutsidePrintableAscii(value.substring(scheme!.length + 1));
     final q = rest.indexOf('?');
     final beforeQuery = q >= 0 ? rest.substring(0, q) : rest;
     final query = q >= 0 ? rest.substring(q + 1) : null;
@@ -325,7 +359,11 @@ String? _strictPercentDecode(String value) {
     }
   }
   try {
-    return const Utf8Decoder().convert(bytes);
+    // R4: decoding keeps every character. The decoder drops a leading
+    // byte-order mark, so it is put back.
+    final bom = bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+    final text = const Utf8Decoder().convert(bytes);
+    return bom && !text.startsWith('\uFEFF') ? '\uFEFF$text' : text;
   } on FormatException {
     return null;
   }
@@ -413,7 +451,7 @@ void _readPath(List<String> rest, _Collector state) {
   if (segment.isEmpty) throw const _Rejected();
   final decoded = _strictPercentDecode(segment);
   if (decoded == null) throw const _Rejected();
-  if (decoded.toLowerCase() == 'index.html') return;
+  if (_foldAsciiLower(decoded) == 'index.html') return;
   final code = referralCodeOrNull(decoded);
   if (code == null) throw const _Rejected();
   state.codes.add(code);
