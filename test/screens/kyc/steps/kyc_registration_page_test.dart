@@ -118,6 +118,11 @@ const _registrationFixture = Registration(
 
 const _switzerland = Country(id: 41, symbol: 'CH', name: 'Switzerland', kycAllowed: true);
 
+/// Continue of the referral step (the primary action, not the secondary Retry).
+final _referralContinue = find.byWidgetPredicate(
+  (widget) => widget is AppFilledButton && widget.variant == FilledButtonVariant.primary,
+);
+
 void main() {
   late KycRegistrationStepCubit registrationStepCubit;
   late KycRegistrationSubmitCubit registrationSubmitCubit;
@@ -255,7 +260,7 @@ void main() {
     });
 
     testWidgets(
-      'Skip after a typed code discards the prefs stash',
+      'a typed code is stored only after Continue, and Skip takes it back',
       (tester) async {
         debugSetPendingReferralCodeSync(null);
         addTearDown(clearPendingReferralCode);
@@ -276,7 +281,12 @@ void main() {
         await tester.enterText(find.byType(TextField), 'AB12CD');
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(await peekPendingReferralCode(), 'AB12CD');
+        expect(await peekPendingReferralCode(), isNull);
+
+        await tester.tap(_referralContinue);
+        await tester.pump();
+        await tester.pump();
+        expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD', confirmed: true));
 
         await tester.tap(find.byType(AppTextButton));
         await tester.pump();
@@ -302,14 +312,6 @@ void main() {
       await tester.pump();
 
       expect(find.byType(KycRegistrationReferralStep).hitTestable(), findsOne);
-      expect(
-        tester
-            .widget<KycRegistrationReferralStep>(
-              find.byType(KycRegistrationReferralStep),
-            )
-            .autoPasteOnEmpty,
-        isTrue,
-      );
       expect(find.byType(AppTextButton), findsOneWidget);
     });
 
@@ -554,8 +556,7 @@ void main() {
           Stream.fromIterable([
             const KycRegistrationSubmitSuccess(
               RegistrationStatus.forwardingFailed,
-              rejectionMessage:
-                  'Please enter your full name (first and last name).',
+              rejectionMessage: 'Please enter your full name (first and last name).',
             ),
           ]),
           initialState: KycRegistrationSubmitInitial(),
@@ -1299,7 +1300,16 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(await peekPendingReferralCode(), 'AB12CD');
+      expect(await peekPendingReferralCode(), isNull);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(KycRegistrationReferralStep),
+          matching: _referralContinue,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD', confirmed: true));
       (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(
         registrationStepCubit.state.index,
       );

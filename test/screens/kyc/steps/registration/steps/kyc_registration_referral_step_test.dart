@@ -207,7 +207,7 @@ void main() {
   });
 
   testWidgets(
-    'Skip during Next lookup discards the code and advances once',
+    'Skip during Next lookup discards the code, stores nothing and advances once',
     (tester) async {
       final gate = Completer<ReferralCodeLookupDto>();
       final typed = TypedReferralStash();
@@ -232,8 +232,10 @@ void main() {
                 lookup: (_) => gate.future,
                 onResolved: (code) {
                   resolved = code;
-                  unawaited(typed.onResolved(code));
+                  typed.onResolved(code);
                 },
+                onConfirmed: typed.confirm,
+                onSkipped: typed.skip,
               ),
             ),
           ),
@@ -243,7 +245,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await typed.awaitIdle();
       expect(resolved, 'AB12');
-      expect(await peekPendingReferralCode(), 'AB12');
+      expect(await peekPendingReferralCode(), isNull);
 
       await tester.tap(find.byType(AppFilledButton));
       await tester.pump();
@@ -405,7 +407,9 @@ void main() {
     },
   );
 
-  testWidgets('the promo dialog closes without confirming, then skip clears the code', (tester) async {
+  testWidgets('the promo dialog closes without confirming, then skip clears the code', (
+    tester,
+  ) async {
     final ctrl = TextEditingController(text: 'EVT1');
     await tester.pumpWidget(
       MaterialApp(

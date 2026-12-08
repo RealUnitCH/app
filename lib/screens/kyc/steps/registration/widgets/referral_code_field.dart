@@ -44,12 +44,9 @@ class ReferralCodeField extends StatefulWidget {
   /// change. An in-flight paste that finishes while locked is discarded.
   final bool enabled;
 
-  /// When true and the field is empty, hydrate from [pendingCode] then the
-  /// clipboard (iOS has no Play referrer; Offerte Punkt 3 Code-Eingabe).
-  final bool autoPasteOnEmpty;
-
-  /// Deeplink stash. Wins over clipboard auto-paste. Production is
-  /// [peekPendingReferralCode].
+  /// Deeplink stash that prefills an empty field. Production is
+  /// [peekPendingReferralCode]. The clipboard is read only when the user taps
+  /// the paste control.
   final Future<String?> Function()? pendingCode;
 
   const ReferralCodeField({
@@ -61,7 +58,6 @@ class ReferralCodeField extends StatefulWidget {
     this.readClipboard,
     this.autofocus = false,
     this.enabled = true,
-    this.autoPasteOnEmpty = false,
     this.pendingCode,
   });
 
@@ -100,12 +96,12 @@ class ReferralCodeFieldState extends State<ReferralCodeField> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onControllerChanged);
-    unawaited(_hydrateFromPendingOrClipboard());
+    unawaited(_hydrateFromPending());
   }
 
-  /// Existing text > deeplink stash > landing clipboard. Never overwrites
-  /// a code the user or a stash already put in the field.
-  Future<void> _hydrateFromPendingOrClipboard() async {
+  /// Existing text > deeplink stash. Never overwrites a code the user or a
+  /// stash already put in the field, and never reads the clipboard.
+  Future<void> _hydrateFromPending() async {
     if (referralCodeFromInput(widget.controller.text) != null) {
       _scheduleLookup();
       return;
@@ -134,10 +130,6 @@ class ReferralCodeFieldState extends State<ReferralCodeField> {
     if (!mounted) return;
     if (referralCodeFromInput(widget.controller.text) != null) {
       _scheduleLookup();
-      return;
-    }
-    if (widget.autoPasteOnEmpty && widget.enabled) {
-      await _pasteFromClipboard(onlyIfEmpty: true);
     }
   }
 
@@ -193,11 +185,15 @@ class ReferralCodeFieldState extends State<ReferralCodeField> {
     _debounce = Timer(const Duration(milliseconds: 400), _runLookup);
   }
 
-  Future<void> _pasteFromClipboard({bool onlyIfEmpty = false}) {
+  /// Reads the clipboard after a tap on the paste control and puts the text
+  /// into the field. Nothing is looked up or reported through
+  /// [ReferralCodeField.onResolved] until the user commits the step
+  /// ([commitLookup]), presses Done or edits the text.
+  Future<void> _pasteFromClipboard() {
     if (_pasting || !widget.enabled) return Future<void>.value();
     setState(() => _pasting = true);
     final generation = _inputGeneration;
-    final future = _pasteBody(generation, onlyIfEmpty: onlyIfEmpty);
+    final future = _pasteBody(generation);
     _inFlightPaste = future;
     return future.whenComplete(() {
       if (identical(_inFlightPaste, future)) {
@@ -206,7 +202,7 @@ class ReferralCodeFieldState extends State<ReferralCodeField> {
     });
   }
 
-  Future<void> _pasteBody(int generation, {bool onlyIfEmpty = false}) async {
+  Future<void> _pasteBody(int generation) async {
     String? raw;
     try {
       const timeout = Duration(seconds: 2);
@@ -227,22 +223,26 @@ class ReferralCodeFieldState extends State<ReferralCodeField> {
     }
     if (!mounted || raw == null) return;
     if (generation != _inputGeneration || !widget.enabled) return;
-    if (onlyIfEmpty && referralCodeFromInput(widget.controller.text) != null) {
-      return;
-    }
     final next = referralPasteFieldText(raw);
     if (next == null || next.isEmpty) return;
+    _debounce?.cancel();
+    _lookupGeneration++;
+    _inFlightLookup = null;
+    _inFlightCode = null;
+    _resolvedCode = null;
+    widget.controller.removeListener(_onControllerChanged);
     widget.controller.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: next.length),
     );
-    _debounce?.cancel();
-    final inFlight = _inFlightLookup;
-    if (inFlight != null && next == _inFlightCode) {
-      await inFlight;
-      return;
-    }
-    await _runLookup();
+    widget.controller.addListener(_onControllerChanged);
+    setState(() {
+      _result = null;
+      _invalid = false;
+      _invalidMessage = null;
+      _unavailable = false;
+      _loading = false;
+    });
   }
 
   void _lookupNow() {

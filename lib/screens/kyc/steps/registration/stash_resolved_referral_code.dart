@@ -1,23 +1,24 @@
 import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
+import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
-/// Persist a looked-up invite/promo code for post-auth bind.
+/// Persist a code the user confirmed on the registration referral step for
+/// the bind after authentication. The stored code counts as confirmed: no
+/// second prompt.
 ///
-/// Called before KYC submit (crash after backend accept) and again on
-/// success. Null means skip or invalid lookup: leave any deeplink stash in
-/// place so automatic takeover still binds. Only a resolved code is written.
-/// Last-write-wins: a newer distinct stash must be guarded by
+/// Null means skip or invalid lookup: nothing is written. Last-write-wins: a
+/// newer distinct stash must be guarded by
 /// [TypedReferralStash.persistIfStillCurrent], not by this function.
-Future<void> stashResolvedReferralCode(String? resolved) async {
+Future<void> stashResolvedReferralCode(String? resolved, {ReferralLinkKind? kind}) async {
   final override = debugStashResolvedReferralCode;
   if (override != null) {
     await override(resolved);
     return;
   }
   if (resolved == null) return;
-  await stashPendingReferralCode(resolved);
+  await stashPendingReferralCode(resolved, kind: kind, confirmed: true);
 }
 
 @visibleForTesting
@@ -28,27 +29,48 @@ Future<void> Function(String? resolved)? debugStashResolvedReferralCode;
 @visibleForTesting
 Future<void> Function()? debugTypedReferralAfterPeek;
 
-/// Typed registration-field code. Skip/invalid discard this code without
-/// touching a newer distinct deeplink. [awaitIdle] must run before submit
-/// so a crash after backend accept still has the code in prefs.
+/// The code of the registration referral field.
+///
+/// Typing, pasting, looking up and leaving the step store nothing. Only
+/// [confirm] (Continue on the step) writes the code, as confirmed by the
+/// user; [skip] takes such a write back and leaves a deeplink stash that was
+/// there before as it was. [persistIfStillCurrent] must run before submit so
+/// a crash after backend accept still has the confirmed code in prefs.
 class TypedReferralStash {
+  /// The code the field currently resolves to (memory only).
   String? resolved;
+
+  /// The code written by the last [confirm], if any.
+  String? _confirmed;
+
+  /// The stash as it was before this page wrote the first time.
+  PendingReferral? _before;
+  bool _wrote = false;
+
   Future<void> _inflight = Future<void>.value();
 
-  Future<void> onResolved(String? code) {
-    final previous = resolved;
-    resolved = code;
-    _inflight = _inflight.then((_) => _apply(code, previous));
-    return _inflight;
+  void onResolved(String? code) => resolved = code;
+
+  /// Continue: store [resolved] as confirmed, or take an earlier confirmation
+  /// back when the field no longer resolves to a code.
+  Future<void> confirm() {
+    final code = resolved;
+    return _enqueue(() => code == null ? _revert() : _confirm(code));
+  }
+
+  /// Skip: drop the field code and take an earlier confirmation back.
+  Future<void> skip() {
+    resolved = null;
+    return _enqueue(_revert);
   }
 
   Future<void> awaitIdle() => _inflight;
 
-  /// Wait for in-flight field I/O, then write [resolved] only if the stash
-  /// is empty or still this code. A newer deeplink is left in place.
+  /// Wait for in-flight writes, then write the confirmed code again only if
+  /// the stash is empty or still this code. A newer deeplink is left in place.
   Future<void> persistIfStillCurrent() async {
     await awaitIdle();
-    final code = resolved;
+    final code = _confirmed;
     if (code == null) return;
     try {
       final latest = await peekPendingReferralCode();
@@ -56,21 +78,44 @@ class TypedReferralStash {
       final pause = debugTypedReferralAfterPeek;
       if (pause != null) await pause();
       if (!pendingReferralCodeIsCurrent(code)) return;
-      await stashResolvedReferralCode(code);
+      await stashResolvedReferralCode(code, kind: _kindFor(code));
     } catch (e) {
       developer.log('Failed to persist typed referral code: $e');
     }
   }
 
-  Future<void> _apply(String? code, String? previous) async {
-    try {
-      if (code != null) {
-        await stashResolvedReferralCode(code);
-      } else if (previous != null) {
-        await discardPendingReferralCodeIfEqual(previous);
+  Future<void> _enqueue(Future<void> Function() step) {
+    _inflight = _inflight.then((_) async {
+      try {
+        await step();
+      } catch (e) {
+        developer.log('Failed to persist typed referral code: $e');
       }
-    } catch (e) {
-      developer.log('Failed to persist typed referral code: $e');
+    });
+    return _inflight;
+  }
+
+  ReferralLinkKind? _kindFor(String code) => _before?.code == code ? _before?.kind : null;
+
+  Future<void> _confirm(String code) async {
+    if (!_wrote) {
+      _before = await peekPendingReferral();
+      _wrote = true;
     }
+    _confirmed = code;
+    await stashResolvedReferralCode(code, kind: _kindFor(code));
+  }
+
+  Future<void> _revert() async {
+    final code = _confirmed;
+    _confirmed = null;
+    if (code == null) return;
+    final before = _before;
+    if (before != null && before.code == code) {
+      if (!pendingReferralCodeIsCurrent(code)) return;
+      await stashPendingReferralCode(code, kind: before.kind, confirmed: before.confirmed);
+      return;
+    }
+    await discardPendingReferralCodeIfEqual(code);
   }
 }
