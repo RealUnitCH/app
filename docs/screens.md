@@ -33,7 +33,9 @@ Column meaning:
   `268` is `PhoneNumberField` under `test/goldens/widgets/form/`, and slot
   `393` is `ImageSourceSheet`. `WebViewPage` is slots `394` and `395` (the
   chrome; the page body is the website and is not part of the picture).
-  `PayScanPage` is `338`. `PayInfoPage` is `300` and `425`.
+  `PayScanPage` is `338`. `PayInfoPage` is `300` and `425`. `/pay` shows
+  `PayInfoPage` until a software wallet has seen that intro, then
+  `PayScanPage`. The shop-map link stays on the scanner.
   `PayProcessPage` is `332` and `334`.
   `PayResultSheet` is `420`. `KycPageManager`
   (the orchestrator has no Golden of its own — its states are the
@@ -57,11 +59,11 @@ Column meaning:
 | PIN & lock | `VerifyPinPage` | `verifyPin` | `/verifyPin` | `86`, `87`, `339` |
 | Dashboard & trading | `DashboardPage` | `dashboard` | `/dashboard` | `35`, `89`, `90`, `91`, `92`, `93`, `94`, `269`, `289`, `291`, `292`, `308`, `309`, `310`, `311`, `312`, `313`, `314`, `315`, `316`, `317`, `318`, `319`, `320`, `321`, `322`, `340`, `341`, `342`, `387`, `388`, `396` |
 | Dashboard & trading | `TransactionHistoryPage` | `transactionHistory` | `/dashboard/transactionHistory` | `36`, `95`, `96`, `97`, `98`, `99`, `100`, `288`, `384`, `385`, `386` |
-| Dashboard & trading | `PendingTransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `397`, `398` |
-| Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419` |
+| Dashboard & trading | `PendingTransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `397`, `398`, `421` |
+| Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422` |
 | Dashboard & trading | `BuyPage` | `buy` | `/buy` | `44`, `45`, `46`, `47`, `48`, `103`, `104`, `105`, `106`, `107`, `108`, `109`, `110`, `111`, `112`, `113`, `304`, `305`, `306`, `307` |
 | Dashboard & trading | `BuyPaymentDetailsPage` | `buyPaymentDetails` | `/buyPaymentDetails` | `53`, `114`, `115`, `116`, `117` |
-| Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362` |
+| Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362`, `427`, `428` |
 | Dashboard & trading | `SellBitboxPage` | `sellBitbox` | `/sellBitbox` | `126`, `127`, `128`, `129`, `130`, `131`, `132`, `133`, `134`, `135`, `136`, `363`, `364`, `365`, `366` |
 | Dashboard & trading | `SellBankAccountSelectionPage` | — | — | `121`, `122` |
 | Dashboard & trading | `ReceivePage` | `receive` | `/receive` | `101`, `102`, `296`, `297` |
@@ -76,6 +78,8 @@ Column meaning:
 | Dashboard & trading | `PayQuotePage` | — | — | `301`, `302`, `335`, `336`, `337` |
 | Dashboard & trading | `PayProcessPage` | — | — | `332`, `334` |
 | Dashboard & trading | `PayResultSheet` | — | — | `420` |
+| Dashboard & trading | `WalletConnectScanPage` | `walletConnectScan` | `/walletConnect` | `458`, `459`, `460`, `461` |
+| Dashboard & trading | `WalletConnectSessionPage` | `walletConnectSession` | `/walletConnect/session` | `462`, `463`, `464`, `465`, `466`, `467`, `468`, `469`, `470`, `471`, `472`, `473`, `474` |
 | Dashboard & trading | `ConnectBitboxPage` | — | — | `137`, `138`, `139`, `140`, `141`, `142`, `143`, `144`, `145`, `146` |
 | Dashboard & trading | `BitboxAddressRecoveryPage` | `bitboxAddressRecovery` | `/bitboxAddressRecovery` | `147` |
 | Dashboard & trading | `WebViewPage` | `webView` | `/webView` | `394`, `395` |
@@ -103,7 +107,7 @@ Column meaning:
 | Settings | `ReferralCreatePage` | `settingsReferralCreate` | `/settings/referral/create` | `280`, `284`, `343`, `344`, `345`, `346`, `347`, `405`, `406`, `407` |
 | Settings | `ReferralOverviewPage` | — | — | `276`, `351`, `352`, `353`, `354`, `355`, `408`, `409` |
 | Settings | `ReferralTermsPage` | `referralTerms` | `/referralTerms` | `281`, `283`, `358` |
-| Settings | `SettingsUserDataPage` | `settingsUserData` | `/settings/userData` | `227`, `228`, `229`, `230`, `231`, `232`, `233`, `234`, `235` |
+| Settings | `SettingsUserDataPage` | `settingsUserData` | `/settings/userData` | `227`, `228`, `229`, `230`, `231`, `232`, `233`, `234`, `235`, `451`, `452`, `453` |
 | Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236` |
 | Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238` |
 | Settings | `SettingsEditPhoneNumberPage` | `settingsEditPhone` | `/settings/userData/editPhoneNumber` | `237` |
@@ -130,6 +134,7 @@ Column meaning:
 | KYC | `Kyc2faPage` | — | — | `156`, `157`, `158`, `159`, `160` |
 | KYC | `KycIdentPage` | — | — | `193`, `194`, `195`, `196` |
 | KYC | `KycLinkWalletPage` | — | — | `197`, `198`, `199`, `200`, `201`, `202` |
+| KYC | `KycUpdateShareRegisterNamePage` | — | — | `444`, `446`, `447`, `448`, `449`, `450`, `454`, `455`, `456`, `457` |
 | KYC | `KycSignatureUnsupportedPage` | — | — | `203` |
 | KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184` |
 | KYC | `KycFinancialDataQuestionsPage` | — | — | `185`, `186`, `187`, `188`, `189`, `190`, `191`, `192` |
@@ -146,7 +151,7 @@ Column meaning:
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
-95 screens — 51 routed (`GoRoute`) + 44 non-routed. The table also carries
+102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
 which are not screens.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook

@@ -59,6 +59,19 @@ void main() {
     });
   });
 
+  group('DiscardUnrecoverableBitboxWalletEvent', () {
+    test('two instances are equal, props are empty, and it is not a delete', () {
+      final a = DiscardUnrecoverableBitboxWalletEvent();
+      final b = DiscardUnrecoverableBitboxWalletEvent();
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, isEmpty);
+      // The conditional discard must never be handled as the unconditional
+      // delete of the current wallet.
+      expect(a, isNot(equals(DeleteCurrentWalletEvent())));
+    });
+  });
+
   group('LoadWalletEvent', () {
     test('same wallet is equal and props match', () {
       final AWallet wallet = _FakeWallet();
@@ -66,7 +79,17 @@ void main() {
       final b = LoadWalletEvent(wallet);
       expect(a, equals(b));
       expect(a.hashCode, b.hashCode);
-      expect(a.props, [wallet]);
+      expect(a.props, [wallet, false]);
+    });
+
+    test('isNewWallet defaults to false and is part of equality', () {
+      final AWallet wallet = _FakeWallet();
+      expect(LoadWalletEvent(wallet).isNewWallet, isFalse);
+      expect(LoadWalletEvent(wallet, isNewWallet: true).props, [wallet, true]);
+      expect(
+        LoadWalletEvent(wallet, isNewWallet: true),
+        isNot(equals(LoadWalletEvent(wallet))),
+      );
     });
 
     test('different wallet instances are unequal', () {

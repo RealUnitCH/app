@@ -41,8 +41,10 @@ class BitboxAddressRecoveryPage extends StatelessWidget {
         // re-pairing), so deleting the corrupted local row is non-destructive:
         // the handler resets HomeState (hasWallet:false,
         // bitboxAddressRecoveryNeeded:false) and `main._navigate` then lands on
-        // the welcome/onboarding screen — no throw, no re-route loop.
-        onCancel: () => getIt<HomeBloc>().add(const DeleteCurrentWalletEvent()),
+        // the welcome/onboarding screen — no throw, no re-route loop. The
+        // handler deletes only such a BitBox row; any other current wallet is
+        // kept.
+        onCancel: () => getIt<HomeBloc>().add(const DiscardUnrecoverableBitboxWalletEvent()),
       ),
     ),
   );

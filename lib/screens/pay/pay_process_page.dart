@@ -80,7 +80,9 @@ class PayProcessView extends StatelessWidget {
               txHash: state.txHash,
               amount: BigInt.from(state.shareAmount),
               receiverAddress: kReferralPayoutSenderAddress,
-              category: TransferCategory.sale,
+              // The shares were sold to pay a bill: the detail page offers the sale receipt
+              // and the payment receipt.
+              category: TransferCategory.payment,
             ),
           );
           if (context.mounted) {
@@ -135,7 +137,7 @@ class PayProcessView extends StatelessWidget {
   String _progressLabel(BuildContext context, PayProcessState state) => switch (state) {
     PayProcessInitial() ||
     PayProcessPreparingSwap() ||
-    PayProcessNotOffered() => S.of(context).payPreparingSwap,
+    PayProcessNotOffered() => S.of(context).payPreparingSale,
     PayProcessWaitingForEth() => S.of(context).payWaitingForEth,
     PayProcessSwapping() => S.of(context).paySwapping,
     PayProcessRefreshingQuote() => S.of(context).payRefreshingQuote,

@@ -41,7 +41,6 @@ void main() {
   late _MockAppStore appStore;
   late _MockBitboxService bitboxService;
   late _MockSessionCache sessionCache;
-  late int resetDevicePinCalls;
 
   setUpAll(() {
     registerFallbackValue(_FakeWallet());
@@ -56,7 +55,6 @@ void main() {
     appStore = _MockAppStore();
     bitboxService = _MockBitboxService();
     sessionCache = _MockSessionCache();
-    resetDevicePinCalls = 0;
 
     when(() => walletService.hasWallet()).thenReturn(true);
     when(() => walletService.currentWalletNeedsAddressRecovery()).thenAnswer((_) async => false);
@@ -79,9 +77,6 @@ void main() {
     settingsService,
     appStore,
     bitboxService,
-    () async {
-      resetDevicePinCalls++;
-    },
   );
 
   group('SwitchWalletEvent', () {
@@ -127,11 +122,10 @@ void main() {
       verifyNever(() => settingsService.setTermsAccepted(false));
       expect(peekPendingPaymentDeeplink(), isNotNull);
       verifyNever(() => bitboxService.stopConnectionStatusObserver());
-      expect(resetDevicePinCalls, 0);
       await bloc.close();
     });
 
-    test('does not reset the device PIN when another wallet remains', () async {
+    test('keeps the onboarding state when another wallet remains', () async {
       final remaining = DebugWallet(2, 'BitBox', _debugAddress);
       when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => 2);
       when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
@@ -144,7 +138,6 @@ void main() {
         (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
       );
 
-      expect(resetDevicePinCalls, 0);
       verifyNever(() => bitboxService.stopConnectionStatusObserver());
       await bloc.close();
     });
@@ -171,11 +164,10 @@ void main() {
 
       verify(() => bitboxService.detachConnectedDevice()).called(1);
       verifyNever(() => bitboxService.stopConnectionStatusObserver());
-      expect(resetDevicePinCalls, 0);
       await bloc.close();
     });
 
-    test('resets the device PIN once when the last wallet is deleted', () async {
+    test('returns to onboarding when the last wallet is deleted', () async {
       when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => null);
 
       final bloc = build();
@@ -188,11 +180,10 @@ void main() {
 
       expect(bloc.state.hasWallet, isFalse);
       verify(() => bitboxService.stopConnectionStatusObserver()).called(1);
-      expect(resetDevicePinCalls, 1);
       await bloc.close();
     });
 
-    test('resets the device PIN once when no wallet is present', () async {
+    test('returns to onboarding when no wallet is present', () async {
       when(() => walletService.hasWallet()).thenReturn(false);
 
       final bloc = build();
@@ -205,7 +196,6 @@ void main() {
 
       verifyNever(() => walletService.deleteCurrentWallet());
       verify(() => bitboxService.stopConnectionStatusObserver()).called(1);
-      expect(resetDevicePinCalls, 1);
       await bloc.close();
     });
   });

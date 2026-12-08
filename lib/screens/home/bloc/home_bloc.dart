@@ -10,7 +10,9 @@ import 'package:realunit_wallet/packages/service/settings_service.dart';
 import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
 part 'home_event.dart';
@@ -23,15 +25,17 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     this._transactionHistoryService,
     this._settingsService,
     this._appStore,
-    this._bitboxService,
-    this.resetDevicePin,
-  ) : super(const HomeState()) {
+    this._bitboxService, {
+    WalletConnectService? walletConnectService,
+  })  : _walletConnectService = walletConnectService,
+        super(const HomeState()) {
     on<CheckWalletExistsEvent>(_onCheckWalletExists);
     on<LoadCurrentWalletEvent>(_onLoadCurrentWallet);
     on<LoadWalletEvent>(_onLoadWallet);
     on<SyncWalletServicesEvent>(_onSyncWalletServices);
     on<DeleteCurrentWalletEvent>(_onDeleteCurrentWallet);
     on<SwitchWalletEvent>(_onSwitchWallet);
+    on<DiscardUnrecoverableBitboxWalletEvent>(_onDiscardUnrecoverableBitboxWallet);
     on<CompleteOnboardingEvent>(_onCompleteOnboarding);
     on<AcceptSoftwareTermsEvent>(_onAcceptSoftwareTerms);
     on<DebugAuthCompleteEvent>(_onDebugAuthComplete);
@@ -47,7 +51,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   final SettingsService _settingsService;
   final AppStore _appStore;
   final BitboxService _bitboxService;
-  final Future<void> Function() resetDevicePin;
+  final WalletConnectService? _walletConnectService;
 
   void _onCheckWalletExists(CheckWalletExistsEvent event, Emitter<HomeState> emit) {
     final hasWallet = _walletService.hasWallet();
@@ -93,7 +97,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return;
     }
 
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }
@@ -102,6 +106,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     // Always reload, even when [openWallet] is already set — the caller is
     // switching to a different persisted row.
     final wallet = await _walletService.switchCurrentWallet(event.id);
+    // A WalletConnect session belongs to the wallet the user leaves.
+    await _walletConnectService?.reset();
     _appStore.wallet = wallet;
     emit(
       state.copyWith(
@@ -110,7 +116,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         isLoadingWallet: false,
       ),
     );
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }
@@ -126,6 +132,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     if (deletedIsBitbox) {
       await _bitboxService.detachConnectedDevice();
     }
+    await _walletConnectService?.reset();
     if (_walletService.hasWallet()) {
       final remainingId = await _walletService.deleteCurrentWallet();
       if (remainingId != null) {
@@ -138,7 +145,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
             isLoadingWallet: false,
           ),
         );
-        _balanceService.updateBalance(_appStore.primaryAddress);
+        // startSync also fetches the balance at once.
         _balanceService.startSync(_appStore.primaryAddress);
         _syncHistory();
         return;
@@ -148,11 +155,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     if (!deletedIsBitbox) {
       _bitboxService.stopConnectionStatusObserver();
     }
-    await resetDevicePin();
     // Drop any stashed payment deeplink so it cannot replay into a re-onboarded
     // wallet. Covers every DeleteCurrentWalletEvent path (settings delete and
-    // BitBox recovery cancel).
+    // BitBox recovery cancel), including those that never call PinAuthCubit.reset().
     clearPendingPaymentDeeplink();
+    clearKycAfterOnboarding();
+    clearPendingWalletConnect();
     // A pending referral code must not be credited to the next wallet either;
     // unlike the deeplink that binding cannot be undone.
     await clearPendingReferralCode();
@@ -166,7 +174,36 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     );
   }
 
+  Future<void> _onDiscardUnrecoverableBitboxWallet(
+    DiscardUnrecoverableBitboxWalletEvent event,
+    Emitter<HomeState> emit,
+  ) async {
+    final bool needsRecovery;
+    try {
+      needsRecovery = await _walletService.currentWalletNeedsAddressRecovery();
+    } catch (e) {
+      developer.log('Could not check the BitBox address recovery', error: e);
+      return;
+    }
+    if (!needsRecovery) {
+      // Nothing to discard. Clear a stale flag so the boot navigation leaves
+      // the recovery page.
+      if (state.bitboxAddressRecoveryNeeded) {
+        emit(state.copyWith(bitboxAddressRecoveryNeeded: false));
+      }
+      return;
+    }
+    await _onDeleteCurrentWallet(const DeleteCurrentWalletEvent(), emit);
+  }
+
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {
+    // Only a wallet created and verified in this session opens KYC after
+    // onboarding; any other load (restore, BitBox) drops an older marker.
+    if (event.isNewWallet) {
+      markKycAfterOnboarding();
+    } else {
+      clearKycAfterOnboarding();
+    }
     _updateWallet(event.wallet);
     // A wallet that loaded cleanly here (including a freshly healed BitBox
     // address) means recovery is done — clear the flag so `_navigate` routes to
@@ -204,7 +241,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   void _updateWallet(AWallet wallet) {
     _appStore.wallet = wallet;
-    _balanceService.updateBalance(_appStore.primaryAddress);
+    // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }

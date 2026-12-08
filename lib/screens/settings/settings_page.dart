@@ -7,7 +7,7 @@ import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
-import 'package:realunit_wallet/screens/pin/verify_pin_page.dart';
+import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/referral/cubit/referral_eligibility_cubit.dart';
 import 'package:realunit_wallet/screens/referral/widgets/referral_eligibility_resume.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
@@ -15,8 +15,10 @@ import 'package:realunit_wallet/screens/settings/widgets/settings_confirm_logout
 import 'package:realunit_wallet/screens/settings/widgets/settings_section.dart';
 import 'package:realunit_wallet/screens/settings/widgets/settings_version_unlock.dart';
 import 'package:realunit_wallet/setup/di.dart';
-import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
+import 'package:realunit_wallet/setup/routing/pin_route_guard.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
+import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/styles/icons.dart';
 
@@ -136,6 +138,16 @@ class SettingsPage extends StatelessWidget {
                             onTap: () => context.pushNamed(SettingsRoutes.legalDocuments),
                           ),
                           SettingOption(
+                            title: S.of(context).walletConnectConnect,
+                            leading: const Icon(
+                              Icons.qr_code_scanner_rounded,
+                              size: 24,
+                              color: RealUnitColors.realUnitBlue,
+                            ),
+                            trailing: _forwardIcon,
+                            onTap: () => context.pushNamed(AppRoutes.walletConnectScan),
+                          ),
+                          SettingOption(
                             title: S.of(context).contact,
                             leading: const Icon(
                               Icons.info_rounded,
@@ -206,13 +218,10 @@ class SettingsPage extends StatelessWidget {
                               title: S.of(context).settingsWalletBackup,
                               leading: const KeySolidIcon(size: 24),
                               trailing: _forwardIcon,
-                              onTap: () => context.pushNamed(
-                                PinRoutes.gate,
-                                extra: VerifyPinParams(
-                                  onAuthenticated: () =>
-                                      context.pushReplacementNamed(SettingsRoutes.seed),
-                                  description: S.of(context).pinVerifySeedDescription,
-                                ),
+                              onTap: () => pushAfterFreshPin(
+                                context,
+                                routeName: SettingsRoutes.seed,
+                                description: S.of(context).pinVerifySeedDescription,
                               ),
                             ),
                         ],
@@ -238,10 +247,28 @@ class SettingsPage extends StatelessWidget {
                       );
                       if (isLogout ?? false) {
                         await Future.delayed(const Duration(milliseconds: 300));
+                        // With a second wallet stored, only the current one
+                        // goes and the PIN keeps protecting the other one.
+                        final keepsOtherWallet =
+                            await getIt<WalletService>().hasOtherWallet();
+                        if (keepsOtherWallet) {
+                          if (context.mounted) {
+                            context.read<HomeBloc>().add(
+                              const DeleteCurrentWalletEvent(),
+                            );
+                          }
+                          return;
+                        }
                         if (context.mounted) {
-                          context.read<HomeBloc>().add(
-                            const DeleteCurrentWalletEvent(),
-                          );
+                          await getIt<WalletWipeService>().wipe();
+                        }
+                        if (context.mounted) {
+                          await context.read<PinAuthCubit>().reset();
+                          if (context.mounted) {
+                            context.read<HomeBloc>().add(
+                              const DeleteCurrentWalletEvent(),
+                            );
+                          }
                         }
                       }
                     },

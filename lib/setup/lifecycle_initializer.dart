@@ -49,9 +49,8 @@ class _LifecycleInitializerState extends State<LifecycleInitializer> {
   /// Guards the background-lock so it arms at most once per background episode.
   /// A normal backgrounding raises both `hidden` and `paused` (order and
   /// coalescing vary by platform), so without this guard the mnemonic drop +
-  /// PIN re-lock would run twice — the second `lockCurrentWallet()` would
-  /// double-decrement [WalletService]'s active-unlock-holder count. Reset on
-  /// resume so the next backgrounding arms again.
+  /// PIN re-lock would run twice. Reset on resume so the next backgrounding
+  /// arms again.
   bool _armedForBackground = false;
 
   void _onDetached() {}
@@ -89,20 +88,28 @@ class _LifecycleInitializerState extends State<LifecycleInitializer> {
   /// skips or coalesces `hidden` still locks (the finding's core gap), and made
   /// idempotent via [_armedForBackground] so the `hidden` + `paused` pair locks
   /// exactly once.
+  // @no-integration-test: the background lock reacts to OS lifecycle events
+  //   (hidden / paused), which a unit or widget test can only simulate through
+  //   the binding; lifecycle_initializer_test drives exactly those events
+  //   against mocked services.
   void _armBackgroundLock() {
     if (_armedForBackground) return;
     _armedForBackground = true;
 
-    // effectiveLocation, not currentConfiguration.uri: the KYC flow is pushed
-    // imperatively, and the raw uri would capture the base route underneath.
-    final location = effectiveLocation(routerConfig.routerDelegate.currentConfiguration);
-    getIt<PinAuthCubit>().onAppHidden(resumeCaptureFor(location));
-    // Drop the mnemonic before the OS suspends the isolate. `lockCurrentWallet`
-    // is defensive on its own — no try/catch / catchError by design, so a
-    // Future.error surfaces in the Zone instead of being silently swallowed.
-    // Microtask race to watch: if `_onResumed` ever calls
-    // `ensureCurrentWalletUnlocked`, ordering against this pending lock matters.
-    unawaited(getIt<WalletService>().lockCurrentWallet());
+    try {
+      // Drop the mnemonic first and synchronously, before the OS suspends the
+      // isolate. The forced variant ignores open unlock holders: a sign flow
+      // that is still running does not keep the key in memory while the app
+      // is in the background.
+      getIt<WalletService>().forceLockCurrentWallet();
+    } finally {
+      // The PIN gate is armed even if the lock above throws.
+      // effectiveLocation, not currentConfiguration.uri: the KYC flow is
+      // pushed imperatively, and the raw uri would capture the base route
+      // underneath.
+      final location = effectiveLocation(routerConfig.routerDelegate.currentConfiguration);
+      getIt<PinAuthCubit>().onAppHidden(resumeCaptureFor(location));
+    }
   }
 
   @override
