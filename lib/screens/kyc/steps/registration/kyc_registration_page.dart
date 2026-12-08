@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_date_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_rejected_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/dto/real_unit_registration_request_dto.dart';
@@ -21,10 +23,14 @@ import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_step/kyc_registration_step_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_submit/kyc_registration_submit_cubit.dart';
+import 'package:realunit_wallet/screens/kyc/steps/registration/stash_resolved_referral_code.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_address_step.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_personal_step.dart';
+import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_referral_step.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_tax_step.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 
 class KycRegistrationPage extends StatelessWidget {
@@ -48,7 +54,9 @@ class KycRegistrationPage extends StatelessWidget {
           ),
         ),
         BlocProvider(
-          create: (_) => KycRegistrationStepCubit(),
+          create: (_) => KycRegistrationStepCubit(
+            includeReferralStep: getIt<SettingsBloc>().state.walletFeaturePromoCode,
+          ),
         ),
       ],
       child: KycRegistrationView(initialUserData: initialUserData),
@@ -75,17 +83,19 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
   final phoneCtrl = ValueNotifier<String?>(null);
   final nationalityCtrl = ValueNotifier<Country?>(null);
   final birthdayCtrl = ValueNotifier<String?>(null);
+  final referralCodeCtrl = TextEditingController();
+  final _typedReferral = TypedReferralStash();
+  bool _submitInFlight = false;
 
   final addressStreetCtrl = TextEditingController();
   final addressStreetNumberCtrl = TextEditingController();
   final postalCodeCtrl = TextEditingController();
   final cityCtrl = TextEditingController();
   final countryCtrl = ValueNotifier<Country?>(null);
-  final taxCountryCtrl = ValueNotifier<Country?>(null);
-  final tinCtrl = TextEditingController();
 
   Country? _initialNationality;
   Country? _initialAddressCountry;
+  List<KycTaxResidenceSeed> _initialTaxResidences = const [];
 
   @override
   void initState() {
@@ -115,16 +125,28 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
       addressStreetNumberCtrl.text = dto.kycData.address.houseNumber ?? '';
       postalCodeCtrl.text = dto.kycData.address.zip;
       cityCtrl.text = dto.kycData.address.city;
-      unawaited(_resolveInitialCountries(dto.nationality, dto.addressCountry));
+      unawaited(
+        _resolveInitialCountries(
+          dto.nationality,
+          dto.addressCountry,
+          swissTaxResidence: dto.swissTaxResidence,
+          countryAndTINs: dto.countryAndTINs,
+        ),
+      );
     }
   }
 
   Future<void> _resolveInitialCountries(
     String nationalitySymbol,
-    String addressCountrySymbol,
-  ) async {
+    String addressCountrySymbol, {
+    required bool swissTaxResidence,
+    List<CountryAndTin>? countryAndTINs,
+  }) async {
+    final countryService = getIt<DfxCountryService>();
+
+    // Nationality/address prefill: independent of the tax-residence lookup. A failure here degrades
+    // to empty pickers (pre-existing behaviour) and must not take the tax seeding down with it.
     try {
-      final countryService = getIt<DfxCountryService>();
       final countries = await Future.wait([
         countryService.getCountryBySymbol(nationalitySymbol),
         countryService.getCountryBySymbol(addressCountrySymbol),
@@ -137,9 +159,32 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
         _initialAddressCountry = countries[1];
       });
     } catch (_) {
-      // Country lookup failed (unknown symbol or network error): degrade
-      // gracefully to the empty country fields — the user can pick manually
-      // and the form still submits.
+      // Country lookup failed (unknown symbol or network error): degrade to empty pickers; the
+      // user can pick manually and the form still submits.
+    }
+
+    // Tax-residence seeds resolved separately: a single unknown tax country must not wipe the
+    // nationality/address prefill, and a failure is logged LOUDLY rather than swallowed — dropping a
+    // seed silently would re-introduce the tax-residence loss this seeding exists to prevent (the API
+    // overwrites the stored set with the form submit).
+    try {
+      final taxSeeds = <KycTaxResidenceSeed>[];
+      if (swissTaxResidence) {
+        final ch = await countryService.getCountryBySymbol('CH');
+        taxSeeds.add(KycTaxResidenceSeed(country: ch, tin: ''));
+      }
+      if (countryAndTINs != null) {
+        for (final entry in countryAndTINs) {
+          final country = await countryService.getCountryBySymbol(entry.country);
+          taxSeeds.add(KycTaxResidenceSeed(country: country, tin: entry.tin));
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _initialTaxResidences = taxSeeds;
+      });
+    } catch (e) {
+      developer.log('Failed to resolve prefilled tax residences: $e');
     }
   }
 
@@ -152,7 +197,9 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
           builder: (context, state) {
             return AppBar(
               leading: IconButton(
-                onPressed: state.canGoBack
+                onPressed: _submitInFlight
+                    ? null
+                    : state.canGoBack
                     ? context.read<KycRegistrationStepCubit>().previous
                     : context.pop,
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -167,6 +214,12 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
       body: BlocListener<KycRegistrationSubmitCubit, KycRegistrationSubmitState>(
         listener: (context, state) async {
           if (state is KycRegistrationSubmitSuccess) {
+            // Persist a looked-up invite/promo code for post-auth bind.
+            // Skip / invalid lookup leaves any prior deeplink stash untouched.
+            // Stash I/O must not block checkKyc after a successful submit.
+            await _typedReferral.persistIfStillCurrent();
+            if (!context.mounted) return;
+
             // The submit cubit only emits Success after a successful EIP-712
             // sign through `_signEip712`, regardless of the resulting backend
             // status (completed, pendingReview, forwardingFailed,
@@ -180,7 +233,8 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
             // account was missing — see BalanceService).
             context.read<HomeBloc>().add(SyncWalletServicesEvent(getIt<AppStore>().wallet));
 
-            if (state.status == RegistrationStatus.forwardingFailed) {
+            if (state.status == RegistrationStatus.forwardingFailed &&
+                state.rejectionMessage == null) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(S.of(context).registrationForwardingFailed),
@@ -194,6 +248,8 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
             final String message;
             if (cause is SigningCancelledException) {
               message = S.of(context).signingCancelled;
+            } else if (cause is RegistrationDateUnavailableException) {
+              message = S.of(context).registrationDateUnavailable;
             } else if (cause is RegistrationRejectedException) {
               // Thrown only for a content-level (non-auth) 4xx of
               // register/complete itself — surface the server reason with the
@@ -203,9 +259,9 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
               // pre-submit failures (getUser, register/date) stay on the
               // generic message: "check your entries" would be the wrong
               // instruction there.
-              message = S.of(context).registrationRejected(cause.message);
+              message = cause.message;
             } else {
-              message = S.of(context).registrationFailed(state.message);
+              message = state.message;
             }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -240,11 +296,17 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
                   PageView(
                     controller: _pageController,
                     physics: const NeverScrollableScrollPhysics(),
-                    children: KycRegistrationStep.values.map(_buildStep).toList(),
+                    children: context
+                        .read<KycRegistrationStepCubit>()
+                        .state
+                        .steps
+                        .map(_buildStep)
+                        .toList(),
                   ),
                   BlocBuilder<KycRegistrationSubmitCubit, KycRegistrationSubmitState>(
                     builder: (context, state) {
-                      if (state is KycRegistrationSubmitLoading) {
+                      if (state is KycRegistrationSubmitLoading ||
+                          _submitInFlight) {
                         return Container(
                           color: RealUnitColors.basic.white,
                           child: const Center(
@@ -266,6 +328,28 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
 
   Widget _buildStep(KycRegistrationStep step) {
     switch (step) {
+      case KycRegistrationStep.referral:
+        {
+          // Hand the deeplink stash to the field only while the referral step
+          // is the one the user is on. This mirrors the old initState guard so
+          // a skipped-past step is not silently prefilled (the stash still
+          // binds post-auth); when active, the field owns the deeplink-stash-
+          // over-clipboard precedence instead of racing a prefill in initState.
+          // The PageView builds its children once, so the active step at mount
+          // is the right gate. Clipboard auto-paste stays unconditional.
+          final isReferralActive =
+              context.read<KycRegistrationStepCubit>().state.step ==
+              KycRegistrationStep.referral;
+          return KycRegistrationReferralStep(
+            referralCodeCtrl: referralCodeCtrl,
+            onResolved: (code) {
+              unawaited(_typedReferral.onResolved(code));
+            },
+            pendingCode: isReferralActive ? peekPendingReferralCode : null,
+            autoPasteOnEmpty: true,
+          );
+        }
+
       case KycRegistrationStep.personal:
         return KycRegistrationPersonalStep(
           typeCtrl: typeCtrl,
@@ -288,52 +372,67 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
         );
 
       case KycRegistrationStep.taxResidence:
-        // Default the tax-residence country to the residence country entered on
-        // the address step, rebuilding when it changes — most people are
-        // tax-resident where they live. The field stays editable; CountryField
-        // propagates the default into `taxCountryCtrl` and reveals the TIN for a
-        // non-Swiss default.
+        // The address-step residence country is hard-wired into the tax list as
+        // a locked primary entry (API: tax residences must include addressCountry).
+        // Rebuild when the residence changes so the locked row stays in sync.
+        // ValueKey forces a new State when async seed resolution lands: the tax
+        // step only reads initialTaxResidences in initState, so a late prefill
+        // would otherwise never appear in the form.
         return ValueListenableBuilder<Country?>(
           valueListenable: countryCtrl,
           builder: (context, residenceCountry, _) => KycRegistrationTaxStep(
-            taxCountryCtrl: taxCountryCtrl,
-            tinCtrl: tinCtrl,
-            initialCountry: residenceCountry,
-            onSubmit: _onSubmit,
+            key: ValueKey(
+              'tax-${_initialTaxResidences.map((s) => s.country.symbol).join(",")}',
+            ),
+            residenceCountry: residenceCountry,
+            initialTaxResidences: _initialTaxResidences,
+            onSubmit: _onSubmitTax,
           ),
         );
     }
   }
 
-  Future<void> _onSubmit() async {
-    // `swissTaxResidence` is derived from the tax-residence country picked on
-    // the final step: a Swiss (CH) tax residence is Swiss-only, and the TIN is
-    // forwarded only for a non-Swiss tax residence (matching the backend
-    // contract).
-    final swissTaxResidence = taxCountryCtrl.value!.symbol == 'CH';
-    final countryAndTINs = swissTaxResidence
-        ? null
-        : [
-            CountryAndTin(
-              country: taxCountryCtrl.value!.symbol,
-              tin: tinCtrl.text.trim(),
-            ),
-          ];
-    await context.read<KycRegistrationSubmitCubit>().submit(
-      type: typeCtrl.value,
-      firstName: firstnameCtrl.text.trim(),
-      lastName: lastnameCtrl.text.trim(),
-      phoneNumber: phoneCtrl.value?.trim() ?? '',
-      birthday: birthdayCtrl.value ?? '',
-      nationality: nationalityCtrl.value!,
-      addressStreet: addressStreetCtrl.text.trim(),
-      addressStreetNumber: addressStreetNumberCtrl.text.trim(),
-      addressPostalCode: postalCodeCtrl.text.trim(),
-      addressCity: cityCtrl.text.trim(),
-      addressCountry: countryCtrl.value!,
-      swissTaxResidence: swissTaxResidence,
-      countryAndTINs: countryAndTINs,
-    );
+  Future<void> _onSubmitTax(KycTaxResidenceSubmit tax) async {
+    if (_submitInFlight) return;
+    setState(() => _submitInFlight = true);
+    final cubit = context.read<KycRegistrationSubmitCubit>();
+    var releaseGuard = true;
+    try {
+      // Persist the typed code before POST so a crash after the backend
+      // accepts still binds. Skip/invalid already discarded via onResolved(null).
+      // Do not overwrite a newer distinct deeplink that landed during submit.
+      await _typedReferral.persistIfStillCurrent();
+      if (!mounted) return;
+      // `swissTaxResidence` + `countryAndTINs` are derived inside the tax step so
+      // multi-residence and the locked address-country entry stay consistent with
+      // the backend contract (tax residences must include addressCountry).
+      await cubit.submit(
+        type: typeCtrl.value,
+        firstName: firstnameCtrl.text.trim(),
+        lastName: lastnameCtrl.text.trim(),
+        phoneNumber: phoneCtrl.value?.trim() ?? '',
+        birthday: birthdayCtrl.value ?? '',
+        nationality: nationalityCtrl.value!,
+        addressStreet: addressStreetCtrl.text.trim(),
+        addressStreetNumber: addressStreetNumberCtrl.text.trim(),
+        addressPostalCode: postalCodeCtrl.text.trim(),
+        addressCity: cityCtrl.text.trim(),
+        addressCountry: countryCtrl.value!,
+        swissTaxResidence: tax.swissTaxResidence,
+        countryAndTINs: tax.countryAndTINs,
+      );
+      // Success: keep the guard until this route is disposed so a second
+      // tap during checkKyc cannot POST again. Failure/BitBox re-enable.
+      if (cubit.state is KycRegistrationSubmitSuccess) {
+        releaseGuard = false;
+      }
+    } finally {
+      if (releaseGuard && mounted) {
+        setState(() => _submitInFlight = false);
+      } else if (releaseGuard) {
+        _submitInFlight = false;
+      }
+    }
   }
 
   @override
@@ -345,13 +444,12 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
     lastnameCtrl.dispose();
     phoneCtrl.dispose();
     nationalityCtrl.dispose();
+    referralCodeCtrl.dispose();
     addressStreetCtrl.dispose();
     addressStreetNumberCtrl.dispose();
     postalCodeCtrl.dispose();
     cityCtrl.dispose();
     countryCtrl.dispose();
-    taxCountryCtrl.dispose();
-    tinCtrl.dispose();
     super.dispose();
   }
 }

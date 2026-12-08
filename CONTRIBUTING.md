@@ -13,26 +13,213 @@ flutter analyze                             # lint check
 
 After changing ARB files, always regenerate: `dart run tool/generate_localization.dart`
 
+## Responsive UI & sticky CTAs — CRITICAL
+
+The app must stay fully usable on every **standard phone** we support (smallest iPhone SE / compact Android → largest Pro Max / large Android) and at every **system text scale** from smaller than default through extreme accessibility (`textScale` 0.85–3.0).
+
+**Layout rule**
+
+- Flows with long content + bottom actions (bottom sheets, onboarding, confirmations) use [`ScrollableActionsLayout`](lib/widgets/scrollable_actions_layout.dart): scrollable body, **CTAs fixed outside** the scroll view.
+- Never rely on `Spacer()` + fixed sheet height alone — that is how the BitBox pairing `Bestätigen` button became untappable on iOS.
+- `Spacer()` inside the body is illegal (unbounded main axis in the scroll view → RenderFlex crash). Use `centerBody: true` to vertically center content that still fits.
+- Host must provide **bounded height** (bottom sheet, `Expanded`, or fixed `SizedBox`); unbounded height throws `FlutterError` in every build mode.
+
+**Test rule (gate for this bug class)**
+
+- Matrix: [`test/helper/responsive_matrix.dart`](test/helper/responsive_matrix.dart) × [`layout_assertions.dart`](test/helper/layout_assertions.dart) (`expectNoLayoutOverflow`, `expectFullyTappable`).
+- Catalog: sticky-CTA surfaces listed in [`responsive_surface_catalog.dart`](test/helper/responsive_surface_catalog.dart) have a matrix test path and a production path; the catalog self-test fails if either file is missing or the production file no longer references `ScrollableActionsLayout`. Listing every sticky-CTA surface is a review responsibility.
+- Prefer real `tester.tap` / `expectFullyTappable` over `onPressed?.call()`.
+- Details and PR checklist: [`docs/testing.md`](docs/testing.md) § *Responsive layout / sticky CTAs*.
+
+New sticky-CTA UI without `ScrollableActionsLayout` + matrix entry is a **blocking** review finding.
+
+## Scanner navigation — CRITICAL
+
+[`QrScannerView`](lib/widgets/scanner/qr_scanner_view.dart) / `MobileScanner` forwards **every camera frame** while a barcode is in view — it is not a one-shot capture.
+
+**Navigation rule**
+
+- Navigating from a scan result in the same turn as `cubit.reset()` is **forbidden**: it drops the cubit's "already decoded" / Valid guard, so the next frame pushes a second copy of the next route. The user ends up on two stacked amount (or quote) screens and cannot leave cleanly.
+- Production contract: every `QrScannerView` consumer uses [`pushThenRearm`](lib/widgets/scanner/push_then_rearm.dart) to push the next route. Rearm / `reset` runs after `Route.completed` (the outgoing animation is gone) or immediately if the push throws — **never** in the same listener turn. In this app a scanner that does not push a route is not a valid consumer — add it to the catalog with `pushThenRearm` or do not construct `QrScannerView`.
+- Cubit `onCodeDetected` must ignore further detections while the decoded/valid state is held. That guard is **necessary and not sufficient** — without `pushThenRearm`, an early `reset()` makes it a no-op.
+
+**Test rule (gate for this bug class)**
+
+- Catalog: [`test/helper/scanner_navigation_catalog.dart`](test/helper/scanner_navigation_catalog.dart).
+- Self-test: [`scanner_navigation_catalog_test.dart`](test/helper/scanner_navigation_catalog_test.dart) — every catalogued production + regression path exists; production files contain `QrScannerView(` **and** `pushThenRearm(`; regression files fire `BarcodeCapture` and assert the destination `findsOne`; **discovery** walks `lib/` and fails if any `QrScannerView(` consumer is missing from the catalog (skipping the widget definition file itself).
+- Each surface has a real-cubit widget test that fires **two** `BarcodeCapture`s and expects the destination `findsOne`, then pop, then a third capture is accepted again. Mocking the cubit / `whenListen` of a single Valid/Decoded state cannot catch this bug class.
+- Details and PR checklist: [`docs/testing.md`](docs/testing.md) § *Scanner navigation*.
+
+New `QrScannerView` consumer without catalog entry + `pushThenRearm` + double-capture test is a **blocking** review finding.
+
 ## Branch Flow
+
+The DFX branch flow is feature branch → `develop` → `staging` → `main`. `develop` deploys DEV only, `staging` deploys STG only, and `main` is production. Deployments run automatically after the merge, without a manual step and without a manual approval between merge and rollout; only the decision about production belongs to a person. Where this repository deviates from that today, *Environments: target state and today* below says so.
 
 Three branches participate in the release lane:
 
-- `staging` — integration branch. **All feature PRs target `staging`**, not `develop`. Same protections as `develop`: 1 approval + `Analyze & Test` + `Visual Regression` + `Coverage Floor Gate`.
-- `develop` — pre-release. Receives changes via [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml), which opens a `staging → develop` PR on every push to `staging`.
-- `main` — production. Receives changes via [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml), which opens a `develop → main` PR on every push to `develop`.
+- `develop` — integration branch; deploys DEV. **All feature pull requests target `develop`.** Every push to `develop` runs `RealUnit Build` and [`auto-tag.yaml`](.github/workflows/auto-tag.yaml), whose patch tag ships the build to TestFlight + Play open testing (`beta`), which serve as DEV today (see *Release Versioning* below). An AI agent merges its own pull request into `develop` without a human review once every condition of *Merge authority* below is met on its final head.
+- `staging` — release candidate; deploys STG (today it deploys nothing, see below). Receives changes only through the release PR `develop → staging`, which [`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) opens on every push to `develop`. An AI agent may merge it once every condition of *Merge authority* below is met; a person may merge it as well.
+- `main` — production. Receives changes only through the release PR `staging → main`, which [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml) opens on every push to `staging`. A person merges it.
 
 ```
-feature/* ──(PR)──> staging ──(auto-PR)──> develop ──(auto-PR)──> main
+feature/* ──(PR)──> develop ──(release PR)──> staging ──(release PR)──> main
 ```
 
-The auto-opened promotion PRs are idempotent — only one is open per branch pair at any time. Each one waits for the same review + CI gates as the underlying branch. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
+Any other pull request whose base is `staging` or `main` fails the `Release base guard` check ([`pr-base.yaml`](.github/workflows/pr-base.yaml)), including while it is a draft. Only a same-repo `develop` may target `staging`, and only a same-repo `staging` may target `main`; a fork branch with one of those names is not a release.
+
+The release PRs `develop → staging` and `staging → main` come only from the release automation ([`auto-staging-pr.yaml`](.github/workflows/auto-staging-pr.yaml) and [`auto-release-pr.yaml`](.github/workflows/auto-release-pr.yaml)). Neither a person nor an agent opens one: not in the GitHub interface, not with the GitHub CLI or API, and not by starting one of these workflows by hand. If no release PR is open although one should be, report it to the owner. `Release base guard` checks the branches of a release PR, not who opened it.
+
+The auto-opened release PRs are idempotent — only one is open per branch pair at any time. They do not start `RealUnit Build`: their head is the tip of `develop` or `staging`, which the `push` run of `RealUnit Build` already covered, so they wait for that run's required checks. An agent may then merge the release PR into `staging` under *Merge authority* below; only a person merges the release PR into `main`. They are not A38 pull requests. A38 applies to pull requests into `develop`. The guard does not comment on a release into `staging` or `main`. Tagged releases (`v*`) trigger after the relevant branch receives the commit; see the Release Versioning workflow table in the README for details.
+
+## Development and release workflow
+
+The DFX team rule set makes its development and release workflow rule binding for this repository. Its core:
+
+- Development, deployment and the activation of a feature are separate steps.
+- Every new feature is defined explicitly in the versioned feature configuration below: enabled in Develop, disabled in Staging and Production. A missing value is not allowed. Staging and Production have the same configuration; they differ only for a while during a release a person ordered explicitly, to test the coming change on Staging. In this repository that difference lies between branches (the `staging` branch already carries an activation that `main` does not have yet), never between the Staging and the Production file of one branch.
+- A feature must be safe to merge and deploy while it is disabled, in the frontend, the backend, the API and background processes. Existing behaviour must not change unintentionally.
+- An agent develops and tests locally, creates the feature pull request, merges it into Develop and tests the feature there, promotes to Staging by merging the release PR that the release automation opened (it never opens one) and tests there that the feature is really off and has no side effects, runs regression tests, and then reports to a person that the change is ready for Production. The steps up to Staging run on its own within its existing permissions. After a failed test it does not promote and does not report a release as ready.
+- Activating or deactivating an existing feature is a pull request of its own that changes only the feature configuration: no code, no fixes, no refactorings, no unrelated configuration. Configuration changes go through GitHub and need a merge. An agent prepares such a pull request only after an explicit order from a person and never decides an activation or a deactivation itself. Tests that pin the value of a switch and documents that state it are part of the feature configuration for this purpose: they change in the same configuration-only pull request.
+- Activating a feature: after a person ordered the activation of that feature explicitly, the agent creates the configuration-only pull request, which changes the Staging and the Production file together, merges it into Develop (a new functional test there is not needed, because the feature was already on and tested there), merges the release PR `develop → staging` that the release automation opened, tests on Staging that the feature now works, runs regression tests, and reports to a person that the activation is ready for Production. After a failed test it does not recommend a release. The feature is on in Production only once a person merged into Production.
+- Only a person merges into Production.
+- Emergency exception: switching a feature off at runtime without a pull request, through an operational kill switch that can only switch off, and switching it back to the value of the configuration file, is allowed in an emergency. Whoever does it must follow up with a configuration pull request. Switching a feature on beyond the configuration file is never allowed without a pull request.
+- Still open: the test procedure for deactivations, and the technical enforcement of the rule through GitHub permissions and CI checks, which is not part of the rule and has not been examined yet.
+
+**Merge authority.** An agent merges without a person when every condition below is met on the final head; if one is not met, it does not merge and reports what is missing. Where a GitHub branch rule requires a person's approval or another condition that is outside the agent's reach, the agent does not work around it and reports exactly what GitHub requires.
+
+- A pull request into `develop` (its own feature pull request, or an activation or deactivation pull request a person ordered): every required check is green (red, error, cancelled or absent is not green); the first and the second review comment (see *A38*) both name exactly that head and report zero defects (`defects` 0, and the second review also `blocks_merge` false), also where one review is enough for Ready; the author's A38 report is present where *A38* requires one; the guard has set the pull request Ready; there is no merge conflict; and a pull request with a new feature (a change that adds user-visible behaviour or a call of a backend endpoint) has no effect in a build without `FEATURE_ENV` as long as not every build passes it (see *Deviations of today's code from the model* below).
+- The release PR `develop → staging`: every required check of the release PR is green (the checks of the `push` run on its head and `Release base guard`), there is no merge conflict, and every change the release PR carries has passed its tests on Develop with the build of the release PR's current head (its tag). For a change without a feature of its own (a fix, a refactoring, documentation, CI) and for a configuration-only activation pull request, which needs no new functional test on Develop, the green required checks of the `push` run on the release PR's head count as its tests on Develop. For a new feature, the agent that merged it records the result of its tests on Develop, with the tag of the build it tested, in a comment on the feature pull request. Until every build passes `FEATURE_ENV`, that test checks on the build of that tag that the feature has no effect (no UI, no backend call) and that the regression tests pass; the functional test on Develop follows once the wiring exists. The tests of a deactivation are still to be defined (see above); until they are, a release PR that carries a deactivation counts as carrying an untested change. After a failed test it does not merge; if the head moved after the tests or a carried change is untested, it does not merge and reports what is missing.
+- An agent never merges into `main`, which is production, and never promotes a build to production in the store backends. A person does both.
+
+**Feature configuration.** This repository follows the DFX feature configuration model of the DFX team rule set:
+
+1. One versioned file per environment holds only non-secret boolean switches: [`dev_features.dart`](lib/packages/config/features/dev_features.dart) (Develop), [`stg_features.dart`](lib/packages/config/features/stg_features.dart) (Staging) and [`prd_features.dart`](lib/packages/config/features/prd_features.dart) (Production). Secrets and connection settings stay outside. There is no local or test file: a test names the environment it reads.
+2. The key set is the enum `AppFeature` in [`feature_config.dart`](lib/packages/config/features/feature_config.dart). Each file sets every feature in an exhaustive `switch` that names each feature in a case of its own, so a missing feature does not compile. [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) fails when a case is anything other than `AppFeature.<name> => true,` or `AppFeature.<name> => false,` (a wildcard or a pattern that catches several features), when an Insider toggle or a feature getter of `SettingsRepository` (`bool get walletFeature…` other than `…Central`, and `networkOptionsEnabled`) is missing from `AppFeature`, and when an unknown environment name is accepted. A new switch follows that naming.
+3. A build selects its environment once, at build time, with `--dart-define=FEATURE_ENV=dev`, `stg` or `prd`. A missing or unknown value throws when the configuration is read; there is no default. Only `feature_config.dart` reads the define: the test fails when another file under `lib/` names `FEATURE_ENV` or `featureEnvironmentDefine`.
+4. Code reads a switch only through `isFeatureEnabled(AppFeature)`. The test fails when a file under `lib/` other than `feature_config.dart` names an environment file or names `featureEnabledIn`.
+5. A switched-off feature is off everywhere: its UI is hidden and nothing calls its backend endpoint. Its tests cover both positions.
+6. Runtime values (a value fetched from the DFX API, a capability flag, a local toggle) may only switch a feature further off, never on: a feature is on only when both the file value and the runtime value are on.
+7. A new feature is `true` in `dev` and `false` in `stg` and `prd`. `stg` equals `prd`. The test checks both.
+
+`true` means the configuration does not hold the feature back in that environment; `false` means the feature is off there. The switches that existed before the configuration (pay, send, promo code, referral, network options) are `true` in every environment, so the configuration does not restrict them. The test pins these values, and it requires every other feature to be `true` in `dev` and `false` in `stg` and `prd` unless it is in the test's set of activated features: an activation pull request adds the feature to that set, a deactivation pull request removes it. The five pre-existing switches are still decided exactly as before: pay, send, promo code and referral are on for the selected network (mainnet or testnet) when the value the app fetches from the DFX API is on (once on, it stays on) or the local Insider toggle is on, and network options only by the Insider toggle.
+
+**Deviations of today's code from the model.** They are listed here and not changed by the pull request that added this section:
+
+- No build passes `FEATURE_ENV` yet, so no production code calls `isFeatureEnabled`, and a value in the files gates nothing. Until every build does, the configuration cannot keep a new feature off in the build a person promotes to Production, and every `develop` build can become that build. An agent therefore does not merge a pull request with a new feature into `develop` unless the feature has no effect in a build without `FEATURE_ENV`; it reports that the feature needs the wiring first. Until every build passes `FEATURE_ENV`, no code under `lib/` outside `feature_config.dart` uses `isFeatureEnabled` or `buildFeatureEnvironment`: both throw in every build without `FEATURE_ENV`, which today is every build. The test fails when such a file names either of them; the pull request that wires the configuration removes that check. Recommendation: pass `FEATURE_ENV` in every build and gate each feature by its file value and its runtime value.
+- The value fetched from the DFX API switches pay, send, promo code and referral on, and once on it stays on. That contradicts point 6, and the value cannot serve as an off-only kill switch. Recommendation: once the configuration is wired, let the server value only switch off, so that it becomes the kill switch of the emergency exception.
+- The local Insider toggle, after the hidden unlock in the settings, switches any of the five features on in any build, including the one promoted to Production. That contradicts point 6. Recommendation: let it switch on only in `dev` builds.
+- *API as Decision Authority* below makes the DFX API decide what the user may do, through capability flags. Recommendation for the owner: the configuration decides whether a feature is released in an environment, and the API's capability flags decide per user within that, only further off.
+
+**Environments: target state and today.** The target state: `develop` deploys DEV only, with `FEATURE_ENV=dev`; `staging` deploys STG only, with `FEATURE_ENV=stg`, which equals Production's feature configuration (the test checks it); `main` is production (PRD), which only a person merges, with `FEATURE_ENV=prd`. Every deployment runs automatically after the merge, without a manual step and without a manual approval between merge and rollout. Today the branches deploy as follows:
+
+| Environment | Branch | What deploys it today |
+| --- | --- | --- |
+| Develop | `develop` | Every push creates the next tag ([`auto-tag.yaml`](.github/workflows/auto-tag.yaml)): a patch tag, or `vX.Y.0` when `pubspec.yaml` is ahead. [`release.yaml`](.github/workflows/release.yaml) ships that build to TestFlight and the Play Store test track and pushes the store listings with it: the Play listing, which every track shares, and the App Store listing, staged and not submitted. |
+| Staging | `staging` | Nothing. A push to `staging` runs analysis and tests and opens the release PR to `main`; there is no Staging build and no Staging deployment. |
+| Production | `main` | Nothing deploys on a merge. There is no app build; the listing sync on a push to `main` ([`store-metadata.yaml`](.github/workflows/store-metadata.yaml)) is disabled in Actions, so the listings reach the stores only with the `develop` tag builds above; the handbook deploy from `main` ([`handbook-deploy.yaml`](.github/workflows/handbook-deploy.yaml)) is paused. The production app is a build from the test tracks that a person promotes by hand in the store backends; `release.yaml` builds every plain `vX.Y.Z` tag, including `vX.Y.0` (from the pubspec jump of `auto-tag.yaml` or a manual tag push), for the test tracks only. |
+
+A build carries no environment of its own: apart from the crash-reporting environment name, which `release.yaml` derives from the tag, the build a person promotes to Production is the one the test tracks received, and what it shows differs only at runtime, by the DFX API values above, the Insider toggles and the network switch (mainnet or testnet).
+
+Today's deviations from the target state:
+
+- DEV: today DEV is TestFlight and the Play Store open testing track (`beta`), a public, link-shareable track, which every `develop` tag reaches automatically. These builds are not DEV only: they reach a public test audience, the Production app is promoted from them, and each of them pushes the Play listing, which every track shares, so every merge into `develop` changes the listing production users see without a person deciding. `develop` therefore deploys more than DEV.
+- STG: the `staging` branch deploys nothing, so there is no STG build and no STG test track, and what testing on STG means for a store app is not decided yet.
+- PRD: no build is built from `main`, and nothing rolls out automatically after a merge into `main`. The Production app is a test-track build that a person promotes by hand in the store backends; on iOS a person also submits the staged App Store version. That manual store promotion is the person's decision about production, not an automatic deployment.
+- Manual starts: a tag pushed by hand and a manual start of [`release.yaml`](.github/workflows/release.yaml) on a `vX.Y.Z` tag ship a build without a merge (a manual start on a branch ships nothing). They are not part of the workflow; MINOR and MAJOR start from a `pubspec.yaml` bump on `develop` (see *Release Versioning* below).
+
+Until an STG build exists, an agent that merged the release PR into `staging` cannot run the tests on Staging: it reports that they could not run and does not report the change as ready for Production.
+
+Follow-up work, outside the pull request that added this section (it changes no workflow step and no branch flow):
+
+- Set up the build and track layout: `develop` into a DEV channel only, and `staging` with `FEATURE_ENV=stg` (equal to Production's feature configuration) into an STG channel of its own (for example a separate TestFlight group and Play test track), after the owner has decided what STG means for a store app; each automatic after the merge.
+- Pass `FEATURE_ENV` in every build (`release.yaml`, the Fastfiles) and gate each feature through `isFeatureEnabled`.
+- Decide which build is Production, for example only builds of `main`.
+- Push the store listings only from production (for example the listing sync on `main`), not with every `develop` build.
+- Remove the manual start (`workflow_dispatch`) of `auto-staging-pr.yaml` and `auto-release-pr.yaml` if the owner wants the rule above enforced, and let `Release base guard` accept only release PRs the release automation opened.
+- An off-only kill switch for the emergency exception, and the changes to the server value and the Insider toggle listed above.
+
+## A38
+
+This repository requires A38 according to the canonical A38 standard in
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38.md)
+at commit `3528240c62d72e8f50f8ec5ddda0c4d213f0f04a`. Repo job selection:
+`.github/a38.json`. Target-branch applicability and fork workflow approval:
+`.github/pr-guard.json`. `dfx pr guard` is
+[wired in](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
+
+No workflow of this repository uses `pull_request_target`. GitHub restricts
+that trigger on public repositories. Pull request events reach the guard
+through `.github/workflows/a38-pr-event.yml` (`a38 pr event`, job `event`). That
+workflow runs on `pull_request` with `permissions: {}`, checks nothing out, and only
+finishes. Its completion starts `.github/workflows/a38-guard.yml` through
+`workflow_run` in the context of the base repository. The guard finds the
+pull request from the run's head branch and head SHA and never runs pull
+request code. A new workflow that needs a secret or a write token for a pull
+request follows the same split: an unprivileged `pull_request` part and a
+privileged `workflow_run` part that never checks out or runs pull request code.
+
+Two gaps remain, as described in
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/123929c2a72120ca01288924ab982d92da5211a4/docs/a38-guard.md#statuses-and-events):
+
+- GitHub starts no `pull_request` workflow while a pull request has a merge
+  conflict, so `a38 pr event` does not run and sends no signal.
+- The signal run of a pull request from a fork waits for the repository's
+  approval of external contributors, like every other fork run.
+
+In both cases the guard still reaches the pull request through its scheduled
+sweep of all open pull requests (`a38-guard.yml`, cron `17,47 * * * *`: twice
+an hour, at minute 17 and 47, and GitHub may start it late) and through every
+comment on the pull request.
+
+The guard's `workflow_run`, `issue_comment` and `schedule` triggers in
+`.github/workflows/a38-guard.yml` and the trusted `.github/pr-guard.json` take
+effect from the default branch, `develop`. Pull requests merge into `develop`
+first, so a change to those files applies as soon as it is merged there, before
+the release PRs carry it to `staging` and `main`.
+
+This is a **public** repository. GitHub-hosted runners execute
+the heavy suite (unit and widget tests, the coverage floor, visual regression,
+the handbook image, and the BitBox simulator). A38 does not replace those
+GitHub checks. The author report only covers the light local job in
+`.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
+localization generation, release-info generation, and `build_runner`). Do not
+run `flutter test` or the visual-regression suite locally for A38.
+
+Draft pull requests run the GitHub CI jobs. GitHub holds fork runs from
+external contributors as `action_required`, including the `a38 pr event`
+signal, so the guard first sees such a pull request through a comment or its
+scheduled sweep (see above). Ready does not start CI. After a
+fresh A38 enforce pass on the current head, `dfx pr guard` approves those
+waiting initial runs, then sets Ready when the review rule below is met, the
+required GitHub jobs are green, and the PR is mergeable.
+A draft that a person sets stays draft until a person marks the pull request
+Ready or a first-run review comment posted after that draft names the current head.
+
+Two reviews are required before Ready. One review is enough only when the
+pull request opener is listed in one_review_authors in the trusted
+.github/pr-guard.json on the default branch. A missing file, a missing key,
+or an empty list keeps two reviews required. An entry that exists only on
+the pull request head does not count.
+
+The newest well-formed second review comment that
+covers the current head returns a Ready pull request to draft when its
+`blocks_merge` is true and it counts at least one defect; a newer well-formed
+second review with `blocks_merge` false clears that. The merger does not click
+Approve and run workflows.
+Do not ask a maintainer to approve workflow runs. Post the light A38 report
+on the current head. Every new head needs a new report. Authors with write
+access to `RealUnitCH/app` do not need a report.
 
 ## API Access — CRITICAL
 
-- The app is **only allowed to talk to the DFX API**: `api.dfx.swiss` (mainnet) and `dev.api.dfx.swiss` (testnet/Sepolia). No other hosts.
+- The app is **only allowed to talk to the DFX API**: `api.dfx.swiss` (mainnet) and the DEV API (testnet/Sepolia). No other hosts. DFX host names follow `<env>-<service>.<zone>`, so the DEV API is `dev-api.dfx.swiss`; until that name resolves in DNS, the code still calls the earlier name `dev.api.dfx.swiss`. Do not add the earlier form anywhere else.
 - **No third-party APIs**: no direct Ethereum JSON-RPC calls (Infura, Alchemy, public nodes, etc.), no block explorer APIs (Etherscan, …), no price feeds, no analytics endpoints, no third-party SDKs that call out over the network.
 - If a feature needs on-chain data (e.g. native ETH balance, transaction status, token balance), add a new endpoint to [`DFXswiss/api`](https://github.com/DFXswiss/api) and let the app call that endpoint. The API is the single gateway.
 - All network calls must go through `AppStore.httpClient` with `buildUri(_host, …)` — `_host` resolves to the DFX API host via `ApiConfig`. Do not instantiate `http.Client`/`Dio`/`Web3Client` against other hosts.
+- **One scoped exception — crash reporting.** Builds that inject `--dart-define=SENTRY_DSN=...` deliver crash reports to the company-operated crash-reporting service ([`lib/setup/error_handling/crash_reporting.dart`](lib/setup/error_handling/crash_reporting.dart)). This is first-party infrastructure telemetry, not a third-party service: without an injected DSN (all local and test builds) the SDK never starts and produces no network traffic, and the delivered data is limited to error events — no PII, no screenshots, no performance tracing, no session telemetry (the exact pinned option surface lives in `crash_reporting.dart`). Widening what is sent (breadcrumbs with request URLs, user context, attachments) is a review-blocking change, not a config tweak.
+- **One scoped exception — OpenCryptoPay place list.** The pay-locations screen may GET exactly `https://api.opencryptopay.io/map/places?blockchain=Ethereum&asset=ZCHF`. RealUnit pays only with ZCHF on Ethereum, so that pair is fixed and the screen shows no chain or asset choice. It must not request the place list without that pair. Production sends that GET through `AppStore.httpClient` as an absolute URI, not through `buildUri`, and it loads the map style `https://tiles.openfreemap.org/styles/liberty`. The same client may GET `https://api.opencryptopay.io/map/places/` plus an identifier that starts with `npub1`, and `https://api.opencryptopay.io/map/photos/` plus 64 lowercase hexadecimal digits and one of `.jpg`, `.png`, or `.webp`, with no userinfo, query, or fragment. Place photos are the response bytes from that client. The screen does not load any other image URL. A failure of that request is an error and does not request an unfiltered list. A returned place with no supports field is shown. A returned place whose supports list does not contain Ethereum and ZCHF is not shown. Overlapping shops are grouped, and the screen lists the shop names. Widget tests may pass an `http.Client` so they do not touch GetIt. Widget tests cannot host the street map, so they draw a fixed OpenFreeMap Liberty snapshot of that country camera and the same markers.
+- **One scoped exception — WalletConnect.** Reown WalletKit may talk to the WalletConnect relay (`wss://relay.walletconnect.org`) and verify (`https://verify.walletconnect.org`) **only** after the user starts a pairing, and **only** for sessions whose **Verify-attested** origin is exactly `https://shares.realunit.ch` or `https://app.dfx.swiss`: no subdomain, no other scheme, port, path or user info. `metadata.url` is attacker-controlled and is never the allowlist input. Verify `VALID` is required; `UNKNOWN`, `INVALID`, and `isScam` are rejected and the pairing is disconnected. Any other origin is rejected in-app with a user-visible “not supported for this provider” message. The SDK is not initialized at boot (no relay traffic with zero sessions). A session lives only while the session page is open: leaving the page disconnects it, a request of a session that was not approved since the last reset is rejected and disconnected, and a request that arrives while no session page is open is rejected. Deleting the wallet or resetting the PIN opens WalletKit once more to disconnect stored sessions, and only on a device where it was started before. WalletKit's HTTP traffic goes through `WalletConnectHttpClient`, which sends GET requests to `https://verify.walletconnect.org` and answers every other request locally, so nothing reaches `pulse.walletconnect.org` or `echo.walletconnect.org`. This is not a general-purpose dApp connector: do not add Ethereum JSON-RPC, block-explorer APIs, Pulse/analytics hosts, or other WalletConnect-adjacent endpoints. `personal_sign` is the only signing method: `eth_sendTransaction`, `eth_signTransaction`, `eth_sign` and the typed data methods (`eth_signTypedData*`, for example a Permit) are not among the approved methods, so WalletKit refuses them; the app rejects them as well, without a signing dialog (no broadcast path, no signature over a raw hash or typed data). A session offers Ethereum (1) and Sepolia (11155111) only; a request whose chain is any other chain or cannot be read as a decimal `eip155` chain, and a chain switch to any other chain, is rejected. A signature is made only after the user confirmed it and only while its session is still live, checked again after the wallet unlock. `personal_sign` signs exactly the bytes the dApp sent and shows them as text only when they are valid UTF-8, otherwise as hex. The Verify gate needs `reown_core` 1.5.2 or later: earlier versions accept an attestation that belongs to another message, so a copied attestation of an allowlisted website made a foreign proposal VALID. `reown_sign` stays at 1.3.8 (from 1.3.9 it needs web3dart 3 and pointycastle 4) and `reown_walletkit` at 1.3.8 (from 1.4.0 it starts the WalletConnect Pay client). WalletKit keeps its sessions in the default FlutterSecureStorage store (plugin v10) and opens it on Android with `AndroidOptions(resetOnError: false)`; the plugin moves the entries of the earlier v9 encrypted store into its current cipher on first access. Production `SecureStorage` therefore uses exactly these Android options and the default store name, so the PIN, the mnemonic key and the database key stay readable and a read error never wipes them. Do not give `SecureStorage` its own Android store name, namespace or key prefix: the plugin keeps them for the whole process. The Cloud project id is a public client id; override via `--dart-define=WALLETCONNECT_PROJECT_ID=...` if needed. Implementation: [`lib/packages/walletconnect/`](lib/packages/walletconnect/). Widening the allowlist, skipping Verify, or initializing WalletKit at process start is a review-blocking change.
 
 ## API as Decision Authority — CRITICAL
 
@@ -44,6 +231,7 @@ Network access is one half of the gateway rule. **Business decisions are the oth
 - **The app does not interpret status strings into business meaning.** It renders what the API returns as `currentStep` / `nextAction` / `state`.
 - **The app does not duplicate backend sets/enums as gating logic.** DTO mirroring for type safety is fine; local `_requiredStepNames`, `actionableStatuses`, `_minLevelForActions`, `_minAmountChf` constants are not.
 - **Prompts to the user fire only when the API requests them.** "Please verify yourself" appears only when the API signals a pending KYC step — never because the app inferred something from a level number or expired timestamp.
+- **The app must not invent a hard update from a local major-version bump.** min, latest and severity come from `GET /v1/realunit/client-policy`.
 
 ### The test (Wer entscheidet?)
 
@@ -145,11 +333,35 @@ lib/
 - Before adding a new key: search existing keys first — reuse where possible.
 - Avoid using `S.current` (no context) in cubits/blocs. Prefer emitting typed states and resolving localization in the UI via `S.of(context)`. When localization is needed in functions, pass `BuildContext` rather than `S`.
 
+### German forms of address
+
+German product copy that names a person uses two forms. The rule applies to every German noun that names a person, not to one role. The examples show the pattern. They are not a list of the nouns it covers.
+
+- A group: the feminine plural and the masculine plural, written out (`Aktionärinnen und Aktionäre`, `Anlegerinnen und Anleger`).
+- One person whose gender is not known: the feminine singular or the masculine singular, in the grammatical case of the sentence (`eine Aktionärin oder ein Aktionär`, `einer Anlegerin oder einem Anleger`).
+- One identified person: the form that matches that person.
+
+Do not mark gender inside a word with an interior capital (`AktionärIn`, `AnlegerInnen`), a gender star, a colon, or an underscore (`Aktionär:innen`, `Aktionär*innen`, `Aktionär_innen`). Do not use the masculine alone as a stand-in for unknown people.
+
+Leave these unchanged:
+
+- Proper names, including company names such as Aktionariat.
+- Compounds that name a thing rather than a person (`Aktionärsrechte`, `Aktionärsdaten`, `Aktionärsdokumente`, `Aktienbuch`).
+- Wording that reproduces a legal source, such as a registration agreement, a prospectus, or a statute. Change that only when the source changes.
+
+If a label is too short for the full form, rewrite the sentence so the full form fits and the grammar agrees. Do not shorten it.
+
+In the Aktionariat flow, German copy addresses the user formally with `Sie` / `Ihr` (`Bitte lesen und bestätigen Sie die folgenden Dokumente der Aktionariat AG`), never with `du` / `dein`. In the app, this flow is the legal disclaimer step with the Aktionariat AG documents and the Aktionariat page under the legal documents in the settings. The rule also covers any copy added to this flow later. In the same flow, English copy addresses the user as `you` / `your`.
+
+English uses the ordinary English word (`shareholder`, `shareholders`). Do not build a German-style pair in English.
+
+This applies to `assets/languages/strings_de.arb`, `docs/handbook/de/`, and any other German product wording the app shows. A pull request that adds or changes such wording and breaks this rule is a blocking review finding. Wording the pull request does not touch stays as it is.
+
 ## Release Versioning
 
 - Single source of truth for a published build: the git tag. Tags are plain SemVer `vX.Y.Z` — no pre-release suffix. The previous `vX.Y.Z-beta.N` schema has been retired and tags carrying any suffix are rejected by the generator.
-- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`. MINOR / MAJOR are manual tag pushes — they mark an App-Store-update candidate.
-- Both release workflows ship to Test tracks only (TestFlight + Play Internal). Production promotion is done manually in the store backends, never by a tag push.
+- PATCH (`v1.0.X`, X >= 1) is bumped automatically by `.github/workflows/auto-tag.yaml` on every push to `develop`; the tag starts the internal release to the test tracks. MINOR / MAJOR start from a bump of `pubspec.yaml` on `develop` (see below), for which `auto-tag.yaml` creates the `vX.Y.0` tag — it marks an App-Store-update candidate. Do not push release tags by hand.
+- Both release workflows ship to Test tracks only (TestFlight + Play open testing (`beta`)). Production promotion is done manually in the store backends, never by a tag push.
 - `tool/generate_release_info.dart` derives the in-app `releaseTag`, the platform-identical `versionCode` and the `marketingVersion` from the tag. Schema: `MAJOR * 10_000_000 + MINOR * 100_000 + PATCH * 1_000 + 999`. The fixed `+999` suffix keeps new build codes strictly above the legacy beta train (highest published was `v1.0.0-beta.14` → `10_000_014`).
 - Local builds carry `releaseTag = 'dev'` (versionCode `0`) so the settings footer reads `Version dev` instead of a stale pinned build number.
 - `pubspec.yaml`'s `version:` field has two roles:
@@ -208,8 +420,13 @@ The app supports three wallet modes (`software`, `bitbox`, `debug`) with differe
     ```bash
     rg "^//\s*@no-integration-test:" lib/
     ```
-- Visual-regression Goldens under `test/goldens/screens/` are also the source of the 26 screenshots served at `handbook.realunit.app`. When you add a handbook page, you MUST add a matching Golden test AND a row in the mapping table at `scripts/assemble-handbook-screenshots.sh` — the handbook will not pick up a Maestro-captured PNG anymore. The `Handbook Build Check` workflow on every PR runs the assembly script and fails loudly if a mapped Golden is missing.
-  - Why: single source of truth — a UI regression that breaks a Golden also breaks the handbook image before either ships; eliminates the previous "two pipelines, two truths" problem.
+- Every screen, every popup, and every error message needs its own baseline image, and that image is the handbook screenshot. The same rule covers every dialog, every bottom sheet, every banner, every snackbar, every empty state, and every loading state. Each distinct wording is its own picture. A different message, a different button, or a different error is a different surface. There is no exception for a rare path, a small copy change, a state that looks similar, or a screenshot that already exists nearby. Reusing one image for two surfaces is not coverage. An unmapped golden is not coverage.
+  Adding or changing such a surface is incomplete unless the same change includes all three of the following:
+  1. A golden test under `test/goldens/` whose PNG shows that exact surface. Do not generate the PNG on a laptop; `golden-regenerate.yaml` commits it. Fork authors without write access ask a maintainer, who takes the change over before regenerating it; see [`docs/visual-regression-tests.md`](docs/visual-regression-tests.md), "Fork pull requests".
+  2. A row in `scripts/assemble-handbook-screenshots.sh`.
+  3. A block in `docs/handbook/de/index.html` that shows that PNG and quotes the visible title or the visible error text.
+  The in-app web view's page body is the external site. The app chrome around it still needs its own baseline, and the handbook text says the page body is not part of that picture. These baselines are the screenshots served at `handbook.realunit.app`, one per mapping row. The Handbook Build Check fails if a mapped PNG is missing. A pull request that leaves any of the three out is not ready for review.
+  - Why: a screen, a popup, or an error message that the handbook does not show is invisible until a person happens to open it. One baseline per surface is what makes the gap fail in review instead of in production.
   - See: [`docs/visual-regression-tests.md`](docs/visual-regression-tests.md) section "Handbook screenshots are sourced from Goldens".
 
 [^integration-test]: Activates once an `integration_test/` directory exists in the repo; until then, treat option 1 as N/A and the `// @no-integration-test:` annotation as the documenting form.

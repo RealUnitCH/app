@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:open_file/open_file.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/transaction.dart';
+import 'package:realunit_wallet/packages/io/pdf_document.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pdf_service.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/transaction_history/cubits/multi_receipt/transaction_history_multi_receipt_cubit.dart';
@@ -27,6 +27,13 @@ class TransactionHistoryDownloadButton extends StatelessWidget {
   }
 }
 
+/// DFX Beleg PDF is buy/sell only. Prize rows already show Anzahl, Datum
+/// and frozen CHF on the history line (Offerte Punkt 2) and have no DFX id.
+List<String> receiptTxIdsForDownload(Iterable<Transaction> transactions) => [
+  for (final t in transactions)
+    if (t.type != TransactionTypes.referralPayout) t.txId,
+];
+
 class TransactionHistoryDownloadButtonView extends StatelessWidget {
   final List<Transaction> transactions;
 
@@ -45,11 +52,11 @@ class TransactionHistoryDownloadButtonView extends StatelessWidget {
           );
         }
         if (state is TransactionHistoryMultiReceiptSuccess) {
-          await OpenFile.open(state.receiptPath);
+          await openPdfDocument(state.receiptPath);
         }
       },
       builder: (context, state) {
-        final transactionsIds = transactions.map((t) => t.txId).toList();
+        final transactionsIds = receiptTxIdsForDownload(transactions);
         return Column(
           children: [
             Padding(

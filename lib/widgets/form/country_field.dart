@@ -10,7 +10,8 @@ import 'package:realunit_wallet/widgets/form/dropdown_field.dart';
 /// Selects how a [CountryField] gates its country list.
 enum CountryFieldPurpose {
   nationality,
-  residence
+  residence,
+  tax,
   ;
 
   bool allows(Country country) => switch (this) {
@@ -19,6 +20,9 @@ enum CountryFieldPurpose {
     // so the picker must offer every country.
     CountryFieldPurpose.nationality => true,
     CountryFieldPurpose.residence => country.kycAllowed,
+    // Backend rejects tax residence when taxEnable == false (realunit.taxEnable);
+    // the picker hides those countries. Null/true remain selectable.
+    CountryFieldPurpose.tax => country.taxEnable != false,
   };
 }
 
@@ -28,12 +32,17 @@ class CountryField extends StatefulWidget {
   final Country? initialValue;
   final void Function(Country?)? onChanged;
 
+  /// 2-letter country symbols to omit from the picker (e.g. already selected
+  /// tax-residence rows). Matching is case-sensitive on [Country.symbol].
+  final Set<String> excludeSymbols;
+
   const CountryField({
     super.key,
     required this.label,
     required this.purpose,
     this.initialValue,
     this.onChanged,
+    this.excludeSymbols = const {},
   });
 
   @override
@@ -87,7 +96,10 @@ class _CountryFieldState extends State<CountryField> {
           );
         }
 
-        final countries = snapshot.data!.where(widget.purpose.allows).toList();
+        final countries = snapshot.data!
+            .where(widget.purpose.allows)
+            .where((c) => !widget.excludeSymbols.contains(c.symbol))
+            .toList();
         final initial = widget.initialValue != null && countries.contains(widget.initialValue)
             ? widget.initialValue
             : null;

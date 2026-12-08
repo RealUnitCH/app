@@ -4,6 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/screens/kyc/subpages/kyc_unsupported_step_page.dart';
+import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/registration/kyc/kyc_personal_data.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/user/dto/real_unit_user_data_dto.dart';
+import 'package:realunit_wallet/screens/kyc/steps/personal_data/kyc_personal_data_page.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_level_dto.dart';
@@ -19,6 +24,7 @@ import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_serv
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/kyc_page_manager.dart';
+import 'package:realunit_wallet/screens/kyc/steps/update_share_register_name/kyc_update_share_register_name_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_failure_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_manual_review_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_pending_page.dart';
@@ -77,6 +83,34 @@ KycStepSessionDto _currentStep(
 void main() {
   late _MockDfxKycService kycService;
   late _MockRealUnitRegistrationService registrationService;
+
+  RealUnitUserDataDto personalUserData() => const RealUnitUserDataDto(
+    email: 'erika@example.com',
+    name: 'Erika Mueller',
+    type: 'HUMAN',
+    phoneNumber: '+41790000000',
+    birthday: '1990-01-01',
+    nationality: 'CH',
+    addressStreet: 'Bahnhofstrasse 1',
+    addressPostalCode: '8001',
+    addressCity: 'Winterthur',
+    addressCountry: 'CH',
+    swissTaxResidence: true,
+    lang: 'EN',
+    kycData: KycPersonalData(
+      accountType: KycAccountType.personal,
+      firstName: 'Erika',
+      lastName: 'Mueller',
+      phone: '+41790000000',
+      address: KycAddress(
+        street: 'Bahnhofstrasse',
+        houseNumber: '1',
+        zip: '8001',
+        city: 'Winterthur',
+        country: 41,
+      ),
+    ),
+  );
   late _MockRealUnitLegalService legalService;
   late _MockAppStore appStore;
   late _MockAWallet wallet;
@@ -100,6 +134,59 @@ void main() {
       (_) async => const RealUnitLegalInfoDto(agreements: [], allAccepted: true),
     );
   });
+
+  // The personal-data step only renders its correction form when the registration payload reaches it.
+  // Both hops are easy to drop silently — `_continueKyc` forwarding it into `KycSuccess`, and the
+  // manager passing it to the page — and either one makes the gate refuse for EVERY account, which is
+  // exactly the dead end this step exists to remove.
+  testWidgets(
+    'KycSuccess(personalData) renders the form, not the refusal screen',
+    (tester) async {
+      when(() => registrationService.getRegistrationInfo()).thenAnswer(
+        (_) async => RealUnitRegistrationInfoDto(
+          state: RealUnitRegistrationState.alreadyRegistered,
+          realUnitUserDataDto: personalUserData(),
+        ),
+      );
+      when(() => kycService.getKycStatus()).thenAnswer(
+        (_) async => _kycStatus(
+          level: KycLevel.level20,
+          processStatus: KycProcessStatus.inProgress,
+        ),
+      );
+      when(() => kycService.getUser()).thenAnswer((_) async => _user());
+      when(() => kycService.continueKyc()).thenAnswer(
+        (_) async => _session(
+          level: KycLevel.level20,
+          steps: const [],
+          currentStep: _currentStep(KycStepName.personalData),
+        ),
+      );
+
+      // the page resolves both from getIt
+      final getIt = GetIt.instance;
+      getIt.registerSingleton<DfxKycService>(kycService);
+      getIt.registerSingleton<DfxCountryService>(fixtureCountryService());
+      addTearDown(() async => getIt.reset());
+
+      final cubit = KycCubit(kycService, registrationService, legalService, appStore);
+      await tester.pumpApp(
+        BlocProvider<KycCubit>.value(value: cubit, child: const KycViewManager()),
+      );
+
+      await cubit.checkKyc();
+      await tester.pumpAndSettle();
+
+      expect(cubit.state, isA<KycSuccess>());
+      expect((cubit.state as KycSuccess).currentStep, KycStep.personalData);
+      // the payload survived both hops
+      expect((cubit.state as KycSuccess).realUnitUserData, isNotNull);
+      expect(find.byType(KycPersonalDataView), findsOneWidget);
+      expect(find.byType(KycFailurePage), findsNothing);
+
+      await cubit.close();
+    },
+  );
 
   // An in-progress `dfxApproval` step used to land on a blank white Scaffold
   // (the `(_) => const Scaffold()` fallback in KycViewManager). It must render
@@ -185,19 +272,22 @@ void main() {
     },
   );
 
-  // The KycUnsupportedStepFailure arm renders a KycFailurePage with the
-  // unsupported step name — a state no page test drives directly.
+  // The KycUnsupportedStepFailure arm renders the actionable handoff, never the generic failure page
+  // (which carries no actions) and never the raw wire identifier of the step.
   testWidgets(
-    'KycViewManager renders KycFailurePage for KycUnsupportedStepFailure',
+    'KycViewManager renders KycUnsupportedStepPage for KycUnsupportedStepFailure',
     (tester) async {
       final cubit = _MockKycCubit();
       when(() => cubit.state).thenReturn(
-        const KycUnsupportedStepFailure(KycStepName.personalData),
+        const KycUnsupportedStepFailure(KycStepName.statutes),
       );
 
       await tester.pumpApp(viewWithState(cubit));
 
-      expect(find.byType(KycFailurePage), findsOneWidget);
+      expect(find.byType(KycUnsupportedStepPage), findsOneWidget);
+      expect(find.byType(KycFailurePage), findsNothing);
+      // the internal step name must not leak into the UI
+      expect(find.textContaining(KycStepName.statutes.value), findsNothing);
     },
   );
 
@@ -212,6 +302,62 @@ void main() {
       await tester.pumpApp(viewWithState(cubit));
 
       expect(find.byType(KycManualReviewPage), findsOneWidget);
+      expect(
+        tester.widget<KycManualReviewPage>(find.byType(KycManualReviewPage)).rejectionMessage,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'KycViewManager passes rejectionMessage to KycManualReviewPage',
+    (tester) async {
+      const sentence = 'Please enter your full name (first and last name).';
+      final cubit = _MockKycCubit();
+      when(() => cubit.state).thenReturn(
+        const KycManualReview(rejectionMessage: sentence),
+      );
+
+      await tester.pumpApp(viewWithState(cubit));
+
+      expect(find.byType(KycManualReviewPage), findsOneWidget);
+      expect(
+        tester.widget<KycManualReviewPage>(find.byType(KycManualReviewPage)).rejectionMessage,
+        sentence,
+      );
+      expect(find.text(sentence), findsOneWidget);
+    },
+  );
+
+  // The updateShareRegisterName arm needs both the registration payload and
+  // the approved share-register name; dropping either silently degrades to the
+  // defensive missing-data page, which can never sign.
+  testWidgets(
+    'KycSuccess(updateShareRegisterName) renders the page with both values',
+    (tester) async {
+      final userData = personalUserData();
+      const shareRegisterName = 'Erika Mueller';
+
+      final getIt = GetIt.instance;
+      getIt.registerSingleton<RealUnitRegistrationService>(registrationService);
+      addTearDown(() async => getIt.reset());
+
+      final cubit = _MockKycCubit();
+      when(() => cubit.state).thenReturn(
+        KycSuccess(
+          currentStep: KycStep.updateShareRegisterName,
+          realUnitUserData: userData,
+          shareRegisterName: shareRegisterName,
+        ),
+      );
+
+      await tester.pumpApp(viewWithState(cubit));
+
+      final page = tester.widget<KycUpdateShareRegisterNamePage>(
+        find.byType(KycUpdateShareRegisterNamePage),
+      );
+      expect(page.userData, same(userData));
+      expect(page.shareRegisterName, shareRegisterName);
     },
   );
 

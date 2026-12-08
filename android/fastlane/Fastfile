@@ -13,7 +13,80 @@
 # Uncomment the line if you want fastlane to automatically update itself
 # update_fastlane
 
+require "json"
+require "tempfile"
+
 default_platform(:android)
+
+# Keeps the DSN out of the process arguments Fastlane prints. Flutter reads
+# both compile-time values from this short-lived, mode-0600 JSON file.
+def with_crash_reporting_defines
+  dsn = ENV.fetch("SENTRY_DSN", "")
+  UI.user_error!("SENTRY_DSN is required for store release builds") if dsn.empty?
+
+  environment = ENV.fetch("SENTRY_ENVIRONMENT", "production")
+  file = Tempfile.new(["sentry-defines", ".json"])
+  File.chmod(0o600, file.path)
+  file.write(JSON.generate({
+    "SENTRY_DSN" => dsn,
+    "SENTRY_ENVIRONMENT" => environment,
+  }))
+  file.flush
+  yield file.path
+ensure
+  file&.close!
+end
+
+def upload_sentry_symbols(marketing_version:, version_code:, symbols_path:, dart_symbol_map_path:)
+  # Without an auth token there is no Sentry to upload to; the release must
+  # not stop for that. With a token, a failed upload still fails the lane.
+  if ENV.fetch("SENTRY_AUTH_TOKEN", "").empty?
+    UI.important("SENTRY_AUTH_TOKEN is empty: skipping the Sentry symbol upload")
+    return
+  end
+
+  ENV["SENTRY_RELEASE"] = "swiss.realunit.app@#{marketing_version}+#{version_code}"
+  ENV["SENTRY_DIST"] = version_code.to_s
+  Dir.chdir("../..") do
+    # The plugin only warns and continues on missing input, which would ship
+    # a release with degraded (or no) crash symbolication silently. Fail the
+    # build instead.
+    if Dir.glob("#{symbols_path}/**/*").select { |f| File.file?(f) }.empty?
+      UI.user_error!("Sentry upload: no native debug symbols found under #{symbols_path}")
+    end
+    unless File.exist?(dart_symbol_map_path)
+      UI.user_error!("Sentry upload: Dart obfuscation map not found at #{dart_symbol_map_path}")
+    end
+
+    # Self-hosted Sentry can return "Not all chunks available for
+    # assembling" after "Nothing to upload" (files already on the
+    # server, assemble stuck). That pair continues. Other plugin
+    # errors retry up to max_attempts, then fail the lane.
+    max_attempts = 3
+    attempt = 0
+    begin
+      attempt += 1
+      sh("dart", "run", "sentry_dart_plugin",
+         "--sentry-define=symbols_path=#{symbols_path}",
+         "--sentry-define=dart_symbol_map_path=#{dart_symbol_map_path}"
+      )
+    rescue FastlaneCore::Interface::FastlaneShellError => e
+      stuck = e.message.include?("Not all chunks available for assembling") &&
+              e.message.include?("Nothing to upload")
+      if stuck
+        # Files are already on the server; waiting for assemble loops on
+        # incomplete chunks. Do not fail the lane after that.
+        UI.important("Sentry already has these files but assemble is stuck; continuing")
+      elsif attempt >= max_attempts
+        raise
+      else
+        UI.important("Sentry symbol upload failed (#{attempt}/#{max_attempts}), retrying in 20s")
+        sleep 20
+        retry
+      end
+    end
+  end
+end
 
 # Runs tool/generate_release_info.dart (single source of truth for tag →
 # marketing version + version code) and reads the values back from the
@@ -53,41 +126,56 @@ platform :android do
     return "../build/app/outputs/bundle/release/app-release.aab"
   end
 
-  desc "Build and upload to Play Store Beta"
-  lane :beta do
+  desc "Build the Play Store bundle and the APK"
+  lane :build_release do
     raw_version_name = ENV["NEW_VERSION"] || "v0.0.0"
     info = resolve_release_info(raw_version_name)
     tag_name = info["release_tag"]
     marketing_version = info["marketing_version"]
     version_code = info["version_code"]
 
-    Dir.chdir("..") do
-      sh("flutter", "build", "appbundle",
-         "--release",
-         "--build-name=#{marketing_version}",
-         "--build-number=#{version_code}",
-         "--no-tree-shake-icons",
-         "--obfuscate",
-         "--split-debug-info=build/debug_info"
-      )
-      sh("flutter", "build", "apk",
-         "--release",
-         "--build-name=#{marketing_version}",
-         "--build-number=#{version_code}",
-         "--no-tree-shake-icons",
-         "--obfuscate",
-         "--split-debug-info=build/debug_info"
-      )
-      File.rename(
-        "../build/app/outputs/flutter-apk/app-release.apk",
-        "../build/app/outputs/flutter-apk/realunit-#{tag_name}.apk"
-      )
+    with_crash_reporting_defines do |defines_file|
+      Dir.chdir("..") do
+        sh("flutter", "build", "appbundle",
+           "--release",
+           "--build-name=#{marketing_version}",
+           "--build-number=#{version_code}",
+           "--dart-define-from-file=#{defines_file}",
+           "--no-tree-shake-icons",
+           "--obfuscate",
+           "--split-debug-info=build/debug_info/appbundle",
+           "--extra-gen-snapshot-options=--save-obfuscation-map=build/appbundle-obfuscation-map.json"
+        )
+        sh("flutter", "build", "apk",
+           "--release",
+           "--build-name=#{marketing_version}",
+           "--build-number=#{version_code}",
+           "--dart-define-from-file=#{defines_file}",
+           "--no-tree-shake-icons",
+           "--obfuscate",
+           "--split-debug-info=build/debug_info/apk",
+           "--extra-gen-snapshot-options=--save-obfuscation-map=build/apk-obfuscation-map.json"
+        )
+        File.rename(
+          "../build/app/outputs/flutter-apk/app-release.apk",
+          "../build/app/outputs/flutter-apk/realunit-#{tag_name}.apk"
+        )
+      end
     end
+  end
+
+  desc "Upload an already built bundle to the Play Store beta track"
+  lane :upload_release do
+    raw_version_name = ENV["NEW_VERSION"] || "v0.0.0"
+    info = resolve_release_info(raw_version_name)
+    marketing_version = info["marketing_version"]
+    version_code = info["version_code"]
 
     # Upload the binary + changelog only. The changelog is tied to this
     # build's version code (taken from the AAB); the listing metadata and
     # images are pushed by the dedicated call below, keeping the two
     # concerns separate and avoiding a duplicate metadata upload.
+    # Play Store first: a stuck Sentry assemble must not block testers.
     upload_to_play_store(
       track: release_track,
       aab: aab_path,
@@ -111,6 +199,25 @@ platform :android do
       skip_upload_screenshots: false,
       track: release_track
     )
+
+    upload_sentry_symbols(
+      marketing_version: marketing_version,
+      version_code: version_code,
+      symbols_path: "build/debug_info/appbundle",
+      dart_symbol_map_path: "build/appbundle-obfuscation-map.json"
+    )
+    upload_sentry_symbols(
+      marketing_version: marketing_version,
+      version_code: version_code,
+      symbols_path: "build/debug_info/apk",
+      dart_symbol_map_path: "build/apk-obfuscation-map.json"
+    )
+  end
+
+  desc "Build and upload to Play Store Beta"
+  lane :beta do
+    build_release
+    upload_release
   end
 
   desc "Upload Play Store listing (metadata + screenshots) without a binary"

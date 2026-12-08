@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
@@ -14,6 +16,7 @@ import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_date_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_rejected_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/dto/real_unit_registration_request_dto.dart';
@@ -32,12 +35,18 @@ import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_step/kyc_registration_step_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/cubits/registration_submit/kyc_registration_submit_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/kyc_registration_page.dart';
+import 'package:realunit_wallet/screens/kyc/steps/registration/stash_resolved_referral_code.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_address_step.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_personal_step.dart';
+import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_referral_step.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/steps/kyc_registration_tax_step.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
+import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
+import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/form/labeled_text_field.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helper/helper.dart';
 
@@ -116,6 +125,7 @@ void main() {
   late HomeBloc homeBloc;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     registrationStepCubit = MockRegistrationStepCubit();
     registrationSubmitCubit = MockRegistrationSubmitCubit();
     kycCubit = MockKycCubit();
@@ -155,6 +165,9 @@ void main() {
     when(() => bitboxService.getAllUsbDevices()).thenAnswer((_) async => <sdk.BitboxDevice>[]);
     getIt.registerSingleton<BitboxService>(bitboxService);
     getIt.registerSingleton<WalletService>(MockWalletService());
+    final settingsBloc = MockSettingsBloc();
+    when(() => settingsBloc.state).thenReturn(const SettingsState());
+    getIt.registerSingleton<SettingsBloc>(settingsBloc);
   }
 
   setUpAll(() {
@@ -189,6 +202,30 @@ void main() {
 
       expect(find.byType(KycRegistrationView), findsOne);
     });
+
+    testWidgets('starts on the promo step when walletFeaturePromoCode is on', (
+      tester,
+    ) async {
+      final settingsBloc = MockSettingsBloc();
+      when(() => settingsBloc.state).thenReturn(
+        const SettingsState(walletFeaturePromoCode: true),
+      );
+      final getIt = GetIt.instance;
+      await getIt.unregister<SettingsBloc>();
+      getIt.registerSingleton<SettingsBloc>(settingsBloc);
+      addTearDown(() async {
+        await getIt.unregister<SettingsBloc>();
+        final restored = MockSettingsBloc();
+        when(() => restored.state).thenReturn(const SettingsState());
+        getIt.registerSingleton<SettingsBloc>(restored);
+      });
+
+      // ignore: prefer_const_constructors
+      await tester.pumpApp(KycRegistrationPage());
+      await tester.pump();
+
+      expect(find.byType(KycRegistrationReferralStep).hitTestable(), findsOne);
+    });
   });
 
   group('$KycRegistrationView', () {
@@ -211,7 +248,115 @@ void main() {
       await tester.pump();
 
       expect(find.byType(KycRegistrationPersonalStep).hitTestable(), findsOne);
+      expect(
+        find.text('Einladungs- oder Promo-Code (optional)'),
+        findsNothing,
+      );
     });
+
+    testWidgets(
+      'Skip after a typed code discards the prefs stash',
+      (tester) async {
+        debugSetPendingReferralCodeSync(null);
+        addTearDown(clearPendingReferralCode);
+        const state = KycRegistrationStepState(
+          step: KycRegistrationStep.referral,
+          steps: [
+            KycRegistrationStep.referral,
+            KycRegistrationStep.personal,
+          ],
+        );
+        when(() => registrationStepCubit.state).thenReturn(state);
+
+        await tester.pumpApp(buildSubject(const KycRegistrationView()));
+        await tester.pump();
+        (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(state.index);
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField), 'AB12CD');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(await peekPendingReferralCode(), 'AB12CD');
+
+        await tester.tap(find.byType(AppTextButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(await peekPendingReferralCode(), isNull);
+      },
+    );
+
+    testWidgets('renders $KycRegistrationReferralStep with skip', (tester) async {
+      final state = const KycRegistrationStepState(
+        step: KycRegistrationStep.referral,
+        steps: [
+          KycRegistrationStep.referral,
+          KycRegistrationStep.personal,
+        ],
+      );
+      when(() => registrationStepCubit.state).thenReturn(state);
+
+      await tester.pumpApp(buildSubject(const KycRegistrationView()));
+      await tester.pump();
+
+      (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(state.index);
+      await tester.pump();
+
+      expect(find.byType(KycRegistrationReferralStep).hitTestable(), findsOne);
+      expect(
+        tester
+            .widget<KycRegistrationReferralStep>(
+              find.byType(KycRegistrationReferralStep),
+            )
+            .autoPasteOnEmpty,
+        isTrue,
+      );
+      expect(find.byType(AppTextButton), findsOneWidget);
+    });
+
+    testWidgets('prefills a stashed invite code on the referral step', (
+      tester,
+    ) async {
+      addTearDown(clearPendingReferralCode);
+      await stashPendingReferralCode('AB12CD');
+      const state = KycRegistrationStepState(
+        step: KycRegistrationStep.referral,
+        steps: [
+          KycRegistrationStep.referral,
+          KycRegistrationStep.personal,
+        ],
+      );
+      when(() => registrationStepCubit.state).thenReturn(state);
+
+      await tester.pumpApp(buildSubject(const KycRegistrationView()));
+      await tester.pump();
+      (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(state.index);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('AB12CD'), findsOneWidget);
+    });
+
+    testWidgets(
+      'does not prefill a stashed code after leaving the referral step',
+      (tester) async {
+        addTearDown(clearPendingReferralCode);
+        await stashPendingReferralCode('AB12CD');
+        const state = KycRegistrationStepState(
+          step: KycRegistrationStep.personal,
+          steps: [
+            KycRegistrationStep.referral,
+            KycRegistrationStep.personal,
+          ],
+        );
+        when(() => registrationStepCubit.state).thenReturn(state);
+
+        await tester.pumpApp(buildSubject(const KycRegistrationView()));
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('AB12CD'), findsNothing);
+      },
+    );
 
     testWidgets('renders $KycRegistrationAddressStep', (tester) async {
       final state = const KycRegistrationStepState(
@@ -232,8 +377,7 @@ void main() {
       expect(find.byType(KycRegistrationAddressStep), findsOne);
     });
 
-    testWidgets('postal code field uses a text keyboard for alphanumeric codes',
-        (tester) async {
+    testWidgets('postal code field uses a text keyboard for alphanumeric codes', (tester) async {
       // Regression guard: foreign postal codes are alphanumeric (NL "1011 AB",
       // UK "EC1A 1BB"). A number-only keyboard blocked customers from entering
       // them even though the validator + backend accept letters and spaces.
@@ -258,8 +402,7 @@ void main() {
       expect(postalField.keyboardType, TextInputType.text);
     });
 
-    testWidgets('dismisses the keyboard when tapping outside the address fields',
-        (tester) async {
+    testWidgets('dismisses the keyboard when tapping outside the address fields', (tester) async {
       final state = const KycRegistrationStepState(
         step: KycRegistrationStep.address,
         steps: [
@@ -403,6 +546,30 @@ void main() {
       },
     );
 
+    testWidgets(
+      'does not show the generic SnackBar on Success(forwardingFailed) with a rejection sentence, still checkKyc',
+      (tester) async {
+        whenListen(
+          registrationSubmitCubit,
+          Stream.fromIterable([
+            const KycRegistrationSubmitSuccess(
+              RegistrationStatus.forwardingFailed,
+              rejectionMessage:
+                  'Please enter your full name (first and last name).',
+            ),
+          ]),
+          initialState: KycRegistrationSubmitInitial(),
+        );
+
+        await tester.pumpApp(buildSubject(const KycRegistrationView()));
+        await tester.pump();
+
+        verify(() => kycCubit.checkKyc()).called(1);
+        expect(find.byType(SnackBar), findsNothing);
+        verify(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>()))).called(1);
+      },
+    );
+
     testWidgets('shows SnackBar if submitting fails', (tester) async {
       whenListen(
         registrationSubmitCubit,
@@ -414,10 +581,36 @@ void main() {
       await tester.pump();
 
       expect(find.byType(SnackBar), findsOne);
-      expect(find.textContaining('Registration failed'), findsOne);
+      expect(find.textContaining('fail'), findsOne);
       // A failed submit must not re-arm the wallet services — the re-arm is
       // gated behind KycRegistrationSubmitSuccess.
       verifyNever(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>())));
+    });
+
+    testWidgets('an unavailable registration date shows the localized message', (tester) async {
+      whenListen(
+        registrationSubmitCubit,
+        Stream.fromIterable([
+          const KycRegistrationSubmitFailure(
+            'Missing registration date in API response',
+            cause: RegistrationDateUnavailableException(
+              message: 'Missing registration date in API response',
+            ),
+          ),
+        ]),
+        initialState: KycRegistrationSubmitInitial(),
+      );
+
+      await tester.pumpApp(buildSubject(const KycRegistrationView()));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'The registration date could not be loaded. Nothing was signed. Please try again.',
+        ),
+        findsOne,
+      );
+      expect(find.textContaining('API response'), findsNothing);
     });
 
     testWidgets(
@@ -450,7 +643,7 @@ void main() {
 
         expect(find.byType(SnackBar), findsOne);
         expect(find.textContaining('Registration date must be today'), findsOne);
-        expect(find.textContaining('Your data has not been saved'), findsOne);
+        expect(find.textContaining('Your data has not been saved'), findsNothing);
         expect(find.textContaining('RegistrationRejectedException'), findsNothing);
         verifyNever(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>())));
       },
@@ -468,8 +661,7 @@ void main() {
           registrationSubmitCubit,
           Stream.fromIterable([
             const KycRegistrationSubmitFailure(
-              'RealUnitApiException: Unauthorized '
-              '(code: UNKNOWN, statusCode: 401)',
+              'Unauthorized',
               cause: ApiException(
                 statusCode: 401,
                 code: 'UNKNOWN',
@@ -484,7 +676,7 @@ void main() {
         await tester.pump();
 
         expect(find.byType(SnackBar), findsOne);
-        expect(find.textContaining('Registration failed'), findsOne);
+        expect(find.textContaining('Unauthorized'), findsOne);
         expect(find.textContaining('Your data has not been saved'), findsNothing);
         verifyNever(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>())));
       },
@@ -498,8 +690,7 @@ void main() {
           registrationSubmitCubit,
           Stream.fromIterable([
             const KycRegistrationSubmitFailure(
-              'RealUnitApiException: Internal server error '
-              '(code: UNKNOWN, statusCode: 500)',
+              'Internal server error',
               cause: ApiException(
                 statusCode: 500,
                 code: 'UNKNOWN',
@@ -514,7 +705,7 @@ void main() {
         await tester.pump();
 
         expect(find.byType(SnackBar), findsOne);
-        expect(find.textContaining('Registration failed'), findsOne);
+        expect(find.textContaining('Internal server error'), findsOne);
         expect(find.textContaining('Your data has not been saved'), findsNothing);
         verifyNever(() => homeBloc.add(any(that: isA<SyncWalletServicesEvent>())));
       },
@@ -529,8 +720,10 @@ void main() {
         await tester.pumpApp(const KycRegistrationPage(initialUserData: _fixtureUserData));
         // Scalars seed synchronously in initState; the two country lookups
         // resolve through the fixture-backed DfxCountryService and setState on
-        // completion.
+        // completion. The live pager starts on personal because referral is
+        // omitted when walletFeaturePromoCode is false.
         await tester.pumpAndSettle();
+        // Live cubit order: personal, address, taxResidence.
 
         expect(find.text('Ada'), findsOneWidget);
         expect(find.text('Lovelace'), findsOneWidget);
@@ -698,6 +891,7 @@ void main() {
             localizationsDelegates: const [
               S.delegate,
               GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
             ],
             supportedLocales: S.delegate.supportedLocales,
           ),
@@ -840,25 +1034,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> selectTaxCountry(WidgetTester tester, String name) async {
-      // The tax step hosts a single mandatory country dropdown. Selecting a
-      // value makes the form validatable and drives the derived
-      // `swissTaxResidence` on submit.
-      final taxDropdown = find.descendant(
-        of: find.byType(KycRegistrationTaxStep),
-        matching: find.byType(DropdownButtonFormField<Country>),
-      );
-      await tester.scrollUntilVisible(
-        taxDropdown,
-        100,
-        scrollable: taxScrollable(),
-      );
-      await tester.tap(taxDropdown);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(name).last);
-      await tester.pumpAndSettle();
-    }
-
     Future<void> tapComplete(WidgetTester tester) async {
       final completeButton = find.descendant(
         of: find.byType(KycRegistrationTaxStep),
@@ -885,90 +1060,425 @@ void main() {
         addressStreetNumber: any(named: 'addressStreetNumber'),
         addressPostalCode: any(named: 'addressPostalCode'),
         addressCity: any(named: 'addressCity'),
-        addressCountry: any(named: 'addressCountry'),
+        addressCountry: captureAny(named: 'addressCountry'),
         swissTaxResidence: captureAny(named: 'swissTaxResidence'),
         countryAndTINs: captureAny(named: 'countryAndTINs'),
       ),
     ).captured;
 
+    Future<void> enterTinAt(WidgetTester tester, int index, String value) async {
+      final context = tester.element(find.byType(KycRegistrationTaxStep));
+      final tinFields = find.widgetWithText(TextFormField, S.of(context).tinHint);
+      final field = tinFields.at(index);
+      await tester.scrollUntilVisible(field, 100, scrollable: taxScrollable());
+      await tester.enterText(field, value);
+      await tester.pump();
+    }
+
+    Future<void> addTaxResidence(WidgetTester tester) async {
+      final context = tester.element(find.byType(KycRegistrationTaxStep));
+      final addButton = find.text(S.of(context).addTaxResidence);
+      await tester.scrollUntilVisible(addButton, 100, scrollable: taxScrollable());
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> selectFreeCountry(WidgetTester tester, String name) async {
+      final taxDropdown = find
+          .descendant(
+            of: find.byType(KycRegistrationTaxStep),
+            matching: find.byType(DropdownButtonFormField<Country>),
+          )
+          .last;
+      await tester.scrollUntilVisible(taxDropdown, 100, scrollable: taxScrollable());
+      await tester.tap(taxDropdown);
+      await tester.pumpAndSettle();
+
+      final nameFinder = find.text(name);
+      if (nameFinder.evaluate().isEmpty || find.text(name).hitTestable().evaluate().isEmpty) {
+        await tester.dragUntilVisible(
+          nameFinder,
+          find.byType(Scrollable).last,
+          const Offset(0, -300),
+          maxIteration: 120,
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    // S1 — Address CH, tax: CH only → swiss=true, countryAndTINs=null
     testWidgets(
-      'Swiss tax residence forwards swissTaxResidence:true and null countryAndTINs',
+      'S1 CH only: locked Swiss address → swissTaxResidence true, null countryAndTINs',
       (tester) async {
         await showTaxStep(tester);
-        await selectTaxCountry(tester, 'Switzerland');
 
-        // A Swiss (CH) tax residence derives Swiss-only — no TIN is collected.
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isTrue);
-        expect(captured[1], isNull);
+        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
+        expect(captured[1], isTrue);
+        expect(captured[2], isNull);
       },
     );
 
+    // S2 — Address DE, tax: DE only → swiss=false, countryAndTINs=[{DE,tin}]
     testWidgets(
-      'non-Swiss tax residence forwards swissTaxResidence:false and a countryAndTINs entry',
+      'S2 DE only: locked German address requires TIN and forwards countryAndTINs:DE',
       (tester) async {
-        await showTaxStep(tester);
-        await selectTaxCountry(tester, 'Germany');
+        await showTaxStep(tester, dto: initialUserDataDe);
 
-        final context = tester.element(find.byType(KycRegistrationTaxStep));
-        final tinField = find.widgetWithText(TextFormField, S.of(context).tinHint);
-        await tester.scrollUntilVisible(tinField, 100, scrollable: taxScrollable());
-        // Enter with surrounding whitespace: _onSubmit must trim it before
+        // Enter with surrounding whitespace: the tax step trims before
         // forwarding, so the captured TIN is the trimmed value.
-        await tester.enterText(tinField, '  12 345 678 901  ');
-        await tester.pump();
-
+        await enterTinAt(tester, 0, '  12 345 678 901  ');
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isFalse);
-        final tins = captured[1] as List<CountryAndTin>;
+        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
+        expect(captured[1], isFalse);
+        final tins = captured[2] as List<CountryAndTin>;
         expect(tins, hasLength(1));
         expect(tins.single.country, 'DE');
         expect(tins.single.tin, '12 345 678 901');
       },
     );
 
+    // S3 — Address CH, tax: CH + FR → swiss=true, countryAndTINs=[{FR,tin}]
     testWidgets(
-      'defaults the tax residence to the address country, forwarding it without a manual pick',
+      'S3 CH + FR: locked Swiss + free France → swiss true, countryAndTINs FR only',
       (tester) async {
         await showTaxStep(tester);
 
-        // No selectTaxCountry: the Swiss address country pre-selected the tax
-        // residence, so the mandatory field is already valid and submit forwards
-        // the derived Swiss-only result.
+        await addTaxResidence(tester);
+        await selectFreeCountry(tester, 'France');
+        await enterTinAt(tester, 0, 'FR999');
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isTrue);
-        expect(captured[1], isNull);
+        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
+        expect(captured[1], isTrue);
+        final tins = captured[2] as List<CountryAndTin>;
+        expect(tins, hasLength(1));
+        expect(tins.single.country, 'FR');
+        expect(tins.single.tin, 'FR999');
+      },
+    );
+
+    // S4 — Address DE, tax: DE + CH → swiss=true, countryAndTINs=[{DE,tin}]
+    testWidgets(
+      'S4 DE + CH: locked DE + free CH → swiss true, countryAndTINs DE only',
+      (tester) async {
+        await showTaxStep(tester, dto: initialUserDataDe);
+
+        await enterTinAt(tester, 0, 'DE111');
+        await addTaxResidence(tester);
+        await selectFreeCountry(tester, 'Switzerland');
+        await tapComplete(tester);
+
+        final captured = captureSubmit();
+        // DE (address, with TIN) + CH (additional) → swissTaxResidence true,
+        // countryAndTINs only carries the non-CH entry.
+        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
+        expect(captured[1], isTrue);
+        final tins = captured[2] as List<CountryAndTin>;
+        expect(tins, hasLength(1));
+        expect(tins.single.country, 'DE');
+        expect(tins.single.tin, 'DE111');
+      },
+    );
+
+    // S5 — Address DE, tax: DE + FR + IT → swiss=false, three TINs
+    testWidgets(
+      'S5 DE + FR + IT: multi non-CH residences forward all countryAndTINs',
+      (tester) async {
+        await showTaxStep(tester, dto: initialUserDataDe);
+
+        await enterTinAt(tester, 0, 'DE111');
+        await addTaxResidence(tester);
+        await selectFreeCountry(tester, 'France');
+        await enterTinAt(tester, 1, 'FR999');
+        await addTaxResidence(tester);
+        await selectFreeCountry(tester, 'Italy');
+        await enterTinAt(tester, 2, 'IT123');
+        await tapComplete(tester);
+
+        final captured = captureSubmit();
+        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
+        expect(captured[1], isFalse);
+        final tins = captured[2] as List<CountryAndTin>;
+        expect(tins, hasLength(3));
+        expect(tins[0].country, 'DE');
+        expect(tins[0].tin, 'DE111');
+        expect(tins[1].country, 'FR');
+        expect(tins[1].tin, 'FR999');
+        expect(tins[2].country, 'IT');
+        expect(tins[2].tin, 'IT123');
+      },
+    );
+
+    // Prefill wiring: swissTaxResidence + countryAndTINs from initialUserData
+    // must seed the tax step and round-trip on submit (no silent drop).
+    testWidgets(
+      'prefills CH + DE tax residences from initialUserData and submits both',
+      (tester) async {
+        const prefillWithForeignTin = RealUnitUserDataDto(
+          email: 'a@b.com',
+          name: 'Ada Lovelace',
+          type: 'HUMAN',
+          phoneNumber: '+41 79 000 00 00',
+          birthday: '1815-12-10',
+          nationality: 'CH',
+          addressStreet: 'Bahnhofstrasse 1',
+          addressPostalCode: '8000',
+          addressCity: 'Zurich',
+          addressCountry: 'CH',
+          swissTaxResidence: true,
+          countryAndTINs: [CountryAndTin(country: 'DE', tin: 'DE123')],
+          lang: 'de',
+          kycData: KycPersonalData(
+            accountType: KycAccountType.personal,
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+            phone: '+41 79 000 00 00',
+            address: KycAddress(
+              street: 'Bahnhofstrasse',
+              houseNumber: '1',
+              zip: '8000',
+              city: 'Zurich',
+              country: 41,
+            ),
+          ),
+        );
+
+        await showTaxStep(tester, dto: prefillWithForeignTin);
+
+        // Seeds resolved: CH (from swissTaxResidence) + DE (from countryAndTINs).
+        expect(find.text('Switzerland'), findsWidgets);
+        expect(find.text('Germany'), findsWidgets);
+        final context = tester.element(find.byType(KycRegistrationTaxStep));
+        final tinField = find.widgetWithText(TextFormField, S.of(context).tinHint);
+        expect(tinField, findsOneWidget);
+        expect(tester.widget<TextFormField>(tinField).controller!.text, 'DE123');
+
+        await tapComplete(tester);
+
+        final captured = captureSubmit();
+        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
+        expect(captured[1], isTrue);
+        final tins = captured[2] as List<CountryAndTin>;
+        expect(tins, hasLength(1));
+        expect(tins.single.country, 'DE');
+        expect(tins.single.tin, 'DE123');
+      },
+    );
+
+    Future<void> primeTypedCode(WidgetTester tester) async {
+      when(() => registrationStepCubit.state).thenReturn(
+        const KycRegistrationStepState(
+          step: KycRegistrationStep.taxResidence,
+          steps: [
+            KycRegistrationStep.referral,
+            KycRegistrationStep.personal,
+            KycRegistrationStep.address,
+            KycRegistrationStep.taxResidence,
+          ],
+        ),
+      );
+      await showTaxStep(tester);
+      (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(
+        0,
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(KycRegistrationReferralStep),
+          matching: find.byType(TextField),
+        ),
+        'AB12CD',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(await peekPendingReferralCode(), 'AB12CD');
+      (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(
+        registrationStepCubit.state.index,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<Finder> completeButton(WidgetTester tester) async {
+      final button = find.descendant(
+        of: find.byType(KycRegistrationTaxStep),
+        matching: find.byType(AppFilledButton),
+      );
+      await tester.scrollUntilVisible(
+        button,
+        100,
+        scrollable: taxScrollable(),
+      );
+      return button;
+    }
+
+    testWidgets(
+      'stashes the typed code before submit is called',
+      (tester) async {
+        addTearDown(() async {
+          debugStashResolvedReferralCode = null;
+          await clearPendingReferralCode();
+        });
+        await primeTypedCode(tester);
+
+        final stashGate = Completer<void>();
+        debugStashResolvedReferralCode = (_) => stashGate.future;
+
+        await tester.tap(await completeButton(tester));
+        await tester.pump();
+
+        verifyNever(
+          () => registrationSubmitCubit.submit(
+            type: any(named: 'type'),
+            firstName: any(named: 'firstName'),
+            lastName: any(named: 'lastName'),
+            phoneNumber: any(named: 'phoneNumber'),
+            birthday: any(named: 'birthday'),
+            nationality: any(named: 'nationality'),
+            addressStreet: any(named: 'addressStreet'),
+            addressStreetNumber: any(named: 'addressStreetNumber'),
+            addressPostalCode: any(named: 'addressPostalCode'),
+            addressCity: any(named: 'addressCity'),
+            addressCountry: any(named: 'addressCountry'),
+            swissTaxResidence: any(named: 'swissTaxResidence'),
+            countryAndTINs: any(named: 'countryAndTINs'),
+          ),
+        );
+
+        stashGate.complete();
+        await tester.pump();
+        await tester.pump();
+
+        verify(
+          () => registrationSubmitCubit.submit(
+            type: any(named: 'type'),
+            firstName: any(named: 'firstName'),
+            lastName: any(named: 'lastName'),
+            phoneNumber: any(named: 'phoneNumber'),
+            birthday: any(named: 'birthday'),
+            nationality: any(named: 'nationality'),
+            addressStreet: any(named: 'addressStreet'),
+            addressStreetNumber: any(named: 'addressStreetNumber'),
+            addressPostalCode: any(named: 'addressPostalCode'),
+            addressCity: any(named: 'addressCity'),
+            addressCountry: any(named: 'addressCountry'),
+            swissTaxResidence: any(named: 'swissTaxResidence'),
+            countryAndTINs: any(named: 'countryAndTINs'),
+          ),
+        ).called(1);
       },
     );
 
     testWidgets(
-      'sources the tax residence from a non-Swiss address country, revealing '
-      'the TIN and forwarding it without a manual pick',
+      'a second complete tap while stash I/O is in flight submits once',
       (tester) async {
-        await showTaxStep(tester, dto: initialUserDataDe);
+        addTearDown(() async {
+          debugStashResolvedReferralCode = null;
+          await clearPendingReferralCode();
+        });
+        await primeTypedCode(tester);
 
-        // The residence (DE) — not the nationality (CH) — pre-selected the tax
-        // residence, so the TIN is revealed with no manual pick and the derived
-        // non-Swiss result is forwarded.
-        final context = tester.element(find.byType(KycRegistrationTaxStep));
-        final tinField = find.widgetWithText(TextFormField, S.of(context).tinHint);
-        await tester.scrollUntilVisible(tinField, 100, scrollable: taxScrollable());
-        await tester.enterText(tinField, '12 345 678 901');
+        final stashGate = Completer<void>();
+        debugStashResolvedReferralCode = (_) => stashGate.future;
+
+        final button = await completeButton(tester);
+        await tester.tap(button);
+        await tester.tap(button);
+        stashGate.complete();
         await tester.pump();
+        await tester.pump();
+
+        verify(
+          () => registrationSubmitCubit.submit(
+            type: any(named: 'type'),
+            firstName: any(named: 'firstName'),
+            lastName: any(named: 'lastName'),
+            phoneNumber: any(named: 'phoneNumber'),
+            birthday: any(named: 'birthday'),
+            nationality: any(named: 'nationality'),
+            addressStreet: any(named: 'addressStreet'),
+            addressStreetNumber: any(named: 'addressStreetNumber'),
+            addressPostalCode: any(named: 'addressPostalCode'),
+            addressCity: any(named: 'addressCity'),
+            addressCountry: any(named: 'addressCountry'),
+            swissTaxResidence: any(named: 'swissTaxResidence'),
+            countryAndTINs: any(named: 'countryAndTINs'),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'submit does not overwrite a newer deeplink stash',
+      (tester) async {
+        addTearDown(() async {
+          debugTypedReferralAfterPeek = null;
+          await clearPendingReferralCode();
+        });
+        await primeTypedCode(tester);
+        debugTypedReferralAfterPeek = () => stashPendingReferralCode('NEWER1');
 
         await tapComplete(tester);
 
-        final captured = captureSubmit();
-        expect(captured[0], isFalse);
-        final tins = captured[1] as List<CountryAndTin>;
-        expect(tins.single.country, 'DE');
-        expect(tins.single.tin, '12 345 678 901');
+        expect(await peekPendingReferralCode(), 'NEWER1');
+        verify(
+          () => registrationSubmitCubit.submit(
+            type: any(named: 'type'),
+            firstName: any(named: 'firstName'),
+            lastName: any(named: 'lastName'),
+            phoneNumber: any(named: 'phoneNumber'),
+            birthday: any(named: 'birthday'),
+            nationality: any(named: 'nationality'),
+            addressStreet: any(named: 'addressStreet'),
+            addressStreetNumber: any(named: 'addressStreetNumber'),
+            addressPostalCode: any(named: 'addressPostalCode'),
+            addressCity: any(named: 'addressCity'),
+            addressCountry: any(named: 'addressCountry'),
+            swissTaxResidence: any(named: 'swissTaxResidence'),
+            countryAndTINs: any(named: 'countryAndTINs'),
+          ),
+        ).called(1);
+      },
+    );
+
+    testWidgets(
+      'submit still runs when pre-submit stash I/O throws',
+      (tester) async {
+        addTearDown(() async {
+          debugStashResolvedReferralCode = null;
+          await clearPendingReferralCode();
+        });
+        await primeTypedCode(tester);
+        debugStashResolvedReferralCode = (_) async {
+          throw Exception('prefs down');
+        };
+
+        await tapComplete(tester);
+
+        verify(
+          () => registrationSubmitCubit.submit(
+            type: any(named: 'type'),
+            firstName: any(named: 'firstName'),
+            lastName: any(named: 'lastName'),
+            phoneNumber: any(named: 'phoneNumber'),
+            birthday: any(named: 'birthday'),
+            nationality: any(named: 'nationality'),
+            addressStreet: any(named: 'addressStreet'),
+            addressStreetNumber: any(named: 'addressStreetNumber'),
+            addressPostalCode: any(named: 'addressPostalCode'),
+            addressCity: any(named: 'addressCity'),
+            addressCountry: any(named: 'addressCountry'),
+            swissTaxResidence: any(named: 'swissTaxResidence'),
+            countryAndTINs: any(named: 'countryAndTINs'),
+          ),
+        ).called(1);
       },
     );
   });

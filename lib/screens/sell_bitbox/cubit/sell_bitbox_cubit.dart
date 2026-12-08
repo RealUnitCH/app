@@ -8,11 +8,13 @@ import 'package:realunit_wallet/packages/hardware_wallet/bitbox_credentials.dart
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_blockchain_api_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_faucet_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/sell_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/broadcast_transaction_request_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_sell_payment_info_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/sell_unsigned_tx_check.dart';
 
 part 'sell_bitbox_state.dart';
 
@@ -24,6 +26,7 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
   final AppStore _appStore;
 
   Timer? _ethPollingTimer;
+  bool _started = false;
 
   SellBitboxCubit({
     required SellPaymentInfo paymentInfo,
@@ -36,7 +39,15 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
        _blockchainService = blockchainService,
        _sellService = sellService,
        _appStore = appStore,
-       super(SellBitboxCheckingEth()) {
+       super(SellBitboxCheckingEth());
+
+  /// Begins the ETH-balance check. Safe to call more than once; only the
+  /// first call schedules work.
+  void start() {
+    if (_started) {
+      return;
+    }
+    _started = true;
     scheduleMicrotask(_checkEthBalance);
   }
 
@@ -55,7 +66,7 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
         await _requestFaucet();
       }
     } catch (e) {
-      emit(SellBitboxError(e.toString()));
+      emit(SellBitboxError(ApiException.userFacingMessage(e)));
     }
   }
 
@@ -68,7 +79,7 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
       emit(SellBitboxWaitingForEth());
       _startEthPolling();
     } catch (e) {
-      emit(SellBitboxError(e.toString()));
+      emit(SellBitboxError(ApiException.userFacingMessage(e)));
     }
   }
 
@@ -93,9 +104,21 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
     try {
       emit(SellBitboxPreparingSwap());
       final transactions = await _sellService.createUnsignedTransactions(_paymentInfo.id);
+      final apiConfig = _appStore.apiConfig;
+      checkSellUnsignedTransactions(
+        swap: transactions.swap,
+        deposit: transactions.deposit,
+        quote: _paymentInfo,
+        tokenAddress: apiConfig.asset.address,
+        tokenDecimals: apiConfig.asset.decimals,
+        chainId: apiConfig.asset.chainId,
+        testnet: apiConfig.networkMode.isTestnet,
+      );
       emit(SellBitboxAwaitingSwapConfirm(transactions.swap, transactions.deposit));
+    } on SellUnsignedTxMismatchException catch (e) {
+      emit(SellBitboxTransactionMismatch(e.reason));
     } catch (e) {
-      emit(SellBitboxError(e.toString()));
+      emit(SellBitboxError(ApiException.userFacingMessage(e)));
     }
   }
 
@@ -116,7 +139,7 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
     } on BitboxNotConnectedException {
       emit(SellBitboxBitboxRequired());
     } catch (e) {
-      emit(SellBitboxError(e.toString()));
+      emit(SellBitboxError(ApiException.userFacingMessage(e)));
     }
   }
 
@@ -141,7 +164,7 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
     } on BitboxNotConnectedException {
       emit(SellBitboxBitboxRequired());
     } catch (e) {
-      emit(SellBitboxError(e.toString()));
+      emit(SellBitboxError(ApiException.userFacingMessage(e)));
     }
   }
 
@@ -170,7 +193,7 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
         txHash = await _sellService.broadcastTransaction(_paymentInfo.id, signedDeposit);
       } catch (e) {
         // The tx may or may not be on-chain; retry re-sends the same signed bytes — never re-sign.
-        emit(SellBitboxDepositRetry(signedSwap, signedDeposit, e.toString()));
+        emit(SellBitboxDepositRetry(signedSwap, signedDeposit, ApiException.userFacingMessage(e)));
         return;
       }
     }
@@ -181,7 +204,12 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
       emit(SellBitboxSuccess());
     } catch (e) {
       emit(
-        SellBitboxDepositRetry(signedSwap, signedDeposit, e.toString(), broadcastTxHash: txHash),
+        SellBitboxDepositRetry(
+          signedSwap,
+          signedDeposit,
+          ApiException.userFacingMessage(e),
+          broadcastTxHash: txHash,
+        ),
       );
     }
   }

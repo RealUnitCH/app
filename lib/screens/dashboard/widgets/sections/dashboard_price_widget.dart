@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/price_point.dart';
 import 'package:realunit_wallet/packages/utils/format_fixed.dart';
+import 'package:realunit_wallet/packages/utils/group_swiss_digits.dart';
 import 'package:realunit_wallet/screens/dashboard/bloc/price_chart/price_chart_cubit.dart';
 import 'package:realunit_wallet/screens/dashboard/bloc/price_chart/price_chart_state.dart';
 import 'package:realunit_wallet/screens/dashboard/models/time_period.dart';
@@ -58,11 +59,15 @@ class DashboardPriceWidgetView extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      S.of(context).realunitStockprice,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: .w600,
-                        color: RealUnitColors.basic.black,
+                    Expanded(
+                      child: Text(
+                        S.of(context).realunitStockprice,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: .w600,
+                          color: RealUnitColors.basic.black,
+                        ),
+                        maxLines: 1,
+                        overflow: .ellipsis,
                       ),
                     ),
                   ],
@@ -78,9 +83,15 @@ class DashboardPriceWidgetView extends StatelessWidget {
                         );
                       },
                     ),
-                    Text(
-                      price == BigInt.zero ? '--.--' : formatFixed(price, 2, trimZeros: false),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: .w600),
+                    Flexible(
+                      child: Text(
+                        price == BigInt.zero
+                            ? '--.--'
+                            : groupSwissDigits(formatFixed(price, 2, trimZeros: false)),
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: .w600),
+                        maxLines: 1,
+                        overflow: .ellipsis,
+                      ),
                     ),
                   ],
                 ),

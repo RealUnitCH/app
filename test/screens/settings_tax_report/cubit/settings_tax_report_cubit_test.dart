@@ -96,7 +96,7 @@ void main() {
 
       expect(cubit.state, isA<SettingsTaxReportSuccess>());
       final success = cubit.state as SettingsTaxReportSuccess;
-      expect(success.taxReportPath, '${tempDir.path}/balance_report_31_12_2025.pdf');
+      expect(success.taxReportPath, '${tempDir.path}/documents/balance_report_31_12_2025.pdf');
       expect(File(success.taxReportPath).existsSync(), isTrue);
       expect(File(success.taxReportPath).readAsBytesSync(), pdfBytes);
       expect(directoryPort.calls, 1);

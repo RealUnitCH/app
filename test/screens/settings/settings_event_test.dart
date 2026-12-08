@@ -70,6 +70,17 @@ void main() {
     });
   });
 
+  group('ClearAccountCurrencyEvent', () {
+    test('all instances are equal (singleton-style event, no payload)', () {
+      const a = ClearAccountCurrencyEvent();
+      const b = ClearAccountCurrencyEvent();
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, isEmpty);
+    });
+  });
+
   group('ToggleHideAmountEvent', () {
     test('all instances are equal (singleton-style event, no payload)', () {
       const a = ToggleHideAmountEvent();
@@ -79,6 +90,45 @@ void main() {
       expect(a.hashCode, b.hashCode);
       // Inherits the empty `props` list from the sealed base class.
       expect(a.props, isEmpty);
+    });
+  });
+
+  group('UnlockInsiderFeaturesEvent', () {
+    test('all instances are equal (singleton-style event, no payload)', () {
+      const a = UnlockInsiderFeaturesEvent();
+      const b = UnlockInsiderFeaturesEvent();
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      // Inherits the empty `props` list from the sealed base class.
+      expect(a.props, isEmpty);
+    });
+  });
+
+  group('SetInsiderFeatureEnabledEvent', () {
+    test('same feature and enabled are equal and share hashCode', () {
+      const a = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+      const b = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, [InsiderFeature.pay, true]);
+    });
+
+    test('different enabled values are not equal', () {
+      const a = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+      const b = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, false);
+
+      expect(a, isNot(equals(b)));
+      expect(a.props, isNot(equals(b.props)));
+    });
+
+    test('different features are not equal', () {
+      const a = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
+      const b = SetInsiderFeatureEnabledEvent(InsiderFeature.send, true);
+
+      expect(a, isNot(equals(b)));
+      expect(a.props, isNot(equals(b.props)));
     });
   });
 
@@ -105,16 +155,28 @@ void main() {
       final cur = SetCurrencyEvent(Currency.eur);
       final net = SetNetworkModeEvent(NetworkMode.mainnet);
       final toggle = ToggleHideAmountEvent();
+      final unlock = UnlockInsiderFeaturesEvent();
+      final clear = ClearAccountCurrencyEvent();
+      final feature = SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true);
 
       expect(lang, equals(const SetLanguageEvent(Language.de)));
       expect(cur, equals(const SetCurrencyEvent(Currency.eur)));
       expect(net, equals(const SetNetworkModeEvent(NetworkMode.mainnet)));
       expect(toggle, equals(const ToggleHideAmountEvent()));
+      expect(unlock, equals(const UnlockInsiderFeaturesEvent()));
+      expect(clear, equals(const ClearAccountCurrencyEvent()));
+      expect(
+        feature,
+        equals(const SetInsiderFeatureEnabledEvent(InsiderFeature.pay, true)),
+      );
 
       expect(lang.props, [Language.de]);
       expect(cur.props, [Currency.eur]);
       expect(net.props, [NetworkMode.mainnet]);
       expect(toggle.props, isEmpty);
+      expect(unlock.props, isEmpty);
+      expect(clear.props, isEmpty);
+      expect(feature.props, [InsiderFeature.pay, true]);
     });
   });
 }
