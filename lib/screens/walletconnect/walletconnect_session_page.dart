@@ -59,7 +59,7 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     _prompt = widget.initialPrompt;
     _connectedOrigin = widget.initialConnectedOrigin;
     _prompts = _service.prompts.listen((prompt) {
-      if (!mounted) return;
+      if (!mounted || _closeWhenShown) return;
       final replaced = _prompt;
       final isReplacement = replaced != null && !identical(replaced, prompt);
       setState(() {
@@ -113,17 +113,24 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
     }
   }
 
-  /// Closes this page, also when another route covers it: popping the top
-  /// route would close that one and leave this page showing a dead session.
+  /// Set when the page must close while another route covers it.
+  bool _closeWhenShown = false;
+
+  /// Closes this page. Covered by another route, it closes once it is on top
+  /// again: popping now would close the covering screen, and removing a
+  /// router page lets the router build it again, which would pair again.
   void _close() {
     if (!mounted) return;
     final route = ModalRoute.of(context);
-    final navigator = Navigator.of(context);
     if (route == null || route.isCurrent) {
-      unawaited(navigator.maybePop());
-    } else if (route.isActive) {
-      navigator.removeRoute(route);
+      unawaited(Navigator.of(context).maybePop());
+      return;
     }
+    setState(() {
+      _closeWhenShown = true;
+      _prompt = null;
+      _connectedOrigin = null;
+    });
   }
 
   void _showError(String message) {
@@ -218,6 +225,13 @@ class _WalletConnectSessionPageState extends State<WalletConnectSessionPage> {
 
   @override
   Widget build(BuildContext context) {
+    // ModalRoute.of rebuilds this page when it becomes the top route again.
+    if (_closeWhenShown && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _closeWhenShown = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(Navigator.of(context).maybePop());
+      });
+    }
     final prompt = _prompt;
     final connectedOrigin = _connectedOrigin;
     return Scaffold(

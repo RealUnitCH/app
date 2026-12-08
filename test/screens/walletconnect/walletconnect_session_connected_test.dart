@@ -6,7 +6,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_engine.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/screens/walletconnect/walletconnect_session_page.dart';
@@ -168,7 +170,9 @@ void main() {
     expect(find.byType(WalletConnectSessionPage), findsNothing);
   });
 
-  testWidgets('a session end closes this page, not a route that covers it', (tester) async {
+  testWidgets('a session end leaves a covering screen open and closes this page after it', (
+    tester,
+  ) async {
     final errors = StreamController<WalletConnectServiceError>.broadcast();
     addTearDown(errors.close);
     when(() => service.errors).thenAnswer((_) => errors.stream);
@@ -188,10 +192,64 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-
     expect(find.text('covering'), findsOne);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+
     expect(find.byType(WalletConnectSessionPage, skipOffstage: false), findsNothing);
+    expect(find.text('open'), findsOne);
     verify(() => service.reset()).called(1);
+  });
+
+  testWidgets('a covered router page that ended closes once on top and never pairs again', (
+    tester,
+  ) async {
+    final errors = StreamController<WalletConnectServiceError>.broadcast();
+    addTearDown(errors.close);
+    when(() => service.errors).thenAnswer((_) => errors.stream);
+    when(() => service.pair(any())).thenAnswer((_) async {});
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const Scaffold(body: Text('home'))),
+        GoRoute(
+          path: '/walletConnect/session',
+          builder: (_, state) => WalletConnectSessionPage(pairingUri: state.extra as String?),
+        ),
+        GoRoute(path: '/pay', builder: (_, _) => const Scaffold(body: Text('pay'))),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        localizationsDelegates: const [S.delegate],
+        supportedLocales: S.delegate.supportedLocales,
+        locale: const Locale('en'),
+      ),
+    );
+    unawaited(router.push('/walletConnect/session', extra: 'wc:pairing'));
+    await tester.pump();
+    await tester.pump();
+    unawaited(router.push('/pay'));
+    await tester.pumpAndSettle();
+    verify(() => service.pair('wc:pairing')).called(1);
+
+    errors.add(
+      const WalletConnectServiceError(
+        WalletConnectServiceErrorType.sessionEnded,
+        WalletConnectService.sessionEndedMessage,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('pay'), findsOne);
+
+    router.pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text('home'), findsOne);
+    expect(find.byType(WalletConnectSessionPage, skipOffstage: false), findsNothing);
+    verifyNever(() => service.pair(any()));
   });
 
   testWidgets('right after a newer prompt replaces the shown one, its buttons wait', (
