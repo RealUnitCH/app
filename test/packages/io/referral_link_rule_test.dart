@@ -294,6 +294,82 @@ void main() {
       );
     });
 
+    group('R0 counts a character the same, escaped or not', () {
+      // `invite/AB12CD?x=` counts 16, so the rest of the query may count 2032.
+      void expectLimit(String unit, int unitCount, {String fill = 'A'}) {
+        final times = 2032 ~/ unitCount;
+        final rest = 2032 - times * unitCount;
+        final fits = 'https://realunit.app/invite/AB12CD?x=${unit * times}${fill * rest}';
+        expect(read(fits).code, 'AB12CD', reason: '$unit fits');
+        expect(read('${fits}A').status, ReferralLinkStatus.rejected, reason: '$unit over');
+      }
+
+      test('escapes and the listed ASCII characters count 3', () {
+        for (final unit in [
+          '%41',
+          '%7c',
+          ' ',
+          '"',
+          "'",
+          '<',
+          '>',
+          r'\',
+          '^',
+          '`',
+          '{',
+          '|',
+          '}',
+          '[',
+          ']',
+        ]) {
+          expectLimit(unit, 3);
+        }
+      });
+
+      test('a % that starts no valid escape counts 3', () {
+        expectLimit('%', 3, fill: 'x');
+        expectLimit('%G', 4);
+      });
+
+      test('other printable ASCII counts 1', () {
+        expectLimit('a', 1);
+        expectLimit('=', 1);
+      });
+
+      test('outside printable ASCII: 3 per UTF-8 byte, a lone surrogate as U+FFFD', () {
+        expectLimit('\u0001', 3);
+        expectLimit('\u007f', 3);
+        expectLimit('é', 6);
+        expectLimit('€', 9);
+        expectLimit('😀', 12);
+        expectLimit('\ud800', 9);
+        expectLimit('\udc00', 9);
+      });
+
+      test('a nested link is counted literally from its kind to the end of its query', () {
+        // `invite/AB12CD?x=` counts 16 in the nested link as well; each `+`
+        // counts 1 in the outer link and becomes a space that counts 3 in the
+        // nested one. The nested fragment does not count.
+        String nested(int n, [String extra = '']) =>
+            'https://realunit.app/invite?u=https%3A%2F%2Frealunit.app%2Finvite%2FAB12CD%3Fx%3D${'+' * n}$extra'
+            '%23${'x' * 10}';
+        expect(readReferralLink(nested(677, 'A')).code, 'AB12CD');
+        expect(readReferralLink(nested(677, 'AA')).status, ReferralLinkStatus.rejected);
+        expect(
+          readInstallReferrer(
+            'utm_content=${Uri.encodeComponent('https://realunit.app/invite/AB12CD?x=${'é' * 338}AAAA')}',
+          ).code,
+          'AB12CD',
+        );
+        expect(
+          readInstallReferrer(
+            'utm_content=${Uri.encodeComponent('https://realunit.app/invite/AB12CD?x=${'é' * 338}AAAAA')}',
+          ).status,
+          ReferralLinkStatus.rejected,
+        );
+      });
+    });
+
     test('encoding does not change what a value decodes to', () {
       expect(read('https://realunit.app/invite?code=ＡＢ１２ＣＤ').status, ReferralLinkStatus.rejected);
       expect(read('https://realunit.app/invite?Cöde=AB12CD&code=BBB222').code, 'BBB222');

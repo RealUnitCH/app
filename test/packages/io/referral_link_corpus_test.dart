@@ -13,7 +13,7 @@ import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 /// until both are changed together.
 void main() {
   const corpusPath = 'test/fixtures/referral-link-corpus.json';
-  const corpusSha256 = '71bb5fc646c5ac647b19b242ab644694db15af49187ce1761d256474133287d4';
+  const corpusSha256 = 'ada8d5667d7159607263b0f5596967252b485c6ff49ce8edcbb568988f2e4084';
 
   final bytes = File(corpusPath).readAsBytesSync();
   final corpus = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;

@@ -132,7 +132,7 @@ ReferralLinkResult readInstallReferrer(String input) {
 /// R2, the outer link from the operating system: leading and trailing C0
 /// controls and spaces are trimmed, ASCII tab and newline removed, and the
 /// fragment cut (R6). Path and query are percent-encoded later
-/// ([_encodeOutsidePrintableAscii]), once the host is known.
+/// ([_encodeOutsideAscii]), once the host is known.
 String _browserClean(String input) {
   var start = 0;
   var end = input.length;
@@ -231,12 +231,12 @@ String _httpBody(String value, String scheme) {
   return rest.substring(i);
 }
 
-/// R2: every character outside printable ASCII (`!` to `~`) is
-/// percent-encoded as UTF-8, as a browser does before R0 is measured.
-String _encodeOutsidePrintableAscii(String value) {
+/// R2: every character outside ASCII is percent-encoded as UTF-8 (a lone
+/// surrogate as U+FFFD).
+String _encodeOutsideAscii(String value) {
   final out = StringBuffer();
   for (final rune in value.runes) {
-    if (rune >= 0x21 && rune <= 0x7E) {
+    if (rune < 0x80) {
       out.writeCharCode(rune);
     } else {
       for (final byte in utf8.encode(String.fromCharCode(rune))) {
@@ -281,7 +281,7 @@ _Link? _parseRealUnitLink(String value) {
     final host = _httpHost(value);
     if (host == null || !_referralHosts.contains(host)) return null;
     final body = _httpBody(value, scheme!);
-    final afterAuthority = _encodeOutsidePrintableAscii(body.substring(_authorityEnd(body)));
+    final afterAuthority = _encodeOutsideAscii(body.substring(_authorityEnd(body)));
     final q = afterAuthority.indexOf('?');
     final path = q >= 0 ? afterAuthority.substring(0, q) : afterAuthority;
     final query = q >= 0 ? afterAuthority.substring(q + 1) : null;
@@ -289,7 +289,7 @@ _Link? _parseRealUnitLink(String value) {
     return _Link(elements, query);
   }
   if (scheme == _appScheme) {
-    final rest = _encodeOutsidePrintableAscii(value.substring(scheme!.length + 1));
+    final rest = _encodeOutsideAscii(value.substring(scheme!.length + 1));
     final q = rest.indexOf('?');
     final beforeQuery = q >= 0 ? rest.substring(0, q) : rest;
     final query = q >= 0 ? rest.substring(q + 1) : null;
@@ -427,15 +427,49 @@ ReferralLinkResult _evaluateLink(_Link link) {
   return state.result();
 }
 
-/// R0: length of the part from the kind to the end of the query; the
+/// R0: the count of the part from the kind to the end of the query; the
 /// fragment is already cut.
 int _measuredLength(_Link link) {
-  var length = link.elements.length - 1;
-  for (final element in link.elements) {
-    length += element.length;
-  }
   final query = link.query;
-  return query == null ? length : length + 1 + query.length;
+  return _r0Count(query == null ? link.elements.join('/') : '${link.elements.join('/')}?$query');
+}
+
+/// Characters that count like their percent-escape (R0).
+const _r0EscapedAscii = ' "\'<>\\^`{|}[]';
+
+/// R0: counts [value] by code point, so a character counts the same whether
+/// it arrives escaped or not. A valid `%XX` counts 3; a space, one of
+/// `"'<>\^`{|}[]` and a `%` that starts no valid escape count 3; a character
+/// outside printable ASCII counts 3 for each byte of its UTF-8 encoding (a
+/// lone surrogate as U+FFFD); every other character counts 1.
+int _r0Count(String value) {
+  var count = 0;
+  final units = value.codeUnits;
+  for (var i = 0; i < units.length; i++) {
+    final c = units[i];
+    if (c == 0x25) {
+      final valid = i + 2 < units.length && _hex(units[i + 1]) >= 0 && _hex(units[i + 2]) >= 0;
+      count += 3;
+      if (valid) i += 2;
+    } else if (c >= 0x21 && c <= 0x7E) {
+      count += _r0EscapedAscii.contains(String.fromCharCode(c)) ? 3 : 1;
+    } else if (c < 0x80) {
+      count += 3;
+    } else if (c < 0x800) {
+      count += 6;
+    } else if (c >= 0xD800 &&
+        c <= 0xDBFF &&
+        i + 1 < units.length &&
+        units[i + 1] >= 0xDC00 &&
+        units[i + 1] <= 0xDFFF) {
+      count += 12;
+      i++;
+    } else {
+      // Three UTF-8 bytes, also a lone surrogate read as U+FFFD.
+      count += 9;
+    }
+  }
+  return count;
 }
 
 /// R3: the elements after the kind.
@@ -601,7 +635,9 @@ String? _readNestedLink(_NestedLink link, _Collector state) {
   final query = link.query;
   // R0 for the nested link itself; it only binds in an install referrer,
   // which has no outer link whose size would already hold it.
-  final measured = link.kind.name.length + path.length + (query == null ? 0 : 1 + query.length);
+  final measured = _r0Count(
+    query == null ? '${link.kind.name}$path' : '${link.kind.name}$path?$query',
+  );
   if (measured > kReferralLinkMaxLength) throw const _Rejected();
   final inner = _Collector(kind: link.kind, kindOpen: false);
   _readPath(path.isEmpty ? const [] : path.substring(1).split('/'), inner);
