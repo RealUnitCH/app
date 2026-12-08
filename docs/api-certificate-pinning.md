@@ -1,8 +1,11 @@
 # DFX API certificate pinning
 
-The app accepts a TLS connection to the DFX API hosts (`api.dfx.swiss` and
-`dev.api.dfx.swiss`) only when the server chain leads to one of the pinned root
-certificate authorities. Every other host keeps the platform trust store.
+The app accepts a TLS connection to the DFX API hosts (`api.dfx.swiss` and the
+DEV API, under `dev-api.dfx.swiss` and the earlier name the app calls until the
+new one resolves, see CONTRIBUTING.md) only when the server chain leads to one
+of the pinned root certificate authorities. Every other host keeps the platform
+trust store. `test/packages/service/dfx/pinning/pinned_api_hosts_test.dart`
+checks that every host `ApiConfig` calls is in the pinned set.
 
 - Pins and hosts: [`lib/packages/service/dfx/pinning/api_certificate_pins.dart`](../lib/packages/service/dfx/pinning/api_certificate_pins.dart)
 - Client: [`lib/packages/service/dfx/pinning/pinned_api_client.dart`](../lib/packages/service/dfx/pinning/pinned_api_client.dart),
@@ -95,8 +98,10 @@ change of authority a deliberate step that has to pass the rotation below.
 
 ## Reading the current chain
 
+Set `DEV_API` to the DEV API host `ApiConfig` calls today.
+
 ```bash
-for h in api.dfx.swiss dev.api.dfx.swiss; do
+for h in api.dfx.swiss "$DEV_API"; do
   echo | openssl s_client -connect $h:443 -servername $h -showcerts 2>/dev/null |
     sed -n '/BEGIN/,/END/p' > /tmp/$h-chain.pem
   openssl crl2pkcs7 -nocrl -certfile /tmp/$h-chain.pem |

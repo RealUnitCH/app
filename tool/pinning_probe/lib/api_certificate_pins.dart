@@ -16,7 +16,12 @@ library;
 
 /// Hosts whose connections are pinned, without a trailing dot. Every other
 /// host keeps the platform trust store.
-const pinnedApiHosts = {'api.dfx.swiss', 'dev.api.dfx.swiss'};
+///
+/// The mainnet API and the DEV API under both of its names: `dev-api.dfx.swiss`
+/// and the earlier name the app calls until the new one resolves (see
+/// CONTRIBUTING.md, API Access), so switching the DEV host in `ApiConfig` keeps
+/// it pinned. A test checks that every `ApiConfig.apiHost` is in this set.
+const pinnedApiHosts = {'api.dfx.swiss', 'dev-api.dfx.swiss', 'dev.api.dfx.swiss'};
 
 /// One pinned root certificate authority.
 class PinnedCertificateAuthority {
