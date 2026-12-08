@@ -471,8 +471,37 @@ void _readWrapperValue(String value, _Collector state, {required bool nested}) {
   }
 }
 
-/// A RealUnit link of R2 without the app carriers, as a nested value.
-_Link? _nestedLink(String value) => _parseRealUnitLink(_browserClean(value));
+/// A RealUnit link of R2 without the app carriers, as a nested value. The
+/// value is cleaned the way a browser cleans a URL first (R4). A value with a
+/// scheme of R2 whose host holds anything but ASCII letters, digits, `.`, `-`
+/// and `:` (a percent-escape or a non-ASCII character included) rejects the
+/// link (R2); it is never mapped onto a RealUnit host.
+_Link? _nestedLink(String value) {
+  final cleaned = _browserClean(value);
+  if (_hasUnsafeNestedHost(cleaned)) throw const _Rejected();
+  return _parseRealUnitLink(cleaned);
+}
+
+final _nestedHostPattern = RegExp(r'^[A-Za-z0-9.:\-]*$');
+
+/// R2: true when [value] has a scheme of R2 and its host, the text between
+/// `//` and the next `/`, `?`, `#` or the end, holds another character.
+bool _hasUnsafeNestedHost(String value) {
+  final scheme = _scheme(value);
+  if (scheme != 'http' && scheme != 'https' && scheme != _appScheme) return false;
+  final rest = value.substring(scheme!.length + 1);
+  if (!rest.startsWith('//')) return false;
+  final body = rest.substring(2);
+  var end = body.length;
+  for (var i = 0; i < body.length; i++) {
+    final c = body[i];
+    if (c == '/' || c == '?' || c == '#') {
+      end = i;
+      break;
+    }
+  }
+  return !_nestedHostPattern.hasMatch(body.substring(0, end));
+}
 
 /// R5: the code of a nested link, or null when it carries none. A nested link
 /// of another kind, or one that is rejected, rejects the outer link.
