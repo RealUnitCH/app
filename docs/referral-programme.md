@@ -436,7 +436,7 @@ row.
   through one entry that waits for the unlock. Then the app shows the code
   in the confirmation «Code einlösen?» / «Redeem code?», naming an
   invitation code, a promo code, or — for an install referrer with
-  `code=` — an invitation or promo code (handbook slots 475–477), and binds
+  `code=` — an invitation or promo code (handbook slots 483–485), and binds
   only after the customer taps Einlösen / Redeem. Nicht jetzt / Not now
   binds nothing; the code stays stored and is offered again at the next
   prompt (next unlock landing, KYC exit or next link). A newer code that
