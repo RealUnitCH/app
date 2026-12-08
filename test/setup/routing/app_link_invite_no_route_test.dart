@@ -1,13 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_bind_result_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
+import 'package:realunit_wallet/screens/referral/referral_confirm_code_dialog.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
@@ -26,12 +30,10 @@ void main() {
 
   const inviteLinks = <String, String>{
     'custom scheme': 'realunit-wallet://invite/settings',
-    'https': 'https://realunit.app/settings?app-argument=https://realunit.app/invite/AB12CD',
-    'intent':
-        'intent://realunit.app/settings?app-argument=https://realunit.app/invite/AB12CD#Intent;scheme=https;end',
-    'android-app':
-        'android-app://swiss.realunit.app/settings?app-argument=https://realunit.app/invite/AB12CD',
-    'ios-app': 'ios-app://6759720010/settings?app-argument=https://realunit.app/invite/AB12CD',
+    'https': 'https://realunit.app/invite/settings',
+    'intent': 'intent://realunit.app/invite/settings#Intent;scheme=https;end',
+    'android-app': 'android-app://swiss.realunit.app/https/realunit.app/invite/settings',
+    'ios-app': 'ios-app://6759720010/realunit-wallet/invite/settings',
   };
 
   setUp(() async {
@@ -40,7 +42,6 @@ void main() {
     debugResetBindInFlight();
     pinAuthCubit = _MockPinAuthCubit();
     GetIt.instance.registerSingleton<PinAuthCubit>(pinAuthCubit);
-    // An unlocked bind stays in flight: no dialog, the code is taken.
     final service = MockRealUnitReferralService();
     when(
       () => service.bind(code: any(named: 'code')),
@@ -88,13 +89,27 @@ void main() {
       ],
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      MaterialApp.router(
+        locale: const Locale('de'),
+        localizationsDelegates: const [
+          S.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: S.delegate.supportedLocales,
+        routerConfig: router,
+      ),
+    );
     await tester.pumpAndSettle();
     return router;
   }
 
   for (final MapEntry(key: kind, value: link) in inviteLinks.entries) {
-    testWidgets('$kind invite link keeps the unlocked app on its screen', (tester) async {
+    testWidgets('$kind invite link keeps the unlocked app on its screen and asks first', (
+      tester,
+    ) async {
       pinState(isPinSetup: true, isPinVerified: true);
       final router = await pump(tester, initial: '/dashboard');
 
@@ -103,7 +118,8 @@ void main() {
 
       expect(find.byKey(const Key('dashboard')), findsOneWidget);
       expect(find.byKey(const Key('settings')), findsNothing);
-      verify(() => GetIt.instance<RealUnitReferralService>().bind(code: any(named: 'code')));
+      expect(find.byType(ReferralConfirmCodeDialog), findsOneWidget);
+      verifyNever(() => GetIt.instance<RealUnitReferralService>().bind(code: any(named: 'code')));
     });
 
     testWidgets('$kind invite link keeps the locked app on the PIN prompt', (tester) async {
@@ -115,7 +131,10 @@ void main() {
 
       expect(find.byKey(const Key('verifyPin')), findsOneWidget);
       expect(find.byKey(const Key('settings')), findsNothing);
-      expect(peekPendingReferralCodeSync(), isNotNull);
+      expect(
+        await peekPendingReferral(),
+        const PendingReferral(code: 'SETTINGS', kind: ReferralLinkKind.invite),
+      );
     });
 
     testWidgets('$kind invite link keeps a pushed screen and its back stack', (tester) async {
@@ -137,7 +156,10 @@ void main() {
 
       expect(router.routerDelegate.currentConfiguration.uri.path, appLinkColdStartLocation);
       expect(find.byKey(const Key('home')), findsOneWidget);
-      expect(peekPendingReferralCodeSync(), isNotNull);
+      expect(
+        await peekPendingReferral(),
+        const PendingReferral(code: 'SETTINGS', kind: ReferralLinkKind.invite),
+      );
     });
   }
 
