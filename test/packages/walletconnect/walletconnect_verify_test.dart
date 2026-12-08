@@ -73,4 +73,33 @@ void main() {
       expect(attestedOriginUrl('   '), isNull);
     });
   });
+
+  group('parseEip155ChainId', () {
+    test('reads a decimal eip155 chain', () {
+      expect(parseEip155ChainId('eip155:1'), 1);
+      expect(parseEip155ChainId('eip155:11155111'), 11155111);
+      expect(parseEip155ChainId('eip155:137'), 137);
+    });
+
+    test('reads nothing else', () {
+      for (final value in [
+        'eip155:0x1',
+        'eip155:+1',
+        'eip155:01',
+        'eip155:0',
+        'eip155:',
+        'eip155:abc',
+        'eip155:1:2',
+        ' eip155:1',
+        'eip155:1 ',
+        'EIP155:1',
+        'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+        '1',
+        '',
+        'eip155:1234567890123456789',
+      ]) {
+        expect(parseEip155ChainId(value), isNull, reason: value);
+      }
+    });
+  });
 }

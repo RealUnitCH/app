@@ -99,7 +99,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
           params: event.params,
           originUrl: attestedOriginUrl(verifyContext?.origin),
           verifyStatus: _mapVerify(verifyContext),
-          chainId: _parseChainId(event.chainId),
+          chainId: parseEip155ChainId(event.chainId),
         ),
       );
     });
@@ -114,11 +114,6 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
       isScam: context?.isScam == true,
       validationName: context?.validation.name,
     );
-  }
-
-  int? _parseChainId(String chainId) {
-    final value = chainId.split(':').lastOrNull;
-    return value == null ? null : int.tryParse(value);
   }
 
   ReownWalletKit get _kit {

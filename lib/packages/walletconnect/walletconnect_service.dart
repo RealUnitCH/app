@@ -291,10 +291,16 @@ class WalletConnectService {
           }
           return;
         }
-        final chainId = incoming.chainId;
-        if (chainId != null && !WalletConnectConfig.chainIds.contains(chainId)) {
-          // Only Ethereum and Sepolia: a request on any other chain is
-          // answered at once, whatever it asks for.
+        if (!WalletConnectConfig.chainIds.contains(incoming.chainId)) {
+          // Only Ethereum and Sepolia: a request on any other chain, or one
+          // whose chain cannot be read, is answered at once, whatever it asks
+          // for.
+          await _engine.rejectRequest(incoming.requestId);
+          return;
+        }
+        if (!_prompts.hasListener) {
+          // No session page is open: a session lives only while its page
+          // does, so no request is answered without one.
           await _engine.rejectRequest(incoming.requestId);
           return;
         }
@@ -346,12 +352,10 @@ class WalletConnectService {
       case 'eth_requestAccounts':
         await _engine.approveRequest(request.requestId, jsonEncode([_address]));
       case 'eth_chainId':
-        final chainId = WalletConnectConfig.chainIds.contains(request.chainId)
-            ? request.chainId!
-            : 1;
+        // The chain was checked against the configured chains above.
         await _engine.approveRequest(
           request.requestId,
-          '0x${chainId.toRadixString(16)}',
+          '0x${request.chainId!.toRadixString(16)}',
         );
       case 'wallet_switchEthereumChain':
         final chainId = _requestedChainId(request.params);
@@ -388,18 +392,14 @@ class WalletConnectService {
     }
   }
 
-  /// Hands a signing request to the open session page. Without a page nobody
-  /// can confirm it, so it is rejected instead of waiting until it expires.
+  /// Hands a signing request to the open session page; a request that arrives
+  /// without one was already rejected in [_handleIncoming].
   Future<void> _promptForSignature(
     WalletConnectSessionRequest request, {
     required String Function() preview,
   }) async {
     if (_walletType == WalletType.debug) {
       await _rejectDebugSigning(request.requestId);
-      return;
-    }
-    if (!_prompts.hasListener) {
-      await _engine.rejectRequest(request.requestId);
       return;
     }
     _prompts.add(

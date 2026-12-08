@@ -222,6 +222,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://etherscan.io',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -257,6 +258,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://etherscan.io',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -275,6 +277,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://etherscan.io',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -308,6 +311,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -325,6 +329,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -366,6 +371,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -401,6 +407,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -424,6 +431,7 @@ void main() {
         ],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -459,6 +467,7 @@ void main() {
         ],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -601,6 +610,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -620,6 +630,7 @@ void main() {
         params: [],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -654,6 +665,7 @@ void main() {
         ],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -671,6 +683,7 @@ void main() {
         ],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -686,6 +699,7 @@ void main() {
         params: [],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -782,6 +796,7 @@ void main() {
         params: ['0x68656c6c6f', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -801,6 +816,7 @@ void main() {
         params: ['hello', '0xabc'],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
       messagePreview: 'hello',
     );
@@ -864,6 +880,7 @@ void main() {
             ],
             originUrl: 'https://app.dfx.swiss',
             verifyStatus: WalletConnectVerifyStatus.valid,
+            chainId: 1,
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -887,6 +904,7 @@ void main() {
             ],
             originUrl: 'https://app.dfx.swiss',
             verifyStatus: WalletConnectVerifyStatus.valid,
+            chainId: 1,
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -902,6 +920,7 @@ void main() {
             params: params,
             originUrl: 'https://app.dfx.swiss',
             verifyStatus: WalletConnectVerifyStatus.valid,
+            chainId: 1,
           ),
         );
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -970,6 +989,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -988,6 +1008,7 @@ void main() {
         ],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1003,6 +1024,7 @@ void main() {
         params: [address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1019,6 +1041,7 @@ void main() {
         params: [],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
       messagePreview: '',
     );
@@ -1048,6 +1071,7 @@ void main() {
         params: ['hello', address],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1173,6 +1197,55 @@ void main() {
       expect(quietEngine.approvedRequests, isEmpty);
     });
 
+    test('no request is answered for the dApp without a page', () async {
+      var id = 510;
+      for (final (method, params) in <(String, Object)>[
+        ('eth_accounts', <Object>[]),
+        ('eth_requestAccounts', <Object>[]),
+        ('eth_chainId', <Object>[]),
+        (
+          'wallet_switchEthereumChain',
+          <Object>[
+            {'chainId': '0x1'},
+          ],
+        ),
+      ]) {
+        id += 1;
+        quietEngine.emit(
+          WalletConnectSessionRequest(
+            requestId: id,
+            topic: 'topic',
+            method: method,
+            params: params,
+            originUrl: 'https://app.dfx.swiss',
+            verifyStatus: WalletConnectVerifyStatus.valid,
+            chainId: 1,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(quietEngine.rejectedRequests.last, id, reason: method);
+      }
+      expect(quietEngine.approvedRequests, isEmpty);
+    });
+  });
+
+  test('a request whose chain cannot be read is rejected without a prompt', () async {
+    for (final (id, method) in [(520, 'personal_sign'), (521, 'eth_chainId'), (522, 'eth_accounts')]) {
+      engine.emit(
+        WalletConnectSessionRequest(
+          requestId: id,
+          topic: 'topic',
+          method: method,
+          params: const ['hello', address],
+          originUrl: 'https://app.dfx.swiss',
+          verifyStatus: WalletConnectVerifyStatus.valid,
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(engine.rejectedRequests.last, id, reason: method);
+    }
+    expect(prompts, isEmpty);
+    expect(engine.approvedRequests, isEmpty);
   });
 
   group('signed bytes', () {
@@ -1260,6 +1333,7 @@ void main() {
             params: params,
             originUrl: 'https://app.dfx.swiss',
             verifyStatus: WalletConnectVerifyStatus.valid,
+            chainId: 1,
           ),
         );
       }
@@ -1281,6 +1355,7 @@ void main() {
           params: ['hi', address.toUpperCase().replaceFirst('0X', '0x')],
           originUrl: 'https://app.dfx.swiss',
           verifyStatus: WalletConnectVerifyStatus.valid,
+          chainId: 1,
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1299,6 +1374,7 @@ void main() {
         params: [address, '0xff00'],
         originUrl: 'https://app.dfx.swiss',
         verifyStatus: WalletConnectVerifyStatus.valid,
+        chainId: 1,
       ),
     );
     await Future<void>.delayed(const Duration(milliseconds: 10));
