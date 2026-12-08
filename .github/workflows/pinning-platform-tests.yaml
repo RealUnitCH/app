@@ -41,7 +41,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Relative to the repository root (Android job) and to PROBE_DIR (iOS job).
+  # TEST_FILE is relative to PROBE_DIR (both jobs); PKI_FILE to the repository root.
   TEST_FILE: integration_test/pinned_api_client_platform_test.dart
   PKI_FILE: build/pinning-test-pki.json
   PROBE_DIR: tool/pinning_probe
