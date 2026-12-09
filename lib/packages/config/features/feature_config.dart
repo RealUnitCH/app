@@ -6,7 +6,7 @@ import 'package:realunit_wallet/packages/config/features/stg_features.dart';
 /// [stgFeature], [prdFeature]) sets every entry in an exhaustive `switch`, so
 /// a feature without a value in one environment does not compile.
 /// CONTRIBUTING.md § Development and release workflow explains the rule.
-enum AppFeature { networkOptions, pay, promoCode, referral, send }
+enum AppFeature { networkOptions, pay, promoCode, referral, send, walletConnect }
 
 /// The environments of the feature configuration: Develop (`dev`), Staging
 /// (`stg`) and Production (`prd`).

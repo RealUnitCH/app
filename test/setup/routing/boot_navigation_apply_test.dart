@@ -14,6 +14,7 @@ import 'package:realunit_wallet/packages/service/dfx/models/wallet/real_unit_reg
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
+import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
@@ -35,12 +36,20 @@ class _MockReferralService extends Mock implements RealUnitReferralService {}
 
 class _MockRegistrationService extends Mock implements RealUnitRegistrationService {}
 
+class _MockPinAuthCubit extends Mock implements PinAuthCubit {}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     debugSetPendingReferralCodeSync(null);
     debugResetBindInFlight();
     debugResetShareRegisterNamePromptInFlight();
+    // The referral bind only runs while the app is unlocked.
+    final pinAuthCubit = _MockPinAuthCubit();
+    when(() => pinAuthCubit.state).thenReturn(
+      const PinAuthState(isPinSetup: true, isPinVerified: true),
+    );
+    GetIt.instance.registerSingleton<PinAuthCubit>(pinAuthCubit);
   });
 
   tearDown(() async {
@@ -86,6 +95,16 @@ void main() {
           name: AppRoutes.pay,
           path: '/pay',
           builder: (_, state) => Text('pay ${state.extra}'),
+        ),
+        GoRoute(
+          name: AppRoutes.walletConnectScan,
+          path: '/walletConnect',
+          builder: (_, _) => const Text('WCSCAN'),
+        ),
+        GoRoute(
+          name: AppRoutes.walletConnectSession,
+          path: '/walletConnect/session',
+          builder: (_, state) => Text('WC:${state.extra}'),
         ),
         GoRoute(
           name: AppRoutes.updateRequired,
@@ -160,7 +179,7 @@ void main() {
         (_) async => const ReferralBindResultDto(kind: 'Invite'),
       );
       GetIt.instance.registerSingleton<RealUnitReferralService>(service);
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       final router = buildRouter();
       // The bind result opens a dialog that reads S.of(context); without the
@@ -486,7 +505,7 @@ void main() {
           (_) async => const ReferralBindResultDto(kind: 'Invite'),
         );
         GetIt.instance.registerSingleton<RealUnitReferralService>(service);
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await tester.pumpWidget(MaterialApp.router(routerConfig: router));
@@ -913,7 +932,7 @@ void main() {
           ),
         );
         GetIt.instance.registerSingleton<RealUnitRegistrationService>(registrationService);
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await tester.pumpWidget(MaterialApp.router(routerConfig: router));
@@ -1048,12 +1067,11 @@ void main() {
         GetIt.instance.registerSingleton<RealUnitReferralService>(
           referralService,
         );
-        final registrationService =
-            GetIt.instance<RealUnitRegistrationService>();
+        final registrationService = GetIt.instance<RealUnitRegistrationService>();
         when(() => registrationService.getRegistrationInfo()).thenAnswer(
           (_) => registrationInfo.future,
         );
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         // The deeplink bind starts before the post-unlock dashboard is attached.
         // Its dialog is therefore queued for the first attached frame.
@@ -1127,7 +1145,7 @@ void main() {
         when(() => registrationService.getRegistrationInfo()).thenAnswer(
           (_) => registrationInfo.future,
         );
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await pumpLocalizedRouter(tester, router);
@@ -1188,7 +1206,7 @@ void main() {
         when(() => registrationService.getRegistrationInfo()).thenAnswer(
           (_) => registrationInfo.future,
         );
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await pumpLocalizedRouter(tester, router);
@@ -1715,6 +1733,244 @@ void main() {
         expect(matchesOf(router), ['/settings']);
         expect(find.text('settings'), findsOneWidget);
         expect(find.text('kyc:unscoped'), findsNothing);
+      },
+    );
+  });
+
+  group('pendingWalletConnect replay', () {
+    const pairing =
+        'wc:00e46b69-d0cc-4b3e-b6a2-cee442f97188@2?relay-protocol=irn&symKey=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+    setUp(clearPendingWalletConnect);
+    tearDown(clearPendingWalletConnect);
+
+    testWidgets(
+      'a restore after unlock opens the stashed session on top of the restored route',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavRestore('/settings'),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+          ['/dashboard', '/settings', '/walletConnect/session'],
+        );
+        expect(find.text('WC:$pairing'), findsOneWidget);
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
+      'dashboard landing with a stashed pairing pushes the session and consumes the stash',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavGoNamed(AppRoutes.dashboard),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('WC:$pairing'), findsOneWidget);
+        expect(
+          router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+          ['/dashboard', '/walletConnect/session'],
+        );
+        expect(peekPendingWalletConnect(), isNull);
+        expect(router.canPop(), isTrue);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('dashboard'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'dashboard landing with a stashed scan pushes the scan route and consumes the stash',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectScan();
+        applyBootNavAction(
+          const BootNavGoNamed(AppRoutes.dashboard),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('WCSCAN'), findsOneWidget);
+        expect(
+          router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+          ['/dashboard', '/walletConnect'],
+        );
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
+      'a non-dashboard gate landing never consumes or replays the stash',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavGoNamed(PinRoutes.verify),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('verify'), findsOneWidget);
+        expect(find.text('WC:$pairing'), findsNothing);
+        final pending = peekPendingWalletConnect();
+        expect(pending, isNotNull);
+        expect(pending!.action, PendingWalletConnectAction.pair);
+        expect(pending.uri, pairing);
+      },
+    );
+
+    testWidgets(
+      'updateRequired landing drops the stash and never opens the session',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavGoNamed(AppRoutes.updateRequired),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('updateRequired'), findsOneWidget);
+        expect(find.text('WC:$pairing'), findsNothing);
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
+      'BootNavStay on /receive drops the stash and never opens the session',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        router.go('/receive');
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavStay(),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('receive'), findsOneWidget);
+        expect(find.text('WC:$pairing'), findsNothing);
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
+      'BootNavStay on an ordinary route opens the stashed session on top',
+      (tester) async {
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        router.go('/settings');
+        await tester.pumpAndSettle();
+
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavStay(),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('WC:$pairing'), findsOneWidget);
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
+      'the first dashboard landing after onboarding opens /kyc and then the '
+      'stashed session on top',
+      (tester) async {
+        addTearDown(clearKycAfterOnboarding);
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        markKycAfterOnboarding();
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavGoNamed(AppRoutes.dashboard),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+          ['/dashboard', '/kyc', '/walletConnect/session'],
+        );
+        expect(peekPendingWalletConnect(), isNull);
+      },
+    );
+
+    testWidgets(
+      'a dashboard landing with a payment deeplink and a pairing opens both '
+      'and still runs the dashboard follow-ups',
+      (tester) async {
+        addTearDown(clearPendingPaymentDeeplink);
+        final router = buildRouter();
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        stashPendingPaymentDeeplink('pay-me');
+        stashPendingWalletConnectPairing(pairing);
+        applyBootNavAction(
+          const BootNavGoNamed(AppRoutes.dashboard),
+          router,
+          onLoadWallet: () {},
+          onClearResume: () {},
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          router.routerDelegate.currentConfiguration.matches.map((m) => m.matchedLocation).toList(),
+          ['/dashboard', '/pay', '/walletConnect/session'],
+        );
+        expect(peekPendingPaymentDeeplink(), isNull);
+        expect(peekPendingWalletConnect(), isNull);
       },
     );
   });
