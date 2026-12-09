@@ -19,6 +19,14 @@ class KycRegistrationReferralStep extends StatefulWidget {
 
   final ValueChanged<String?>? onResolved;
 
+  /// Called after the user pressed Continue and the lookup finished, before
+  /// the next step opens: the code in the field counts as confirmed by the
+  /// user from here on.
+  final Future<void> Function()? onConfirmed;
+
+  /// Called when the user pressed Skip.
+  final Future<void> Function()? onSkipped;
+
   /// Injected in tests. Production reads the clipboard in [ReferralCodeField].
   @visibleForTesting
   final Future<String?> Function()? readClipboard;
@@ -26,17 +34,15 @@ class KycRegistrationReferralStep extends StatefulWidget {
   /// Injected in tests. Production peeks the deeplink stash.
   final Future<String?> Function()? pendingCode;
 
-  /// Production auto-pastes a landing copy when the field is empty.
-  final bool autoPasteOnEmpty;
-
   const KycRegistrationReferralStep({
     super.key,
     required this.referralCodeCtrl,
     this.lookup,
     this.onResolved,
+    this.onConfirmed,
+    this.onSkipped,
     this.readClipboard,
     this.pendingCode,
-    this.autoPasteOnEmpty = false,
   });
 
   @override
@@ -69,11 +75,14 @@ class _KycRegistrationReferralStepState extends State<KycRegistrationReferralSte
         // is still awaiting that lookup.
         _fieldKey.currentState?.abandonLookup();
         widget.onResolved?.call(null);
+        await widget.onSkipped?.call();
       } else {
-        // Await paste then lookup so a spent 4xx code is not stashed after
+        // Await paste then lookup so a spent 4xx code is not confirmed after
         // Next disposes the field (in-flight lookup would not call
         // onResolved(null)).
         await _fieldKey.currentState?.commitLookup();
+        if (generation != _advanceGeneration) return;
+        await widget.onConfirmed?.call();
       }
       if (generation != _advanceGeneration) return;
       if (!context.mounted) return;
@@ -102,7 +111,6 @@ class _KycRegistrationReferralStepState extends State<KycRegistrationReferralSte
           onResolved: widget.onResolved,
           readClipboard: widget.readClipboard,
           pendingCode: widget.pendingCode,
-          autoPasteOnEmpty: widget.autoPasteOnEmpty,
           autofocus: true,
           enabled: !_advancing,
         ),

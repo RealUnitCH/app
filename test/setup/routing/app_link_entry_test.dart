@@ -554,14 +554,14 @@ void main() {
       );
     });
 
-    test('unwraps a nested invite URL on a custom-scheme path', () {
+    test('rejects a nested link in the path of a custom-scheme link', () {
       expect(
         extractReferralInviteCode(
           Uri.parse(
             'realunit-wallet://invite/https://realunit.app/invite/AB12CD',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -569,7 +569,7 @@ void main() {
             'realunit-wallet:invite/${Uri.encodeComponent('Hey Alice: https://realunit.app/invite/AB12CD')}',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -577,7 +577,7 @@ void main() {
             'intent://invite/https://realunit.app/invite/AB12CD#Intent;scheme=realunit-wallet;end',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
     });
 
@@ -609,7 +609,7 @@ void main() {
       );
     });
 
-    test('reads the code from intent://invite and android-app:// URIs', () {
+    test('reads the code from intent://invite and android-app:// URIs, never from a nested path', () {
       expect(
         extractReferralInviteCode(
           Uri.parse(
@@ -652,7 +652,7 @@ void main() {
             'android-app://swiss.realunit.app/https/realunit.app/invite/https://realunit.app/invite/AB12CD',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -660,11 +660,11 @@ void main() {
             'ios-app://6759720010/realunit-wallet/invite/${Uri.encodeComponent('Hey Alice: https://realunit.app/invite/AB12CD')}',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
     });
 
-    test('reads promo codes from custom-scheme and https App Links', () {
+    test('reads promo codes from custom-scheme and https App Links, never from a nested path', () {
       expect(
         extractReferralInviteCode(
           Uri.parse('realunit-wallet://promo/EVT1'),
@@ -699,7 +699,7 @@ void main() {
             'https://realunit.app/invite/https://realunit.app/invite/AB12CD',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -707,7 +707,7 @@ void main() {
             'https://realunit.app/invite/${Uri.encodeComponent('Hey Alice: https://realunit.app/invite/AB12CD')}',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
     });
 
@@ -731,28 +731,28 @@ void main() {
       );
     });
 
-    test('percent-decodes opaque custom-scheme codes', () {
+    test('rejects an encoded slash in the code', () {
       expect(
         extractReferralInviteCode(
           Uri.parse('realunit-wallet:invite/AB%2F12'),
         ),
-        'AB/12',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
           Uri.parse('realunit-wallet://promo/AB%2F12'),
         ),
-        'AB/12',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
           Uri.parse('https://realunit.app/invite/AB%2F12'),
         ),
-        'AB/12',
+        isNull,
       );
     });
 
-    test('reads a query code on a bare /invite or /promo path', () {
+    test('reads a query code on a bare /invite or /promo path, never from the fragment', () {
       expect(
         extractReferralInviteCode(
           Uri.parse('https://realunit.app/invite?code=AB12CD'),
@@ -781,7 +781,7 @@ void main() {
         extractReferralInviteCode(
           Uri.parse('https://realunit.app/invite/PATH?code=QUERY'),
         ),
-        'PATH',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -813,7 +813,7 @@ void main() {
             'https://realunit.app/invite?code=https://example.com/foo&invite=AB12CD',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -835,40 +835,40 @@ void main() {
             'realunit-wallet://invite?code=${Uri.encodeComponent('Hey Alice: https://realunit.app/invite/AB12CD')}',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
           Uri.parse('https://realunit.app/invite#AB12CD'),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
           Uri.parse('https://realunit.app/promo#EVT1'),
         ),
-        'EVT1',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
           Uri.parse('realunit-wallet://invite#AB12CD'),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(Uri.parse('https://realunit.app#AB12CD')),
-        'AB12CD',
+        isNull,
       );
     });
 
-    test('reads an iOS Smart App Banner app-argument', () {
+    test('reads no app-argument on a link that is not a referral link', () {
       expect(
         extractReferralInviteCode(
           Uri.parse(
             'realunit-wallet://open?app-argument=realunit-wallet://invite/AB12CD',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -876,7 +876,7 @@ void main() {
             'realunit-wallet://open?app-argument=${Uri.encodeComponent('realunit-wallet://promo/EVT1')}',
           ),
         ),
-        'EVT1',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -884,7 +884,7 @@ void main() {
             'https://realunit.app/?app-argument=realunit-wallet://invite/AB12CD',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         extractReferralInviteCode(
@@ -892,7 +892,7 @@ void main() {
             'realunit-wallet://open?app-argument=${Uri.encodeComponent('Hey Alice: https://realunit.app/invite/AB12CD')}',
           ),
         ),
-        'AB12CD',
+        isNull,
       );
     });
 
