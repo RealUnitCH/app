@@ -530,6 +530,9 @@ MAPPING=(
   "478-transaction-detail-sale-no-receipt-back-to-main-hidden=screens/transaction_history/goldens/macos/transaction_detail_sale_no_receipt_back_to_main_hidden.png"
   "479-transaction-detail-payment-no-merchant=screens/transaction_history/goldens/macos/transaction_detail_payment_no_merchant.png"
   "480-transaction-detail-payment-no-fee=screens/transaction_history/goldens/macos/transaction_detail_payment_no_fee.png"
+  "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
+  "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
+  "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
 )
 
 missing=()

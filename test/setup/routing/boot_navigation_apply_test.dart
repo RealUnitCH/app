@@ -14,6 +14,7 @@ import 'package:realunit_wallet/packages/service/dfx/models/wallet/real_unit_reg
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
+import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
@@ -35,12 +36,20 @@ class _MockReferralService extends Mock implements RealUnitReferralService {}
 
 class _MockRegistrationService extends Mock implements RealUnitRegistrationService {}
 
+class _MockPinAuthCubit extends Mock implements PinAuthCubit {}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     debugSetPendingReferralCodeSync(null);
     debugResetBindInFlight();
     debugResetShareRegisterNamePromptInFlight();
+    // The referral bind only runs while the app is unlocked.
+    final pinAuthCubit = _MockPinAuthCubit();
+    when(() => pinAuthCubit.state).thenReturn(
+      const PinAuthState(isPinSetup: true, isPinVerified: true),
+    );
+    GetIt.instance.registerSingleton<PinAuthCubit>(pinAuthCubit);
   });
 
   tearDown(() async {
@@ -170,7 +179,7 @@ void main() {
         (_) async => const ReferralBindResultDto(kind: 'Invite'),
       );
       GetIt.instance.registerSingleton<RealUnitReferralService>(service);
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       final router = buildRouter();
       // The bind result opens a dialog that reads S.of(context); without the
@@ -496,7 +505,7 @@ void main() {
           (_) async => const ReferralBindResultDto(kind: 'Invite'),
         );
         GetIt.instance.registerSingleton<RealUnitReferralService>(service);
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await tester.pumpWidget(MaterialApp.router(routerConfig: router));
@@ -923,7 +932,7 @@ void main() {
           ),
         );
         GetIt.instance.registerSingleton<RealUnitRegistrationService>(registrationService);
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await tester.pumpWidget(MaterialApp.router(routerConfig: router));
@@ -1058,12 +1067,11 @@ void main() {
         GetIt.instance.registerSingleton<RealUnitReferralService>(
           referralService,
         );
-        final registrationService =
-            GetIt.instance<RealUnitRegistrationService>();
+        final registrationService = GetIt.instance<RealUnitRegistrationService>();
         when(() => registrationService.getRegistrationInfo()).thenAnswer(
           (_) => registrationInfo.future,
         );
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         // The deeplink bind starts before the post-unlock dashboard is attached.
         // Its dialog is therefore queued for the first attached frame.
@@ -1137,7 +1145,7 @@ void main() {
         when(() => registrationService.getRegistrationInfo()).thenAnswer(
           (_) => registrationInfo.future,
         );
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await pumpLocalizedRouter(tester, router);
@@ -1198,7 +1206,7 @@ void main() {
         when(() => registrationService.getRegistrationInfo()).thenAnswer(
           (_) => registrationInfo.future,
         );
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
 
         final router = buildRouter();
         await pumpLocalizedRouter(tester, router);
