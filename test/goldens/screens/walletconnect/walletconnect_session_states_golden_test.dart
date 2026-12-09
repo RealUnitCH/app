@@ -49,15 +49,28 @@ void main() {
   });
 
   // Delivers [type] to the page's error listener and runs the SnackBar
-  // entrance for a fixed time: the waiting page's activity indicator never
-  // settles, and the 4 s auto-dismiss is a Timer, so the SnackBar stays.
-  Future<void> Function(WidgetTester) showError(WalletConnectServiceErrorType type) =>
-      (tester) async {
-        await tester.pump(); // post-frame pair
-        errors.add(WalletConnectServiceError(type, type.name));
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1)); // SnackBar entrance
-      };
+  // entrance to its end. The 4 s auto-dismiss is a Timer, not a frame, so the
+  // SnackBar stays. The waiting page's activity indicator never settles, so
+  // that page is pumped in steps; the connected page has no endless animation
+  // and is settled (a single long pump would start the entrance animation in
+  // that frame and capture a SnackBar of zero height).
+  Future<void> Function(WidgetTester) showError(
+    WalletConnectServiceErrorType type, {
+    required bool settles,
+  }) => (tester) async {
+    await tester.pump(); // post-frame pair
+    errors.add(WalletConnectServiceError(type, type.name));
+    await tester.pump();
+    if (settles) {
+      await tester.pumpAndSettle();
+    } else {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+    // The message must be on screen, not only in the tree.
+    expect(find.byType(SnackBar).hitTestable(), findsOne);
+  };
 
   group('$WalletConnectSessionPage', () {
     // Each error is shown on the screen it appears on in the app.
@@ -73,7 +86,7 @@ void main() {
         '${type.name} SnackBar (red) while the pairing waits',
         fileName: 'walletconnect_session_page_$name',
         constraints: phoneConstraints,
-        pumpBeforeTest: showError(type),
+        pumpBeforeTest: showError(type, settles: false),
         builder: () {
           // The relay answers with the refused proposal, not with the pair.
           when(() => service.pair(any())).thenAnswer((_) => Completer<void>().future);
@@ -96,7 +109,7 @@ void main() {
         '${type.name} SnackBar (red) in a connected session',
         fileName: 'walletconnect_session_page_$name',
         constraints: phoneConstraints,
-        pumpBeforeTest: showError(type),
+        pumpBeforeTest: showError(type, settles: true),
         builder: () => wrapForGolden(
           const WalletConnectSessionPage(initialConnectedOrigin: 'https://shares.realunit.ch'),
         ),
