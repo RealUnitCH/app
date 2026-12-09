@@ -202,8 +202,8 @@ Body: `{ "code": "AB12CD" }`. Binds an invite or promo code.
 ```
 
 Invite binds return `inviterName` / `inviteeName` (same fields as lookup)
-so a late Universal-Link bind can show the registration recognition
-copy. Promo `campaignText` is shown 1:1 in a dialog.
+so a late Universal-Link bind (after the confirmation, see Deeplinks) can
+show the registration recognition copy. Promo `campaignText` is shown 1:1 in a dialog.
 
 `kind` is `Invite` or `Promo`. If `kind` is omitted, campaign/action text
 without an inviter name is treated as promo so the confirmation dialog
@@ -327,104 +327,49 @@ row.
   the Teilnahmebedingungen read-only (in-app Markdown from assets) so
   Ziff. 2–11 stay reachable after the checkbox.
 - Registration: dedicated optional step (skip allowed) with the same
-  field for invite and promo. A pasted `realunit.app/invite|promo/…`
-  URL (or the landing copy button) is reduced to the code before lookup
-  and bind, including a query-only origin URL (`https://realunit.app?invite=`),
-  a hash-only path (`/invite#CODE`, `invite#CODE`, `realunit-wallet://invite#CODE`,
-  `https://realunit.app/invite#CODE`, `https://realunit.app#CODE`,
-  `realunit.app#CODE`), including App Links that carry the code only in
-  the fragment,
-  a nested landing URL in the path (`/invite/https://realunit.app/invite/{code}`,
-  `intent://`, or `realunit-wallet://`),
-  `?code=` / `?invite=` wrapping a landing URL (including an App Link
-  `https://realunit.app/invite?code=https://realunit.app/invite/{code}`),
-  Facebook `l.php?u=` / Google `url?q=` wrappers around a landing URL,
-  WhatsApp/Telegram/SMS/mailto/Messenger/Threema/Signal/Viber/LINE
-  share-sheet schemes (`whatsapp://`, `tg://`, `sms:`, `smsto:`,
-  `mailto:`, `fb-messenger://`, `threema://`, `sgnl://`, `viber://`,
-  `line://`, `wa.me`, `t.me/share`) with a percent-encoded landing URL in
-  `text` / `body` / `url` / `link` / the LINE path, including share copy
-  around the URL,
-  Chrome Android `intent://send?text=…#Intent;scheme=whatsapp;end` and
-  `#Intent;S.text=` / `S.browser_fallback_url=` extras,
-  Outlook Safe Links `url=`, Proofpoint URL Defense v2 (`-3A` / `_`)
-  and v3 (`__/https://realunit.app/…__`),
-  key-less wrappers (`href.li/?https://realunit.app/invite/{code}`),
-  path-nested landing URLs (`https://example.com/r/https://realunit.app/invite/{code}`,
-  Yahoo `RU=https://realunit.app/invite/{code}`),
-  and AMP/CDN paths (`https://www.google.com/amp/s/realunit.app/invite/{code}`),
-  `app-argument` and ads/Play `utm_content` /
-  `referrer` wrapping `invite=` or a landing URL, also when that URL
-  is embedded in a share message without a path code, including Chrome
-  `intent://…/invite?code=` and android-app / ios-app
-  `…/invite?code=` alternate links. Format characters that messengers inject around a copied
-  code or URL (zero-width, LRM/RLM, bidi) are stripped so lookup is not
-  sent a tainted token. Extracted codes are uppercased, stripped of
-  messenger zero-width/fullwidth characters and trailing sentence punct
-  (`!`, `?`, `/`, …), and capped at 32 (app/web limit; the API accepts named
-  promo codes up to 256 characters and issues batch codes as
-  `PREFIX-XXXXXXXX`), including a nested `invite|promo/{code}` inside a pasted token,
-  as are typographic quotes wrapping a copied URL
-  (`“…”`, `«…»`), wrapping parentheses, and a trailing `)` from a
-  markdown link, a trailing `"` / `'` from an HTML `href`, or HTML
-  entities (`&quot;…&quot;`, `https&#58;//`, `&#x2f;`, `&colon;`, `&sol;`),
-  JSON-escaped slashes (`https:\\/\\/…`) and `\u003a` / `\u002f`,
-  fullwidth `：` / `／` and fullwidth digits/letters from a mobile keyboard,
-  Word/Pages fraction slash `⁄`, division slash `∕`, and ratio colon `∶`,
-  CJK ideographic full stop `。` as the domain dot (`realunit。app`),
-  Word/PDF typesetting spaces (nbsp, thin space, narrow nbsp) in a URL
-  or code,
-  and line breaks that email clients insert
-  in a wrapped URL (`/invite/\nCODE`) or spaces inserted after `/` or
-  `://` (`https://realunit.app/ invite/CODE`), or `>` quote prefixes on
-  wrapped reply lines, or a backslash before the line break
-  (`/invite/\\\nCODE`), a hyphen before the line break from PDF wrapping
-  (`/in-\\nvite/CODE`) or a Unicode hyphen (`/in‐\\nvite/CODE`),
-  a quoted-printable soft break (`/inv=\\nite/CODE`)
-  or quoted-printable URL hex (`https=3A=2F=2Frealunit.app=2Finvite=2FCODE`),
-  or an RFC 2047 encoded-word from an email subject
-  (`=?UTF-8?Q?https=3A=2F=2F…?=`, `=?UTF-8?B?…?=`),
-  markdown/WhatsApp emphasis (`*url*`, `_url_`),
-  or inline-code backticks (`` `url` ``) and fenced triple-backtick
-  blocks, or table pipes (`| url |`). A trailing slash or sentence
-  punctuation on a pasted code (`AB12CD/`, `AB12CD.`) is dropped.
-  A fullwidth path segment (`/invite/ＡＢ１２ＣＤ`) or App Link query
-  code is folded onto ASCII before lookup. The landing Pages Function
-  applies the same fold to the HTML bytes Safari snapshots for the
-  Smart App Banner, including ads/Play `utm_content` / `referrer`
-  wrapping `invite=` or a landing URL (including `realunit.app/invite/…`
-  without a scheme) on a bare `/invite` path, and Facebook `u=` / Google
-  `q=` / Outlook `url=` / email `link=` wrapping a landing URL (`u=hello` is not a code;
-  a campaign name in `utm_content` does not hide a later wrapper key;
-  a tracking URL that only mentions `realunit.app` does not hide them either;
-  paste and App Links use the same try-each keys;
-  a foreign `https://` URL is not a code; Proofpoint URL Defense and
-  Outlook Safe Links wrapping a RealUnit landing are unwrapped; short
-  `ios-app://` alternate links too). The registration field strips those characters as
-  they are entered, including ASCII/Unicode spaces and the paste control (a clipboard of only
-  format characters is ignored, as is a RealUnit invite/promo URL with
-  no code, or a clipboard read failure). An empty field auto-pastes a
-  landing clipboard code after the deeplink stash (iOS has no Play
-  referrer); a typed or stashed code is not overwritten. A second paste while the
-  clipboard read is in flight is ignored — the paste control is not
-  tappable until that read finishes. A hung clipboard read is
-  ignored after two seconds so paste and Next are not stuck. Paste of the same code joins
-  the in-flight lookup. Paste after Skip (field locked, or an in-flight
-  clipboard read that finishes after Überspringen) is discarded. Next
-  awaits that in-flight paste before commitLookup. The same strip runs on the Play install referrer
-  before `invite=` / `promo=` / `code=` keys are read (an empty or foreign
-  `invite=` does not hide a later key), including fullwidth / CJK
-  / HTML folds so `realunit。app` still matches; a double-encoded
-  referrer (`invite%253D…`) is decoded again, and `utm_content`
-  or a nested `referrer=` / Facebook `u=` / Google `q=` / Outlook `url=` /
-  email `link=` wrapping `invite=` or a landing URL is unwrapped
-  (a campaign name in `utm_content` does not hide a later wrapper key;
-  a tracking URL that only mentions `realunit.app` does not hide them either),
-  as is a Facebook `l.php?u=` / Google `url?q=` wrapper as the whole
-  referrer, an Outlook Safe Links `url=`, a Proofpoint URL Defense
-  v2/v3 encoded landing URL, or a path-nested landing URL (Yahoo `RU=https://…`). A hung
-  Play Install Referrer read is timed out after 4s so app setup cannot
-  stall; the consumed flag is left unset. While lookup is in flight the field shows «Code wird
+  field for invite and promo. A pasted RealUnit link (`http(s)` on
+  `realunit.app`, `www.realunit.app` or `dev.realunit.app`,
+  `realunit-wallet:`, and the app carriers `intent:`, `android-app:`,
+  `ios-app:`) is read with the shared link rule
+  ([`referral-link-rule.md`](referral-link-rule.md)): a malformed or
+  ambiguous link (an encoded slash, more than one path segment, a code in
+  the fragment, two different codes, a nested link of another kind,
+  invalid percent escapes, more than 2048 characters from the kind to the
+  end of the query) carries no code, and nothing is guessed; the kind is
+  exactly `invite` or `promo` in lower case. Other
+  pasted text is cleaned up first (quotes, HTML entities, fullwidth
+  characters, line breaks and spaces from mail clients, messenger and
+  mail wrappers such as Facebook `l.php?u=`, Google `url?q=`, Outlook Safe
+  Links and Proofpoint URL Defense); a RealUnit link found in it is again
+  read with the rule. What remains must be a code of the rule (R1,
+  `^[A-Z0-9][A-Z0-9_-]{2,31}$` after upper-casing ASCII letters): text
+  longer than 32 characters is rejected, never cut. The field refuses an
+  edit or paste that would make its text longer than 2048 characters as a
+  whole instead of cutting it. Format characters
+  that messengers inject (zero-width, LRM/RLM, bidi) and spaces are
+  stripped as they are typed. The field never reads the clipboard on its
+  own: only a tap on the paste control reads it (a clipboard of only
+  format characters, a RealUnit link with no code, or a read failure is
+  ignored), nothing from the clipboard is looked up before Continue, Done
+  or an edit, and nothing from it is stored before Continue. An empty field is prefilled with a code from a deeplink; a
+  typed code is not overwritten. A typed or pasted code is written to the
+  pending store only when the user presses Continue, and then counts as
+  confirmed by the user (so does a deeplink code shown prefilled and
+  accepted with Continue); leaving the step with back, clearing the field
+  or closing the page stores nothing. A second paste while the clipboard
+  read is in flight is ignored — the paste control is not tappable until
+  that read finishes. A hung clipboard read is ignored after two seconds
+  so paste and Next are not stuck. Paste after Skip (field locked, or an
+  in-flight clipboard read that finishes after Überspringen) is
+  discarded. Next awaits that in-flight paste before commitLookup. The
+  Play install referrer is read with the same rule (R8: a referrer without
+  `=` but with `%3D` is decoded once; `invite=`, `promo=` and `code=` and
+  the wrapper keys of R4 count; a referrer that cannot be read carries no
+  code and never stops the app). A hung Play Install Referrer read is
+  timed out after 4s so app setup cannot stall; then, and after a null
+  read, the consumed flag is left unset. Any other read failure, and every
+  referrer that was read, sets it, so a broken referrer cannot fail every
+  app start. While lookup is in flight the field shows «Code wird
   geprüft…» and hides the previous result. A later lookup of the same
   code (Done, paste, Retry) discards an earlier in-flight result so a
   slower 4xx cannot overwrite a later 200. Next/Skip lock the field
@@ -443,8 +388,8 @@ row.
   (the field is not replaced with only the checking spinner). Done still looks up a newly typed
   code while a previous lookup is in flight. Skip drops a typed code immediately and leaves a
   deeplink stash in place. Skip also discards an in-flight paste or
-  lookup so a late clipboard write or GET cannot stash after
-  Überspringen. After lookup the invite recognition copy or
+  lookup so a late clipboard write or GET cannot store a code after
+  Überspringen, and takes back a code this page stored with Continue. After lookup the invite recognition copy or
   the promo campaign dialog is shown. The campaign text is informational,
   not a consent gate: a barrier tap or the system back button leaves it, and
   Close is keyboard-focused. The boot and deeplink bind dialogs stay modal.
@@ -460,16 +405,18 @@ row.
   If the navigator is not attached yet (dashboard boot bind), the promo,
   invalid, or unavailable dialog is shown on the next frame instead of
   dropped.
-  A second bind while the POST is in flight stashes its code, if any, and
-  waits for the running bind instead of starting another. A retryable
+  A second bind while a confirmation or the POST is in flight waits for
+  the running one instead of starting another. A retryable
   bind failure does not overwrite a newer stashed code. A retryable bind
   (Dart timeout, transport error, 5xx, 401, 408, 429, 504, or an unmounted
-  NestJS route) restashes the code and shows the unavailable copy once
-  (Retry focused, Close beside it, not barrier-dismissible). Retry stays
-  on that dialog in the loading state and binds the stash again without
-  waiting for the next dashboard landing; Close is not tappable while
+  NestJS route) restashes the confirmed code and shows the unavailable
+  copy once (Retry focused, Close beside it, not barrier-dismissible).
+  Retry stays on that dialog in the loading state and binds the same
+  confirmed code again without waiting for the next dashboard landing,
+  never a newer code that arrived meanwhile; Close is not tappable while
   that POST is in flight. After the POST
-  finishes, a leftover stash is bound next.
+  finishes, a leftover stash is handled next (a confirmed one is bound,
+  an unconfirmed one is offered first).
 - History: referral payouts with amount, date, frozen CHF, announced as
   one name (title, date, frozen CHF, +20 REALU). Dashboard prize rows
   use the same name. A frozen CHF string with a decimal comma
@@ -484,33 +431,40 @@ row.
   `?mode=developer`.
   An invite or promo deeplink of any kind only hands over the code: it
   never opens a screen, the running app stays where it is, and a cold start
-  runs the normal boot with the PIN prompt.
+  runs the normal boot with the PIN prompt. Which code a link carries is
+  decided by the shared link rule
+  ([`referral-link-rule.md`](referral-link-rule.md)). The code is stashed
+  unconfirmed, together with the kind the link names. Nothing is bound and
+  no prompt is shown while the app is locked: every bind trigger
+  (dashboard landing after unlock, restore, KYC exit, a warm link) goes
+  through one entry that waits for the unlock. Then the app shows the code
+  in the confirmation «Code einlösen?» / «Redeem code?», naming an
+  invitation code, a promo code, or — for an install referrer with
+  `code=` — an invitation or promo code (handbook slots 483–485), and binds
+  only after the customer taps Einlösen / Redeem. Nicht jetzt / Not now
+  binds nothing; the code stays stored and is offered again at the next
+  prompt (next unlock landing, KYC exit or next link). A newer code that
+  arrives while the prompt is open is not bound by its Redeem; it gets its
+  own prompt. A code confirmed with Continue on the registration step is
+  bound without a second prompt. A code stored by an earlier app version
+  counts as unconfirmed.
   Invite bind is silent on
   success; promo bind shows the campaign dialog (Close only,
   keyboard-focused), including when bind returns before the navigator
-  has a context. Registration auto-pastes a copied landing code when the
-  field is empty; a deeplink stash wins over the clipboard.
+  has a context. The clipboard is never read on its own; see
+  Registration.
 
 ## Website
 
 `realunit.app/invite/{code}` and `/promo/{code}` look up the public code
 route, greet by name or show the promo action text, open the app via the
 custom scheme, and show App Store / Play Store badges (the matching store leads on iOS/Android).
-A nested invite
-URL in the path or query is unwrapped to the code, including a
-path-nested landing URL on a messenger redirect and an AMP/CDN path
-with `realunit.app` as a segment. `/invite#CODE` is
-the hash fallback when the path has no segment and the query has no
-code. Path and query codes
-drop ASCII/Unicode spaces the same way as the registration field. Ads/Play
-`utm_content` or `referrer` wrapping `invite=` / a landing URL is
-unwrapped when the path has no code, as is Facebook `u=` / Google `q=` /
-Outlook `url=` / email `link=`; a bare campaign name is not, a campaign
-name in `utm_content` does not hide a later wrapper key, an empty or
-foreign `code=` does not hide a later `invite=` / `promo=`, and a
-foreign `https://` URL is not a code. Proofpoint URL Defense, Outlook
-Safe Links, and short `ios-app://` alternate links wrapping a RealUnit
-landing are unwrapped. The landing shows the
+Which code the
+address carries is decided by the shared link rule
+([`referral-link-rule.md`](referral-link-rule.md)), the same rule the app
+applies and tests against the same cases: a malformed or ambiguous
+address shows the invalid state, and the fragment (`/invite#CODE`) never
+carries a code. The landing shows the
 code with copy (tap / long-press) during lookup so iOS users can enter
 it during registration after a fresh install. `format-detection` is
 `telephone=no, date=no` so Safari does not turn that code or the
@@ -566,8 +520,8 @@ retry succeeds, focus moves to the result heading; if lookup is still
 unavailable, focus returns to Retry. Retry and Zur Startseite keep
 focus if they already have it when the same state is shown again.
 On first Android launch the
-app reads the Play referrer once and stashes the code for post-unlock
-bind. The landing also tells iOS users to tap the link again (Play
+app reads the Play referrer once and stashes the code; after unlock it is
+offered for confirmation and bound only after Redeem. The landing also tells iOS users to tap the link again (Play
 Install Referrer covers Android).
 
 ## Out of this repository
