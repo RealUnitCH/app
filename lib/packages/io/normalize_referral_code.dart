@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
+
 /// Format characters messengers inject around copied URLs (ZWSP, LRM/RLM,
 /// bidi embeddings/isolates, BOM, soft hyphen).
 final invisibleReferralChars = RegExp(
@@ -7,14 +9,6 @@ final invisibleReferralChars = RegExp(
 );
 
 String stripInvisibleReferralChars(String value) => value.replaceAll(invisibleReferralChars, '');
-
-/// HTML, JSON, fullwidth, and Word compatibility folds used before
-/// URL detection so a Play referrer still matches `realunit.app`.
-/// Input longer than [kReferralInputMaxLength] folds to an empty string.
-String foldReferralPastedText(String raw) {
-  if (_isOverlongReferralInput(raw)) return '';
-  return _repairSplitUrlSchemes(_stripPastedWrappers(raw));
-}
 
 /// Yahoo search redirects put the landing URL in a path `RU=` segment.
 String? _codeFromYahooRu(String value) {
@@ -30,10 +24,7 @@ String? _codeFromYahooRu(String value) {
   } catch (_) {}
   inner = _repairSplitUrlSchemes(inner);
   if (inner.toLowerCase().contains('realunit.app')) {
-    return _codeFromPastedReferralUrl(inner) ??
-        referralCodeFromPathRemainder(
-          inner.replaceFirst(RegExp(r'^https?://[^/]+/'), ''),
-        );
+    return _codeFromPastedReferralUrl(inner);
   }
   return null;
 }
@@ -43,13 +34,18 @@ String? _codeFromYahooRu(String value) {
 String _repairSplitUrlSchemes(String value) =>
     value.replaceAllMapped(RegExp(r'(https?:)/(?!/)'), (m) => '${m[1]}//');
 
-/// Same cap as the API `sanitizeReferralCode` / `VARCHAR(32)` column.
+/// Longest code (R1 of `docs/referral-link-rule.md`). Longer text is
+/// rejected, never cut.
 const int kReferralCodeMaxLength = 32;
 
-/// Longest raw text (pasted text, link, install referrer) that is searched
-/// for a code. Longer input carries no code: the parsers return null before
-/// they look at it.
-const int kReferralInputMaxLength = 2048;
+/// Longest text pasted or typed into the referral field that is searched for
+/// a code ([normalizeReferralCode], [referralCodeFromInput],
+/// [referralPasteFieldText]; the field takes no longer text). Longer input
+/// carries no code: these parsers return null before they look at it. Links
+/// and the install referrer are not limited by this value: R0 of
+/// `docs/referral-link-rule.md` limits a link, and R8 sets no limit for the
+/// install referrer.
+const int kReferralInputMaxLength = kReferralLinkMaxLength;
 
 bool _isOverlongReferralInput(String value) => value.length > kReferralInputMaxLength;
 
@@ -110,10 +106,6 @@ const _trailingCodePunctuation = '.?#&,;!/';
 
 const _trailingUrlPunctuation = '.!?,;:)]}*_~`|\u0022\u0027\u201C\u201D\u2018\u2019\u00AB\u00BB';
 
-/// Trims, percent-decodes, strips zero-width and whitespace characters,
-/// drops trailing slash or sentence punctuation, and caps an invite/promo
-/// code at [kReferralCodeMaxLength]. Empty or whitespace-only values
-/// (including `%20`) become null.
 String _unwrapNestedReferralCode(String value) {
   final nested = RegExp(
     r'(?:^|/)(?:invite|promo)/([^/?#]+)',
@@ -136,6 +128,11 @@ String _decodeReferralComponentIdempotent(String value) {
   return current;
 }
 
+/// Cleans up typed text: trims, percent-decodes, strips zero-width and
+/// whitespace characters and drops trailing slash or sentence punctuation.
+/// Returns the code folded to upper case when the result is a code of the
+/// shared rule (R1), otherwise null; text longer than
+/// [kReferralCodeMaxLength] is rejected, never cut.
 String? normalizeReferralCode(String? raw) =>
     withReferralParseBudget(() => _normalizeReferralCodeStep(raw));
 
@@ -155,18 +152,10 @@ String? _normalizeReferralCodeStep(String? raw) {
   value = stripInvisibleReferralChars(value).replaceAll(RegExp(r'\s+'), '');
   value = _unwrapNestedReferralCode(value);
   if (value.isEmpty) return null;
-  // Same fold as the API sanitizeReferralCode (uppercase, drop trailing
-  // punct including `!` and `/`, max 32). An encoded slash inside the
-  // token (`AB/12`) is kept; `AB/12/` and `AB12CD!` fold to `AB/12` /
-  // `AB12CD`.
-  value = _stripTrailingChars(value.toUpperCase(), _trailingCodePunctuation);
-  if (value.isEmpty) return null;
-  if (value.length > kReferralCodeMaxLength) {
-    value = value.substring(0, kReferralCodeMaxLength);
-  }
-  // Same fold as the landing capCode: leftover URL is never a programme token.
-  if (value.contains('://')) return null;
-  return value;
+  // Drop trailing sentence punctuation (`AB12CD.`, `AB12CD!`, `AB12CD/`). The
+  // result must be a code of the shared rule: text longer than
+  // [kReferralCodeMaxLength] is rejected, never cut.
+  return referralCodeOrNull(_stripTrailingChars(value, _trailingCodePunctuation));
 }
 
 const _referralLinkHosts = {
@@ -177,34 +166,27 @@ const _referralLinkHosts = {
 
 /// Resolves an invite/promo code from typed or pasted field input.
 ///
-/// Accepts a bare code or a RealUnit invite/promo URL:
-/// - `https://realunit.app/invite/{code}` and `/promo/{code}`
-/// - `realunit.app/invite/{code}` (missing scheme)
-/// - `/invite/{code}` and `invite/{code}` (relative)
-/// - `realunit-wallet://invite/{code}` and `realunit-wallet:invite/{code}`
-/// - Chrome `intent://realunit.app/invite/{code}#Intent;…`
-/// - `android-app://swiss.realunit.app/https/realunit.app/invite/{code}`
-/// - `ios-app://6759720010/realunit-wallet/invite/{code}`
-/// - `/invite?code=` / `?code=` wrapping a landing URL / `?app-argument=` /
-///   `utm_content` / `referrer` / Facebook `u=` / Google `q=` / Outlook `url=` /
-///   email `link=` wrapping `invite=` or a landing URL (a campaign name in
-///   `utm_content` does not hide a later key; empty or foreign `code=` does
-///   not hide a later `invite=` / `promo=`)
-/// - Facebook `l.php?u=` / Google `url?q=` / `href.li/?https://…` wrappers around a landing URL
-/// - Outlook Safe Links `url=` and Proofpoint URL Defense v2 (`-3A` / `_`)
+/// When the trimmed text is a RealUnit link (or an app carrier around one),
+/// the shared rule decides ([readReferralLink], `docs/referral-link-rule.md`).
+/// Otherwise the pasted text is cleaned up first (quotes, HTML entities,
+/// fullwidth characters, line breaks, messenger and mail wrappers); a
+/// RealUnit link found in it is again read with the shared rule, and any
+/// other text must be a code of the rule after the cleanup.
 ///
-/// Falls back to [normalizeReferralCode] when the input is not a URL.
 /// A recognized URL with no code returns null so the whole URL is never
-/// sent as a lookup token. A share message that contains a RealUnit
-/// invite/promo URL (https, wallet, intent, android-app, or ios-app)
-/// is reduced to that code.
-String? referralCodeFromInput(String? raw) =>
-    withReferralParseBudget(() => _referralCodeFromInputStep(raw));
-
-String? _referralCodeFromInputStep(String? raw) {
+/// sent as a lookup token.
+String? referralCodeFromInput(String? raw) {
   if (raw == null || _isOverlongReferralInput(raw)) return null;
+  final trimmed = raw.trim();
+  if (isRealUnitLink(trimmed)) return readReferralLink(trimmed).code;
+  final code = withReferralParseBudget(() => _referralCodeFromInputStep(raw));
+  return code == null ? null : referralCodeOrNull(code);
+}
+
+String? _referralCodeFromInputStep(String raw) {
   final value = stripInvisibleReferralChars(_stripPastedWrappers(raw));
   if (value.isEmpty) return null;
+  if (isRealUnitLink(value)) return readReferralLink(value).code;
   final yahoo = _codeFromYahooRu(value);
   if (yahoo != null) return yahoo;
   if (_isPastedReferralUrl(value)) {
@@ -252,41 +234,6 @@ String? _referralPasteFieldTextStep(String? raw) {
     }
   }
   return stripped;
-}
-
-/// Code from the remainder after `/invite/` or `/promo/` on a Universal Link.
-/// Nested invite URLs and share messages are unwrapped; a bare code with
-/// extra path segments stays the first segment.
-String? referralCodeFromPathRemainder(String? rest) =>
-    withReferralParseBudget(() => _referralCodeFromPathRemainderStep(rest));
-
-String? _referralCodeFromPathRemainderStep(String? rest) {
-  if (rest == null || _isOverlongReferralInput(rest)) return null;
-  final value = _repairSplitUrlSchemes(rest.trim());
-  if (value.isEmpty) return null;
-  var decoded = value;
-  try {
-    decoded = Uri.decodeComponent(value).trim();
-  } catch (_) {}
-  if (decoded.isNotEmpty &&
-      (_isPastedReferralUrl(decoded) || _embeddedReferralUrl(decoded) != null)) {
-    final fromDecoded = referralCodeFromInput(decoded);
-    // The same value again would give the same answer: no second attempt.
-    if (fromDecoded != null || decoded == value) return fromDecoded;
-  }
-  if (_isPastedReferralUrl(value) || _embeddedReferralUrl(value) != null) {
-    return referralCodeFromInput(value);
-  }
-  final token = decoded.isNotEmpty ? decoded : value;
-  final parts = token.split('/').where((s) => s.isNotEmpty).toList();
-  if (parts.isEmpty) return null;
-  final first = parts.first;
-  // `invite/AB12CD/extra` keeps the first token. `AB%2F12` decodes to
-  // `AB/12` whose first segment is too short to be a programme code.
-  if (parts.length > 1 && RegExp(r'^[A-Za-z0-9]{4,}$').hasMatch(first)) {
-    return normalizeReferralCode(first);
-  }
-  return normalizeReferralCode(parts.join('/'));
 }
 
 final _embeddedHttpsReferralUrl = RegExp(
@@ -537,12 +484,6 @@ String _stripPastedWrappers(String raw) {
   return value;
 }
 
-bool _isReferralPathKind(String? value) {
-  if (value == null) return false;
-  final kind = value.toLowerCase();
-  return kind == 'invite' || kind == 'promo';
-}
-
 bool _isPastedReferralUrl(String value) {
   final lower = value.toLowerCase();
   if (lower.startsWith('realunit-wallet:')) return true;
@@ -578,221 +519,30 @@ bool _isPastedReferralUrl(String value) {
   return false;
 }
 
-const _referralSchemeTokens = {
-  'http:',
-  'https:',
-  'intent:',
-  'realunit-wallet:',
-  'android-app:',
-  'ios-app:',
-};
-
-bool _isReferralSchemeToken(String? value) {
-  if (value == null) return false;
-  return _referralSchemeTokens.contains(value.toLowerCase());
-}
-
-String _joinedPathRemainder(List<String> segments) {
-  if (segments.length < 2) return '';
-  var rest = segments.skip(1).join('/');
-  if (_isReferralSchemeToken(segments[1])) {
-    rest = '${segments[1]}//${segments.skip(2).join('/')}';
-  }
-  return rest;
-}
-
-String? _codeFromPathAndQuery(
-  List<String> segments,
-  String? query, [
-  String? fragment,
-]) {
-  if (segments.isNotEmpty && _isReferralPathKind(segments.first)) {
-    if (segments.length >= 2) {
-      final rest = _joinedPathRemainder(segments);
-      final fromRest = referralCodeFromPathRemainder(rest);
-      if (fromRest != null && !_isReferralSchemeToken(fromRest)) return fromRest;
-    }
-  } else if (segments.isNotEmpty) {
-    return null;
-  }
-  if (query != null && query.isNotEmpty) {
-    Map<String, String> params = const {};
-    try {
-      params = Uri.splitQueryString(query);
-    } catch (_) {}
-    final fromQuery = referralCodeFromQueryParameters(params);
-    if (fromQuery != null) return fromQuery;
-  }
-  if (fragment != null && fragment.isNotEmpty) {
-    if (segments.isEmpty || (_isReferralPathKind(segments.first) && segments.length < 2)) {
-      return referralCodeFromInput(fragment) ?? normalizeReferralCode(fragment);
-    }
-  }
-  return null;
-}
-
-/// Nested `invite=` / `promo=` / `code=` or a landing URL inside
-/// `utm_content` / `referrer` / `u=` / `q=` / `url=` / `link=`.
-/// A bare campaign name is not a code.
-String? _codeFromWrappedQueryValue(String? raw) {
-  if (raw == null || raw.isEmpty) return null;
-  final value = stripInvisibleReferralChars(raw.trim());
-  if (value.isEmpty) return null;
-  if (_isPastedReferralUrl(value) || _embeddedReferralUrl(value) != null) {
-    return referralCodeFromInput(value);
-  }
-  final qs = value.startsWith('?') ? value.substring(1) : value;
-  final looksNested =
-      RegExp(r'^(invite|promo|code)=', caseSensitive: false).hasMatch(qs) || qs.contains('&');
-  if (!looksNested) return null;
-  Map<String, String> params = const {};
-  try {
-    params = Uri.splitQueryString(qs);
-  } catch (_) {
-    return null;
-  }
-  const innerKeys = ['invite', 'promo', 'code'];
-  for (final key in innerKeys) {
-    final inner = params[key];
-    if (inner == null || inner.isEmpty) continue;
-    final code = referralCodeFromInput(inner);
-    if (code != null) return code;
-  }
-  return null;
-}
-
-const _referralCodeQueryKeys = ['code', 'invite', 'promo'];
-const _referralWrapperQueryKeys = [
-  'utm_content',
-  'referrer',
-  'u',
-  'q',
-  'url',
-  'link',
-];
-
-/// Code from `code=` / `invite=` / `promo=` / `app-argument=` / wrapper keys.
-///
-/// Each key is tried until one yields a code, matching the landing Pages
-/// Function and Play install referrer.
-String? referralCodeFromQueryParameters(Map<String, String> params) =>
-    withReferralParseBudget(() => _referralCodeFromQueryParametersStep(params));
-
-String? _referralCodeFromQueryParametersStep(Map<String, String> params) {
-  for (final key in _referralCodeQueryKeys) {
-    final raw = params[key];
-    if (raw == null || raw.isEmpty) continue;
-    final code = referralCodeFromInput(raw);
-    if (code != null) return code;
-  }
-  final argument = params['app-argument'];
-  if (argument != null && argument.isNotEmpty) {
-    final fromArg = referralCodeFromInput(argument);
-    if (fromArg != null) return fromArg;
-  }
-  for (final key in _referralWrapperQueryKeys) {
-    final raw = params[key];
-    if (raw == null || raw.isEmpty) continue;
-    final code = _codeFromWrappedQueryValue(raw);
-    if (code != null) return code;
-  }
-  return null;
-}
-
-String? _codeFromWalletRemainder(String remainder) {
-  if (remainder.startsWith('//')) remainder = remainder.substring(2);
-  var fragment = '';
-  final hash = remainder.indexOf('#');
-  if (hash >= 0) {
-    fragment = remainder.substring(hash + 1);
-    remainder = remainder.substring(0, hash);
-  }
-  final q = remainder.indexOf('?');
-  final query = q >= 0 ? remainder.substring(q + 1) : '';
-  final path = q >= 0 ? remainder.substring(0, q) : remainder;
-  final segments = path.split('/').where((s) => s.isNotEmpty).toList();
-  return _codeFromPathAndQuery(segments, query, fragment);
-}
-
 String? _codeFromPastedReferralUrl(String value) =>
     withReferralParseBudget(() => _codeFromPastedReferralUrlStep(value));
 
 String? _codeFromPastedReferralUrlStep(String value) {
   value = _repairSplitUrlSchemes(value);
+  // A RealUnit link (or an app carrier around one) is read with the shared
+  // rule, also without its scheme (`realunit.app/invite/…`) or as a relative
+  // path (`/invite/…`, `invite/…`).
+  if (isRealUnitLink(value)) return readReferralLink(value).code;
   final lower = value.toLowerCase();
-  if (lower.startsWith('realunit-wallet:')) {
-    return _codeFromWalletRemainder(value.substring('realunit-wallet:'.length));
-  }
-
-  var toParse = value;
-  if (!toParse.contains('://')) {
-    for (final host in _referralLinkHosts) {
-      if (lower == host ||
-          lower.startsWith('$host/') ||
-          lower.startsWith('$host?') ||
-          lower.startsWith('$host#')) {
-        toParse = 'https://$value';
-        break;
-      }
+  for (final host in _referralLinkHosts) {
+    if (lower == host ||
+        lower.startsWith('$host/') ||
+        lower.startsWith('$host?') ||
+        lower.startsWith('$host#')) {
+      return readReferralLink('https://$value').code;
     }
   }
-
-  final uri = Uri.tryParse(toParse);
+  if (RegExp(r'^/?(?:invite|promo)(?:[/?#]|$)').hasMatch(lower)) {
+    final path = value.startsWith('/') ? value.substring(1) : value;
+    return readReferralLink('https://realunit.app/$path').code;
+  }
+  final uri = Uri.tryParse(value);
   if (uri == null) return null;
-
-  if (uri.scheme == 'intent') {
-    if (_referralLinkHosts.contains(uri.host.toLowerCase())) {
-      final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-      return _codeFromPathAndQuery(segs, uri.query);
-    }
-    if (_isReferralPathKind(uri.host)) {
-      final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-      if (segs.isNotEmpty) return normalizeReferralCode(segs.first);
-      return _codeFromPathAndQuery([uri.host], uri.query);
-    }
-    return _codeFromWrapperUri(uri);
-  }
-
-  if (uri.scheme == 'android-app') {
-    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-    if (segs.length >= 3 &&
-        (segs[0] == 'https' || segs[0] == 'http') &&
-        _referralLinkHosts.contains(segs[1].toLowerCase()) &&
-        _isReferralPathKind(segs[2])) {
-      if (segs.length >= 4) return normalizeReferralCode(segs[3]);
-      return _codeFromPathAndQuery([segs[2]], uri.query);
-    }
-    return _codeFromWrapperUri(uri);
-  }
-
-  if (uri.scheme == 'ios-app') {
-    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-    if (segs.length >= 2 &&
-        segs[0].toLowerCase() == 'realunit-wallet' &&
-        _isReferralPathKind(segs[1])) {
-      if (segs.length >= 3) return normalizeReferralCode(segs[2]);
-      return _codeFromPathAndQuery([segs[1]], uri.query);
-    }
-    if (segs.isNotEmpty && _isReferralPathKind(segs[0])) {
-      if (segs.length >= 2) return normalizeReferralCode(segs[1]);
-      return _codeFromPathAndQuery([segs[0]], uri.query);
-    }
-    return _codeFromWrapperUri(uri);
-  }
-
-  if (uri.scheme == 'https' || uri.scheme == 'http') {
-    if (_referralLinkHosts.contains(uri.host.toLowerCase())) {
-      final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-      return _codeFromPathAndQuery(segs, uri.query, uri.fragment);
-    }
-    return _codeFromWrapperUri(uri);
-  }
-
-  if (uri.scheme.isEmpty) {
-    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-    return _codeFromPathAndQuery(segs, uri.query, uri.fragment);
-  }
-
   return _codeFromWrapperUri(uri);
 }
 

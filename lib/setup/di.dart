@@ -46,6 +46,8 @@ import 'package:realunit_wallet/packages/service/transaction_history_service.dar
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
+import 'package:realunit_wallet/packages/walletconnect/reown_walletconnect_engine.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
@@ -203,6 +205,14 @@ void setupServices() {
       getIt<SettingsRepository>(),
     ),
   );
+  getIt.registerLazySingleton<WalletConnectService>(
+    () => WalletConnectService(
+      engine: ReownWalletConnectEngine(),
+      walletService: getIt<WalletService>(),
+      appStore: getIt<AppStore>(),
+      settingsRepository: getIt<SettingsRepository>(),
+    ),
+  );
   getIt.registerFactory(
     () => TransactionHistoryService(
       getIt<AppStore>(),
@@ -282,10 +292,14 @@ void setupServices() {
 @visibleForTesting
 Future<PinAuthCubit> createPinAuthCubit(
   SecureStorage secureStorage,
-  WalletWipeService walletWipe,
-) async {
+  WalletWipeService walletWipe, {
+  WalletConnectService? walletConnectService,
+}) async {
   await walletWipe.finishPending();
-  final pinAuthCubit = PinAuthCubit(secureStorage);
+  final pinAuthCubit = PinAuthCubit(
+    secureStorage,
+    walletConnectService: walletConnectService,
+  );
   await pinAuthCubit.initialize();
   return pinAuthCubit;
 }
@@ -295,6 +309,7 @@ Future<void> setupBlocs() async {
   final pinAuthCubit = await createPinAuthCubit(
     getIt<SecureStorage>(),
     getIt<WalletWipeService>(),
+    walletConnectService: getIt<WalletConnectService>(),
   );
 
   getIt.registerSingleton(
@@ -319,6 +334,7 @@ Future<void> setupBlocs() async {
       getIt<SettingsService>(),
       getIt<AppStore>(),
       getIt<BitboxService>(),
+      walletConnectService: getIt<WalletConnectService>(),
     ),
     dispose: (bloc) => bloc.close(),
   );
