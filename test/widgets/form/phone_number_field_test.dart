@@ -277,34 +277,38 @@ void main() {
       );
     });
 
-    testWidgets('rejects multiple leading German trunk zeros', (tester) async {
+    // The API normalises the submitted value once more before it verifies the
+    // signature. A single pass would store +490691234567, which the API turns
+    // into +49691234567, so the signature would break; the field must store
+    // the value that the API leaves unchanged.
+    testWidgets('strips both of two leading German trunk zeros', (tester) async {
       final harness = await _pumpPhoneField(tester);
 
       await tester.enterText(_prefixField(), '49');
       final isValid = await _enterAndValidate(tester, harness, '00691234567');
 
-      // One of the two zeros is stripped; the surviving one leaves +490… and trips the validator.
-      expect(harness.controller.value, '+490691234567');
-      expect(isValid, isFalse);
-      expect(
-        find.text(_phoneError(tester, (s) => s.registerPhoneNumberLeadingZero)),
-        findsOneWidget,
-      );
+      expect(harness.controller.value, '+49691234567');
+      expect(isValid, isTrue);
     });
 
-    testWidgets('rejects multiple leading Austrian trunk zeros', (tester) async {
+    testWidgets('strips both of two leading Austrian trunk zeros', (tester) async {
       final harness = await _pumpPhoneField(tester);
 
       await tester.enterText(_prefixField(), '43');
       final isValid = await _enterAndValidate(tester, harness, '006641234567');
 
-      // One of the two zeros is stripped; the surviving one leaves +430… and trips the validator.
-      expect(harness.controller.value, '+4306641234567');
-      expect(isValid, isFalse);
-      expect(
-        find.text(_phoneError(tester, (s) => s.registerPhoneNumberLeadingZero)),
-        findsOneWidget,
-      );
+      expect(harness.controller.value, '+436641234567');
+      expect(isValid, isTrue);
+    });
+
+    testWidgets('strips both of two leading French trunk zeros', (tester) async {
+      final harness = await _pumpPhoneField(tester);
+
+      await tester.enterText(_prefixField(), '33');
+      final isValid = await _enterAndValidate(tester, harness, '00612345678');
+
+      expect(harness.controller.value, '+33612345678');
+      expect(isValid, isTrue);
     });
 
     testWidgets('strips a leading trunk zero when the country prefix changes', (tester) async {

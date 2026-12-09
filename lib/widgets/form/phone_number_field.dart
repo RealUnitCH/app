@@ -59,7 +59,22 @@ class _PhoneNumberFieldState extends State<PhoneNumberField> {
     widget.controller.value = _canonicalize('$prefix$number');
   }
 
+  // The API normalises the received value once more before it verifies the
+  // signature, so the signed value must be a fixed point of that step: one pass
+  // removes only one of two typed trunk zeros (`+3300612345678` -> `+330612345678`).
   static String _canonicalize(String value) {
+    var current = value;
+    for (var pass = 0; pass < _maxCanonicalizePasses; pass++) {
+      final next = _canonicalizeOnce(current);
+      if (next == current) break;
+      current = next;
+    }
+    return current;
+  }
+
+  static const _maxCanonicalizePasses = 8;
+
+  static String _canonicalizeOnce(String value) {
     try {
       final util = PhoneNumberUtil.instance;
       return util.format(util.parse(value, null), PhoneNumberFormat.e164);
