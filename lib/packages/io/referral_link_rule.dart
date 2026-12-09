@@ -502,9 +502,6 @@ int _hex(int c) {
 /// this file, so it is a private signal and no typed exception of the app.
 class _Rejected {
   const _Rejected();
-
-  @override
-  String toString() => 'referral link rejected';
 }
 
 /// Codes found so far and the kind they belong to.

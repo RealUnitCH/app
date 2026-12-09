@@ -265,6 +265,14 @@ void main() {
         ),
         'EVT1',
       );
+      // The whole underscore run before `;` is the suffix, so no `_` is
+      // left on the code (`EVT1_` would be a valid code of its own).
+      expect(
+        referralCodeFromInput(
+          'https://urldefense.com/v3/__https://realunit.app/promo/EVT1___;!!abc\$',
+        ),
+        'EVT1',
+      );
       expect(
         referralCodeFromInput(
           'https://example.com/r/https://realunit.app/invite/AB12CD',
@@ -995,6 +1003,20 @@ void main() {
       referralCodeFromInput('https://realunit.app/invite/AB&#160;12CD'),
       isNull,
     );
+  });
+
+  test('a decimal entity with hex letters is not read as hex', () {
+    // `&#x4A;` is `J`; `&#4A;` is no decimal number and stays as typed.
+    expect(referralCodeFromInput('AB&#x4A;CD'), 'ABJCD');
+    expect(referralCodeFromInput('AB&#4A;CD'), isNull);
+    expect(referralPasteFieldText('AB&#4A;CD'), 'AB&#4A;CD');
+  });
+
+  test('a numeric entity outside printable ASCII stays as typed', () {
+    for (final paste in ['AB&#1;CD', 'AB&#127;CD', 'AB&#200;CD', 'AB&#x2028;CD']) {
+      expect(referralCodeFromInput(paste), isNull, reason: paste);
+      expect(referralPasteFieldText(paste), paste, reason: paste);
+    }
   });
 
   test('RFC2047 B encoding pads a truncated base64 payload', () {

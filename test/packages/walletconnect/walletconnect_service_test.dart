@@ -128,7 +128,8 @@ Future<void> _connect(WalletConnectService service, _FakeEngine engine) async {
 }
 
 /// A signable EIP-712 payload without a domain chain.
-const _typedData = '{"domain":{"name":"Test"},"types":{"EIP712Domain":[]},"primaryType":"EIP712Domain","message":{}}';
+const _typedData =
+    '{"domain":{"name":"Test"},"types":{"EIP712Domain":[]},"primaryType":"EIP712Domain","message":{}}';
 
 void main() {
   const address = '0x1111111111111111111111111111111111111111';
@@ -740,6 +741,26 @@ void main() {
     expect(errors.single.type, WalletConnectServiceErrorType.unsupportedMethod);
   });
 
+  test('approvePrompt refuses a typed-data prompt without a configured chain', () async {
+    // The service raises no such prompt; a caller that builds one itself
+    // gets the request rejected and nothing signed.
+    const prompt = WalletConnectRequestPrompt(
+      request: WalletConnectSessionRequest(
+        requestId: 38,
+        topic: 'topic',
+        method: 'eth_signTypedData_v4',
+        params: [address, _typedData],
+        originUrl: 'https://app.frankencoin.com',
+        verifyStatus: WalletConnectVerifyStatus.valid,
+      ),
+      messagePreview: '',
+    );
+
+    await expectLater(service.approvePrompt(prompt), throwsA(isA<FormatException>()));
+    expect(engine.rejectedRequests, [38]);
+    expect(engine.approvedRequests, isEmpty);
+  });
+
   test('approvePrompt then rejectPrompt on a proposal', () async {
     engine.emit(
       const WalletConnectSessionProposal(
@@ -876,12 +897,18 @@ void main() {
       'no types': [address, '{"domain":{"chainId":1},"primaryType":"M","message":{}}'],
       'no primaryType': [address, '{"domain":{"chainId":1},"types":{},"message":{}}'],
       'no domain': [address, '{"types":{},"primaryType":"M","message":{}}'],
-      'a domain of another chain': [address, '{"domain":{"chainId":137},"types":{},"primaryType":"M","message":{}}'],
+      'a domain of another chain': [
+        address,
+        '{"domain":{"chainId":137},"types":{},"primaryType":"M","message":{}}',
+      ],
       'a domain chain as hex of another chain': [
         address,
         '{"domain":{"chainId":"0x89"},"types":{},"primaryType":"M","message":{}}',
       ],
-      'an unreadable domain chain': [address, '{"domain":{"chainId":true},"types":{},"primaryType":"M","message":{}}'],
+      'an unreadable domain chain': [
+        address,
+        '{"domain":{"chainId":true},"types":{},"primaryType":"M","message":{}}',
+      ],
     };
     var id = 600;
     for (final entry in unsignable.entries) {
@@ -1117,16 +1144,19 @@ void main() {
     expect(typedEngine.rejectedRequests, contains(39));
   });
 
-  WalletConnectSessionRequest personalSign(Object message, {String topic = 'topic', int id = 500}) =>
-      WalletConnectSessionRequest(
-        requestId: id,
-        topic: topic,
-        method: 'personal_sign',
-        params: [message, address],
-        originUrl: 'https://app.frankencoin.com',
-        verifyStatus: WalletConnectVerifyStatus.valid,
-        chainId: 1,
-      );
+  WalletConnectSessionRequest personalSign(
+    Object message, {
+    String topic = 'topic',
+    int id = 500,
+  }) => WalletConnectSessionRequest(
+    requestId: id,
+    topic: topic,
+    method: 'personal_sign',
+    params: [message, address],
+    originUrl: 'https://app.frankencoin.com',
+    verifyStatus: WalletConnectVerifyStatus.valid,
+    chainId: 1,
+  );
 
   const proposal = WalletConnectSessionProposal(
     proposalId: '900',

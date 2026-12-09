@@ -520,6 +520,17 @@ void main() {
           ReferralLinkStatus.rejected,
         );
       });
+
+      test('a nested link counts a character outside the BMP as its four UTF-8 bytes', () {
+        // The nested link arrives decoded, so `😀` is a surrogate pair there.
+        // It counts 12 (not 9 for each half): `invite/AB12CD?x=` counts 16,
+        // 169 emoji count 2028 and four more letters reach 2048.
+        String referrer(String tail) => 'utm_content=${Uri.encodeComponent(
+          'https://realunit.app/invite/AB12CD?x=${'😀' * 169}$tail',
+        )}';
+        expect(readInstallReferrer(referrer('AAAA')).code, 'AB12CD');
+        expect(readInstallReferrer(referrer('AAAAA')).status, ReferralLinkStatus.rejected);
+      });
     });
 
     test('encoding does not change what a value decodes to', () {
@@ -561,6 +572,17 @@ void main() {
         expect(readReferralLink(link).status, ReferralLinkStatus.rejected, reason: link);
       }
     });
+  });
+
+  test('a result prints its status, kind and code', () {
+    expect(
+      readReferralLink('https://realunit.app/promo/EVT12').toString(),
+      'ReferralLinkResult(ReferralLinkStatus.code, ReferralLinkKind.promo, EVT12)',
+    );
+    expect(
+      readReferralLink('https://realunit.app/invite/AB%2F12CD').toString(),
+      'ReferralLinkResult(ReferralLinkStatus.rejected, ReferralLinkKind.invite, null)',
+    );
   });
 
   test('// after the kind is rejected in every form', () {
