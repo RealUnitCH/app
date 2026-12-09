@@ -21,12 +21,33 @@ class WalletConnectHttpClient extends IHttpClient {
   @override
   Future<http.Response> get(Uri url, {Map<String, String>? headers}) async {
     if (!isAllowed(url)) return _refused();
-    final client = _client;
+    final injected = _client;
     // Production path: a real request to the Verify server.
     // coverage:ignore-start
-    if (client == null) return http.get(url, headers: headers);
+    if (injected == null) {
+      final client = http.Client();
+      try {
+        return await _getWithoutRedirect(client, url, headers);
+      } finally {
+        client.close();
+      }
+    }
     // coverage:ignore-end
-    return client.get(url, headers: headers);
+    return _getWithoutRedirect(injected, url, headers);
+  }
+
+  /// Sends the GET without following redirects: a redirect would lead away
+  /// from the Verify server, so it is answered locally like any other host.
+  static Future<http.Response> _getWithoutRedirect(
+    http.Client client,
+    Uri url,
+    Map<String, String>? headers,
+  ) async {
+    final request = http.Request('GET', url)..followRedirects = false;
+    if (headers != null) request.headers.addAll(headers);
+    final response = await http.Response.fromStream(await client.send(request));
+    if (response.statusCode >= 300 && response.statusCode < 400) return _refused();
+    return response;
   }
 
   @override
