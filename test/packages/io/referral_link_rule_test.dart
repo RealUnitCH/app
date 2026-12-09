@@ -44,10 +44,10 @@ void main() {
         'realunit-wallet:INVITE/AB12CD',
         'realunit-wallet:Promo/AB12CD',
         'intent://realunit.app/Invite/AB12CD#Intent;scheme=https;end',
-        'intent://PROMO/AB12CD#Intent;scheme=realunit-wallet;end',
         'android-app://swiss.realunit.app/https/realunit.app/INVITE/AB12CD',
         'ios-app://6759720010/realunit-wallet/Invite/AB12CD',
         'ios-app://6759720010/PROMO/AB12CD',
+        'https://realunit.app/%49nvite/AB12CD',
       ]) {
         final result = readReferralLink(link);
         expect(result.status, ReferralLinkStatus.none, reason: link);
@@ -55,9 +55,118 @@ void main() {
       }
     });
 
+    test('except in host position, where it is compared in lower case', () {
+      for (final (link, kind) in [
+        ('realunit-wallet://INVITE/AB12CD', ReferralLinkKind.invite),
+        ('REALUNIT-WALLET://Promo/AB12CD', ReferralLinkKind.promo),
+        ('intent://PROMO/AB12CD#Intent;scheme=realunit-wallet;end', ReferralLinkKind.promo),
+        ('intent://Invite/AB12CD#Intent;scheme=realunit-wallet;end', ReferralLinkKind.invite),
+      ]) {
+        final result = readReferralLink(link);
+        expect(result.kind, kind, reason: link);
+        expect(result.code, 'AB12CD', reason: link);
+      }
+    });
+
     test('a nested link with an upper-case kind under a code key is rejected', () {
       const link = 'https://realunit.app/invite?code=https%3A%2F%2Frealunit.app%2FINVITE%2FAB12CD';
       expect(readReferralLink(link).status, ReferralLinkStatus.rejected);
+    });
+  });
+
+  group('the outer link is read in the form a parsed URI shows (R2)', () {
+    // Each link gives the same result raw and through Uri.parse, the form
+    // the router hands the app.
+    void expectBoth(
+      String link,
+      ReferralLinkStatus status,
+      ReferralLinkKind? kind, [
+      String? code,
+    ]) {
+      for (final text in [link, Uri.parse(link).toString()]) {
+        final result = readReferralLink(text);
+        expect(result.status, status, reason: text);
+        expect(result.kind, kind, reason: text);
+        expect(result.code, code, reason: text);
+      }
+    }
+
+    test('unreserved escapes are replaced before the link is read', () {
+      expectBoth(
+        'https://realunit.app/%69nvite/AB12CD',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.invite,
+        'AB12CD',
+      );
+      expectBoth(
+        'https://realunit.app/invite/%41B12CD',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.invite,
+        'AB12CD',
+      );
+      expectBoth(
+        'https://realunit.app/promo?%63ode=%61b12cd',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.promo,
+        'AB12CD',
+      );
+      expectBoth(
+        'https://realunit.app/invite/%2e/AB12CD',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.invite,
+        'AB12CD',
+      );
+      expectBoth(
+        'realunit-wallet:%69nvite/AB12CD',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.invite,
+        'AB12CD',
+      );
+      expectBoth(
+        'android-app://swiss.realunit.app/https/realunit.app/%69nvite/AB12CD',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.invite,
+        'AB12CD',
+      );
+      // Reserved escapes stay: an encoded slash still rejects.
+      expectBoth(
+        'https://realunit.app/invite/AB%2F12CD',
+        ReferralLinkStatus.rejected,
+        ReferralLinkKind.invite,
+      );
+    });
+
+    test('R0 counts the form with unreserved escapes replaced', () {
+      // `invite/AB12CD?x=` counts 16; each `%41` counts 1 as `A`.
+      final fits = 'https://realunit.app/invite/AB12CD?x=${'%41' * 2032}';
+      expectBoth(fits, ReferralLinkStatus.code, ReferralLinkKind.invite, 'AB12CD');
+      expectBoth('${fits}A', ReferralLinkStatus.rejected, ReferralLinkKind.invite);
+      // `%2F` is no unreserved escape and still counts 3.
+      final slashes = 'https://realunit.app/invite/AB12CD?x=${'%2F' * 677}A';
+      expectBoth(slashes, ReferralLinkStatus.code, ReferralLinkKind.invite, 'AB12CD');
+      expectBoth('${slashes}A', ReferralLinkStatus.rejected, ReferralLinkKind.invite);
+    });
+
+    test('scheme and host are compared in lower case, a default port is fine', () {
+      for (final link in [
+        'HTTPS://REALUNIT.APP/invite/AB12CD',
+        'https://realunit.app:443/invite/AB12CD',
+        'https://realunit.app:0443/invite/AB12CD',
+        'http://www.realunit.app:80/invite/AB12CD',
+        'https://dev.realunit.app:/invite/AB12CD',
+      ]) {
+        expectBoth(link, ReferralLinkStatus.code, ReferralLinkKind.invite, 'AB12CD');
+      }
+    });
+
+    test('any other port makes the link not RealUnit', () {
+      for (final link in [
+        'https://realunit.app:8443/invite/AB12CD',
+        'https://realunit.app:80/invite/AB12CD',
+        'http://realunit.app:443/invite/AB12CD',
+      ]) {
+        expectBoth(link, ReferralLinkStatus.none, null);
+      }
     });
   });
 
@@ -306,7 +415,7 @@ void main() {
 
       test('escapes and the listed ASCII characters count 3', () {
         for (final unit in [
-          '%41',
+          '%2F',
           '%7c',
           ' ',
           '"',

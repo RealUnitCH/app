@@ -42,7 +42,8 @@ no trimming, no removal of invisible or fullwidth characters, no cutting to
 A RealUnit link is one of:
 
 - `http://` or `https://` with the host `realunit.app`, `www.realunit.app` or
-  `dev.realunit.app` (exact, no trailing dot);
+  `dev.realunit.app` (exact, no trailing dot, no port other than the
+  default port of the scheme);
 - `realunit-wallet://` or `realunit-wallet:` (the kind directly after the
   scheme).
 
@@ -61,8 +62,13 @@ checked there.
 The outer link is first read the way a browser reads a URL (WHATWG URL standard),
 because the landing and the preview only ever see that form: ASCII tab and
 newline are removed, `\` counts as `/` in `http(s)` links, and dot segments
-(`.`, `..`, also written `%2e`) are resolved. The rule then works on the path
-and the query as still percent-encoded text. A link nested in a query value
+(`.`, `..`, also written `%2e`) are resolved. Then, in the path and the query
+of the outer link, every percent-escape of an unreserved character (an ASCII
+letter or digit, `-`, `.`, `_`, `~`) is replaced by that character, in one
+pass from left to right that does not look at its own result again, so
+`/%69nvite/AB%31CD` reads as `/invite/AB1CD`; the app receives links only in
+this form. The rule then works on the path and the query as still
+percent-encoded text, and R0 counts this form. A link nested in a query value
 is not read that way but literally (R5).
 
 The app receives links from the operating system as text and reads the outer
@@ -70,8 +76,11 @@ link with exactly these steps: leading and trailing C0 control characters and
 spaces are removed, ASCII tab and newline are removed, every character outside
 ASCII in the path and the query is percent-encoded as UTF-8, `\` counts as `/`
 in `http(s)` links
-only before the first `?`, and dot segments of the path are resolved. A link
-whose host contains a character outside ASCII is not a RealUnit link.
+only before the first `?`, dot segments of the path are resolved, escapes of
+unreserved characters are replaced as above, and the scheme and the host are
+compared in lower case. In `realunit-wallet://` and `intent://<kind>` links the
+kind stands where a host would stand; there it is compared in lower case too.
+A link whose host contains a character outside ASCII is not a RealUnit link.
 
 The kind is the first path element, exactly `invite` or `promo` in lower case, because the website serves only these paths. Any other first element, `Invite` or `PROMO` included: not a referral link (`none`, no kind).
 
@@ -115,7 +124,9 @@ A decoded value that starts with `http://`, `https://` or `realunit-wallet:`
 
 Nesting goes one level deep, and nested text is read literally, not the way a
 browser reads a URL: no characters are removed, `\` is an ordinary character,
-dot segments are not resolved.
+dot segments are not resolved. None of the steps R2 applies to the outer link
+applies to a nested link: escapes stay as they are, a kind must be written in
+lower case, and a host with any port is foreign.
 
 A nested link: after `http://` or `https://` comes the host, up to the first
 `/`, `?`, `#` or the end; unless it equals `realunit.app`, `www.realunit.app` or

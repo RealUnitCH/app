@@ -155,7 +155,7 @@ String? _scheme(String value) => _schemePattern.firstMatch(value)?.group(1)!.toL
 String? _unwrapCarrier(String value) {
   final scheme = _scheme(value);
   if (scheme == null) return value;
-  final rest = value.substring(scheme.length + 1);
+  final rest = _replaceUnreservedEscapes(value.substring(scheme.length + 1));
   switch (scheme) {
     case 'intent':
       if (!rest.startsWith('//')) return null;
@@ -163,7 +163,7 @@ String? _unwrapCarrier(String value) {
       final end = _authorityEnd(body);
       final authority = body.substring(0, end);
       if (_referralHosts.contains(_foldAsciiLower(authority))) return 'https://$body';
-      if (_kindOf(authority) != null) return '$_appScheme://$body';
+      if (_hostKindOf(authority) != null) return '$_appScheme://$body';
       return null;
     case 'android-app':
       final match = RegExp(
@@ -181,11 +181,47 @@ String? _unwrapCarrier(String value) {
       if (path.toLowerCase().startsWith('$_appScheme/')) {
         path = path.substring(_appScheme.length + 1);
       }
-      return '$_appScheme://$path';
+      // The kind stays in path position, where it is compared exactly.
+      return '$_appScheme:$path';
     default:
       return value;
   }
 }
+
+/// R2: an escape of an unreserved character (`A` to `Z`, `a` to `z`, `0` to
+/// `9`, `-`, `.`, `_`, `~`, hex digits in any case) is replaced by the
+/// character, the form a parsed URI shows. R0 counts that form.
+String _replaceUnreservedEscapes(String value) {
+  if (!value.contains('%')) return value;
+  final out = StringBuffer();
+  for (var i = 0; i < value.length; i++) {
+    final c = value.codeUnitAt(i);
+    if (c == 0x25 && i + 2 < value.length) {
+      final hi = _hex(value.codeUnitAt(i + 1));
+      final lo = _hex(value.codeUnitAt(i + 2));
+      if (hi >= 0 && lo >= 0 && _isUnreserved(hi * 16 + lo)) {
+        out.writeCharCode(hi * 16 + lo);
+        i += 2;
+        continue;
+      }
+    }
+    out.writeCharCode(c);
+  }
+  return out.toString();
+}
+
+bool _isUnreserved(int c) =>
+    (c >= 0x41 && c <= 0x5A) ||
+    (c >= 0x61 && c <= 0x7A) ||
+    (c >= 0x30 && c <= 0x39) ||
+    c == 0x2D ||
+    c == 0x2E ||
+    c == 0x5F ||
+    c == 0x7E;
+
+/// R2: the kind in host position (`realunit-wallet://<kind>`,
+/// `intent://<kind>`) is compared in lower case.
+ReferralLinkKind? _hostKindOf(String authority) => _kindOf(_foldAsciiLower(authority));
 
 int _authorityEnd(String body) {
   for (var i = 0; i < body.length; i++) {
@@ -265,7 +301,10 @@ String? _httpHost(String value) {
   if (colon >= 0) {
     final port = authority.substring(colon + 1);
     final defaultPort = scheme == 'https' ? '443' : '80';
-    if (port.isNotEmpty && port != defaultPort) return null;
+    // R2: a default port, also with leading zeros, is fine; any other
+    // port makes the link not RealUnit.
+    final portNumber = port.replaceFirst(RegExp('^0+(?=[0-9])'), '');
+    if (port.isNotEmpty && portNumber != defaultPort) return null;
     authority = authority.substring(0, colon);
   }
   final decoded = _strictPercentDecode(authority);
@@ -281,7 +320,9 @@ _Link? _parseRealUnitLink(String value) {
     final host = _httpHost(value);
     if (host == null || !_referralHosts.contains(host)) return null;
     final body = _httpBody(value, scheme!);
-    final afterAuthority = _encodeOutsideAscii(body.substring(_authorityEnd(body)));
+    final afterAuthority = _replaceUnreservedEscapes(
+      _encodeOutsideAscii(body.substring(_authorityEnd(body))),
+    );
     final q = afterAuthority.indexOf('?');
     final path = q >= 0 ? afterAuthority.substring(0, q) : afterAuthority;
     final query = q >= 0 ? afterAuthority.substring(q + 1) : null;
@@ -289,7 +330,9 @@ _Link? _parseRealUnitLink(String value) {
     return _Link(elements, query);
   }
   if (scheme == _appScheme) {
-    final rest = _encodeOutsideAscii(value.substring(scheme!.length + 1));
+    final rest = _replaceUnreservedEscapes(
+      _encodeOutsideAscii(value.substring(scheme!.length + 1)),
+    );
     final q = rest.indexOf('?');
     final beforeQuery = q >= 0 ? rest.substring(0, q) : rest;
     final query = q >= 0 ? rest.substring(q + 1) : null;
@@ -299,7 +342,7 @@ _Link? _parseRealUnitLink(String value) {
       final authority = slash >= 0 ? body.substring(0, slash) : body;
       final path = slash >= 0 ? body.substring(slash) : '';
       final elements = path.isEmpty ? <String>[] : _resolveDotSegments(path);
-      return _Link([authority, ...elements], query);
+      return _Link([_hostKindOf(authority)?.name ?? authority, ...elements], query);
     }
     return _Link(beforeQuery.split('/'), query);
   }
