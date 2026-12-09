@@ -370,12 +370,13 @@ class _PaymentQuoteBreakdown extends StatelessWidget {
       billChf: breakdown.billChf,
       shares: breakdown.shares,
       proceedsChf: breakdown.proceedsChf,
-      feeChf: breakdown.feeChf,
-      feeRealu: breakdown.feeRealu,
+      feeChf: breakdown.feeChf ?? 0,
+      feeRealu: breakdown.feeRealu ?? 0,
     );
     String figure(String formatted) => hideAmounts ? '***.**' : formatted;
     final merchant = breakdown.merchantName?.trim();
-    final showFee = breakdown.feeChf != 0 || breakdown.feeRealu != 0;
+    // Same rule as the confirmation: a fee row when the quote carried a fee.
+    final showFee = breakdown.hasFee;
     return SizedBox(
       width: double.infinity,
       child: Column(

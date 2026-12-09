@@ -90,6 +90,17 @@ class TransactionRepository {
 
   Future<void> insertDfxTransaction(DfxTransaction transaction) async {
     await insertTransaction(transaction);
+    await _upsertDfxTransactionDetails(transaction);
+  }
+
+  /// A row the app stored before the history listed it has no DFX details
+  /// yet, so the details are inserted when they are missing.
+  Future<void> updateDfxTransaction(DfxTransaction transaction) async {
+    await updateTransaction(transaction);
+    await _upsertDfxTransactionDetails(transaction);
+  }
+
+  Future<void> _upsertDfxTransactionDetails(DfxTransaction transaction) async {
     final stored = await findTxIdIgnoreCase(transaction.txId) ?? transaction.txId;
     final existing = await _appDatabase.getDfxTransactionDetails(stored);
     if (existing != null) {
@@ -107,22 +118,6 @@ class TransactionRepository {
       return;
     }
     await _appDatabase.insertDfxTransactionDetails(
-      txId: stored,
-      dfxId: transaction.dfxId,
-      rate: transaction.rate.toString(),
-      inputTxId: transaction.inputTxId,
-      outputTxId: transaction.outputTxId,
-      inputAmount: transaction.inputAmount?.toString(),
-      inputAsset: transaction.inputAsset,
-      outputAmount: transaction.outputAmount?.toString(),
-      outputAsset: transaction.outputAsset,
-    );
-  }
-
-  Future<void> updateDfxTransaction(DfxTransaction transaction) async {
-    await updateTransaction(transaction);
-    final stored = await findTxIdIgnoreCase(transaction.txId) ?? transaction.txId;
-    await _appDatabase.updateDfxTransactionDetails(
       txId: stored,
       dfxId: transaction.dfxId,
       rate: transaction.rate.toString(),

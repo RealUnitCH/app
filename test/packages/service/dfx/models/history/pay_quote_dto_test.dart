@@ -33,39 +33,42 @@ void main() {
     expect(parsed.feeRealu, breakdown.feeRealu);
   });
 
-  test('tryFromJson rejects a non-finite number and a non-string merchant', () {
+  test('tryParse rejects a non-string merchant and a missing number', () {
     expect(
-      PayQuoteDto.tryFromJson({
-        'billChf': double.nan,
-        'shares': 3,
-        'proceedsChf': 3.6,
-        'feeChf': 0.05,
-        'feeRealu': 0.04,
-      }),
+      PayQuoteDto.tryParse(
+        '{"kind":"payQuote","merchantName":1,"billChf":2,"shares":3,"proceedsChf":3.6}',
+      ),
       isNull,
     );
-    expect(
-      PayQuoteDto.tryFromJson({
-        'merchantName': 1,
-        'billChf': 2,
-        'shares': 3,
-        'proceedsChf': 3.6,
-        'feeChf': 0.05,
-        'feeRealu': 0.04,
-      }),
-      isNull,
+    expect(PayQuoteDto.tryParse('{"kind":"payQuote","billChf":2,"shares":3}'), isNull);
+  });
+
+  test('a quote without a fee keeps both fees null, a zero fee stays zero', () {
+    const noFee = PayQuoteDto(
+      merchantName: null,
+      billChf: 2,
+      shares: 3,
+      proceedsChf: 3.6,
+      feeChf: null,
+      feeRealu: null,
     );
-    expect(
-      PayQuoteDto.tryFromJson({
-        'kind': 'payQuote',
-        'billChf': double.infinity,
-        'shares': 3,
-        'proceedsChf': 3.6,
-        'feeChf': 0.05,
-        'feeRealu': 0.04,
-      }),
-      isNull,
+    const zeroFee = PayQuoteDto(
+      merchantName: null,
+      billChf: 2,
+      shares: 3,
+      proceedsChf: 3.6,
+      feeChf: 0,
+      feeRealu: 0,
     );
+
+    expect(noFee.encode(), isNot(contains('fee')));
+    final parsedNoFee = PayQuoteDto.tryParse(noFee.encode())!;
+    expect(parsedNoFee.feeChf, isNull);
+    expect(parsedNoFee.feeRealu, isNull);
+    expect(parsedNoFee.hasFee, isFalse);
+    final parsedZero = PayQuoteDto.tryParse(zeroFee.encode())!;
+    expect(parsedZero.feeChf, 0);
+    expect(parsedZero.hasFee, isTrue);
   });
 
   test('encode omits a null or blank merchant name', () {

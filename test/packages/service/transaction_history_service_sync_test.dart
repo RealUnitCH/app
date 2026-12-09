@@ -39,7 +39,6 @@ Map<String, dynamic> _historyEntry({
   String value = '1000000',
   String timestamp = '2026-01-01T00:00:00Z',
   String? category,
-  Map<String, dynamic>? payment,
 }) => {
   'timestamp': timestamp,
   'txHash': txHash,
@@ -49,7 +48,6 @@ Map<String, dynamic> _historyEntry({
     'value': value,
   },
   if (category != null) 'category': category,
-  if (payment != null) 'payment': payment,
 };
 
 const _storedQuote = PayQuoteDto(
@@ -60,25 +58,6 @@ const _storedQuote = PayQuoteDto(
   feeChf: 0.05,
   feeRealu: 0.04,
 );
-
-const _apiQuote = PayQuoteDto(
-  merchantName: 'Café Zürich',
-  billChf: 3,
-  shares: 3,
-  proceedsChf: 3,
-  feeChf: 0.05,
-  feeRealu: 0.04,
-);
-
-Map<String, dynamic> _paymentJson(PayQuoteDto quote) => {
-  'kind': 'payQuote',
-  'merchantName': quote.merchantName,
-  'billChf': quote.billChf,
-  'shares': quote.shares,
-  'proceedsChf': quote.proceedsChf,
-  'feeChf': quote.feeChf,
-  'feeRealu': quote.feeRealu,
-};
 
 Map<String, dynamic> _accountHistory(List<Map<String, dynamic>> events) => {
   'address': _wallet,
@@ -950,36 +929,6 @@ void main() {
               ).captured.single
               as Transaction;
       expect(captured.data, isNull);
-    });
-
-    test('lets an API payment replace a stored pay quote', () async {
-      when(() => txRepo.existsTransaction('0xabc')).thenAnswer((_) async => true);
-      when(
-        () => txRepo.transactionDataIgnoreCase('0xabc'),
-      ).thenAnswer((_) async => _storedQuote.encode());
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(
-            jsonEncode(
-              _accountHistory([
-                _historyEntry(txHash: '0xabc', payment: _paymentJson(_apiQuote)),
-              ]),
-            ),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
-
-      await build(client).apiBasedSync();
-
-      final captured =
-          verify(
-                () => txRepo.updateTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
-      expect(captured.data, _apiQuote.encode());
-      verifyNever(() => txRepo.transactionDataIgnoreCase(any()));
     });
   });
 }

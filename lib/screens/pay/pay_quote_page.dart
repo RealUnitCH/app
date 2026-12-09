@@ -12,7 +12,6 @@ import 'package:realunit_wallet/screens/pay/cubits/pay_quote/pay_quote_cubit.dar
 import 'package:realunit_wallet/screens/pay/pay_process_page.dart';
 import 'package:realunit_wallet/screens/pay/pay_quote_parts.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
-import 'package:realunit_wallet/screens/transaction_history/completed_transaction.dart';
 import 'package:realunit_wallet/screens/transaction_history/transaction_detail_page.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
@@ -246,6 +245,15 @@ class _PayQuoteReadyViewState extends State<_PayQuoteReadyView> {
                   if (_navigating) return;
                   setState(() => _navigating = true);
                   final navigator = Navigator.of(context);
+                  // The figures of this confirmation, stored on the payment.
+                  final quote = PayQuoteDto(
+                    merchantName: state.merchantName,
+                    billChf: state.fiatAmount,
+                    shares: swap.amount,
+                    proceedsChf: swap.estimatedAmount,
+                    feeChf: feeChf,
+                    feeRealu: feeRealu,
+                  );
                   Object? swapCompleted = false;
                   try {
                     swapCompleted = await navigator.push<Object>(
@@ -254,6 +262,7 @@ class _PayQuoteReadyViewState extends State<_PayQuoteReadyView> {
                           paymentLinkId: state.paymentLinkId,
                           quoteId: state.quoteId,
                           swap: state.swap,
+                          quote: quote,
                         ),
                       ),
                     );
@@ -267,23 +276,10 @@ class _PayQuoteReadyViewState extends State<_PayQuoteReadyView> {
                   }
                   if (!context.mounted) return;
                   if (swapCompleted is PayProcessCompleted) {
-                    final quote = PayQuoteDto(
-                      merchantName: state.merchantName,
-                      billChf: state.fiatAmount,
-                      shares: swap.amount,
-                      proceedsChf: swap.estimatedAmount,
-                      feeChf: feeChf ?? 0,
-                      feeRealu: feeRealu ?? 0,
-                    );
-                    final booked = await attachPayQuote(
-                      swapCompleted.transaction,
-                      quote,
-                    );
-                    if (!context.mounted) return;
                     context.goNamed(
                       AppRoutes.transactionDetail,
                       extra: TransactionDetailArgs(
-                        transaction: booked,
+                        transaction: swapCompleted.transaction,
                         walletAddress: swapCompleted.walletAddress,
                         returnToDashboard: true,
                       ),

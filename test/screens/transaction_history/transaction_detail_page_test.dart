@@ -78,7 +78,10 @@ DfxTransaction _dfxTx({
   timestamp: DateTime.utc(2026, 8, 24, 10),
 );
 
-Transaction _paymentWithQuote() => Transaction(
+Transaction _paymentWithQuote({
+  double? feeChf = 0.05,
+  double? feeRealu = 0.05 / 1.2,
+}) => Transaction(
   height: 0,
   txId: 'tx-payment-detail',
   chainId: realUnitAsset.chainId,
@@ -89,13 +92,13 @@ Transaction _paymentWithQuote() => Transaction(
   type: TransactionTypes.tokenTransfer,
   category: TransferCategory.payment,
   note: '',
-  data: const PayQuoteDto(
+  data: PayQuoteDto(
     merchantName: 'Café Zürich',
     billChf: 2,
     shares: 3,
     proceedsChf: 3.6,
-    feeChf: 0.05,
-    feeRealu: 0.05 / 1.2,
+    feeChf: feeChf,
+    feeRealu: feeRealu,
   ).encode(),
   timestamp: DateTime.utc(2026, 5, 14, 11, 5),
 );
@@ -352,6 +355,20 @@ void main() {
       expect(find.text('***.**'), findsNWidgets(8));
     },
   );
+
+  testWidgets('a zero fee the confirmation showed keeps its fee row', (tester) async {
+    await pumpDetail(tester, _paymentWithQuote(feeChf: 0, feeRealu: 0));
+
+    expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
+    expect(find.text('0.00 CHF'), findsOneWidget);
+  });
+
+  testWidgets('a quote without a fee shows no fee row', (tester) async {
+    await pumpDetail(tester, _paymentWithQuote(feeChf: null, feeRealu: null));
+
+    expect(find.text('Geforderter Betrag'), findsOneWidget);
+    expect(find.text('Ethereum Transaction Fee'), findsNothing);
+  });
 
   testWidgets('payment without a breakdown does not show the requested amount', (
     tester,

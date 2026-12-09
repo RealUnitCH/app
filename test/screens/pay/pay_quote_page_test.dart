@@ -13,7 +13,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
-import 'package:realunit_wallet/packages/repository/transaction_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_blockchain_api_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_faucet_service.dart';
@@ -51,10 +50,6 @@ class _MockAppStore extends Mock implements AppStore {}
 class _MockApiConfig extends Mock implements ApiConfig {}
 
 class _MockWallet extends Mock implements SoftwareWallet {}
-
-class _MockTransactionRepository extends Mock implements TransactionRepository {}
-
-class _FakeTransaction extends Fake implements Transaction {}
 
 // The paying step is reached only when the quote carries a delegation.
 // These tests never sign it; the confirm stub never returns.
@@ -122,7 +117,6 @@ void main() {
     // The confirm button pushes PayProcessPage. A software wallet whose
     // confirm never returns stays on that step, so these tests can pop it.
     registerFallbackValue(readySwap);
-    registerFallbackValue(_FakeTransaction());
     final payService = _MockPayService();
     when(() => payService.getPaymentDetails(any())).thenThrow(
       const ApiException(code: 'TEST', message: 'no backend in widget test'),
@@ -348,16 +342,12 @@ void main() {
       expect(button.onPressed, isNotNull);
     });
 
-    testWidgets('a completed payment stores the quote and opens the detail with it', (
+    testWidgets('pay hands the quote to the process step and opens the completed payment', (
       tester,
     ) async {
       when(() => quoteCubit.state).thenReturn(ready);
       final settingsBloc = MockSettingsBloc();
       when(() => settingsBloc.state).thenReturn(const SettingsState());
-      final repository = _MockTransactionRepository();
-      when(() => repository.insertTransaction(any())).thenAnswer((_) async => 1);
-      GetIt.instance.registerSingleton<TransactionRepository>(repository);
-      addTearDown(() => GetIt.instance.unregister<TransactionRepository>());
 
       TransactionDetailArgs? opened;
       final router = GoRouter(
@@ -403,7 +393,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(PayProcessView), findsOne);
 
-      // The process step hands back the completed payment without a quote.
+      // The figures of the confirmation: bill, shares, proceeds and fee.
+      final expected = const PayQuoteDto(
+        merchantName: 'Café Zürich',
+        billChf: 2,
+        shares: 2,
+        proceedsChf: 2.4,
+        feeChf: 0.05,
+        feeRealu: 0.05 / 1.2,
+      ).encode();
+      expect(tester.widget<PayProcessPage>(find.byType(PayProcessPage)).quote?.encode(), expected);
+
+      // The process step stores the quote and hands back the booked payment.
       const walletAddress = '0x1111111111111111111111111111111111111111';
       final completed = Transaction(
         height: 0,
@@ -416,7 +417,7 @@ void main() {
         type: TransactionTypes.tokenTransfer,
         category: TransferCategory.payment,
         note: '',
-        data: null,
+        data: expected,
         timestamp: DateTime.utc(2026, 10, 8, 12),
       );
       Navigator.of(tester.element(find.byType(PayProcessView))).pop(
@@ -427,23 +428,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      // The figures of the confirmation: bill, shares, proceeds and fee.
-      final expected = const PayQuoteDto(
-        merchantName: 'Café Zürich',
-        billChf: 2,
-        shares: 2,
-        proceedsChf: 2.4,
-        feeChf: 0.05,
-        feeRealu: 0.05 / 1.2,
-      ).encode();
-      final stored =
-          verify(() => repository.insertTransaction(captureAny())).captured.single as Transaction;
-      expect(stored.txId, '0xpay');
-      expect(stored.data, expected);
       expect(find.text('detail-opened'), findsOne);
       expect(opened, isNotNull);
-      expect(opened!.transaction.txId, '0xpay');
-      expect(opened!.transaction.data, expected);
+      expect(opened!.transaction, same(completed));
       expect(opened!.walletAddress, walletAddress);
       expect(opened!.returnToDashboard, isTrue);
     });

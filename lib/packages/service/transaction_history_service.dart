@@ -53,11 +53,7 @@ class TransactionHistoryService extends DFXAuthService {
         final matchingTransaction = transactions.firstWhereOrNull(
           (t) => t.inputTxId == txId || t.outputTxId == txId,
         );
-        final bookingData = await _payQuoteData(
-          payment: entry.payment,
-          exists: exists,
-          txId: txId,
-        );
+        final bookingData = await _payQuoteData(exists: exists, txId: txId);
 
         if (matchingTransaction != null && matchingTransaction.id != null) {
           final dfxTransaction = DfxTransaction(
@@ -117,14 +113,9 @@ class TransactionHistoryService extends DFXAuthService {
   }
 
   /// The history API does not send the confirmation quote. Keep a booking
-  /// this app already stored. A payment object from the API replaces it.
-  /// A referral decimal and any other non-quote stay out of this field.
-  Future<String?> _payQuoteData({
-    required PayQuoteDto? payment,
-    required bool exists,
-    required String txId,
-  }) async {
-    if (payment != null) return payment.encode();
+  /// this app already stored. A referral decimal and any other non-quote
+  /// stay out of this field.
+  Future<String?> _payQuoteData({required bool exists, required String txId}) async {
     if (!exists) return null;
     final stored = await _transactionRepository.transactionDataIgnoreCase(txId);
     if (PayQuoteDto.tryParse(stored) == null) return null;

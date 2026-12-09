@@ -162,8 +162,8 @@ void main() {
       billChf: 2,
       shares: 3,
       proceedsChf: 3.6,
-      feeChf: 0,
-      feeRealu: 0,
+      feeChf: null,
+      feeRealu: null,
     ).encode(),
     timestamp: DateTime.utc(2026, 5, 14, 11, 5),
   );

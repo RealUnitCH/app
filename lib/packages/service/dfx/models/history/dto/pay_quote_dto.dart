@@ -5,8 +5,11 @@ class PayQuoteDto {
   final double billChf;
   final double shares;
   final double proceedsChf;
-  final double feeChf;
-  final double feeRealu;
+
+  /// Null when the confirmation quote carried no network fee. A fee of 0 is
+  /// a fee the confirmation showed.
+  final double? feeChf;
+  final double? feeRealu;
 
   const PayQuoteDto({
     required this.merchantName,
@@ -17,6 +20,8 @@ class PayQuoteDto {
     required this.feeRealu,
   });
 
+  bool get hasFee => feeChf != null || feeRealu != null;
+
   String encode() {
     final payload = <String, Object>{'kind': 'payQuote'};
     final name = merchantName;
@@ -26,8 +31,10 @@ class PayQuoteDto {
     payload['billChf'] = billChf;
     payload['shares'] = shares;
     payload['proceedsChf'] = proceedsChf;
-    payload['feeChf'] = feeChf;
-    payload['feeRealu'] = feeRealu;
+    final chf = feeChf;
+    if (chf != null) payload['feeChf'] = chf;
+    final realu = feeRealu;
+    if (realu != null) payload['feeRealu'] = realu;
     return jsonEncode(payload);
   }
 
@@ -41,10 +48,12 @@ class PayQuoteDto {
       billChf: _finite(json['billChf'] as num),
       shares: _finite(json['shares'] as num),
       proceedsChf: _finite(json['proceedsChf'] as num),
-      feeChf: _finite(json['feeChf'] as num),
-      feeRealu: _finite(json['feeRealu'] as num),
+      feeChf: _finiteOrNull(json['feeChf'] as num?),
+      feeRealu: _finiteOrNull(json['feeRealu'] as num?),
     );
   }
+
+  static double? _finiteOrNull(num? value) => value == null ? null : _finite(value);
 
   /// A stored booking is a JSON string and must name `payQuote`.
   static PayQuoteDto? tryParse(String? raw) {
@@ -56,16 +65,6 @@ class PayQuoteDto {
       final kind = json['kind'] as String?;
       if (kind != 'payQuote') return null;
       return PayQuoteDto.fromJson(json);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// History may omit `kind`. A non-object, including a referral decimal, stays null.
-  static PayQuoteDto? tryFromJson(Object? raw) {
-    if (raw is! Map) return null;
-    try {
-      return PayQuoteDto.fromJson(Map<String, dynamic>.from(raw));
     } catch (_) {
       return null;
     }
