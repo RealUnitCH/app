@@ -163,8 +163,8 @@ void main() {
   });
 
   // Every link form, also https links, with spaces, control characters and
-  // `http:` or `https:` without `//` mixed in: those may read differently
-  // through Dart's `Uri`, but never as a different code (R2).
+  // `http:` or `https:` not followed by exactly `//` mixed in: those may read
+  // differently through Dart's `Uri`, but never as a different code (R2).
   const linkPrefixes = [
     ...prefixes,
     'https://realunit.app/',
@@ -209,8 +209,8 @@ void main() {
 
   /// True when the raw text holds a space or a control character, or starts
   /// with `http:` or `https:` not followed by exactly `//`: the forms Dart's
-  /// `Uri` may read differently. With three or more slashes Dart reads an
-  /// empty host and the RealUnit host as the first path element.
+  /// `Uri` may read differently (R2). With three or more slashes Dart reads
+  /// an empty host and the RealUnit host as the first path element.
   bool mayReadDifferently(String input) {
     if (input.codeUnits.any((c) => c <= 0x20 || c == 0x7f)) return true;
     final scheme = RegExp('^https?:', caseSensitive: false).firstMatch(input);
