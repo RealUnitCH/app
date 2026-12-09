@@ -85,7 +85,7 @@ String _foldAsciiUpper(String value) {
 /// `android-app:` and `ios-app:`).
 ReferralLinkResult readReferralLink(String input) {
   try {
-    final inner = _unwrapCarrier(_browserClean(input));
+    final inner = _unwrapCarrier(_normalizeAppFormFully(_browserClean(input)));
     if (inner == null) return const ReferralLinkResult.none();
     final link = _parseRealUnitLink(inner);
     if (link == null) return const ReferralLinkResult.none();
@@ -100,7 +100,7 @@ ReferralLinkResult readReferralLink(String input) {
 /// whatever its path.
 bool isRealUnitLink(String input) {
   try {
-    final inner = _unwrapCarrier(_browserClean(input));
+    final inner = _unwrapCarrier(_normalizeAppFormFully(_browserClean(input)));
     return inner != null && _parseRealUnitLink(inner) != null;
   } catch (_) {
     return false;
@@ -149,6 +149,77 @@ String _browserClean(String input) {
 }
 
 String? _scheme(String value) => _schemePattern.firstMatch(value)?.group(1)!.toLowerCase();
+
+/// The app-only forms of R2: the custom scheme and the carriers.
+const _appForms = {_appScheme, 'intent', 'android-app', 'ios-app'};
+
+/// R2, the app-only forms: before the first `?`, `\` counts as `/`, escapes
+/// of unreserved characters are replaced, an empty userinfo (an `@` with
+/// nothing before it at the start of the authority) is dropped and dot
+/// segments of the path are resolved, also in the opaque form
+/// `realunit-wallet:<kind>/…`. This is what Dart's `Uri` does to such a link
+/// before the app sees it, so the raw text and the parsed link read the same.
+/// The carriers are normalized as a whole, before the link inside is taken.
+String _normalizeAppForm(String value) {
+  final scheme = _scheme(value);
+  if (scheme == null || !_appForms.contains(scheme)) return value;
+  final rest = value.substring(scheme.length + 1);
+  final q = rest.indexOf('?');
+  final query = q >= 0 ? rest.substring(q) : '';
+  final beforeQuery = _replaceUnreservedEscapes(
+    _encodeOutsideAscii((q >= 0 ? rest.substring(0, q) : rest).replaceAll('\\', '/')),
+  );
+  if (!beforeQuery.startsWith('//')) {
+    return '$scheme:${_removeDotSegments(beforeQuery)}$query';
+  }
+  final body = beforeQuery.substring(2);
+  final slash = body.indexOf('/');
+  var authority = slash >= 0 ? body.substring(0, slash) : body;
+  final path = slash >= 0 ? body.substring(slash) : '';
+  if (authority.startsWith('@')) authority = authority.substring(1);
+  if (authority.endsWith(':')) authority = authority.substring(0, authority.length - 1);
+  return '$scheme://$authority${_removeDotSegments(path)}$query';
+}
+
+/// [_normalizeAppForm] until the text no longer changes. Removing dot
+/// segments can leave an opaque path that starts with `//`
+/// (`intent:invite/..//@promo/…`); Dart prints it as it is, and reading that
+/// text again makes the path an authority. Normalizing again gives the same
+/// form for the raw text and for Dart's text.
+String _normalizeAppFormFully(String value) {
+  var current = value;
+  for (var i = 0; i < 4; i++) {
+    final next = _normalizeAppForm(current);
+    if (next == current) break;
+    current = next;
+  }
+  return current;
+}
+
+/// Dot segments (`.` and `..`; escapes are already replaced) removed the way
+/// Dart's `Uri` removes them: `..` drops the segment before it, and a path
+/// that runs out of segments keeps a leading `/` (`a/../b` gives `/b`).
+String _removeDotSegments(String path) {
+  if (!path.startsWith('.') && !path.contains('/.')) return path;
+  final output = <String>[];
+  var appendSlash = false;
+  for (final segment in path.split('/')) {
+    appendSlash = false;
+    if (segment == '..') {
+      if (output.isNotEmpty) {
+        output.removeLast();
+        if (output.isEmpty) output.add('');
+      }
+      appendSlash = true;
+    } else if (segment == '.') {
+      appendSlash = true;
+    } else {
+      output.add(segment);
+    }
+  }
+  if (appendSlash) output.add('');
+  return output.join('/');
+}
 
 /// Returns the RealUnit link an app carrier holds, the input itself when it
 /// is no carrier, or null when a carrier does not hold a RealUnit link.
