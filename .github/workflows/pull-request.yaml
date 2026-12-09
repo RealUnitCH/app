@@ -69,8 +69,8 @@ jobs:
     # (test step 17–39 min), and 45 cancelled it in its post steps after
     # all tests had passed, so 60 leaves room for slow hosted machines.
     # In December 2026 the suite reached about 9,000 tests: the job took
-    # 37-52 min on hosted macos-latest, and 60 cancelled it twice in the test
-    # step on slow machines with no test hanging (the same suite takes 7 min
+    # 37-52 min on hosted macos-latest, and 60 cancelled it once in the test
+    # step on a slow machine with no test hanging (the same suite takes 7 min
     # with coverage on an 8-core Linux machine). 90 keeps it within budget
     # until the suite runs in shards.
     timeout-minutes: 90
@@ -81,7 +81,17 @@ jobs:
           flutter-version: "3.41.6"
           channel: "stable"
           cache: true
-      - run: flutter pub get
+      # A download that stalls (after a failed pub cache restore, for example)
+      # once held this step until the job limit cancelled it. It now gets 10
+      # minutes and one retry instead of the whole job budget.
+      - id: pub-get
+        timeout-minutes: 10
+        continue-on-error: true
+        run: flutter pub get
+      - name: Retry flutter pub get
+        if: steps.pub-get.outcome == 'failure'
+        timeout-minutes: 10
+        run: flutter pub get
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
