@@ -8,6 +8,11 @@ name: bitbox-simulator (slash)
 # Variants:
 #   /bitbox-simulator            — defaults (testkit v0.5.0)
 #   /bitbox-simulator ref=main   — bleeding-edge scenarios
+#
+# A comment-triggered run uses this repository's context, so it checks out
+# no pull request code: the simulator scenarios come from the testkit and do
+# not read the app's sources. Pull request code is exercised by the regular
+# bitbox-simulator.yml run (pull_request event, read-only token).
 
 on:
   issue_comment:
@@ -15,8 +20,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 concurrency:
   group: bitbox-simulator-slash-${{ github.event.issue.number }}
@@ -29,14 +32,17 @@ jobs:
       startsWith(github.event.comment.body, '/bitbox-simulator')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Comments back on the PR; runs no PR code.
+    permissions:
+      pull-requests: write
+      issues: write
     outputs:
       authorized: ${{ steps.authz.outputs.authorized }}
-      sha: ${{ steps.parse.outputs.sha }}
       testkit-ref: ${{ steps.parse.outputs.testkit_ref }}
     steps:
       - name: Authorization
         id: authz
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           ASSOC: ${{ github.event.comment.author_association }}
           ACTOR: ${{ github.event.comment.user.login }}
@@ -44,11 +50,8 @@ jobs:
           script: |
             // OWNER + MEMBER only. `COLLABORATOR` is excluded on purpose:
             // it includes outside collaborators (people invited per-repo
-            // who are NOT in the DFXswiss org). The slash command accepts
-            // a `ref=` token that resolves into `actions/checkout@v4` with
-            // `ref:`, and an attacker-controlled ref can run arbitrary
-            // code on the runner — only trusted org identities are
-            // allowed to trigger that path.
+            // who are NOT in the DFXswiss org). Only trusted org identities
+            // may choose the testkit ref.
             const allowed = ['OWNER', 'MEMBER'];
             const ok = allowed.includes(process.env.ASSOC);
             core.setOutput('authorized', ok ? 'true' : 'false');
@@ -60,10 +63,10 @@ jobs:
               });
             }
 
-      - name: Parse + resolve PR head
+      - name: Parse testkit ref
         id: parse
         if: steps.authz.outputs.authorized == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const body = (context.payload.comment.body || '').trim();
@@ -73,11 +76,10 @@ jobs:
               const [k, v] = tok.split('=');
               if (k === 'ref' && v) testkitRef = v;
             }
-            const { data: pr } = await github.rest.pulls.get({
-              ...context.repo,
-              pull_number: context.issue.number,
-            });
-            core.setOutput('sha', pr.head.sha);
+            if (!/^[A-Za-z0-9._\/-]{1,100}$/.test(testkitRef)) {
+              core.setFailed(`Unsupported testkit ref: ${testkitRef}`);
+              return;
+            }
             core.setOutput('testkit_ref', testkitRef);
             await github.rest.reactions.createForIssueComment({
               ...context.repo,
@@ -85,9 +87,8 @@ jobs:
               content: 'rocket',
             });
 
-  # Runs the pull request head, which can come from a fork. Only the guard
-  # job above comments, so this job gets a read-only token and the checkout
-  # keeps no credential in .git/config.
+  # Checks out no pull request code. Only the guard job above comments, so
+  # this job gets a read-only token.
   simulator:
     needs: guard
     if: needs.guard.outputs.authorized == 'true'
@@ -98,10 +99,6 @@ jobs:
     # a hung run well below the 10 minute rule.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.guard.outputs.sha }}
-          persist-credentials: false
       - uses: DFXswiss/bitbox-testkit/.github/actions/bitbox-simulator@45a1253d23b545d801cf5a1f42c040b85e389c7d # v0.5.0
         with:
           testkit-ref: ${{ needs.guard.outputs.testkit-ref }}
