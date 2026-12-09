@@ -16,7 +16,8 @@ import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 class PendingTransactionCancelAction extends StatelessWidget {
   const PendingTransactionCancelAction({super.key, required this.quoteId});
 
-  /// The quote's `id`, or its `uid` while the API has assigned no `id` yet.
+  /// The quote's `uid`, or its `id` when the API sent no `uid`
+  /// (see `TransactionDto.quoteReference`).
   final String quoteId;
 
   @override
