@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/io/install_referrer_port.dart';
 import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
@@ -18,7 +19,6 @@ import 'package:realunit_wallet/setup/routing/capture_install_referrer.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockService extends Mock implements RealUnitReferralService {}
 

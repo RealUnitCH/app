@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/packages/io/install_referrer_port.dart';
 import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 /// SharedPreferences flag: the Play referrer has been read for this install.
 const String installReferrerConsumedKey = 'install_referrer_consumed';

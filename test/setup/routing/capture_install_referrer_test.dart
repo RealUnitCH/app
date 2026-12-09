@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/packages/io/install_referrer_port.dart';
 import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
