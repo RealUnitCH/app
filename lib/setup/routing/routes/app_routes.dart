@@ -13,6 +13,8 @@ abstract final class AppRoutes {
   static const kyc = 'kyc';
   static const receive = 'receive';
   static const updateRequired = 'updateRequired';
+  static const walletConnectScan = 'walletConnectScan';
+  static const walletConnectSession = 'walletConnectSession';
   static const bitboxAddressRecovery = 'bitboxAddressRecovery';
 
   static const webView = 'webView';
