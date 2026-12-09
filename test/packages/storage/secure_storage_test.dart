@@ -654,16 +654,20 @@ void main() {
       expect(storage, isA<SecureStorage>());
     });
 
-    // WalletKit opens the same default store with encryptedSharedPreferences,
-    // and the plugin then moves every entry into the encrypted store. A reader
-    // without that option would find no PIN, mnemonic key or database key, and
-    // its own store name or key prefix would stick for the whole process.
-    test('on Android it uses the encrypted default store; iOS stays the default', () {
+    // WalletKit (reown_core 1.5.2) opens the same default store with
+    // `AndroidOptions(resetOnError: false)`. Both readers use exactly these
+    // options: the plugin migrates the v9 encrypted store on first access, a
+    // read error never wipes the PIN, mnemonic key or database key, and no
+    // own store name, namespace or key prefix sticks for the whole process.
+    test('on Android it uses the default store without reset on error; iOS stays the default', () {
       // ignore: prefer_const_constructors
       final plugin = SecureStorage().pluginForTesting;
 
       final android = plugin.aOptions.toMap();
-      expect(android['encryptedSharedPreferences'], 'true');
+      expect(android, const AndroidOptions(resetOnError: false).toMap());
+      expect(android['resetOnError'], 'false');
+      expect(android['migrateOnAlgorithmChange'], 'true');
+      expect(android['encryptedSharedPreferences'], 'false');
       expect(android['sharedPreferencesName'], '');
       expect(android['preferencesKeyPrefix'], '');
       expect(plugin.iOptions.toMap(), const IOSOptions().toMap());

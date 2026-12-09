@@ -40,6 +40,7 @@ String? _settingsGetter(AppFeature feature) => switch (feature) {
   AppFeature.promoCode => 'walletFeaturePromoCode',
   AppFeature.referral => 'walletFeatureReferral',
   AppFeature.send => 'walletFeatureSend',
+  AppFeature.walletConnect => null,
 };
 
 AppFeature _configuredFeature(InsiderFeature feature) => switch (feature) {

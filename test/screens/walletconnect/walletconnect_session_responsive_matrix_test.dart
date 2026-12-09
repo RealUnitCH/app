@@ -24,10 +24,10 @@ class _FakeEngine implements WalletConnectEngine {
     _events.add(
       const WalletConnectSessionProposal(
         proposalId: '1',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
         proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
   }
@@ -68,10 +68,10 @@ void main() {
     const proposal = WalletConnectProposalPrompt(
       WalletConnectSessionProposal(
         proposalId: '1',
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
         proposerName: 'Aktionariat',
-        proposerUrl: 'https://tokeninfo.aktionariat.com',
+        proposerUrl: 'https://shares.realunit.ch',
       ),
     );
     const sign = WalletConnectRequestPrompt(
@@ -80,7 +80,7 @@ void main() {
         topic: 'topic-1',
         method: 'personal_sign',
         params: ['0x68656c6c6f', '0x1111111111111111111111111111111111111111'],
-        originUrl: 'https://tokeninfo.aktionariat.com',
+        originUrl: 'https://shares.realunit.ch',
         verifyStatus: WalletConnectVerifyStatus.valid,
         chainId: 1,
       ),

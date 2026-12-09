@@ -22,6 +22,16 @@ WalletConnectVerifyStatus mapWalletConnectVerify({
   }
 }
 
+final _eip155ChainId = RegExp(r'^eip155:([1-9][0-9]{0,17})$');
+
+/// The chain of a CAIP-2 id such as `eip155:1`. Only a decimal `eip155` chain
+/// counts; any other namespace or spelling (`eip155:0x1`, `eip155:01`,
+/// `solana:…`) is null, and the service rejects a request without a chain.
+int? parseEip155ChainId(String chainId) {
+  final match = _eip155ChainId.firstMatch(chainId);
+  return match == null ? null : int.parse(match.group(1)!);
+}
+
 /// Allowlist input is the Verify-attested origin only.
 ///
 /// [verifyOrigin] is `verifyContext.origin`. Do not pass `metadata.url`

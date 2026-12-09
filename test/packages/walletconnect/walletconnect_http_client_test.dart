@@ -26,6 +26,37 @@ void main() {
     expect(sent, [url]);
   });
 
+  test('a GET to the Verify server does not follow a redirect', () async {
+    final requests = <http.BaseRequest>[];
+    final redirecting = WalletConnectHttpClient(
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response('', 302, headers: {'location': 'https://elsewhere.example/'});
+      }),
+    );
+
+    final response = await redirecting.get(Uri.parse('https://verify.walletconnect.org/v3/public-key'));
+
+    expect(response.statusCode, 403);
+    expect(requests.single.followRedirects, isFalse);
+    expect(requests.single.url.host, WalletConnectHttpClient.verifyHost);
+  });
+
+  test('the headers of a Verify GET are sent with it', () async {
+    final requests = <http.BaseRequest>[];
+    final recording = WalletConnectHttpClient(
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response('ok', 200);
+      }),
+    );
+
+    await recording.get(Uri.parse('https://verify.walletconnect.org/v3'), headers: {'a': 'b'});
+
+    expect(requests.single.method, 'GET');
+    expect(requests.single.headers['a'], 'b');
+  });
+
   test('a GET to any other host is refused without a request', () async {
     for (final url in [
       'https://pulse.walletconnect.org/batch',

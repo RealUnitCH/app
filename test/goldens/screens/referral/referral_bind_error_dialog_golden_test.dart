@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/models/balance.dart';
@@ -9,6 +9,7 @@ import 'package:realunit_wallet/models/portfolio_value_point.dart';
 import 'package:realunit_wallet/models/price_point.dart';
 import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
+import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/packages/repository/transaction_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
@@ -23,6 +24,7 @@ import 'package:realunit_wallet/screens/referral/referral_bind_error_dialog.dart
 import 'package:realunit_wallet/screens/referral/referral_bind_invite_recognized_dialog.dart';
 import 'package:realunit_wallet/screens/referral/referral_bind_promo_dialog.dart';
 import 'package:realunit_wallet/screens/referral/referral_bind_unavailable_dialog.dart';
+import 'package:realunit_wallet/screens/referral/referral_confirm_code_dialog.dart';
 import 'package:realunit_wallet/screens/referral/referral_error_message.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/styles/currency.dart';
@@ -252,6 +254,40 @@ void main() {
       ),
     ),
   );
+
+  Widget confirmOverlay(ReferralLinkKind? kind, String code) => wrapForGolden(
+        Stack(
+          fit: StackFit.expand,
+          children: [
+            dashboard(),
+            const ModalBarrier(dismissible: false, color: Colors.black54),
+            Center(child: ReferralConfirmCodeDialog(code: code, kind: kind)),
+          ],
+        ),
+      );
+
+  group('$ReferralConfirmCodeDialog', () {
+    goldenTest(
+      'confirmation of an invitation code from a link',
+      fileName: 'referral_confirm_code_invite',
+      constraints: phoneConstraints,
+      builder: () => confirmOverlay(ReferralLinkKind.invite, 'AB12CD'),
+    );
+
+    goldenTest(
+      'confirmation of a promo code from a link',
+      fileName: 'referral_confirm_code_promo',
+      constraints: phoneConstraints,
+      builder: () => confirmOverlay(ReferralLinkKind.promo, 'SUMMER-1A2B3C4D'),
+    );
+
+    goldenTest(
+      'confirmation of a code whose kind the link does not name',
+      fileName: 'referral_confirm_code_unknown',
+      constraints: phoneConstraints,
+      builder: () => confirmOverlay(null, 'AB12CD'),
+    );
+  });
 
   goldenTest(
     'unavailable code check while retrying',

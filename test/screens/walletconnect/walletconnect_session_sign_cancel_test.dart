@@ -15,10 +15,10 @@ const _pairing =
 const _prompt = WalletConnectRequestPrompt(
   request: WalletConnectSessionRequest(
     requestId: 1,
-    topic: 'topic-1',
+    topic: 'topic',
     method: 'personal_sign',
     params: ['0x68656c6c6f', '0x1111111111111111111111111111111111111111'],
-    originUrl: 'https://app.frankencoin.com',
+    originUrl: 'https://app.dfx.swiss',
     verifyStatus: WalletConnectVerifyStatus.valid,
   ),
   messagePreview: 'hello',
@@ -53,6 +53,8 @@ class _FakeEngine implements WalletConnectEngine {
 
   @override
   Future<bool> reset() async => true;
+
+  void emit(WalletConnectIncoming incoming) => _events.add(incoming);
 }
 
 /// Do not use `pumpAndSettle` — the session page shows a
@@ -79,6 +81,21 @@ void main() {
     );
     GetIt.instance.registerSingleton<WalletConnectService>(service);
     await service.pair(_pairing);
+    // The request belongs to a session the user approved on topic `topic`.
+    final proposals = <WalletConnectUserPrompt>[];
+    final listening = service.prompts.listen(proposals.add);
+    engine.emit(
+      const WalletConnectSessionProposal(
+        proposalId: '1',
+        originUrl: 'https://app.dfx.swiss',
+        verifyStatus: WalletConnectVerifyStatus.valid,
+        proposerName: 'DFX',
+        proposerUrl: 'https://app.dfx.swiss',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    await service.approvePrompt(proposals.single);
+    await listening.cancel();
   });
 
   tearDown(() async {
