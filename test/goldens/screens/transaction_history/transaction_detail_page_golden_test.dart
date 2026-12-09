@@ -548,7 +548,7 @@ void main() {
 
     // This test does not commit a PNG; the regenerate workflow writes it.
     goldenTest(
-      'payment detail page with a stored quote and a zero fee',
+      'payment detail page with a stored quote and no fee',
       fileName: 'transaction_detail_payment_no_fee',
       constraints: phoneConstraints,
       pumpBeforeTest: (tester) async {
