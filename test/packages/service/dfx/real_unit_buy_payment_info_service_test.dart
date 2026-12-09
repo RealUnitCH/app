@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -501,6 +503,31 @@ void main() {
                 .having((e) => e.message, 'message', isEmpty),
           ),
         );
+      });
+
+      test('fails after 20 s instead of hanging forever', () {
+        // Without a limit a stalled request kept the cancel button spinning
+        // and the page locked, because the page cannot be left while it runs.
+        fakeAsync((async) {
+          final appStore = buildAppStore((_) => Completer<http.Response>().future);
+          service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+          Object? failure;
+          unawaited(() async {
+            try {
+              await service.deactivateQuote('quote-uid');
+            } catch (error) {
+              failure = error;
+            }
+          }());
+          async.flushMicrotasks();
+
+          async.elapse(const Duration(seconds: 19));
+          expect(failure, isNull, reason: 'request must still be in flight before the 20 s budget');
+
+          async.elapse(const Duration(seconds: 2));
+          expect(failure, isA<TimeoutException>());
+        });
       });
     });
 

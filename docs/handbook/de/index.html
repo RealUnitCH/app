@@ -4254,7 +4254,7 @@
                 />
               </div>
               <div class="desc">
-                Nach der Bestätigung zeigt der Button anstelle von <b>Angebot stornieren</b> einen drehenden Ladeindikator, bis der Zahlungsdienst geantwortet hat. In dieser Zeit lässt sich die Seite nicht verlassen. Nach der Stornierung schliesst sich die Seite, und der Kauf steht nicht mehr unter <b>Ausstehende Transaktionen</b>.
+                Nach der Bestätigung zeigt der Button anstelle von <b>Angebot stornieren</b> einen drehenden Ladeindikator, bis der Zahlungsdienst geantwortet hat, längstens 20 Sekunden. In dieser Zeit lässt sich die Seite nicht verlassen. Nach der Stornierung schliesst sich die Seite, und der Kauf steht nicht mehr unter <b>Ausstehende Transaktionen</b>.
               </div>
             </div>
             <div class="test" id="488-pending-transaction-detail-cancel-failed">
@@ -4270,7 +4270,7 @@
                 />
               </div>
               <div class="desc">
-                Scheitert die Stornierung, ohne dass der Zahlungsdienst eine Begründung schickt, erscheint am unteren Rand die Meldung <b>Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.</b> Die Seite bleibt offen, und der Button <b>Angebot stornieren</b> ist wieder verfügbar. Lehnt der Zahlungsdienst die Stornierung ab, steht an derselben Stelle seine eigene Begründung.
+                Scheitert die Stornierung, ohne dass der Zahlungsdienst eine Begründung schickt, oder antwortet er nicht innerhalb von 20 Sekunden, erscheint am unteren Rand die Meldung <b>Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.</b> Die Seite bleibt offen, und der Button <b>Angebot stornieren</b> ist wieder verfügbar. Lehnt der Zahlungsdienst die Stornierung ab, steht an derselben Stelle seine eigene Begründung.
               </div>
             </div>
             <div class="test" id="93-dashboard-recent-transactions">

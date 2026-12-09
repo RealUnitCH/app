@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:realunit_wallet/packages/config/api_config.dart';
@@ -13,6 +14,7 @@ class RealUnitBuyPaymentInfoService extends DFXAuthService {
   static const _buyPaymentInfoPath = '/v1/realunit/buy';
   static String _confirmPaymentPath(int id) => '/v1/realunit/buy/$id/confirm';
   static String _deactivatePaymentPath(String idOrUid) => '/v1/realunit/buy/$idOrUid/deactivate';
+  static const _httpTimeout = Duration(seconds: 20);
 
   RealUnitBuyPaymentInfoService(super.appStore, super.walletService);
 
@@ -74,9 +76,11 @@ class RealUnitBuyPaymentInfoService extends DFXAuthService {
     return responseDto;
   }
 
+  /// Cancels the buy quote [idOrUid]. Fails with a [TimeoutException] after
+  /// [_httpTimeout], so the page that waits for it is never locked for good.
   Future<void> deactivateQuote(String idOrUid) async {
     final uri = buildUri(host, _deactivatePaymentPath(idOrUid));
-    final response = await authenticatedPut(uri);
+    final response = await authenticatedPut(uri).timeout(_httpTimeout);
 
     if (response.statusCode != 200) {
       throw ApiException.fromBody(response.body, httpStatusCode: response.statusCode);

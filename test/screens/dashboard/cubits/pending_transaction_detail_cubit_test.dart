@@ -75,6 +75,19 @@ void main() {
       ],
     );
 
+    blocTest<PendingTransactionDetailCubit, PendingTransactionDetailState>(
+      'a request that timed out emits Failure with an empty message',
+      setUp: () => when(() => service.deactivateQuote(any())).thenThrow(
+        TimeoutException('no answer', const Duration(seconds: 20)),
+      ),
+      build: () => PendingTransactionDetailCubit(service),
+      act: (cubit) => cubit.deactivate('42'),
+      expect: () => const [
+        PendingTransactionDetailLoading(),
+        PendingTransactionDetailFailure(message: ''),
+      ],
+    );
+
     test('a second deactivate while the first is running sends nothing', () async {
       final answer = Completer<void>();
       when(() => service.deactivateQuote(any())).thenAnswer((_) => answer.future);
