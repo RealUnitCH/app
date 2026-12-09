@@ -161,4 +161,114 @@ void main() {
     expect(parsed, greaterThan(3000));
     expect(withCode, greaterThan(100));
   });
+
+  // Every link form, also https links, with spaces, control characters and
+  // `http:` or `https:` without `//` mixed in: those may read differently
+  // through Dart's `Uri`, but never as a different code (R2).
+  const linkPrefixes = [
+    ...prefixes,
+    'https://realunit.app/',
+    'http://www.realunit.app/',
+    'https://dev.realunit.app:443/',
+    'HTTPS://REALUNIT.APP/',
+    'https://@realunit.app/',
+    'https:///realunit.app/',
+    'http:////www.realunit.app/',
+    r'https:\\realunit.app/',
+    'https:realunit.app/',
+    'http:realunit.app/',
+    'https:/realunit.app/',
+    'HTTP:/www.realunit.app/',
+    'https:',
+    'http:/',
+  ];
+  const noise = [' ', '\t', '\n', '\r', '\x00', '\x01', '\x0b', '\x0c', '\x1b', '\x1f', '\x7f'];
+  const escapes = ['%09', '%0a', '%0D', '%20', '%2509', '%%0A', '%00'];
+
+  String generateNoisy(Random random) {
+    T pick<T>(List<T> list) => list[random.nextInt(list.length)];
+    final buffer = StringBuffer(pick(linkPrefixes));
+    final count = 1 + random.nextInt(3);
+    for (var i = 0; i < count; i++) {
+      if (i > 0) buffer.write(pick(separators));
+      buffer.write(pick(segments));
+      if (random.nextInt(6) == 0) buffer.write(pick(escapes));
+    }
+    if (random.nextInt(4) == 0) buffer.write(pick(separators));
+    buffer
+      ..write(pick(queries))
+      ..write(pick(fragments));
+    var text = buffer.toString();
+    final inserts = random.nextInt(3);
+    for (var i = 0; i < inserts; i++) {
+      final at = random.nextInt(text.length + 1);
+      text = text.substring(0, at) + pick(noise) + text.substring(at);
+    }
+    return text;
+  }
+
+  /// True when the raw text holds a space or a control character, or starts
+  /// with `http:` or `https:` not followed by exactly `//`: the forms Dart's
+  /// `Uri` may read differently. With three or more slashes Dart reads an
+  /// empty host and the RealUnit host as the first path element.
+  bool mayReadDifferently(String input) {
+    if (input.codeUnits.any((c) => c <= 0x20 || c == 0x7f)) return true;
+    final scheme = RegExp('^https?:', caseSensitive: false).firstMatch(input);
+    return scheme != null &&
+        (!input.startsWith('//', scheme.end) || input.startsWith('///', scheme.end));
+  }
+
+  test('the parsed Uri reads the same or loses the code, never a different code', () {
+    final random = Random(0x5eed3);
+    final seen = <String>{};
+    final mismatches = <String>[];
+    var exact = 0;
+    var loose = 0;
+    var withCode = 0;
+    while (seen.length < 20000) {
+      final input = generateNoisy(random);
+      if (!seen.add(input)) continue;
+      final Uri uri;
+      try {
+        uri = Uri.parse(input);
+      } on FormatException {
+        continue;
+      }
+      final raw = readReferralLink(input);
+      final viaUri = readReferralLink(uri.toString());
+      final extracted = extractReferralInviteCode(uri);
+      if (raw.code != null) withCode++;
+      if (mayReadDifferently(input)) {
+        loose++;
+        for (final other in [viaUri.code, extracted]) {
+          if (raw.code != null && other != null && raw.code != other) {
+            mismatches.add('different code: ${jsonish(input)} -> $uri\n  raw: $raw\n  uri: $other');
+          }
+        }
+      } else {
+        exact++;
+        if (raw.status != viaUri.status ||
+            raw.kind != viaUri.kind ||
+            raw.code != viaUri.code ||
+            extracted != raw.code ||
+            isRealUnitLink(input) != isRealUnitLink(uri.toString())) {
+          mismatches.add('${jsonish(input)} -> $uri\n  raw: $raw\n  uri: $viaUri');
+        }
+      }
+    }
+    expect(
+      mismatches,
+      isEmpty,
+      reason: '${mismatches.length} differ:\n${mismatches.take(40).join('\n')}',
+    );
+    expect(exact, greaterThan(3000));
+    expect(loose, greaterThan(3000));
+    expect(withCode, greaterThan(200));
+  });
 }
+
+/// [value] with its control characters escaped, for a readable reason.
+String jsonish(String value) => value.replaceAllMapped(
+  RegExp(r'[\x00-\x1f\x7f]'),
+  (m) => '\\x${m[0]!.codeUnitAt(0).toRadixString(16).padLeft(2, '0')}',
+);

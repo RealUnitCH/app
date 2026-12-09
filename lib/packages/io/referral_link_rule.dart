@@ -538,6 +538,7 @@ ReferralLinkResult _evaluateLink(_Link link) {
   final kind = link.elements.isEmpty ? null : _kindOf(link.elements.first);
   if (kind == null) return const ReferralLinkResult.none();
   if (_measuredLength(link) > kReferralLinkMaxLength) return ReferralLinkResult.rejected(kind);
+  if (_holdsEscapedLineBreak(link)) return ReferralLinkResult.rejected(kind);
   final state = _Collector(kind: kind, kindOpen: false);
   try {
     _readPath(link.elements.sublist(1), state);
@@ -554,6 +555,20 @@ ReferralLinkResult _evaluateLink(_Link link) {
 int _measuredLength(_Link link) {
   final query = link.query;
   return _r0Count(query == null ? link.elements.join('/') : '${link.elements.join('/')}?$query');
+}
+
+/// R2: an escaped tab, newline or carriage return (`%09`, `%0A`, `%0D`, hex
+/// digits in any case) left in the path or the query of the outer link.
+final _escapedLineBreak = RegExp('%0[9aAdD]');
+
+/// R2: true when the path or the query of the outer link, after its reading,
+/// still holds an escaped tab, newline or carriage return. A stray `%` is
+/// already written as `%25` there, so every `%` starts an escape and
+/// `%2509` never matches.
+bool _holdsEscapedLineBreak(_Link link) {
+  final query = link.query;
+  return link.elements.any(_escapedLineBreak.hasMatch) ||
+      (query != null && _escapedLineBreak.hasMatch(query));
 }
 
 /// Characters that count like their percent-escape (R0).
