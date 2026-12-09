@@ -20,18 +20,24 @@ name: Handbook CI/CD
 #
 # All build/deploy/smoke logic lives in the reusable workflow
 # .github/workflows/handbook.yaml. This file only wires the PRD parameters
-# (source ref, image tag, smoke URL, deploy secrets) and gates the single
-# deploy job via its `if:` guard below (currently `if: false`, see the next
-# paragraph).
+# (source ref, pinned source commits, image tag, smoke URL) and gates the
+# single deploy job via its `if:` guard below (currently `if: false`, see the
+# next paragraph). The secrets stay in the `handbook-source` and `handbook`
+# environments, which the reusable workflow's jobs are bound to.
 #
 # The handbook deploy is paused while the deploy target and its credentials
 # are replaced: the `if: false` below keeps even a manual dispatch from
 # deploying, and the automatic deploy on every push is gone.
 # Restore `if: github.ref_name == 'main'` and the
-# `push: branches: [main]` trigger only together with the new target,
-# the new credentials in a protected environment, and a build that no
-# longer runs the mail-preview generator (code from another repository) in
-# the same job as those credentials.
+# `push: branches: [main]` trigger only together with the new target and
+# the new credentials in a protected environment. The reusable workflow runs
+# the mail-preview generator (code from another repository) in a job without
+# deploy credentials, at the pinned commit `api_sha` below.
+#
+# `api_sha` and `web_sha` pin the DFXswiss/api and RealUnitCH/web commits the
+# handbook content is taken from. Moving either is a reviewed change to this
+# file. `api_sha` is empty until a reviewed DFXswiss/api commit is set; the
+# build fails until then.
 
 on:
   workflow_dispatch:
@@ -58,13 +64,11 @@ jobs:
     with:
       environment: PRD
       ref: main
+      api_sha: ""
+      web_sha: 54bf0992a050e9ab21b5a0139ad304b2d065a9fd
       docker_tag: dfxswiss/realunit-app-handbook:latest
       smoke_url: https://handbook.realunit.app/healthz
-    secrets:
-      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_PRD_SSH_KEY }}
-      DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_PRD_SSH_KNOWN_HOSTS }}
-      DEPLOY_USER: ${{ secrets.DEPLOY_PRD_USER }}
-      DEPLOY_HOST: ${{ secrets.DEPLOY_PRD_HOST }}
-      HANDBOOK_API_CHECKOUT_SSH_KEY: ${{ secrets.HANDBOOK_API_CHECKOUT_SSH_KEY }}
+    # The reusable workflow reads each secret in a job bound to the
+    # `handbook-source` or `handbook` environment (see its header), so the
+    # secrets belong in those environments, not in the repository.
+    secrets: inherit

@@ -15,10 +15,12 @@ name: Golden Regenerate
 # `golden-baselines` artifact so the user can rsync them onto a feature
 # branch manually.
 #
-# Setup steps mirror the `golden-shards` job in `pull-request.yaml` 1:1.
-# Keep them in sync — a divergence here would mean the regenerated
-# baselines render under a different toolchain than the one that validates
-# them on PRs, defeating the whole render-determinism story.
+# The toolchain steps mirror the `golden-shards` job in `pull-request.yaml`.
+# Two steps differ because this job holds a write token: the checkout is
+# pinned by commit and carries the token and ref, and `flutter pub get`
+# enforces the lockfile. Keep the toolchain steps in sync; a divergence
+# would mean the regenerated baselines render under a different toolchain
+# than the one that validates them on PRs.
 #
 # Only people with write access can dispatch this workflow, and only on a
 # branch of this repository. There is deliberately no comment command.
@@ -55,7 +57,7 @@ jobs:
     # it keeps the longer limit.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Explicit token so the later `git push` is authenticated. Without
           # this, checkout still works but the remote is configured with no
@@ -75,7 +77,9 @@ jobs:
           # This job holds a write token, so it restores no Actions cache
           # that another run could have written.
           cache: false
-      - run: flutter pub get
+      # The job holds a write token, so it installs exactly the committed
+      # pubspec.lock and fails instead of resolving other versions.
+      - run: flutter pub get --enforce-lockfile
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
@@ -115,7 +119,7 @@ jobs:
       # used to provide.
       - name: Upload baselines as fallback artifact
         if: failure() && steps.commit.conclusion == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: golden-baselines
           path: test/goldens/**/goldens/**
