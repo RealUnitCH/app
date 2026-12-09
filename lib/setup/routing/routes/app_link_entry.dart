@@ -80,7 +80,37 @@ const _referralLinkSchemes = {
 /// The shared rule decides (`docs/referral-link-rule.md`, [readReferralLink]):
 /// null when the link carries no code, is not a referral link, or is
 /// malformed or ambiguous. Nothing is guessed and nothing here throws.
+///
+/// Give it the link as delivered ([deliveredLinkUri]), not go_router's
+/// `state.uri`, whose path has lost a trailing `/`.
 String? extractReferralInviteCode(Uri uri) => readReferralLink(uri.toString()).code;
+
+/// The link the router is handling, as the platform delivered it.
+///
+/// go_router (`parser.dart` of 14.8.1) drops one trailing `/` of the path
+/// (and gives an empty path `/`) before the redirect runs, so `state.uri` of
+/// `…/invite/AB12CD//` reads `…/invite/AB12CD/`, which carries a code where
+/// the delivered link is rejected (R3 of `docs/referral-link-rule.md`). The
+/// route information provider still holds the untrimmed URI for a cold start
+/// (the initial location), a link from the platform (`pushRouteInformation`)
+/// and `go`. It is used only while it is the link of [state]; for any other
+/// state (a restored one, or route information that has moved on)
+/// `state.uri` is returned. For reading the referral code only; navigation
+/// keeps using `state.uri`.
+Uri deliveredLinkUri(GoRouterState state, GoRouter router) {
+  final delivered = router.routeInformationProvider.value.uri;
+  return _trimmedLikeGoRouter(delivered) == state.uri ? delivered : state.uri;
+}
+
+/// What go_router's parser makes of [uri] before the redirect.
+Uri _trimmedLikeGoRouter(Uri uri) {
+  if (uri.hasEmptyPath) return uri.replace(path: '/');
+  final path = uri.path;
+  if (path.length > 1 && path.endsWith('/')) {
+    return uri.replace(path: path.substring(0, path.length - 1));
+  }
+  return uri;
+}
 
 /// WalletConnect pairing / scan deeplink: stash when locked or cold-start,
 /// deferred push when unlocked — same security properties as the payment
@@ -247,7 +277,7 @@ String? appLinkSchemeRedirect(
   // and `ios-app://` Smart App Banner arguments. They only hand the code over;
   // their path never selects a route.
   if (_referralLinkSchemes.contains(state.uri.scheme)) {
-    final invite = readReferralLink(state.uri.toString());
+    final invite = readReferralLink(deliveredLinkUri(state, router).toString());
     final inviteCode = invite.code;
     if (inviteCode != null) {
       return _handleReferralInviteRedirect(
@@ -389,7 +419,7 @@ void appLinkOnException(
   // are rewritten by [appLinkSchemeRedirect]; one that still arrives here
   // unmatched is the same no-op as the custom scheme. Do not assert: those
   // URIs are OS-delivered.
-  if (extractReferralInviteCode(state.uri) != null) return;
+  if (extractReferralInviteCode(deliveredLinkUri(state, router)) != null) return;
   // A non-scheme URL that matches no route is a programming error. Installing
   // onException removes go_router's default error screen, so fail loud where
   // tests and debug builds can see it; in release the user stays on the

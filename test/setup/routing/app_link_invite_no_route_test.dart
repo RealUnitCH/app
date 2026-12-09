@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -183,6 +184,156 @@ void main() {
 
     expect(router.routerDelegate.currentConfiguration.uri.path, appLinkColdStartLocation);
     expect(find.byKey(const Key('settings')), findsNothing);
+  });
+
+  // go_router drops one trailing `/` of the path before the redirect runs, so
+  // `…/AB12CD//` would reach it as `…/AB12CD/`. The rule reads the link the
+  // platform delivered: `//` after the kind rejects (R3).
+  group('the link is read as delivered, before go_router trims it', () {
+    const doubleSlash = <String, String>{
+      'https': 'https://realunit.app/invite/AB12CD//',
+      'custom scheme': 'realunit-wallet://invite/AB12CD//',
+      'intent': 'intent://realunit.app/invite/AB12CD//#Intent;scheme=https;end',
+    };
+    const plain = <String, String>{
+      'https': 'https://realunit.app/invite/AB12CD',
+      'https with /': 'https://realunit.app/invite/AB12CD/',
+      'custom scheme': 'realunit-wallet://invite/AB12CD',
+      'custom scheme with /': 'realunit-wallet://invite/AB12CD/',
+      'intent with /': 'intent://realunit.app/invite/AB12CD/#Intent;scheme=https;end',
+    };
+
+    // The way the engine hands a link to a running app.
+    Future<void> platformPush(WidgetTester tester, String link) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.navigation.name,
+        SystemChannels.navigation.codec.encodeMethodCall(
+          MethodCall('pushRouteInformation', {'location': link, 'state': null}),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    for (final MapEntry(key: kind, value: link) in doubleSlash.entries) {
+      test('$kind: the raw link is rejected, the trimmed one would carry a code', () {
+        expect(readReferralLink(link).status, ReferralLinkStatus.rejected);
+        // go_router's trim (parser.dart): one trailing `/` of the path.
+        final uri = Uri.parse(link);
+        final trimmed = uri.replace(path: uri.path.substring(0, uri.path.length - 1));
+        expect(readReferralLink(trimmed.toString()).code, 'AB12CD');
+      });
+
+      testWidgets('$kind …/AB12CD// on a cold start stashes nothing', (tester) async {
+        pinState(isPinSetup: true, isPinVerified: false);
+        final router = await pump(tester, initial: link);
+
+        expect(router.routerDelegate.currentConfiguration.uri.path, appLinkColdStartLocation);
+        expect(await peekPendingReferral(), isNull);
+      });
+
+      testWidgets('$kind …/AB12CD// from the platform stashes nothing and asks nothing', (
+        tester,
+      ) async {
+        pinState(isPinSetup: true, isPinVerified: true);
+        await pump(tester, initial: '/dashboard');
+
+        await platformPush(tester, link);
+
+        expect(find.byKey(const Key('dashboard')), findsOneWidget);
+        expect(find.byType(ReferralConfirmCodeDialog), findsNothing);
+        expect(await peekPendingReferral(), isNull);
+      });
+
+      testWidgets('$kind …/AB12CD// through go stashes nothing and asks nothing', (tester) async {
+        pinState(isPinSetup: true, isPinVerified: true);
+        final router = await pump(tester, initial: '/dashboard');
+
+        router.go(link);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('dashboard')), findsOneWidget);
+        expect(find.byType(ReferralConfirmCodeDialog), findsNothing);
+        expect(await peekPendingReferral(), isNull);
+      });
+    }
+
+    testWidgets('a redirect reads the delivered link only for the state of that link', (
+      tester,
+    ) async {
+      pinState(isPinSetup: true, isPinVerified: true);
+      final read = <String, String>{};
+      late final GoRouter router;
+      router = GoRouter(
+        initialLocation: '/dashboard',
+        redirect: (context, state) {
+          read[state.uri.toString()] = deliveredLinkUri(state, router).toString();
+          return appLinkSchemeRedirect(
+            state,
+            effectiveLocation(router.routerDelegate.currentConfiguration),
+            router,
+          );
+        },
+        onException: appLinkOnException,
+        routes: [
+          GoRoute(
+            path: '/dashboard',
+            builder: (_, _) => const Scaffold(body: Text('DASH')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+
+      router.go('https://realunit.app/invite/AB12CD//');
+      await tester.pump();
+
+      expect(read, {
+        '/dashboard': '/dashboard',
+        // The redirect sees the trimmed link and reads the delivered one.
+        'https://realunit.app/invite/AB12CD/': 'https://realunit.app/invite/AB12CD//',
+      });
+
+      // A state of another link than the router's route information (a later
+      // pass, a restored state) reads its own link.
+      GoRouterState stateOf(String uri) => GoRouterState(
+        router.configuration,
+        uri: Uri.parse(uri),
+        matchedLocation: '',
+        fullPath: null,
+        pathParameters: const {},
+        pageKey: const ValueKey<String>('state'),
+      );
+      for (final other in [appLinkUrl, 'https://realunit.app/invite/XY99ZZ/']) {
+        expect(deliveredLinkUri(stateOf(other), router).toString(), other);
+      }
+    });
+
+    for (final MapEntry(key: kind, value: link) in plain.entries) {
+      testWidgets('$kind link on a cold start still stashes its code', (tester) async {
+        pinState(isPinSetup: true, isPinVerified: false);
+        await pump(tester, initial: link);
+
+        expect(
+          await peekPendingReferral(),
+          const PendingReferral(code: 'AB12CD', kind: ReferralLinkKind.invite),
+        );
+      });
+
+      testWidgets('$kind link from the platform still stashes its code and asks', (tester) async {
+        pinState(isPinSetup: true, isPinVerified: true);
+        await pump(tester, initial: '/dashboard');
+
+        await platformPush(tester, link);
+
+        expect(find.byType(ReferralConfirmCodeDialog), findsOneWidget);
+        expect(
+          await peekPendingReferral(),
+          const PendingReferral(code: 'AB12CD', kind: ReferralLinkKind.invite),
+        );
+      });
+    }
   });
 
   test('every invite link of this file carries an invite code', () {
