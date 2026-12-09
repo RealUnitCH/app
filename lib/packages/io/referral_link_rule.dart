@@ -188,24 +188,32 @@ String? _unwrapCarrier(String value) {
   }
 }
 
-/// R2: an escape of an unreserved character (`A` to `Z`, `a` to `z`, `0` to
-/// `9`, `-`, `.`, `_`, `~`, hex digits in any case) is replaced by the
-/// character, the form a parsed URI shows. R0 counts that form.
+/// R2: in one pass from left to right that does not look at its own result
+/// again, an escape of an unreserved character (`A` to `Z`, `a` to `z`, `0`
+/// to `9`, `-`, `.`, `_`, `~`, hex digits in any case) is replaced by the
+/// character, and a `%` not followed by two hex digits is written as `%25`,
+/// so `%%33D` reads as `%253D` and never forms a new escape. This is the form
+/// a parsed URI shows; R0 counts it.
 String _replaceUnreservedEscapes(String value) {
   if (!value.contains('%')) return value;
   final out = StringBuffer();
   for (var i = 0; i < value.length; i++) {
     final c = value.codeUnitAt(i);
-    if (c == 0x25 && i + 2 < value.length) {
-      final hi = _hex(value.codeUnitAt(i + 1));
-      final lo = _hex(value.codeUnitAt(i + 2));
-      if (hi >= 0 && lo >= 0 && _isUnreserved(hi * 16 + lo)) {
-        out.writeCharCode(hi * 16 + lo);
-        i += 2;
-        continue;
-      }
+    if (c != 0x25) {
+      out.writeCharCode(c);
+      continue;
     }
-    out.writeCharCode(c);
+    final hi = i + 2 < value.length ? _hex(value.codeUnitAt(i + 1)) : -1;
+    final lo = i + 2 < value.length ? _hex(value.codeUnitAt(i + 2)) : -1;
+    if (hi < 0 || lo < 0) {
+      out.write('%25');
+    } else if (_isUnreserved(hi * 16 + lo)) {
+      out.writeCharCode(hi * 16 + lo);
+      i += 2;
+    } else {
+      out.write(value.substring(i, i + 3));
+      i += 2;
+    }
   }
   return out.toString();
 }

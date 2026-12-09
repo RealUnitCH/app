@@ -14,7 +14,7 @@ import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
 /// until both are changed together.
 void main() {
   const corpusPath = 'test/fixtures/referral-link-corpus.json';
-  const corpusSha256 = '233df5ea8916e1bd503af312bac071b4abbb557caf39d59f29f1633a37193f34';
+  const corpusSha256 = '6269bed8b2bf92a9177de0de7bc5d8ccf8729a10b011f515cd3a57fbc8850879';
 
   final bytes = File(corpusPath).readAsBytesSync();
   final corpus = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
@@ -51,16 +51,10 @@ void main() {
 
   // The router hands the app a parsed Uri, whose text Dart has normalized
   // (unreserved escapes decoded, scheme and host in lower case, default port
-  // dropped). The rule reads that form the same as the raw link, with one
-  // exception: Dart writes a `%` that starts no valid escape as `%25` before
-  // it replaces unreserved escapes, while the rule replaces them in the raw
-  // text, where `%%33D` becomes `%3D`. Dart's text no longer shows which of
-  // the two the link was, so those links are counted apart; every other
-  // difference fails.
-  final strayPercent = RegExp('%(?![0-9A-Fa-f]{2})');
+  // dropped, a `%` that starts no valid escape written as `%25`). The rule
+  // reads that form the same as the raw link.
   test('every corpus link gives the same result through Uri.parse', () {
     final mismatches = <String>[];
-    final strayPercentMismatches = <String>[];
     var parsed = 0;
     for (final c in cases) {
       final input = c['input'] as String;
@@ -80,17 +74,12 @@ void main() {
           result.status.name != status ||
           result.code != code ||
           extracted != code) {
-        final line =
-            '$input -> $uri\n  website: $kind/$status/$code\n  app:     ${result.kind?.name}/${result.status.name}/${result.code} extract=$extracted';
-        if (strayPercent.hasMatch(input.split('#').first)) {
-          strayPercentMismatches.add(line);
-        } else {
-          mismatches.add(line);
-        }
+        mismatches.add(
+          '$input -> $uri\n  website: $kind/$status/$code\n  app:     ${result.kind?.name}/${result.status.name}/${result.code} extract=$extracted',
+        );
       }
     }
     expect(parsed, greaterThan(cases.length ~/ 2));
-    expect(strayPercentMismatches, hasLength(20), reason: strayPercentMismatches.join('\n'));
     expect(
       mismatches,
       isEmpty,

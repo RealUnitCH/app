@@ -136,6 +136,40 @@ void main() {
       );
     });
 
+    test('a % that starts no valid escape is written as %25 in the same pass', () {
+      // `%%33D` reads as `%253D`, a literal `%3D`, never as an escaped `=`.
+      expectBoth(
+        'https://realunit.app/invite?u=code%%33DAB12CD',
+        ReferralLinkStatus.none,
+        ReferralLinkKind.invite,
+      );
+      // `%%32%36` reads as `%2526`, a literal `%26`, so no `&` splits the
+      // nested query and `x%26code` is no named key.
+      expectBoth(
+        'https://realunit.app/invite?u=x%%32%36code%3DAB12CD',
+        ReferralLinkStatus.none,
+        ReferralLinkKind.invite,
+      );
+      expectBoth('https://realunit.app/%%36%39nvite/AB12CD', ReferralLinkStatus.none, null);
+      // A value with a stray `%` now decodes, so a wrapper ignores it.
+      expectBoth(
+        'https://realunit.app/invite/AB12CD?u=%zz&utm_content=50%',
+        ReferralLinkStatus.code,
+        ReferralLinkKind.invite,
+        'AB12CD',
+      );
+      expectBoth(
+        'https://realunit.app/invite?code=AB%zz',
+        ReferralLinkStatus.rejected,
+        ReferralLinkKind.invite,
+      );
+      expectBoth(
+        'https://realunit.app/invite/AB%2',
+        ReferralLinkStatus.rejected,
+        ReferralLinkKind.invite,
+      );
+    });
+
     test('R0 counts the form with unreserved escapes replaced', () {
       // `invite/AB12CD?x=` counts 16; each `%41` counts 1 as `A`.
       final fits = 'https://realunit.app/invite/AB12CD?x=${'%41' * 2032}';
