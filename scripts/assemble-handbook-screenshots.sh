@@ -532,6 +532,9 @@ MAPPING=(
   "480-settings-edit-name-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png"
   "481-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
   "482-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
+  "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
+  "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
+  "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
 )
 
 missing=()

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_confirm_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/zchf_transfers_dto.dart';
 
 void main() {
   group('$Eip7702Domain.fromJson', () {
@@ -108,6 +109,22 @@ void main() {
       expect(dto.tokenAddress, '0xtoken');
       expect(dto.amountWei, '12345');
       expect(dto.depositAddress, '0xdeposit');
+      expect(dto.transfers, isNull);
+    });
+
+    test('parses the bound ZCHF transfers', () {
+      final dto = Eip7702Data.fromJson({
+        ...fullJson,
+        'transfers': {
+          'payout': {'recipient': '0xpayout', 'amountWei': '990'},
+          'fee': {'recipient': '0xrelay', 'amountWei': '10'},
+        },
+      });
+
+      expect(dto.transfers!.payout.recipient, '0xpayout');
+      expect(dto.transfers!.payout.amountWei, '990');
+      expect(dto.transfers!.fee.recipient, '0xrelay');
+      expect(dto.transfers!.fee.amountWei, '10');
     });
   });
 
@@ -174,6 +191,36 @@ void main() {
 
       expect(json['delegation'], delegation.toJson());
       expect(json['authorization'], authorization.toJson());
+      expect(json.containsKey('transfers'), isFalse);
+    });
+
+    test('sends the signed transfers back unchanged', () {
+      final dto = Eip7702ConfirmDto(
+        delegation: Eip7702DelegationDto(
+          delegate: '0xd',
+          delegator: '0xdr',
+          authority: '0xauth',
+          salt: '0',
+          signature: '0xsig',
+        ),
+        authorization: Eip7702AuthorizationDto(
+          chainId: 1,
+          address: '0xa',
+          nonce: 0,
+          r: '0xr',
+          s: '0xs',
+          yParity: 0,
+        ),
+        transfers: const ZchfTransfersDto(
+          payout: ZchfTransferDto(recipient: '0xpayout', amountWei: '990'),
+          fee: ZchfTransferDto(recipient: '0xrelay', amountWei: '10'),
+        ),
+      );
+
+      expect(dto.toJson()['transfers'], {
+        'payout': {'recipient': '0xpayout', 'amountWei': '990'},
+        'fee': {'recipient': '0xrelay', 'amountWei': '10'},
+      });
     });
   });
 }
