@@ -528,6 +528,9 @@ MAPPING=(
   "476-send-process-transfer-monthly-cap=screens/send/goldens/macos/send_process_transfer_monthly_cap.png"
   "477-send-process-transfer-cost-not-configured=screens/send/goldens/macos/send_process_transfer_cost_not_configured.png"
   "478-send-process-transfer-cost-price-unavailable=screens/send/goldens/macos/send_process_transfer_cost_price_unavailable.png"
+  "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
+  "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
+  "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
 )
 
 missing=()

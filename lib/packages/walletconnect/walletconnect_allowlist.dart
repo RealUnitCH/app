@@ -1,24 +1,19 @@
 abstract final class WalletConnectAllowlist {
-  static const allowedRegistrableDomains = [
-    'aktionariat.com',
-    'frankencoin.com',
-  ];
-
-  /// Aktionariat tenant host for RealUnit (same org, not a third provider).
-  static const allowedExactHosts = ['shares.realunit.ch'];
+  /// The only hosts a WalletConnect session may come from, each as the https
+  /// origin `https://<host>`: exactly these hosts, no subdomain, no other
+  /// scheme, port, path, query, fragment or user info. `Uri` drops the
+  /// default port 443, which names the same origin.
+  static const allowedHosts = ['shares.realunit.ch', 'app.dfx.swiss'];
 
   static const unsupportedProviderMessage =
       'WalletConnect is not supported for this provider.';
 
   static bool isAllowedOrigin(String? url) {
     final host = hostOf(url);
-    if (host == null) return false;
-    if (allowedExactHosts.contains(host)) return true;
-    return allowedRegistrableDomains.any(
-      (domain) => host == domain || host.endsWith('.$domain'),
-    );
+    return host != null && allowedHosts.contains(host);
   }
 
+  /// The host of [url] when it is a plain https origin, otherwise null.
   static String? hostOf(String? url) {
     final value = url?.trim();
     if (value == null || value.isEmpty) return null;
@@ -30,17 +25,14 @@ abstract final class WalletConnectAllowlist {
     if (uri == null ||
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty) {
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/')) {
       return null;
     }
-
-    var host = uri.host.toLowerCase();
-    while (host.endsWith('.')) {
-      host = host.substring(0, host.length - 1);
-    }
-    // Do not strip `www.`: `www.shares.realunit.ch` must not collapse onto
-    // the exact-host allowlist. `www.aktionariat.com` still matches via
-    // `endsWith('.$domain')`.
-    return host.isEmpty ? null : host;
+    // A trailing dot or a `www.` prefix is another host and is not stripped.
+    return uri.host.toLowerCase();
   }
 }

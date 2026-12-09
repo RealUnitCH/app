@@ -1699,7 +1699,7 @@
               <div class="desc">
                 Vollständige Settings-Liste: Sprachen, Währung, Netzwerk (nur in
                 Entwickler-Builds sichtbar, siehe Spec 58), Steuerbericht, Nutzerdaten,
-                Rechtsdokumente, dApp verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
+                Rechtsdokumente, Verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
                 Wallet-Sicherung, Wallet zurücksetzen. Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
@@ -7775,7 +7775,7 @@
                 />
               </div>
               <div class="desc">
-                Scan-Seite für WalletConnect mit Platzhalter für die Kamera. Titel <b>WalletConnect-Code scannen</b>. Sie öffnet sich über die Zeile <b>dApp verbinden</b> in den Einstellungen (12).
+                Scan-Seite für WalletConnect mit Platzhalter für die Kamera. Titel <b>WalletConnect-Code scannen</b>. Sie öffnet sich über die Zeile <b>Verbinden</b> in den Einstellungen (12), zum Beispiel für die Anmeldung auf shares.realunit.ch. Auch die Scanner unter Bezahlen und Senden erkennen einen WalletConnect-Code und öffnen dieselbe Verbindung.
               </div>
             </div>
             <div class="test" id="459-walletconnect-scan-page-invalid-code">
@@ -7839,7 +7839,7 @@
                 />
               </div>
               <div class="desc">
-                Sitzungsseite mit dem Titel <b>dApp verbinden</b>, solange noch keine Anfrage des Anbieters eingetroffen ist: Ladeanzeige in der Mitte.
+                Sitzungsseite mit dem Titel <b>Verbinden</b>, solange noch keine Anfrage des Anbieters eingetroffen ist: Ladeanzeige in der Mitte.
               </div>
             </div>
             <div class="test" id="463-walletconnect-session-page-proposal">
@@ -7851,11 +7851,11 @@
               <div class="img">
                 <img
                   src="../screenshots/463-walletconnect-session-page-proposal.png"
-                  alt="WalletConnect-Sitzung, Verbindungsanfrage von Aktionariat"
+                  alt="WalletConnect-Sitzung, Verbindungsanfrage von shares.realunit.ch"
                 />
               </div>
               <div class="desc">
-                Verbindungsanfrage eines zugelassenen Anbieters. Überschrift <b>Mit Aktionariat verbinden</b>, darunter die von WalletConnect geprüfte Herkunft <b>https://tokeninfo.aktionariat.com</b>. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind nur Aktionariat und Frankencoin. Nach dem Verbinden folgt 473.
+                Verbindungsanfrage einer zugelassenen Website. Überschrift <b>Mit RealUnit verbinden</b>, darunter die von WalletConnect Verify bestätigte Herkunft <b>https://shares.realunit.ch</b> und der Hinweis <b>Bestätigen Sie nur, was Sie selbst auf dieser Website gestartet haben.</b> Er schützt vor einem Code oder Link, den eine fremde Person auf der echten Website erzeugt hat. Schaltflächen <b>Verbinden</b> und <b>Ablehnen</b>. Zugelassen sind genau die Websites https://shares.realunit.ch und https://app.dfx.swiss, ohne Subdomains und nur über HTTPS. Nach dem Verbinden folgt 473.
               </div>
             </div>
             <div class="test" id="464-walletconnect-session-page-sign">
@@ -7871,7 +7871,7 @@
                 />
               </div>
               <div class="desc">
-                Signaturanfrage einer verbundenen Sitzung. Überschrift <b>Nachricht signieren</b>, darunter die geprüfte Herkunft und der Text der Nachricht. Schaltflächen <b>Signieren</b> und <b>Ablehnen</b>.
+                Signaturanfrage einer verbundenen Sitzung. Überschrift <b>Nachricht signieren</b>, darunter die geprüfte Herkunft, der Text der Nachricht und der Hinweis <b>Bestätigen Sie nur, was Sie selbst auf dieser Website gestartet haben.</b> Schaltflächen <b>Signieren</b> und <b>Ablehnen</b>.
               </div>
             </div>
             <div class="test" id="465-walletconnect-session-page-unsupported-provider">
@@ -7887,7 +7887,7 @@
                 />
               </div>
               <div class="desc">
-                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt.
+                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt, bevor eine Anfrage erscheint; die Seite wartet noch auf die Kopplung (462) und schliesst sich. Kommt eine solche Anfrage in einer bereits verbundenen Sitzung (473), wird sie ebenso abgelehnt, die Sitzung getrennt und die Seite geschlossen.
               </div>
             </div>
             <div class="test" id="466-walletconnect-session-page-invalid-verification">
@@ -7903,7 +7903,7 @@
                 />
               </div>
               <div class="desc">
-                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt.
+                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt, bevor eine Anfrage erscheint; die Seite wartet noch auf die Kopplung (462) und schliesst sich. Kommt eine solche Anfrage in einer bereits verbundenen Sitzung (473), zum Beispiel mit einer wiederverwendeten Bestätigung, wird sie ebenso abgelehnt, die Sitzung getrennt und die Seite geschlossen.
               </div>
             </div>
             <div class="test" id="467-walletconnect-session-page-invalid-uri">
@@ -7935,7 +7935,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter verlangt eine Funktion, die die App nicht anbietet: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b> Die Meldung ist eine Absicherung: WalletConnect lehnt Funktionen, die bei der Verbindung nicht freigegeben wurden, schon selbst ab.
+                Der Anbieter verlangt eine Funktion, die die App nicht anbietet, zum Beispiel eine Signatur über typisierte Daten wie ein Permit: rote Meldung <b>Diese WalletConnect-Methode wird nicht unterstützt.</b> Die App signiert über WalletConnect nur Nachrichten (<code>personal_sign</code>) und zeigt für alles andere keinen Signaturdialog. Die Meldung ist eine Absicherung: WalletConnect lehnt Funktionen, die bei der Verbindung nicht freigegeben wurden, schon selbst ab.
               </div>
             </div>
             <div class="test" id="469-walletconnect-session-page-send-transaction-unsupported">
@@ -7967,7 +7967,7 @@
                 />
               </div>
               <div class="desc">
-                Signaturanfrage bei einer Debug-Wallet: rote Meldung <b>Debug-Wallets können nicht signieren.</b>
+                Signaturanfrage einer verbundenen Sitzung (473) bei einer Debug-Wallet: Die Anfrage wird ohne Signaturdialog abgelehnt, rote Meldung <b>Debug-Wallets können nicht signieren.</b>
               </div>
             </div>
             <div class="test" id="471-walletconnect-session-page-session-ended">
@@ -7983,7 +7983,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter hat die Sitzung beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b>
+                Der Anbieter hat eine verbundene Sitzung (473) beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b> Die Seite schliesst sich.
               </div>
             </div>
             <div class="test" id="472-walletconnect-session-page-approve-failed">
@@ -13921,17 +13921,28 @@
             daneben); bei einer Einladung die Erkennung
             mit dem Namen des Empfehlers. Ein eingefügter
             <code>realunit.app/invite|promo/…</code>-Link oder eine Share-Nachricht
-            wird auf den Code reduziert (Zero-Width- und Bidi-Zeichen aus
-            Messenger-Copy werden entfernt, auch im Play-Referrer und direkt
-            im Eingabefeld; Einfügen ignoriert eine Zwischenablage nur aus
-            Formatzeichen); das Feld hat Autofokus und fügt einen von der
-            Landing kopierten Code selbst ein, wenn es leer ist
-            (Deeplink-Stash geht vor). Weiter/Überspringen
+            wird nach der gemeinsamen Link-Regel auf den Code reduziert; ein
+            fehlerhafter oder mehrdeutiger Link ergibt keinen Code
+            (Zero-Width- und Bidi-Zeichen aus Messenger-Copy werden im
+            Eingabefeld entfernt; Einfügen ignoriert eine Zwischenablage nur aus
+            Formatzeichen; Text mit mehr als 32 Zeichen ist kein Code). Das Feld
+            hat Autofokus und übernimmt einen Code aus einem Deeplink, wenn es
+            leer ist. Die Zwischenablage liest die App nur nach einem Tippen auf
+            <b>Einfügen</b>, und nichts daraus wird geprüft, bevor <b>Weiter</b>
+            oder <b>Fertig</b> gedrückt oder der Text geändert ist. Ein getippter
+            oder eingefügter Code
+            wird erst mit <b>Weiter</b> gespeichert und gilt dann als bestätigt;
+            Zurück oder das Schliessen der Seite speichern nichts.
+            Weiter/Überspringen
             sperren das Feld, bis sie durch sind, und brechen eine
             ausstehende Code-Prüfung ab (Weiter wartet auf die Prüfung;
             Überspringen setzt Weiter nicht auf Laden). Überspringen
             verwirft einen getippten Code und lässt einen
-            Deeplink-Stash stehen. Ein abgelehnter Bind (4xx) zeigt einmal einen
+            Deeplink-Stash stehen. Einen Code aus einem Link, einem Intent oder
+            dem Play-Install-Referrer bindet die App erst, wenn die Kundin oder
+            der Kunde ihn in der Rückfrage <b>Code einlösen?</b> mit
+            <b>Einlösen</b> bestätigt (483–485), und nie bei gesperrter App.
+            Ein abgelehnter Bind (4xx) zeigt einmal einen
             Dialog: Titel <b>Code bereits eingelöst</b> mit Body <b>Dieser Einladungs- oder
             Promo-Code wurde bereits verwendet.</b> (Einlösungslimit erreicht);
             Titel <b>Bereits ein Code eingelöst</b> mit Body
@@ -14937,6 +14948,56 @@
             </div>
             <div class="desc">
               Dieselbe Meldung wie 388. Neben <b>Wiederholen</b> läuft eine Ladeanzeige, der Knopf ist nicht tippbar. <b>Schließen</b> ist ebenfalls nicht tippbar.
+            </div>
+          </div>
+          <div class="test" id="483-referral-confirm-code-invite">
+            <div class="head">
+              <a class="name permalink" href="#483-referral-confirm-code-invite">483-referral-confirm-code-invite</a>
+              <button class="copy-link" type="button" data-target="483-referral-confirm-code-invite" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+              <span class="src">referral_bind_error_dialog_golden_test.dart</span>
+            </div>
+            <div class="img">
+              <img
+                src="../screenshots/483-referral-confirm-code-invite.png"
+                alt="Dashboard-Overlay: Code einlösen? (Einladungscode)"
+              />
+            </div>
+            <div class="desc">
+              Ein Einladungscode kam über einen Link, ein Intent oder den Play-Install-Referrer. Die App bindet ihn erst nach dieser Rückfrage, nie bei gesperrter App.
+              Titel <b>Code einlösen?</b>, Body «Sie haben einen Link mit dem Einladungscode AB12CD geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
+              <b>Nicht jetzt</b> (mit Tastaturfokus) bindet nichts, der Code wird bei der nächsten Gelegenheit wieder angeboten; erst <b>Einlösen</b> bindet ihn.
+            </div>
+          </div>
+          <div class="test" id="484-referral-confirm-code-promo">
+            <div class="head">
+              <a class="name permalink" href="#484-referral-confirm-code-promo">484-referral-confirm-code-promo</a>
+              <button class="copy-link" type="button" data-target="484-referral-confirm-code-promo" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+              <span class="src">referral_bind_error_dialog_golden_test.dart</span>
+            </div>
+            <div class="img">
+              <img
+                src="../screenshots/484-referral-confirm-code-promo.png"
+                alt="Dashboard-Overlay: Code einlösen? (Promo-Code)"
+              />
+            </div>
+            <div class="desc">
+              Dieselbe Rückfrage wie 483 für einen Promo-Link. Body «Sie haben einen Link mit dem Promo-Code SUMMER-1A2B3C4D geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
+            </div>
+          </div>
+          <div class="test" id="485-referral-confirm-code-unknown">
+            <div class="head">
+              <a class="name permalink" href="#485-referral-confirm-code-unknown">485-referral-confirm-code-unknown</a>
+              <button class="copy-link" type="button" data-target="485-referral-confirm-code-unknown" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+              <span class="src">referral_bind_error_dialog_golden_test.dart</span>
+            </div>
+            <div class="img">
+              <img
+                src="../screenshots/485-referral-confirm-code-unknown.png"
+                alt="Dashboard-Overlay: Code einlösen? (Einladungs- oder Promo-Code)"
+              />
+            </div>
+            <div class="desc">
+              Dieselbe Rückfrage wie 483, wenn der Link die Art des Codes nicht nennt (Play-Install-Referrer mit <code>code=</code>). Body «Sie haben einen Link mit dem Einladungs- oder Promo-Code AB12CD geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
             </div>
           </div>
         </details>
