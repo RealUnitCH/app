@@ -77,6 +77,72 @@ void main() {
     );
   });
 
+  test('a pending link code, Continue on another code, then Skip keeps the link code', () async {
+    await stashPendingReferralCode('LINKY1', kind: ReferralLinkKind.invite);
+    final stash = TypedReferralStash();
+    stash.onResolved('TYPEDX');
+    await stash.confirm();
+    expect(await peekPendingReferral(), const PendingReferral(code: 'TYPEDX', confirmed: true));
+
+    await stash.skip();
+    expect(
+      await peekPendingReferral(),
+      const PendingReferral(code: 'LINKY1', kind: ReferralLinkKind.invite),
+    );
+    // Unconfirmed: nothing is bound before the user applies it.
+    expect(await takeConfirmedPendingReferralCode(), isNull);
+  });
+
+  test('a pending link code, Continue on another code, then Continue on an empty field '
+      'keeps the link code', () async {
+    await stashPendingReferralCode('LINKY1', kind: ReferralLinkKind.promo);
+    final stash = TypedReferralStash();
+    stash.onResolved('TYPEDX');
+    await stash.confirm();
+
+    stash.onResolved(null);
+    await stash.confirm();
+    expect(
+      await peekPendingReferral(),
+      const PendingReferral(code: 'LINKY1', kind: ReferralLinkKind.promo),
+    );
+  });
+
+  test('a confirmed earlier code comes back confirmed after Skip', () async {
+    await stashPendingReferralCode('EARLY1', confirmed: true);
+    final stash = TypedReferralStash();
+    stash.onResolved('TYPEDX');
+    await stash.confirm();
+
+    await stash.skip();
+    expect(await peekPendingReferral(), const PendingReferral(code: 'EARLY1', confirmed: true));
+  });
+
+  test('Skip leaves a newer link code that replaced the confirmed code', () async {
+    await stashPendingReferralCode('LINKY1', kind: ReferralLinkKind.invite);
+    final stash = TypedReferralStash();
+    stash.onResolved('TYPEDX');
+    await stash.confirm();
+    await stashPendingReferralCode('NEWER1', kind: ReferralLinkKind.promo);
+
+    await stash.skip();
+    expect(
+      await peekPendingReferral(),
+      const PendingReferral(code: 'NEWER1', kind: ReferralLinkKind.promo),
+    );
+  });
+
+  test('Skip after the confirmed code was taken does not bring the link code back', () async {
+    await stashPendingReferralCode('LINKY1', kind: ReferralLinkKind.invite);
+    final stash = TypedReferralStash();
+    stash.onResolved('TYPEDX');
+    await stash.confirm();
+    expect(await takeConfirmedPendingReferralCode(), 'TYPEDX');
+
+    await stash.skip();
+    expect(await peekPendingReferral(), isNull);
+  });
+
   test('Skip leaves a distinct deeplink when nothing was typed', () async {
     await stashPendingReferralCode('EVT1');
     final stash = TypedReferralStash();

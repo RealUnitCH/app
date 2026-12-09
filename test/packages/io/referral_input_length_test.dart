@@ -3,10 +3,12 @@ import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
 import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_link_entry.dart';
 
-/// Every parser entry point for outside text (links, pasted text, the install
-/// referrer) works on at most [kReferralInputMaxLength] characters, and the
-/// paste parser within [kReferralParseStepBudget] parser steps. The tests
-/// count steps instead of measuring time.
+/// The parsers of pasted and typed text work on at most
+/// [kReferralInputMaxLength] characters, and the paste parser within
+/// [kReferralParseStepBudget] parser steps. The tests count steps instead of
+/// measuring time. Links and the install referrer follow the shared rule
+/// instead (`docs/referral-link-rule.md`): R0 limits a link, R8 sets no limit
+/// for the referrer.
 void main() {
   final overlong = '${'.' * kReferralInputMaxLength}X';
   final overlongUnderscores = 'https://realunit.app/invite/A${'_' * kReferralInputMaxLength}X';
@@ -15,12 +17,32 @@ void main() {
     'normalizeReferralCode': normalizeReferralCode,
     'referralCodeFromInput': referralCodeFromInput,
     'referralPasteFieldText': referralPasteFieldText,
-    'readInstallReferrer': (value) => readInstallReferrer('invite=$value').code,
-    'extractReferralInviteCode (custom scheme)': (value) =>
-        extractReferralInviteCode(Uri.parse('realunit-wallet://invite/$value')),
-    'extractReferralInviteCode (https)': (value) =>
-        extractReferralInviteCode(Uri.parse('https://realunit.app/invite/$value')),
   };
+
+  group('links and the install referrer follow the shared rule', () {
+    // `invite/AB12CD?x=` plus padding: R0 counts this part.
+    String link(String prefix, int measured) =>
+        '${prefix}invite/AB12CD?x=${'a' * (measured - 'invite/AB12CD?x='.length)}';
+
+    for (final prefix in ['https://realunit.app/', 'realunit-wallet://', 'realunit-wallet:']) {
+      test('R0: $prefix up to $kReferralLinkMaxLength keeps its code, longer is rejected', () {
+        final fits = link(prefix, kReferralLinkMaxLength);
+        final over = link(prefix, kReferralLinkMaxLength + 1);
+        expect(readReferralLink(fits).code, 'AB12CD');
+        expect(extractReferralInviteCode(Uri.parse(fits)), 'AB12CD');
+        expect(readReferralLink(over).status, ReferralLinkStatus.rejected);
+        expect(extractReferralInviteCode(Uri.parse(over)), isNull);
+      });
+    }
+
+    test('R8: an install referrer has no length limit', () {
+      for (final padding in [kReferralInputMaxLength, 64000]) {
+        final referrer = 'invite=AB12CD&utm_content=${'x' * padding}';
+        expect(referrer.length, greaterThan(kReferralInputMaxLength));
+        expect(readInstallReferrer(referrer).code, 'AB12CD');
+      }
+    });
+  });
 
   group('text longer than kReferralInputMaxLength carries no code', () {
     entryPoints.forEach((name, parse) {

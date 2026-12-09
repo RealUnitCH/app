@@ -106,16 +106,22 @@ class TypedReferralStash {
     await stashResolvedReferralCode(code, kind: _kindFor(code));
   }
 
+  /// Takes the last confirmation back. An earlier stash (a link code, also
+  /// one with another code than the confirmed one) is written back with its
+  /// own code, kind and confirmed flag while the stash still holds the code
+  /// this step confirmed; a newer code that replaced it stays.
   Future<void> _revert() async {
     final code = _confirmed;
     _confirmed = null;
     if (code == null) return;
     final before = _before;
-    if (before != null && before.code == code) {
-      if (!pendingReferralCodeIsCurrent(code)) return;
-      await stashPendingReferralCode(code, kind: before.kind, confirmed: before.confirmed);
+    if (before == null) {
+      await discardPendingReferralCodeIfEqual(code);
       return;
     }
-    await discardPendingReferralCodeIfEqual(code);
+    final current = await peekPendingReferral();
+    if (current == null || current.code != code) return;
+    if (!pendingReferralCodeIsCurrent(code)) return;
+    await stashPendingReferralCode(before.code, kind: before.kind, confirmed: before.confirmed);
   }
 }

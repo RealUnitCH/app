@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/io/install_referrer_port.dart';
 import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_bind_result_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
+import 'package:realunit_wallet/screens/kyc/steps/registration/stash_resolved_referral_code.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/capture_install_referrer.dart';
@@ -300,6 +301,36 @@ void main() {
     await tester.pumpAndSettle();
     verify(() => service.bind(code: 'DUMMY1')).called(1);
   });
+
+  for (final leave in ['Skip', 'Continue on an empty field']) {
+    testWidgets('a link code kept by $leave after Continue on another code is offered later', (
+      tester,
+    ) async {
+      final router = await pump(tester);
+      unawaited(router.push('/kyc'));
+      await tester.pumpAndSettle();
+      router.go('realunit-wallet://invite/LINKY1');
+      await tester.pumpAndSettle();
+
+      // The registration step: Continue on a typed code, back, then leave.
+      final stash = TypedReferralStash()..onResolved('TYPEDX');
+      await stash.confirm();
+      if (leave == 'Skip') {
+        await stash.skip();
+      } else {
+        stash.onResolved(null);
+        await stash.confirm();
+      }
+      expect(prompt, findsNothing);
+
+      router.pop();
+      await tester.pumpAndSettle();
+
+      expect(prompt, findsOneWidget);
+      expect(find.textContaining('Einladungscode LINKY1'), findsOneWidget);
+      verifyNever(() => service.bind(code: any(named: 'code')));
+    });
+  }
 
   testWidgets('an unconfirmed code is offered when /kyc is left, not bound', (tester) async {
     final router = await pump(tester);

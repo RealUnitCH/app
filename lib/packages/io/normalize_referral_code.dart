@@ -38,9 +38,13 @@ String _repairSplitUrlSchemes(String value) =>
 /// rejected, never cut.
 const int kReferralCodeMaxLength = 32;
 
-/// Longest raw text (pasted text, link, install referrer) that is searched
-/// for a code. Longer input carries no code: the parsers return null before
-/// they look at it.
+/// Longest text pasted or typed into the referral field that is searched for
+/// a code ([normalizeReferralCode], [referralCodeFromInput],
+/// [referralPasteFieldText]; the field takes no longer text). Longer input
+/// carries no code: these parsers return null before they look at it. Links
+/// and the install referrer are not limited by this value: R0 of
+/// `docs/referral-link-rule.md` limits a link, and R8 sets no limit for the
+/// install referrer.
 const int kReferralInputMaxLength = kReferralLinkMaxLength;
 
 bool _isOverlongReferralInput(String value) => value.length > kReferralInputMaxLength;
