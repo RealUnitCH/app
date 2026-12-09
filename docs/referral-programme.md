@@ -350,8 +350,8 @@ row.
   stripped as they are typed. The field never reads the clipboard on its
   own: only a tap on the paste control reads it (a clipboard of only
   format characters, a RealUnit link with no code, or a read failure is
-  ignored), and nothing from the clipboard is looked up or stored before
-  Continue. An empty field is prefilled with a code from a deeplink; a
+  ignored), nothing from the clipboard is looked up before Continue, Done
+  or an edit, and nothing from it is stored before Continue. An empty field is prefilled with a code from a deeplink; a
   typed code is not overwritten. A typed or pasted code is written to the
   pending store only when the user presses Continue, and then counts as
   confirmed by the user (so does a deeplink code shown prefilled and

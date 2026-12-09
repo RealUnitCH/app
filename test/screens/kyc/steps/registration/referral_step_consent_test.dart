@@ -38,8 +38,8 @@ class _MockService extends Mock implements RealUnitReferralService {}
 class _MockPinAuthCubit extends Mock implements PinAuthCubit {}
 
 /// The registration referral step reads the clipboard only after a tap on
-/// paste, sends nothing from it before Continue, and stores (and later binds)
-/// a typed or pasted code only after Continue.
+/// paste, looks nothing from it up before Continue, Done or an edit, and
+/// stores (and later binds) a typed or pasted code only after Continue.
 void main() {
   late _MockService service;
   late int clipboardReads;
