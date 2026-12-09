@@ -526,6 +526,9 @@ MAPPING=(
   "474-walletconnect-session-page-pairing-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_pairing_failed.png"
   "475-phone-number-field-leading-zero-error=widgets/form/goldens/macos/phone_number_field_leading_zero_error.png"
   "476-phone-number-field-leading-zero-error-en=widgets/form/goldens/macos/phone_number_field_leading_zero_error_en.png"
+  "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
+  "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
+  "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
 )
 
 missing=()

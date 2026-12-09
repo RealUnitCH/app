@@ -1,15 +1,16 @@
 import 'dart:async';
 
-import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
-import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
@@ -47,7 +48,6 @@ import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/form/labeled_text_field.dart';
 import 'package:realunit_wallet/widgets/form/phone_number_field.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../helper/helper.dart';
 
@@ -118,6 +118,11 @@ const _registrationFixture = Registration(
 );
 
 const _switzerland = Country(id: 41, symbol: 'CH', name: 'Switzerland', kycAllowed: true);
+
+/// Continue of the referral step (the primary action, not the secondary Retry).
+final _referralContinue = find.byWidgetPredicate(
+  (widget) => widget is AppFilledButton && widget.variant == FilledButtonVariant.primary,
+);
 
 void main() {
   late KycRegistrationStepCubit registrationStepCubit;
@@ -256,7 +261,7 @@ void main() {
     });
 
     testWidgets(
-      'Skip after a typed code discards the prefs stash',
+      'a typed code is stored only after Continue, and Skip takes it back',
       (tester) async {
         debugSetPendingReferralCodeSync(null);
         addTearDown(clearPendingReferralCode);
@@ -277,7 +282,12 @@ void main() {
         await tester.enterText(find.byType(TextField), 'AB12CD');
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(await peekPendingReferralCode(), 'AB12CD');
+        expect(await peekPendingReferralCode(), isNull);
+
+        await tester.tap(_referralContinue);
+        await tester.pump();
+        await tester.pump();
+        expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD', confirmed: true));
 
         await tester.tap(find.byType(AppTextButton));
         await tester.pump();
@@ -303,14 +313,6 @@ void main() {
       await tester.pump();
 
       expect(find.byType(KycRegistrationReferralStep).hitTestable(), findsOne);
-      expect(
-        tester
-            .widget<KycRegistrationReferralStep>(
-              find.byType(KycRegistrationReferralStep),
-            )
-            .autoPasteOnEmpty,
-        isTrue,
-      );
       expect(find.byType(AppTextButton), findsOneWidget);
     });
 
@@ -555,8 +557,7 @@ void main() {
           Stream.fromIterable([
             const KycRegistrationSubmitSuccess(
               RegistrationStatus.forwardingFailed,
-              rejectionMessage:
-                  'Please enter your full name (first and last name).',
+              rejectionMessage: 'Please enter your full name (first and last name).',
             ),
           ]),
           initialState: KycRegistrationSubmitInitial(),
@@ -1319,7 +1320,16 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(await peekPendingReferralCode(), 'AB12CD');
+      expect(await peekPendingReferralCode(), isNull);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(KycRegistrationReferralStep),
+          matching: _referralContinue,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD', confirmed: true));
       (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(
         registrationStepCubit.state.index,
       );
