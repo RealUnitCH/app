@@ -118,6 +118,8 @@ final _rawSwap = matchingSellSwapHex;
 final _rawDeposit = matchingSellDepositHex;
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockFaucet faucet;
   late _MockBlockchain blockchain;
   late _MockAppStore appStore;
@@ -148,8 +150,10 @@ void main() {
     when(() => appStore.primaryAddress).thenReturn(creds.address.hexEip55);
     when(() => wallet.currentAccount).thenReturn(account);
     when(() => account.primaryAddress).thenReturn(creds);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   // Build a real [RealUnitSellPaymentInfoService] backed by [client]. The cubit

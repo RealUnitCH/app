@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/update_required/bloc/client_policy_cubit.dart';
 import 'package:realunit_wallet/setup/di.dart';
@@ -123,8 +124,14 @@ String? _rawQueryValue(String raw, String key) {
 ///
 /// Returns the last path segment (trimmed, percent-decoded, capped at
 /// [kReferralCodeMaxLength]) or null when not a referral/promo link.
-/// Invite and promo share one code field.
+/// Invite and promo share one code field. A link longer than
+/// [kReferralInputMaxLength] carries no code.
 String? extractReferralInviteCode(Uri uri) {
+  if (uri.toString().length > kReferralInputMaxLength) return null;
+  return withReferralParseBudget(() => _extractReferralInviteCodeFromLink(uri));
+}
+
+String? _extractReferralInviteCodeFromLink(Uri uri) {
   final direct = _extractReferralInviteCode(uri);
   if (direct != null) return direct;
   final fromRaw = referralCodeFromInput(uri.toString());
@@ -233,6 +240,62 @@ String? _extractReferralInviteCode(Uri uri) {
     return _referralCodeFromRawQuery(remainder) ?? _referralCodeFromFragment(uri);
   }
   return null;
+}
+
+/// WalletConnect pairing / scan deeplink: stash when locked or cold-start,
+/// deferred push when unlocked — same security properties as the payment
+/// carve-out on [appLinkSchemeRedirect].
+///
+/// Warm resume returns [appLinkUrl] whatever the link carries, locked or not:
+/// it matches no route, so [appLinkOnException] keeps the current screen.
+/// Returning null would let go_router match the link's own path as an in-app
+/// route (`realunit-wallet://investorpage/settings/seed`).
+//
+// @no-integration-test: OS-level custom-scheme / `wc:` delivery; covered by
+// app_link_entry_test.dart.
+String? _handleWalletConnectRedirect({
+  required String raw,
+  required bool isInAppRoute,
+  required GoRouter router,
+}) {
+  final pairingUri = WalletConnectUri.extractPairingUri(raw);
+
+  void stash() {
+    if (pairingUri != null) {
+      stashPendingWalletConnectPairing(pairingUri);
+    } else {
+      stashPendingWalletConnectScan();
+    }
+  }
+
+  if (!isInAppRoute) {
+    stash();
+    return appLinkColdStartLocation;
+  }
+  if (!(getIt<PinAuthCubit>().state.isPinVerified && getIt<PinAuthCubit>().state.isPinSetup)) {
+    stash();
+    return appLinkUrl;
+  }
+  // Unlocked: defer the push out of the redirect and re-check the PIN pair and
+  // the hard client policy at execution time, like the payment carve-out.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final pinState = getIt<PinAuthCubit>().state;
+    if (!(pinState.isPinVerified && pinState.isPinSetup)) {
+      stash();
+      return;
+    }
+    if (getIt.isRegistered<ClientPolicyCubit>() &&
+        getIt<ClientPolicyCubit>().severity == ClientPolicySeverity.hard) {
+      stash();
+      return;
+    }
+    if (pairingUri != null) {
+      unawaited(router.pushNamed(AppRoutes.walletConnectSession, extra: pairingUri));
+    } else {
+      unawaited(router.pushNamed(AppRoutes.walletConnectScan));
+    }
+  });
+  return appLinkUrl;
 }
 
 /// Top-level go_router redirect for custom-scheme opens.
@@ -351,6 +414,19 @@ String? appLinkSchemeRedirect(
         router: router,
       );
     }
+  }
+
+  // WalletConnect pairing and scan links (`wc:`, `realunit-wallet://wc?uri=…`,
+  // `realunit-wallet://investorpage` and their intent forms) only hand the
+  // pairing over; their path never selects a route.
+  final raw = state.uri.toString();
+  if (WalletConnectUri.extractPairingUri(raw) != null ||
+      WalletConnectUri.isScanDeeplink(raw)) {
+    return _handleWalletConnectRedirect(
+      raw: raw,
+      isInAppRoute: isInAppRoute,
+      router: router,
+    );
   }
 
   // Any other link from outside the app foregrounds it and nothing else: its
