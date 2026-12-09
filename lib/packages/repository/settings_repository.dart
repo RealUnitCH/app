@@ -218,6 +218,14 @@ class SettingsRepository {
 
   set payIntroSeen(bool seen) => _sharedPreferences.setBool('payIntroSeen', seen);
 
+  /// True once WalletKit was started on this device and may therefore hold
+  /// persisted WalletConnect sessions. A wallet wipe only opens WalletKit to
+  /// disconnect them while this is set, so a device that never paired sends
+  /// nothing to the WalletConnect relay.
+  bool get walletConnectUsed => _sharedPreferences.getBool('walletConnectUsed') ?? false;
+
+  set walletConnectUsed(bool used) => _sharedPreferences.setBool('walletConnectUsed', used);
+
   bool get insiderFeaturesUnlocked =>
       _sharedPreferences.getBool('insiderFeaturesUnlocked') ?? false;
   set insiderFeaturesUnlocked(bool unlocked) =>
