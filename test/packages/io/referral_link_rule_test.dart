@@ -249,7 +249,6 @@ void main() {
         'realunit.app%5Cinvite',
         'example.com%5C%40realunit.app',
         'realunit%252eapp',
-        '%09realunit.app',
       ]) {
         expectResult(
           'https://realunit.app/invite?u=https%3A%2F%2F$host%2Finvite%2FAB12CD',
@@ -257,6 +256,16 @@ void main() {
         );
         expectResult(
           'https://realunit.app/invite?code=https%3A%2F%2F$host%2Finvite%2FAB12CD',
+          ReferralLinkStatus.rejected,
+        );
+      }
+    });
+
+    test('an escaped tab before a nested host rejects the outer link', () {
+      // The outer query still holds `%09` after its reading (R2).
+      for (final key in ['u', 'code']) {
+        expectResult(
+          'https://realunit.app/invite?$key=https%3A%2F%2F%09realunit.app%2Finvite%2FAB12CD',
           ReferralLinkStatus.rejected,
         );
       }
