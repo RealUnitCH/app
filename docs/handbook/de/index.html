@@ -7887,7 +7887,7 @@
                 />
               </div>
               <div class="desc">
-                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt.
+                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt, bevor eine Anfrage erscheint; die Seite wartet noch auf die Kopplung (462) und schliesst sich.
               </div>
             </div>
             <div class="test" id="466-walletconnect-session-page-invalid-verification">
@@ -7903,7 +7903,7 @@
                 />
               </div>
               <div class="desc">
-                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt.
+                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt, bevor eine Anfrage erscheint; die Seite wartet noch auf die Kopplung (462) und schliesst sich.
               </div>
             </div>
             <div class="test" id="467-walletconnect-session-page-invalid-uri">
@@ -7967,7 +7967,7 @@
                 />
               </div>
               <div class="desc">
-                Signaturanfrage bei einer Debug-Wallet: rote Meldung <b>Debug-Wallets können nicht signieren.</b>
+                Signaturanfrage einer verbundenen Sitzung (473) bei einer Debug-Wallet: Die Anfrage wird ohne Signaturdialog abgelehnt, rote Meldung <b>Debug-Wallets können nicht signieren.</b>
               </div>
             </div>
             <div class="test" id="471-walletconnect-session-page-session-ended">
@@ -7983,7 +7983,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter hat die Sitzung beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b>
+                Der Anbieter hat eine verbundene Sitzung (473) beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b> Die Seite schliesst sich.
               </div>
             </div>
             <div class="test" id="472-walletconnect-session-page-approve-failed">
