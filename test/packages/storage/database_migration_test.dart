@@ -113,6 +113,7 @@ void main() {
       expect(row.amount, '200');
       expect(row.eventId, 'e1');
     });
+
     test('onCreate creates the full schema on a fresh database', () async {
       // Re-running `createAll` on an already migrated database would
       // fail with "table … already exists". This indirectly pins that

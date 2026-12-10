@@ -87,7 +87,12 @@ void main() {
         ]),
       );
 
-      await cubit.generateReceipt(['tx-1', 'tx-2'], eventIds: ['e1', 'e2'], currency: Currency.eur, language: Language.de);
+      await cubit.generateReceipt(
+        ['tx-1', 'tx-2'],
+        eventIds: ['e1', 'e2'],
+        currency: Currency.eur,
+        language: Language.de,
+      );
       await emissions;
 
       expect(cubit.state, isA<TransactionHistoryMultiReceiptSuccess>());

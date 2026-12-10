@@ -283,12 +283,14 @@ void main() {
     await pumpDetail(tester, _tx(category: TransferCategory.sale, eventId: 'e2'));
     await tester.tap(find.text('RealUnit-Verkauf'));
     await tester.pump();
-    verify(() => receiptCubit.generateReceipt(
-      'tx-42',
-      eventId: 'e2',
-      currency: Currency.chf,
-      language: Language.de,
-    )).called(1);
+    verify(
+      () => receiptCubit.generateReceipt(
+        'tx-42',
+        eventId: 'e2',
+        currency: Currency.chf,
+        language: Language.de,
+      ),
+    ).called(1);
   });
 
   testWidgets(

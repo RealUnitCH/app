@@ -40,6 +40,9 @@ List<String> receiptTxIdsForDownload(Iterable<Transaction> transactions) {
   return hashes;
 }
 
+/// History event ids of the selected rows for the multi receipt, each once.
+/// Prize rows are left out like in [receiptTxIdsForDownload]; rows without
+/// an id add nothing, so their hash falls back to its first event.
 List<String> receiptEventIdsForDownload(Iterable<Transaction> transactions) {
   final ids = <String>{};
   for (final transaction in transactions) {
