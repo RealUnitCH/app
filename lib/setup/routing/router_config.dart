@@ -317,9 +317,10 @@ final GoRouter routerConfig = GoRouter(
     GoRoute(
       name: AppRoutes.walletConnectSession,
       path: '/walletConnect/session',
-      builder: (_, state) => WalletConnectSessionPage(
-        pairingUri: state.extra is String ? state.extra as String : null,
-      ),
+      builder: (_, state) {
+        final extra = state.extra;
+        return WalletConnectSessionPage(pairingUri: extra is String ? extra : null);
+      },
     ),
 
     GoRoute(
