@@ -30,7 +30,7 @@ Column meaning:
   slots whose Golden renders that widget — a screen usually has several (its
   default plus its state variants), so most cells now carry a range rather
   than a single anchor. Shared-widget goldens rather than screens: slots
-  `268`, `475` and `476` are `PhoneNumberField` under
+  `268`, `479` and `480` are `PhoneNumberField` under
   `test/goldens/widgets/form/`. Slot `393` is `ImageSourceSheet`.
   `WebViewPage` is slots `394` and `395` (the
   chrome; the page body is the website and is not part of the picture).
@@ -74,7 +74,7 @@ Column meaning:
 | Dashboard & trading | `SendRecipientPage` | — | — | `375` |
 | Dashboard & trading | `SendAmountPage` | — | — | `367`, `368`, `370`, `371`, `372` |
 | Dashboard & trading | `SendConfirmPage` | — | — | `369` |
-| Dashboard & trading | `SendProcessPage` | — | — | `374`, `404` |
+| Dashboard & trading | `SendProcessPage` | — | — | `374`, `404`, `475`, `476`, `477`, `478` |
 | Dashboard & trading | `PayScanPage` | — | — | `338` |
 | Dashboard & trading | `PayQuotePage` | — | — | `301`, `302`, `335`, `336`, `337` |
 | Dashboard & trading | `PayProcessPage` | — | — | `332`, `334` |
@@ -148,14 +148,14 @@ Column meaning:
 | KYC | `KycManualReviewPage` | — | — | `208`, `323` |
 | KYC | `KycAccountMergePage` | — | — | `209` |
 | KYC | `KycMergeProcessingPage` | — | — | `210` |
-| Shared widgets | `PhoneNumberField` | — | — | `268`, `475`, `476` |
+| Shared widgets | `PhoneNumberField` | — | — | `268`, `479`, `480` |
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
 102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
 which are not screens; the three Golden baselines under
-`test/goldens/widgets/form/` are handbook slots `268`, `475` and `476`.
+`test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook
 documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget

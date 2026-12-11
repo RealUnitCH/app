@@ -30,7 +30,7 @@ const _preexistingSwitches = {
 /// The features a person ordered activated in Staging and Production. An
 /// activation pull request adds a feature here; a deactivation pull request
 /// removes it.
-const Set<AppFeature> _activatedFeatures = {};
+const Set<AppFeature> _activatedFeatures = {AppFeature.walletConnect};
 
 /// The SettingsRepository getter of each feature, or null when the feature
 /// has none.

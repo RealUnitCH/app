@@ -1,6 +1,8 @@
 import 'dart:developer' as developer;
 
 import 'package:local_auth/local_auth.dart';
+import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_auth_outcome.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_port.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_service_adapter.dart';
@@ -14,12 +16,15 @@ import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 class BiometricService {
   final BiometricPort _biometric;
   final SecureStorage _secureStorage;
+  final SeedKeyService? _seedKeys;
 
   BiometricService(
     SecureStorage secureStorage, {
     BiometricPort? biometric,
+    SeedKeyService? seedKeys,
   }) : _secureStorage = secureStorage,
-       _biometric = biometric ?? BiometricServiceAdapter();
+       _biometric = biometric ?? BiometricServiceAdapter(),
+       _seedKeys = seedKeys;
 
   Future<bool> isAvailable() async {
     final canCheck = await _biometric.canCheckBiometrics();
@@ -109,18 +114,67 @@ class BiometricService {
     }
   }
 
-  /// Runs the OS prompt and, on success, persists the opt-in flag. Returns the
-  /// full [BiometricAuthOutcome] so the caller can tell a deliberate cancel
-  /// ([BiometricAuthOutcome.failed]) — which should stay silent — apart from a
-  /// genuine error (lockout, missing enrollment, unavailable hardware) that
-  /// warrants surfacing a hint.
+  /// Unlocks the app with biometrics. Where a software seed key is stored, the
+  /// key is released from its biometric-bound hardware copy, so the prompt is
+  /// the one of that key and a success always comes with the key. Without a
+  /// software seed key (BitBox) there is nothing to release and the plain OS
+  /// prompt is used.
+  // @no-integration-test: the native prompt and hardware key are covered by the
+  //   native tests and the manual check in docs/security/seed-key-binding.md;
+  //   the unit test drives a fake SeedKeyHardwarePort.
+  Future<BiometricAuthOutcome> unlock() async {
+    final seedKeys = _seedKeys;
+    if (seedKeys == null || !await seedKeys.needsKeyRelease()) return authenticate();
+    try {
+      await seedKeys.unlockWithBiometric();
+      return BiometricAuthOutcome.success;
+    } on SeedKeyHardwareException catch (e) {
+      return _mapHardwareFailure(e);
+    }
+  }
+
+  BiometricAuthOutcome _mapHardwareFailure(SeedKeyHardwareException e) {
+    switch (e.failure) {
+      case SeedKeyHardwareFailure.cancelled:
+      case SeedKeyHardwareFailure.failed:
+        return BiometricAuthOutcome.failed;
+      case SeedKeyHardwareFailure.lockedOut:
+        return BiometricAuthOutcome.temporarilyLocked;
+      case SeedKeyHardwareFailure.lockedOutPermanently:
+        return BiometricAuthOutcome.permanentlyLocked;
+      case SeedKeyHardwareFailure.notEnrolled:
+        return BiometricAuthOutcome.notEnrolled;
+      // No copy yet (first start after the update) or invalidated by a change
+      // of the enrolled biometrics: the PIN is needed, which writes a new copy.
+      case SeedKeyHardwareFailure.keyUnavailable:
+      case SeedKeyHardwareFailure.unavailable:
+      case SeedKeyHardwareFailure.crypto:
+        developer.log('Biometric unlock not possible: $e');
+        return BiometricAuthOutcome.unavailable;
+    }
+  }
+
+  /// Runs the OS prompt and, on success, stores the biometric copy of the seed
+  /// key and persists the opt-in flag. Returns the full [BiometricAuthOutcome]
+  /// so the caller can tell a deliberate cancel ([BiometricAuthOutcome.failed])
+  /// — which should stay silent — apart from a genuine error (lockout, missing
+  /// enrollment, unavailable hardware) that warrants surfacing a hint.
   Future<BiometricAuthOutcome> enable() async {
     final outcome = await authenticate();
     if (outcome == BiometricAuthOutcome.success) {
+      try {
+        await _seedKeys?.storeBiometricCopy();
+      } on Exception catch (e) {
+        developer.log('Biometric copy of the seed key not stored: $e');
+        return BiometricAuthOutcome.unavailable;
+      }
       await _secureStorage.setIsBiometricEnabled(enabled: true);
     }
     return outcome;
   }
 
-  Future<void> disable() => _secureStorage.setIsBiometricEnabled(enabled: false);
+  Future<void> disable() async {
+    await _secureStorage.setIsBiometricEnabled(enabled: false);
+    await _seedKeys?.deleteBiometricCopy();
+  }
 }
