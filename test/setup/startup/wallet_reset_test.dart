@@ -2,12 +2,25 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/startup/wallet_reset.dart';
 
 class _MockFlutterSecureStorage extends Mock implements FlutterSecureStorage {}
+
+class _FakeHardware extends Fake implements SeedKeyHardwarePort {
+  _FakeHardware(this._events);
+
+  final List<String> _events;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<void> deleteAll() async => _events.add('hardware:deleteAll');
+}
 
 const _databaseEncryptionKey = 'drift.encryption.password';
 
@@ -68,7 +81,23 @@ void main() {
       verify(() => mockStorage.delete(key: 'pin.failedAttempts')).called(1);
       verify(() => mockStorage.delete(key: 'pin.lockedUntil')).called(1);
       verify(() => mockStorage.delete(key: 'wallet.mnemonic.encryption.key')).called(1);
+      verify(() => mockStorage.delete(key: 'wallet.mnemonic.key.bound.v1')).called(1);
+      verify(() => mockStorage.delete(key: 'wallet.mnemonic.key.bound.v1.staged')).called(1);
       expect(databaseDeleted, isTrue);
+    });
+
+    test('removes the hardware keys of the seed key before the database', () async {
+      stubKeyAbsent();
+      SharedPreferences.setMockInitialValues(const <String, Object>{});
+      final hardware = _FakeHardware(events);
+
+      await resetWalletData(
+        secureStorage: secureStorage,
+        seedKeyHardware: hardware,
+        deleteDatabaseFiles: () async => events.add('deleteDatabaseFiles'),
+      );
+
+      expect(events.sublist(events.length - 2), ['hardware:deleteAll', 'deleteDatabaseFiles']);
     });
 
     test('clears a stashed payment deeplink', () async {
