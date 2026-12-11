@@ -12,5 +12,5 @@ bool prdFeature(AppFeature feature) => switch (feature) {
   AppFeature.promoCode => true,
   AppFeature.referral => true,
   AppFeature.send => true,
-  AppFeature.walletConnect => false,
+  AppFeature.walletConnect => true,
 };
