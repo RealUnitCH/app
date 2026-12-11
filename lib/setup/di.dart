@@ -321,6 +321,7 @@ Future<void> setupBlocs() async {
         // so drop their session caches when the user switches networks.
         getIt<DfxFiatService>().invalidateCache();
         getIt<DfxLanguageService>().invalidateCache();
+        getIt<AccountSync>().onNetworkChanged();
       },
       fetchWalletFeatures: () => getIt<RealUnitWalletFeaturesService>().get(),
     ),

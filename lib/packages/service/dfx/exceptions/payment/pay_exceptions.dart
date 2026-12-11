@@ -53,10 +53,10 @@ class PayUnsignedTxMismatchException implements Exception {
   String toString() => 'PayUnsignedTxMismatchException: $reason';
 }
 
-/// The DFX API refused the pay quote or confirmation because the account's
-/// residence country is not enabled for RealUnit pay (`PAY_COUNTRY_NOT_ALLOWED`).
-/// The app renders its own copy for it; which countries qualify is decided by
-/// the API alone and mirrored by `UserCapabilitiesDto.canPayWithRealUnit`.
+/// The DFX API refused a pay request because the account's residence country
+/// is not enabled for RealUnit pay (`PAY_COUNTRY_NOT_ALLOWED`). The pay quote
+/// page renders its own copy for it; which countries qualify is decided by the
+/// API alone and mirrored by `UserCapabilitiesDto.canPayWithRealUnit`.
 class PayCountryNotAllowedException extends ApiException {
   const PayCountryNotAllowedException({
     super.statusCode,

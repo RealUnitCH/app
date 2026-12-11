@@ -63,6 +63,17 @@ class AccountSync {
     onOpened(open);
   }
 
+  /// Mainnet and testnet are separate backends with separate account records:
+  /// after a network switch the pay access of the previous backend no longer
+  /// applies, so it is forgotten and the open account is fetched again.
+  void onNetworkChanged() {
+    _generation++;
+    _settings.add(const ClearAccountPayAccessEvent());
+    final open = _currentWallet();
+    if (open == null) return;
+    onOpened(open);
+  }
+
   void onSwitched(AWallet? wallet) {
     _settings.add(const ClearAccountCurrencyEvent());
     _settings.add(const ClearAccountPayAccessEvent());

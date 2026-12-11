@@ -404,4 +404,62 @@ void main() {
       verify(() => kyc.getUser()).called(1);
     });
   });
+
+  group('onNetworkChanged', () {
+    test('forgets the pay access of the previous backend and fetches it again', () async {
+      final held = Completer<UserDto>();
+      var calls = 0;
+      when(() => kyc.getUser()).thenAnswer((_) async {
+        if (++calls == 1) return _user(canPayWithRealUnit: false);
+        return held.future;
+      });
+
+      final sync = build();
+      sync.onOpened(wallet);
+      await untilCalled(
+        () => settings.add(any(that: isA<ApplyAccountPayAccessEvent>())),
+      );
+      verify(() => settings.add(const ApplyAccountPayAccessEvent(false))).called(1);
+
+      sync.onNetworkChanged();
+      verify(() => settings.add(const ClearAccountPayAccessEvent())).called(1);
+
+      held.complete(_user(canPayWithRealUnit: true));
+      await untilCalled(
+        () => settings.add(const ApplyAccountPayAccessEvent(true)),
+      );
+      verify(() => kyc.getUser()).called(2);
+    });
+
+    test('drops the answer of the previous backend that arrives after the switch', () async {
+      final previous = Completer<UserDto>();
+      final next = Completer<UserDto>();
+      var calls = 0;
+      when(() => kyc.getUser()).thenAnswer(
+        (_) => ++calls == 1 ? previous.future : next.future,
+      );
+
+      final sync = build();
+      sync.onOpened(wallet);
+      sync.onNetworkChanged();
+      previous.complete(_user(canPayWithRealUnit: false));
+      next.complete(_user(canPayWithRealUnit: true));
+      await untilCalled(
+        () => settings.add(any(that: isA<ApplyAccountPayAccessEvent>())),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      verifyNever(() => settings.add(const ApplyAccountPayAccessEvent(false)));
+      verify(() => settings.add(const ApplyAccountPayAccessEvent(true))).called(1);
+    });
+
+    test('only clears the pay access without an open wallet', () {
+      current = null;
+
+      build().onNetworkChanged();
+
+      verify(() => settings.add(const ClearAccountPayAccessEvent())).called(1);
+      verifyNever(() => kyc.getUser());
+    });
+  });
 }
