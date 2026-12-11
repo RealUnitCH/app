@@ -10,3 +10,12 @@ class AlreadyConfirmedException extends ApiException {
   @override
   String toString() => 'AlreadyConfirmedException: $message';
 }
+
+/// A software-wallet sell quote carries no delegation to sign; nothing is
+/// unlocked or signed.
+class SellDelegationMissingException implements Exception {
+  const SellDelegationMissingException();
+
+  @override
+  String toString() => 'SellDelegationMissingException: the sell quote has no delegation to sign';
+}

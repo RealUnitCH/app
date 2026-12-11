@@ -72,6 +72,16 @@ void main() {
       walletPresent = false;
       return null;
     });
+    when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async {
+      events.add('discardOrphanedSeedKeys');
+      return false;
+    });
+    when(() => walletService.clearSeedKeysWithoutSeedWallet()).thenAnswer((_) async {
+      events.add('clearSeedKeys');
+      return true;
+    });
+    when(() => walletService.currentWalletExists()).thenAnswer((_) async => walletPresent);
+    when(() => walletService.hasOrphanedSeedKeys()).thenAnswer((_) async => false);
   });
 
   WalletWipeService service() => WalletWipeService(secureStorage, walletService, settings);
@@ -115,6 +125,43 @@ void main() {
 
       expect(settings.termsAccepted, isFalse);
       expect(await peekPendingReferralCode(), isNull);
+    });
+
+    test('clears all seed-key material under the marker, before the PIN goes', () async {
+      await service().wipe();
+
+      expect(
+        events.indexOf('write:$_wipePendingKey'),
+        lessThan(events.indexOf('clearSeedKeys')),
+      );
+      expect(events.indexOf('deleteWallet'), lessThan(events.indexOf('clearSeedKeys')));
+      expect(
+        events.indexOf('clearSeedKeys'),
+        lessThan(events.indexOf('delete:$_pinCredentialKey')),
+      );
+      // Not only a stored binding: everything goes when no wallet holds a seed.
+      verifyNever(() => walletService.discardOrphanedSeedKeys());
+    });
+
+    test('without a wallet id it still clears the seed-key material', () async {
+      walletPresent = false;
+
+      await service().wipe();
+
+      verifyNever(() => walletService.deleteCurrentWallet());
+      verify(() => walletService.clearSeedKeysWithoutSeedWallet()).called(1);
+      expect(await secureStorage.isWalletWipePending(), isFalse);
+    });
+
+    test('a failed seed-key clean-up keeps the PIN and the marker', () async {
+      when(
+        () => walletService.clearSeedKeysWithoutSeedWallet(),
+      ).thenThrow(StateError('keystore busy'));
+
+      await expectLater(service().wipe(), throwsA(isA<StateError>()));
+
+      expect(await secureStorage.hasPinHash(), isTrue);
+      expect(await secureStorage.isWalletWipePending(), isTrue);
     });
 
     test('a failed wallet delete keeps the PIN and the marker', () async {
@@ -173,7 +220,41 @@ void main() {
       expect(walletPresent, isTrue);
       expect(await secureStorage.hasPinHash(), isTrue);
       verifyNever(() => walletService.deleteCurrentWallet());
+      verifyNever(() => walletService.discardOrphanedSeedKeys());
+      verifyNever(() => walletService.clearSeedKeysWithoutSeedWallet());
       expect(events, isEmpty);
+    });
+
+    test(
+      'an orphaned binding without an existing current wallet wipes before deleting keys',
+      () async {
+        // Restored backup: the wallet id and the PIN arrived, the wallet row did not.
+        when(() => walletService.hasOrphanedSeedKeys()).thenAnswer((_) async => true);
+        when(() => walletService.currentWalletExists()).thenAnswer((_) async => false);
+
+        await service().finishPending();
+
+        expect(await secureStorage.hasPinHash(), isFalse);
+        expect(settings.termsAccepted, isFalse);
+        expect(walletPresent, isFalse, reason: 'the left-over wallet id is removed');
+        expect(await secureStorage.isWalletWipePending(), isFalse);
+        // The marker is set before any key material is deleted.
+        expect(events.first, 'write:$_wipePendingKey');
+        expect(events, contains('clearSeedKeys'));
+      },
+    );
+
+    test('an orphaned binding beside an existing current wallet (BitBox) wipes nothing', () async {
+      when(() => walletService.hasOrphanedSeedKeys()).thenAnswer((_) async => true);
+      when(() => walletService.currentWalletExists()).thenAnswer((_) async => true);
+
+      await service().finishPending();
+
+      expect(await secureStorage.hasPinHash(), isTrue);
+      verify(() => walletService.discardOrphanedSeedKeys()).called(1);
+      verifyNever(() => walletService.clearSeedKeysWithoutSeedWallet());
+      verifyNever(() => walletService.deleteCurrentWallet());
+      expect(await secureStorage.isWalletWipePending(), isFalse);
     });
   });
 }

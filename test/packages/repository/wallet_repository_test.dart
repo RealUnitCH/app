@@ -4,16 +4,16 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
-import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/packages/storage/wallet_storage.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
-class _MockSecureStorage extends Mock implements SecureStorage {}
+class _MockSeedKeyService extends Mock implements SeedKeyService {}
 
 void main() {
   late AppDatabase db;
-  late _MockSecureStorage secureStorage;
+  late _MockSeedKeyService seedKeys;
   late WalletRepository repo;
 
   // Deterministic 256-bit AES-GCM key — content is irrelevant for the
@@ -23,10 +23,12 @@ void main() {
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    secureStorage = _MockSecureStorage();
-    repo = WalletRepository(db, secureStorage);
+    seedKeys = _MockSeedKeyService();
+    repo = WalletRepository(db, seedKeys);
 
-    when(() => secureStorage.getOrCreateMnemonicKey()).thenAnswer((_) async => mnemonicKey);
+    when(() => seedKeys.keyForNewSeed()).thenAnswer((_) async => mnemonicKey);
+    when(() => seedKeys.keyForDecrypt()).thenAnswer((_) async => mnemonicKey);
+    when(() => seedKeys.deleteAll()).thenAnswer((_) async {});
   });
 
   tearDown(() async {
@@ -54,10 +56,10 @@ void main() {
       expect(row.seed, isNot(equals(seed)));
       expect(row.seed, isNotEmpty);
 
-      verify(() => secureStorage.getOrCreateMnemonicKey()).called(1);
+      verify(() => seedKeys.keyForNewSeed()).called(1);
     });
 
-    test('createViewWallet stores an empty seed and bypasses the secure storage', () async {
+    test('createViewWallet stores an empty seed and bypasses the seed key', () async {
       final id = await repo.createViewWallet(walletName, WalletType.software, address);
 
       expect(id, greaterThan(0));
@@ -69,7 +71,7 @@ void main() {
       expect(row.seed, isEmpty);
       // No encryption key is fetched for a view wallet because there
       // is no seed material to wrap.
-      verifyNever(() => secureStorage.getOrCreateMnemonicKey());
+      verifyNever(() => seedKeys.keyForNewSeed());
     });
 
     test('getWalletInfo returns the row with the seed still encrypted', () async {
@@ -82,6 +84,7 @@ void main() {
       // the fast-path exists.
       expect(info.seed, isNot(equals(seed)));
       expect(info.seed, isNotEmpty);
+      verifyNever(() => seedKeys.keyForDecrypt());
     });
 
     test('getWalletInfo returns null for an unknown id', () async {
@@ -108,6 +111,17 @@ void main() {
       expect(unlocked!.seed, seed);
       expect(unlocked.name, walletName);
       expect(unlocked.address, address);
+      verify(() => seedKeys.keyForDecrypt()).called(1);
+    });
+
+    test('getUnlockedWalletById fails while the seed key is locked', () async {
+      final id = await repo.createWallet(walletName, WalletType.software, seed, address);
+      when(() => seedKeys.keyForDecrypt()).thenThrow(const SeedKeyLockedException());
+
+      await expectLater(
+        repo.getUnlockedWalletById(id),
+        throwsA(isA<SeedKeyLockedException>()),
+      );
     });
 
     test('getUnlockedWalletById returns null for an unknown id', () async {
@@ -119,14 +133,14 @@ void main() {
       // guarded by `if (info.seed.isEmpty) return info`; without that
       // short-circuit the GCM cipher would be handed an empty cipher
       // text and throw — so this test pins the early-return behaviour
-      // and verifies the secure storage is never reached.
+      // and verifies the seed key is never requested.
       final id = await repo.createViewWallet(walletName, WalletType.software, address);
 
       final unlocked = await repo.getUnlockedWalletById(id);
 
       expect(unlocked, isNotNull);
       expect(unlocked!.seed, isEmpty);
-      verifyNever(() => secureStorage.getOrCreateMnemonicKey());
+      verifyNever(() => seedKeys.keyForDecrypt());
     });
 
     test('deleteWallet removes the wallet-account-info rows for the wallet', () async {
@@ -146,11 +160,9 @@ void main() {
       expect(afterAccounts, isEmpty);
     });
 
-    test('purgeWallet removes the walletInfos seed row AND the mnemonic key', () async {
+    test('purgeWallet removes the walletInfos seed row AND every copy of the seed key', () async {
       // The user-facing delete must leave no recoverable seed material —
-      // neither the encrypted row nor the AES key.
-      when(() => secureStorage.deleteMnemonicKey()).thenAnswer((_) async {});
-
+      // neither the encrypted row nor any copy of the AES key.
       final walletId = await repo.createWallet(walletName, WalletType.software, seed, address);
       await db.insertWalletAccount(walletId, 'acc-0', 0);
       expect(await db.getWalletById(walletId), isNotNull);
@@ -159,7 +171,7 @@ void main() {
 
       expect(await db.getWalletById(walletId), isNull); // encrypted seed row gone
       expect(await db.getWalletAccounts(walletId), isEmpty); // accounts gone
-      verify(() => secureStorage.deleteMnemonicKey()).called(1); // AES key removed
+      verify(() => seedKeys.deleteAll()).called(1); // every key copy removed
     });
 
     test('listWalletInfos returns every persisted row', () async {
@@ -171,24 +183,22 @@ void main() {
     });
 
     test('purgeWallet keeps the mnemonic key when another software row remains', () async {
-      when(() => secureStorage.deleteMnemonicKey()).thenAnswer((_) async {});
       final first = await repo.createWallet(walletName, WalletType.software, seed, address);
       await repo.createWallet('Second', WalletType.software, seed, address);
 
       await repo.purgeWallet(first);
 
-      verifyNever(() => secureStorage.deleteMnemonicKey());
+      verifyNever(() => seedKeys.deleteAll());
     });
 
     test('purgeWallet never deletes the mnemonic key when deleting a BitBox row beside software',
         () async {
-      when(() => secureStorage.deleteMnemonicKey()).thenAnswer((_) async {});
       await repo.createWallet(walletName, WalletType.software, seed, address);
       final bitboxId = await repo.createViewWallet('BitBox', WalletType.bitbox, address);
 
       await repo.purgeWallet(bitboxId);
 
-      verifyNever(() => secureStorage.deleteMnemonicKey());
+      verifyNever(() => seedKeys.deleteAll());
     });
 
     test('deleteWallet (account-only) leaves the seed row and mnemonic key intact', () async {
@@ -201,7 +211,7 @@ void main() {
 
       expect(await db.getWalletById(walletId), isNotNull); // row survives
       expect(await db.getWalletAccounts(walletId), isEmpty); // accounts gone
-      verifyNever(() => secureStorage.deleteMnemonicKey()); // key untouched
+      verifyNever(() => seedKeys.deleteAll()); // key untouched
     });
   });
 }

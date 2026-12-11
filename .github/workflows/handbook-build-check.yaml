@@ -39,8 +39,8 @@ name: Handbook Build Check
 #   - ios/fastlane/**, android/fastlane/metadata/**, assets/legal/**, assets/languages/**
 #                                 store texts, screenshots and legal documents
 #   - Dockerfile.handbook         multi-stage build
-#   - handbook.nginx.conf         nginx config
-#   - handbook.htpasswd           access gate
+#   - handbook.nginx.conf         nginx config (the access file itself is
+#                                 mounted at runtime, never part of the image)
 
 on:
   pull_request:
@@ -68,7 +68,6 @@ on:
       - "assets/languages/**"
       - "Dockerfile.handbook"
       - "handbook.nginx.conf"
-      - "handbook.htpasswd"
       - ".github/workflows/handbook-build-check.yaml"
 
 permissions:
@@ -86,7 +85,9 @@ jobs:
     # guard that keeps a hung run well below the 10 minute rule.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Verify assemble-handbook-screenshots.sh runs locally
         # Independent sanity-check of the Bash script before the Docker
@@ -154,7 +155,20 @@ jobs:
       - name: Smoke-test container starts and serves /healthz
         run: |
           set -euo pipefail
-          docker run -d --name handbook -p 8080:8080 realunit-handbook:pr-check
+          # The image carries no access file; the server mounts it.
+          if docker run --rm --entrypoint /bin/sh realunit-handbook:pr-check -c 'test -e /etc/nginx/handbook.htpasswd'; then
+            echo "the image must not contain /etc/nginx/handbook.htpasswd" >&2
+            exit 1
+          fi
+
+          # Throwaway access file for this check only, mounted like on the server.
+          SMOKE_USER=smoke
+          SMOKE_PASS="$(openssl rand -hex 16)"
+          printf '%s:%s\n' "$SMOKE_USER" "$(openssl passwd -apr1 "$SMOKE_PASS")" > "$RUNNER_TEMP/handbook.htpasswd"
+          chmod 644 "$RUNNER_TEMP/handbook.htpasswd"
+          docker run -d --name handbook -p 8080:8080 \
+            -v "$RUNNER_TEMP/handbook.htpasswd:/etc/nginx/handbook.htpasswd:ro" \
+            realunit-handbook:pr-check
           # Give nginx a moment to start.
           for i in $(seq 1 10); do
             if curl --fail --silent http://127.0.0.1:8080/healthz; then
@@ -169,6 +183,14 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/de/)
           if [ "$code" != "401" ]; then
             echo "expected 401 from /de/ without auth, got $code" >&2
+            docker logs handbook
+            exit 1
+          fi
+
+          # The mounted access file opens the gate.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -u "$SMOKE_USER:$SMOKE_PASS" http://127.0.0.1:8080/de/)
+          if [ "$code" != "200" ]; then
+            echo "expected 200 from /de/ with the mounted access file, got $code" >&2
             docker logs handbook
             exit 1
           fi
