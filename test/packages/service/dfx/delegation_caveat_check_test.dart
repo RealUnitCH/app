@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/delegation_caveat_dto.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/zchf_transfers_dto.dart';
 
 const _token = '0x553C7f9C780316FC1D34b8e14ac2465Ab22a090B';
 const _recipient100 = '0x9f5713deacb8e9cab6c2d3fae1afc2715f8d2d71';
@@ -92,12 +93,30 @@ List<dynamic> _withEnforcer(List<dynamic> caveats, int index, String enforcer) {
   return copy;
 }
 
+// The transfers and salt of the `boundSellWrapperAmount100` vector.
+const _salt = 1700000000000;
+const _payout = ZchfTransferDto(recipient: _recipient100, amountWei: '1234500000000000000000');
+const _fee = ZchfTransferDto(recipient: _recipient5, amountWei: '1500000000000000000');
+const _transfers = ZchfTransfersDto(payout: _payout, fee: _fee);
+
+/// Replaces the first occurrence of [from]; it must occur at least once.
+String _mutateFirst(String terms, String from, String to) {
+  final lower = terms.toLowerCase();
+  final index = lower.indexOf(from.toLowerCase());
+  if (index < 0) {
+    throw StateError('pattern not found');
+  }
+  return terms.replaceRange(index, index + from.length, to);
+}
+
 void _check({
   required List<dynamic> caveats,
   required DelegationCaveatKind kind,
   required String tokenAddress,
   required BigInt amountWei,
   String? recipient,
+  ZchfTransfersDto? transfers,
+  int? salt,
   required bool testnet,
   DateTime? now,
 }) {
@@ -107,6 +126,8 @@ void _check({
     tokenAddress: tokenAddress,
     amountWei: amountWei,
     recipient: recipient,
+    transfers: transfers,
+    salt: salt,
     testnet: testnet,
     now: now,
   );
@@ -118,6 +139,8 @@ void _expectRejected({
   required BigInt amountWei,
   String tokenAddress = _token,
   String? recipient,
+  ZchfTransfersDto? transfers,
+  int? salt,
   required bool testnet,
   DateTime? now,
 }) {
@@ -128,6 +151,8 @@ void _expectRejected({
       tokenAddress: tokenAddress,
       amountWei: amountWei,
       recipient: recipient,
+      transfers: transfers,
+      salt: salt,
       testnet: testnet,
       now: now,
     ),
@@ -166,26 +191,204 @@ void main() {
     );
   });
 
-  test('accepts the amount-100 sell wrapper at the 1800 second boundary', () {
+  test('accepts the bound amount-100 sell wrapper at the 1800 second boundary', () {
     _check(
-      caveats: _sellCaveats('sellWrapperAmount100'),
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
       kind: DelegationCaveatKind.brokerbotSell,
       tokenAddress: _token,
       amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );
   });
 
-  test('accepts the amount-2 sell wrapper', () {
+  test('accepts bound transfer recipients in any letter case', () {
     _check(
-      caveats: _sellCaveats('sellWrapperAmount2'),
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
       kind: DelegationCaveatKind.brokerbotSell,
       tokenAddress: _token,
-      amountWei: BigInt.from(2),
+      amountWei: BigInt.from(100),
+      transfers: ZchfTransfersDto(
+        payout: ZchfTransferDto(
+          recipient: _recipient100.toUpperCase().replaceFirst('0X', '0x'),
+          amountWei: _payout.amountWei,
+        ),
+        fee: _fee,
+      ),
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );
+  });
+
+  group('rejects a sell wrapper whose ZCHF transfers are not bound', () {
+    for (final key in ['sellWrapperAmount100', 'sellWrapperAmount2']) {
+      test('open ZCHF group of $key', () {
+        _expectRejected(
+          caveats: _sellCaveats(key),
+          kind: DelegationCaveatKind.brokerbotSell,
+          amountWei: BigInt.from(key == 'sellWrapperAmount2' ? 2 : 100),
+          transfers: _transfers,
+          salt: _salt,
+          testnet: false,
+          now: _boundary,
+        );
+      });
+    }
+
+    test('the bound wrapper without the transfers it binds', () {
+      _expectRejected(
+        caveats: _sellCaveats('boundSellWrapperAmount100'),
+        kind: DelegationCaveatKind.brokerbotSell,
+        amountWei: BigInt.from(100),
+        salt: _salt,
+        testnet: false,
+        now: _boundary,
+      );
+    });
+
+    test('the bound wrapper without the delegation salt', () {
+      _expectRejected(
+        caveats: _sellCaveats('boundSellWrapperAmount100'),
+        kind: DelegationCaveatKind.brokerbotSell,
+        amountWei: BigInt.from(100),
+        transfers: _transfers,
+        testnet: false,
+        now: _boundary,
+      );
+    });
+
+    test('a negative delegation salt', () {
+      _expectRejected(
+        caveats: _sellCaveats('boundSellWrapperAmount100'),
+        kind: DelegationCaveatKind.brokerbotSell,
+        amountWei: BigInt.from(100),
+        transfers: _transfers,
+        salt: -1,
+        testnet: false,
+        now: _boundary,
+      );
+    });
+  });
+
+  group('rejects bound transfers the wrapper does not sign', () {
+    final cases = <String, ZchfTransfersDto>{
+      'another payout recipient': const ZchfTransfersDto(
+        payout: ZchfTransferDto(recipient: _recipient5, amountWei: '1234500000000000000000'),
+        fee: _fee,
+      ),
+      'a larger payout': const ZchfTransfersDto(
+        payout: ZchfTransferDto(recipient: _recipient100, amountWei: '1234500000000000000001'),
+        fee: _fee,
+      ),
+      'another fee recipient': const ZchfTransfersDto(
+        payout: _payout,
+        fee: ZchfTransferDto(recipient: _recipient100, amountWei: '1500000000000000000'),
+      ),
+      'a larger fee': const ZchfTransfersDto(
+        payout: _payout,
+        fee: ZchfTransferDto(recipient: _recipient5, amountWei: '1500000000000000001'),
+      ),
+      'payout and fee swapped': const ZchfTransfersDto(payout: _fee, fee: _payout),
+      'a payout amount that is not a decimal': const ZchfTransfersDto(
+        payout: ZchfTransferDto(recipient: _recipient100, amountWei: '0x42'),
+        fee: _fee,
+      ),
+      'a payout amount with a leading zero': const ZchfTransfersDto(
+        payout: ZchfTransferDto(recipient: _recipient100, amountWei: '01234500000000000000000'),
+        fee: _fee,
+      ),
+      'a fee amount wider than 256 bits': ZchfTransfersDto(
+        payout: _payout,
+        fee: ZchfTransferDto(recipient: _recipient5, amountWei: (BigInt.one << 256).toString()),
+      ),
+      'a payout recipient that is not an address': const ZchfTransfersDto(
+        payout: ZchfTransferDto(recipient: '0x1234', amountWei: '1234500000000000000000'),
+        fee: _fee,
+      ),
+    };
+    for (final entry in cases.entries) {
+      test(entry.key, () {
+        _expectRejected(
+          caveats: _sellCaveats('boundSellWrapperAmount100'),
+          kind: DelegationCaveatKind.brokerbotSell,
+          amountWei: BigInt.from(100),
+          transfers: entry.value,
+          salt: _salt,
+          testnet: false,
+          now: _boundary,
+        );
+      });
+    }
+
+    test('another delegation salt', () {
+      _expectRejected(
+        caveats: _sellCaveats('boundSellWrapperAmount100'),
+        kind: DelegationCaveatKind.brokerbotSell,
+        amountWei: BigInt.from(100),
+        transfers: _transfers,
+        salt: _salt + 1,
+        testnet: false,
+        now: _boundary,
+      );
+    });
+  });
+
+  group('rejects a bound wrapper that loosens a ZCHF group', () {
+    final saltTimesTwo = (BigInt.from(_salt) * BigInt.two).toRadixString(16).padLeft(64, '0');
+    final payoutAmount = BigInt.parse(_payout.amountWei).toRadixString(16).padLeft(64, '0');
+    final mutations = <String, (String, String)>{
+      'the payout transfer as approve': ('a9059cbb', '095ea7b3'),
+      'the payout on another token': (
+        'b58e61c3098d85632df34eecfb899a1ed80921cb',
+        'b58e61c3098d85632df34eecfb899a1ed80921ca',
+      ),
+      'another payout amount word': (
+        payoutAmount,
+        '${payoutAmount.substring(0, 63)}${payoutAmount.endsWith('0') ? '1' : '0'}',
+      ),
+      'the payout id of another delegation': (
+        saltTimesTwo,
+        '${saltTimesTwo.substring(0, 63)}${saltTimesTwo.endsWith('0') ? '2' : '0'}',
+      ),
+      'the once-only enforcer replaced by LimitedCalls': (
+        'c8b5d93463c893401094cc70e66a206fb5987997',
+        '04658b29f6b82ed55274221a06fc97d318e25416',
+      ),
+    };
+    for (final entry in mutations.entries) {
+      test(entry.key, () {
+        final (from, to) = entry.value;
+        _expectRejected(
+          caveats: _withTerms(
+            _sellCaveats('boundSellWrapperAmount100'),
+            0,
+            _mutateFirst(_vector('boundSellWrapperAmount100'), from, to),
+          ),
+          kind: DelegationCaveatKind.brokerbotSell,
+          amountWei: BigInt.from(100),
+          transfers: _transfers,
+          salt: _salt,
+          testnet: false,
+          now: _boundary,
+        );
+      });
+    }
+
+    test('a fourth group', () {
+      final terms = _vector('boundSellWrapperAmount100');
+      _expectRejected(
+        caveats: _withTerms(_sellCaveats('boundSellWrapperAmount100'), 0, '${terms}00'),
+        kind: DelegationCaveatKind.brokerbotSell,
+        amountWei: BigInt.from(100),
+        transfers: _transfers,
+        salt: _salt,
+        testnet: false,
+        now: _boundary,
+      );
+    });
   });
 
   test('rejects an empty caveat list', () {
@@ -238,7 +441,7 @@ void main() {
     );
   });
 
-  test('rejects an enforcer outside the six', () {
+  test('rejects an enforcer outside the pinned set', () {
     _expectRejected(
       caveats: _withEnforcer(
         _transferCaveats('transferAmount100Recipient9f57'),
@@ -258,6 +461,8 @@ void main() {
       caveats: _transferCaveats('transferAmount100Recipient9f57'),
       kind: DelegationCaveatKind.brokerbotSell,
       amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );
@@ -265,7 +470,7 @@ void main() {
 
   test('rejects sell caveats checked as a token transfer', () {
     _expectRejected(
-      caveats: _sellCaveats('sellWrapperAmount100'),
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
       kind: DelegationCaveatKind.tokenTransfer,
       amountWei: BigInt.from(100),
       recipient: _recipient100,
@@ -371,48 +576,37 @@ void main() {
   test('rejects a flipped brokerbot byte', () {
     _expectRejected(
       caveats: _withTerms(
-        _sellCaveats('sellWrapperAmount100'),
+        _sellCaveats('boundSellWrapperAmount100'),
         0,
         _mutateHex(
-          _vector('sellWrapperAmount100'),
+          _vector('boundSellWrapperAmount100'),
           'cff32c60b87296b8c0c12980de685bed6cb9dd6d',
           'cff32c60b87296b8c0c12980de685bed6cb9dd6c',
         ),
       ),
       kind: DelegationCaveatKind.brokerbotSell,
       amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );
   });
 
-  test('rejects a flipped ZCHF byte', () {
+  test('rejects a flipped byte in the fee ZCHF token', () {
+    final terms = _vector('boundSellWrapperAmount100').toLowerCase();
+    const zchf = 'b58e61c3098d85632df34eecfb899a1ed80921cb';
+    final last = terms.lastIndexOf(zchf);
     _expectRejected(
       caveats: _withTerms(
-        _sellCaveats('sellWrapperAmount100'),
+        _sellCaveats('boundSellWrapperAmount100'),
         0,
-        _mutateHex(
-          _vector('sellWrapperAmount100'),
-          'b58e61c3098d85632df34eecfb899a1ed80921cb',
-          'b58e61c3098d85632df34eecfb899a1ed80921ca',
-        ),
+        terms.replaceRange(last, last + zchf.length, 'b58e61c3098d85632df34eecfb899a1ed80921ca'),
       ),
       kind: DelegationCaveatKind.brokerbotSell,
       amountWei: BigInt.from(100),
-      testnet: false,
-      now: _boundary,
-    );
-  });
-
-  test('rejects an AllowedMethods selector that is not transfer', () {
-    _expectRejected(
-      caveats: _withTerms(
-        _sellCaveats('sellWrapperAmount100'),
-        0,
-        _mutateHex(_vector('sellWrapperAmount100'), 'a9059cbb', '095ea7b3'),
-      ),
-      kind: DelegationCaveatKind.brokerbotSell,
-      amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );
@@ -426,16 +620,18 @@ void main() {
     final word1 = '${'0' * 63}1';
     _expectRejected(
       caveats: _withTerms(
-        _sellCaveats('sellWrapperAmount100'),
+        _sellCaveats('boundSellWrapperAmount100'),
         0,
         _mutateHex(
-          _vector('sellWrapperAmount100'),
+          _vector('boundSellWrapperAmount100'),
           '$brokerbot$amount$word96$word0',
           '$brokerbot$amount$word96$word1',
         ),
       ),
       kind: DelegationCaveatKind.brokerbotSell,
       amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );
@@ -443,11 +639,37 @@ void main() {
 
   test('rejects the mainnet sell wrapper on testnet', () {
     _expectRejected(
-      caveats: _sellCaveats('sellWrapperAmount100'),
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
       kind: DelegationCaveatKind.brokerbotSell,
       amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: true,
       now: _boundary,
+    );
+  });
+
+  test('rejects a bound sell for another share amount', () {
+    _expectRejected(
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
+      kind: DelegationCaveatKind.brokerbotSell,
+      amountWei: BigInt.from(101),
+      transfers: _transfers,
+      salt: _salt,
+      testnet: false,
+      now: _boundary,
+    );
+  });
+
+  test('rejects a bound sell whose timestamp runs longer than 1800 seconds', () {
+    _expectRejected(
+      caveats: _sellCaveats('boundSellWrapperAmount100'),
+      kind: DelegationCaveatKind.brokerbotSell,
+      amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
+      testnet: false,
+      now: DateTime.fromMillisecondsSinceEpoch(1699999999 * 1000, isUtc: true),
     );
   });
 
@@ -545,6 +767,8 @@ void main() {
       caveats: caveats,
       kind: DelegationCaveatKind.brokerbotSell,
       amountWei: BigInt.from(100),
+      transfers: _transfers,
+      salt: _salt,
       testnet: false,
       now: _boundary,
     );

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_auth_outcome.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
@@ -13,6 +14,8 @@ class _MockSecureStorage extends Mock implements SecureStorage {}
 
 class _MockBiometricService extends Mock implements BiometricService {}
 
+class _MockSeedKeyService extends Mock implements SeedKeyService {}
+
 void main() {
   late _MockSecureStorage secureStorage;
   late _MockBiometricService biometricService;
@@ -21,6 +24,8 @@ void main() {
     // Uint8List is a restricted type; a Fake subclass is illegal, but mocktail
     // accepts a concrete instance as the registered fallback.
     registerFallbackValue(Uint8List(0));
+    Future<void> persistPinFallback() async {}
+    registerFallbackValue(persistPinFallback);
   });
 
   setUp(() {
@@ -111,6 +116,39 @@ void main() {
       expect(cubit.state.isComplete, isTrue);
       // One atomic write.
       verify(() => secureStorage.setPinCredential(any(), any())).called(1);
+    });
+
+    test('with a seed key, the PIN is written through SeedKeyService.setPin', () async {
+      final seedKeys = _MockSeedKeyService();
+      when(() => seedKeys.setPin(any(), any())).thenAnswer((inv) async {
+        final persistPin = inv.positionalArguments[1] as Future<void> Function();
+        await persistPin();
+      });
+      final cubit = SetupPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+      final completed = cubit.stream.firstWhere((s) => s.isComplete);
+
+      for (final d in [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6]) {
+        cubit.addDigit(d);
+      }
+      await completed.timeout(const Duration(seconds: 30));
+
+      verify(() => seedKeys.setPin('123456', any())).called(1);
+      verify(() => secureStorage.setPinCredential(any(), any())).called(1);
+    });
+
+    test('a refused binding keeps the old PIN and flags storeFailed', () async {
+      final seedKeys = _MockSeedKeyService();
+      when(() => seedKeys.setPin(any(), any())).thenThrow(const SeedKeyLockedException());
+      final cubit = SetupPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+      final failed = cubit.stream.firstWhere((s) => s.storeFailed);
+
+      for (final d in [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6]) {
+        cubit.addDigit(d);
+      }
+      await failed.timeout(const Duration(seconds: 30));
+
+      expect(cubit.state.isComplete, isFalse);
+      verifyNever(() => secureStorage.setPinCredential(any(), any()));
     });
 
     test('mismatching confirm-pin resets currentPin and sets mismatch=true', () async {

@@ -754,6 +754,245 @@ void main() {
     ]);
   });
 
+  test('finds a shop by the address shown in its list row', () {
+    const triesen = PayLocationPin(
+      name: 'SPAR Triesen',
+      category: null,
+      lat: 47.116005,
+      lon: 9.524152,
+      street: 'Maschlinastrasse',
+      houseNumber: '4',
+      postalCode: '9495',
+      city: 'Triesen',
+    );
+    const goldach = PayLocationPin(
+      name: 'SPAR express',
+      category: null,
+      lat: 47.47,
+      lon: 9.47,
+      street: 'Bahnhofstrasse',
+      houseNumber: '1',
+      postalCode: '9403',
+      city: 'Goldach',
+    );
+    const legacy = PayLocationPin(
+      name: 'SPAR Marktgasse 1, 3011 Bern',
+      category: null,
+      lat: 46.95,
+      lon: 7.45,
+    );
+    const pins = [triesen, goldach, legacy];
+
+    expect(payLocationListAddress(triesen), 'Maschlinastrasse 4, 9495 Triesen');
+    expect(payLocationListAddress(legacy), '');
+    expect(filterPayLocationPins(pins, 'maschlina'), [triesen]);
+    expect(filterPayLocationPins(pins, ' GOLDACH '), [goldach]);
+    expect(filterPayLocationPins(pins, '9495'), [triesen]);
+    expect(filterPayLocationPins(pins, 'Bahnhofstrasse 1, 9403'), [goldach]);
+    expect(filterPayLocationPins(pins, 'spar'), pins);
+    expect(filterPayLocationPins(pins, 'marktgasse'), [legacy]);
+    expect(filterPayLocationPins(pins, 'Basel'), isEmpty);
+  });
+
+  test('does not find a shop by address parts its list row does not show', () {
+    const postalCodeOnly = PayLocationPin(
+      name: 'SPAR',
+      category: null,
+      lat: 47,
+      lon: 8,
+      houseNumber: '12',
+      postalCode: '8001',
+    );
+
+    expect(payLocationHasStructuredAddress(postalCodeOnly), isFalse);
+    expect(payLocationListAddress(postalCodeOnly), '');
+    expect(filterPayLocationPins(const [postalCodeOnly], '8001'), isEmpty);
+    expect(filterPayLocationPins(const [postalCodeOnly], '12'), isEmpty);
+    expect(filterPayLocationPins(const [postalCodeOnly], 'spar'), [postalCodeOnly]);
+  });
+
+  test('sorts shops with a structured address by city, name, street, and house number', () {
+    PayLocationPin shop(
+      String name,
+      String city,
+      String street,
+      String houseNumber, {
+      double lat = 47,
+      String postalCode = '',
+    }) {
+      return PayLocationPin(
+        name: name,
+        category: null,
+        lat: lat,
+        lon: 8,
+        street: street,
+        houseNumber: houseNumber,
+        postalCode: postalCode,
+        city: city,
+      );
+    }
+
+    final zurichTen = shop('SPAR', 'Zürich', 'Seestrasse', '10');
+    final zurichTwo = shop('SPAR', 'Zürich', 'Seestrasse', '2');
+    final zurichTwoA = shop('SPAR', 'Zürich', 'Seestrasse', '2a');
+    final zurichUnnumbered = shop('SPAR', 'Zürich', 'Seestrasse', '');
+    final zurichLettered = shop('SPAR', 'Zürich', 'Seestrasse', 'B');
+    final zurichBahnhof = shop('SPAR', 'Zürich', 'Bahnhofstrasse', '99');
+    final zurichCafe = shop('Café', 'Zürich', 'Seestrasse', '1');
+    final bern = shop('SPAR Zürich', 'Bern', 'Zeughausgasse', '7');
+
+    final sorted = sortPayLocationPins([
+      zurichTen,
+      zurichLettered,
+      zurichTwoA,
+      bern,
+      zurichUnnumbered,
+      zurichTwo,
+      zurichCafe,
+      zurichBahnhof,
+    ]);
+
+    expect(sorted, [
+      bern,
+      zurichCafe,
+      zurichBahnhof,
+      zurichTwo,
+      zurichTwoA,
+      zurichTen,
+      zurichUnnumbered,
+      zurichLettered,
+    ]);
+  });
+
+  test('sorts equal addresses the same way for every response order', () {
+    const north = PayLocationPin(
+      name: 'SPAR',
+      category: null,
+      lat: 47.4,
+      lon: 8.5,
+      street: 'Seestrasse',
+      houseNumber: '1',
+      postalCode: '8002',
+      city: 'Zürich',
+    );
+    const south = PayLocationPin(
+      name: 'SPAR',
+      category: null,
+      lat: 47.3,
+      lon: 8.5,
+      street: 'Seestrasse',
+      houseNumber: '1',
+      postalCode: '8002',
+      city: 'Zürich',
+    );
+    const east = PayLocationPin(
+      name: 'SPAR',
+      category: null,
+      lat: 47.3,
+      lon: 8.6,
+      street: 'Seestrasse',
+      houseNumber: '1',
+      postalCode: '8002',
+      city: 'Zürich',
+    );
+    const otherPostalCode = PayLocationPin(
+      name: 'SPAR',
+      category: null,
+      lat: 47.9,
+      lon: 8.5,
+      street: 'Seestrasse',
+      houseNumber: '1',
+      postalCode: '8001',
+      city: 'Zürich',
+    );
+    const expected = [otherPostalCode, south, east, north];
+
+    expect(sortPayLocationPins(const [north, east, south, otherPostalCode]), expected);
+    expect(sortPayLocationPins(const [east, otherPostalCode, north, south]), expected);
+  });
+
+  test('sorts a shop without a structured address among the structured ones by town', () {
+    const legacyBern = PayLocationPin(
+      name: 'SPAR Marktgasse 1, 3011 Bern',
+      category: null,
+      lat: 46.95,
+      lon: 7.45,
+    );
+    const legacyBernLater = PayLocationPin(
+      name: 'SPAR Zeughausgasse 2, 3011 Bern',
+      category: null,
+      lat: 46.95,
+      lon: 7.44,
+    );
+    const aarau = PayLocationPin(
+      name: 'SPAR Aarau',
+      category: null,
+      lat: 47.39,
+      lon: 8.04,
+      street: 'Bahnhofstrasse',
+      houseNumber: '3',
+      postalCode: '5000',
+      city: 'Aarau',
+    );
+    const chur = PayLocationPin(
+      name: 'SPAR Chur',
+      category: null,
+      lat: 46.85,
+      lon: 9.53,
+      street: 'Poststrasse',
+      houseNumber: '5',
+      postalCode: '7000',
+      city: 'Chur',
+    );
+
+    expect(sortPayLocationPins(const [chur, legacyBernLater, aarau, legacyBern]), [
+      aarau,
+      legacyBern,
+      legacyBernLater,
+      chur,
+    ]);
+  });
+
+  testWidgets('the search field narrows the list by street', (tester) async {
+    await tester.pumpWidget(
+      wrapForGolden(
+        PayLocationsPage(
+          httpClient: MockClient(
+            (request) async => http.Response.bytes(
+              utf8.encode(
+                '{"places":['
+                '{"name":"SPAR Triesen","lat":47.116005,"lon":9.524152,'
+                '"street":"Maschlinastrasse","houseNumber":"4",'
+                '"postalCode":"9495","city":"Triesen"},'
+                '{"name":"SPAR Goldach","lat":47.47,"lon":9.47,'
+                '"street":"Bahnhofstrasse","houseNumber":"1",'
+                '"postalCode":"9403","city":"Goldach"}]}',
+              ),
+              200,
+              headers: const {'content-type': 'application/json; charset=utf-8'},
+            ),
+          ),
+          mapBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Maschlinastrasse 4, 9495 Triesen'), findsOneWidget);
+    expect(find.text('Bahnhofstrasse 1, 9403 Goldach'), findsOneWidget);
+
+    await tester.enterText(find.byType(EditableText), 'bahnhofstr');
+    await tester.pumpAndSettle();
+
+    expect(find.text('SPAR Goldach'), findsOneWidget);
+    expect(find.text('SPAR Triesen'), findsNothing);
+
+    await tester.enterText(find.byType(EditableText), 'Vaduz');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kein Standort passt.'), findsOneWidget);
+  });
+
   test('spreads the published shops across the country view', () {
     final pins = keepPayLocationPins(
       jsonDecode(

@@ -59,6 +59,8 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SeedKeyChannel.NAME)
+            .setMethodCallHandler(SeedKeyChannel(this))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, documentsChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
