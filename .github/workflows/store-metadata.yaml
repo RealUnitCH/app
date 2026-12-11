@@ -25,21 +25,34 @@ concurrency:
 
 # Store credentials live only in the `store` environment (admits `main` and
 # `v*` tags, see release.yaml). A dispatch from any other branch fails at the
-# environment gate instead of reading them.
+# environment gate instead of reading them. The preflight job below also
+# fails for any ref other than `main` (a `v*` tag included), so the two jobs
+# with store credentials only ever run on `main`.
 
 jobs:
   preflight:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v5
+      - name: Require main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Store metadata is pushed only from main, not from $REF."
+            exit 1
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Reject FIXME placeholders + enforce character limits
         run: bash scripts/check-store-metadata.sh
 
   ios:
     needs: preflight
-    if: ${{ github.event_name == 'push' || github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both' }}
-    runs-on: macos-latest
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.platform == 'ios' || github.event.inputs.platform == 'both') }}
+    # Same pinned image as ios-deploy in release.yaml.
+    runs-on: macos-26
     environment: store
     # The lockfile stays binding without setup-ruby's bundler cache: Bundler
     # refuses to install anything that differs from Gemfile.lock.
@@ -47,12 +60,14 @@ jobs:
       BUNDLE_FROZEN: "true"
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: '3.4'
+          ruby-version: '3.4.13'
           # "Install gems" below installs the bundle from the lockfile
           # (BUNDLE_FROZEN above); no cache next to store credentials.
           bundler-cache: false
@@ -68,7 +83,7 @@ jobs:
       - name: Write Apple API key + export env (mirrors release.yaml pattern)
         run: |
           set -euo pipefail
-          KEY_PATH="${{ github.workspace }}/AuthKey.p8"
+          KEY_PATH="${GITHUB_WORKSPACE}/AuthKey.p8"
           echo "$APP_STORE_CONNECT_KEY" > "$KEY_PATH"
           echo "FASTLANE_APPLE_API_KEY_PATH=$KEY_PATH" >> $GITHUB_ENV
           echo "FASTLANE_APPLE_API_KEY_ID=$APP_STORE_CONNECT_KEY_ID" >> $GITHUB_ENV
@@ -90,7 +105,7 @@ jobs:
 
   android:
     needs: preflight
-    if: ${{ github.event_name == 'push' || github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both' }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.platform == 'android' || github.event.inputs.platform == 'both') }}
     runs-on: ubuntu-latest
     environment: store
     # The lockfile stays binding without setup-ruby's bundler cache: Bundler
@@ -99,12 +114,14 @@ jobs:
       BUNDLE_FROZEN: "true"
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: '3.4'
+          ruby-version: '3.4.13'
           # "Install gems" below installs the bundle from the lockfile
           # (BUNDLE_FROZEN above); no cache next to store credentials.
           bundler-cache: false
