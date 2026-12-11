@@ -106,6 +106,16 @@
       "reason": "Slash-command firmware simulator. It is not an author-measured test."
     },
     {
+      "workflow": ".github/workflows/native-security-tests.yaml",
+      "job": "ios",
+      "reason": "XCTest run of the native seed key store on a GitHub-hosted macOS simulator, started by hand only (workflow_dispatch). It is not part of the author report."
+    },
+    {
+      "workflow": ".github/workflows/native-security-tests.yaml",
+      "job": "android",
+      "reason": "Instrumented test run of the native seed key store on a GitHub-hosted Android emulator, started by hand only (workflow_dispatch). It is not part of the author report."
+    },
+    {
       "workflow": ".github/workflows/golden-regenerate.yaml",
       "job": "regenerate",
       "reason": "Manual job that rewrites screenshot baselines and commits them. It is not an author-measured test."
