@@ -151,7 +151,10 @@ void main() {
     test('serialises amount-only and defaults currency to CHF', () {
       final dto = RealUnitSellDto(amount: 100, iban: 'CH...');
 
-      expect(dto.toJson(), {'amount': 100, 'iban': 'CH...', 'currency': 'CHF'});
+      expect(
+        dto.toJson(),
+        {'amount': 100, 'iban': 'CH...', 'currency': 'CHF', 'boundTransfers': true},
+      );
     });
 
     test('serialises targetAmount-only and omits the amount key', () {
