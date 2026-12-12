@@ -3848,7 +3848,7 @@
                 />
               </div>
               <div class="desc">
-                Der Ziffernblock ist gesperrt und die Meldung lautet <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Schließen Sie die App und starten Sie sie neu; auf dem Sperrbildschirm setzen Sie die Wallet über 'PIN vergessen?' zurück.</b> Diese Variante ohne 'PIN vergessen?'-Taste erscheint, wenn eine geschützte Funktion die PIN nicht aus dem Speicher lesen kann.
+                Der Ziffernblock ist gesperrt und die Meldung lautet <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Schließen Sie die App und starten Sie sie neu; auf dem Sperrbildschirm setzen Sie die Wallet über 'PIN vergessen?' zurück.</b> Diese Variante ohne 'PIN vergessen?'-Taste erscheint, wenn eine geschützte Funktion die PIN nicht aus dem Speicher lesen kann oder der Schlüssel der Seed-Phrase auf diesem Gerät nicht geöffnet werden kann.
               </div>
             </div>
           </div>
@@ -3908,7 +3908,7 @@
                 />
               </div>
               <div class="desc">
-                Die App-Sperre bei einem Speicherfehler: der Ziffernblock ist gesperrt und die Meldung <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Setzen Sie die Wallet über 'PIN vergessen?' zurück und stellen Sie sie mit Ihrer Seed-Phrase wieder her.</b> verweist auf die darunter angebotene Aktion <b>PIN vergessen?</b>
+                Die App-Sperre bei einem Speicherfehler: der Ziffernblock ist gesperrt und die Meldung <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Setzen Sie die Wallet über 'PIN vergessen?' zurück und stellen Sie sie mit Ihrer Seed-Phrase wieder her.</b> verweist auf die darunter angebotene Aktion <b>PIN vergessen?</b> Derselbe Zustand erscheint nach der richtigen PIN, wenn der Schlüssel der Seed-Phrase auf diesem Gerät nicht geöffnet werden kann; die Wallet wird dann nicht geöffnet. Nach einer Neuinstallation oder einem auf ein anderes iPhone übertragenen Geräte-Backup startet die App dagegen beim Einrichten: die Wallet wird dort mit der Seed-Phrase wiederhergestellt.
               </div>
             </div>
             <div class="test" id="88-forgot-pin-bottom-sheet-default">
@@ -4476,15 +4476,15 @@
                 Der befüllte Verlauf mit drei Buchungen: zwei Käufe (<b>+ 50</b> und <b>+ 100 REALU</b>) sowie ein Verkauf (<b>- 20 REALU</b>), je mit Datum und Uhrzeit. Ein Tippen auf eine Zeile öffnet die Detailseite dieser Buchung. Der blaue <b>PDF-Button</b> oben rechts ist aktiv und erzeugt einen Sammelbeleg über alle sichtbaren Buchungen.
               </div>
             </div>
-            <div class="test" id="486-transaction-history-page-shared-transaction">
+            <div class="test" id="487-transaction-history-page-shared-transaction">
               <div class="head">
-                <a class="name permalink" href="#486-transaction-history-page-shared-transaction">486-transaction-history-page-shared-transaction</a>
-                <button class="copy-link" type="button" data-target="486-transaction-history-page-shared-transaction" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#487-transaction-history-page-shared-transaction">487-transaction-history-page-shared-transaction</a>
+                <button class="copy-link" type="button" data-target="487-transaction-history-page-shared-transaction" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/486-transaction-history-page-shared-transaction.png"
+                  src="../screenshots/487-transaction-history-page-shared-transaction.png"
                   alt="Transaktionsverlauf mit zwei Käufen aus einer Transaktion"
                 />
               </div>
@@ -4990,7 +4990,7 @@
                 <div class="file">test/goldens/screens/buy/</div>
               </div>
               <div class="rhs">
-                <b>5 Screens</b>
+                <b>6 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/buy"
@@ -5036,6 +5036,22 @@
               <div class="desc">
                 Fehlerzustand, weil die <b>primäre E-Mail-Adresse</b> noch nicht
                 bestätigt ist.
+              </div>
+            </div>
+            <div class="test" id="486-buy-invalid-amount-format">
+              <div class="head">
+                <a class="name permalink" href="#486-buy-invalid-amount-format">486-buy-invalid-amount-format</a>
+                <button class="copy-link" type="button" data-target="486-buy-invalid-amount-format" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/buy/goldens/macos/buy_invalid_amount_format.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/486-buy-invalid-amount-format.png"
+                  alt="Hinweis Betrag nicht lesbar"
+                />
+              </div>
+              <div class="desc">
+                Der eingegebene Betrag lässt sich nicht lesen, zum Beispiel <b>1.000,000</b>. Der Info-Block zeigt <b>Betrag nicht lesbar</b> und darunter «Bitte geben Sie den Betrag zum Beispiel als 1000 oder 1000,50 ein.». Die App fragt kein Angebot an und zeigt keine Schaltfläche. Tausendertrennzeichen wie <b>1.000</b>, <b>1'000</b> oder <b>1.000,50</b> liest die App selbst.
               </div>
             </div>
             <div class="test" id="108-buy-bitbox-disconnected">
@@ -10755,6 +10771,74 @@
               <div class="desc">
                 Empfänger nicht registriert. Titel <b>Überweisung fehlgeschlagen</b>.
                 Der Text beginnt mit <b>Diese Adresse ist bei RealUnit nicht registriert</b>.
+              </div>
+            </div>
+            <div class="test" id="475-send-process-transfer-gas-too-high">
+              <div class="head">
+                <a class="name permalink" href="#475-send-process-transfer-gas-too-high">475-send-process-transfer-gas-too-high</a>
+                <button class="copy-link" type="button" data-target="475-send-process-transfer-gas-too-high" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/475-send-process-transfer-gas-too-high.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Die Gas-Gebühren sind aktuell zu hoch, deshalb ist die Überweisung gerade nicht möglich.</b>
+              </div>
+            </div>
+            <div class="test" id="476-send-process-transfer-monthly-cap">
+              <div class="head">
+                <a class="name permalink" href="#476-send-process-transfer-monthly-cap">476-send-process-transfer-monthly-cap</a>
+                <button class="copy-link" type="button" data-target="476-send-process-transfer-monthly-cap" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/476-send-process-transfer-monthly-cap.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Das monatliche Limit für Überweisungskosten ist erreicht, deshalb ist die Überweisung gerade nicht möglich.</b>
+              </div>
+            </div>
+            <div class="test" id="477-send-process-transfer-cost-not-configured">
+              <div class="head">
+                <a class="name permalink" href="#477-send-process-transfer-cost-not-configured">477-send-process-transfer-cost-not-configured</a>
+                <button class="copy-link" type="button" data-target="477-send-process-transfer-cost-not-configured" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/477-send-process-transfer-cost-not-configured.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Überweisungen sind zurzeit nicht möglich.</b>
+              </div>
+            </div>
+            <div class="test" id="478-send-process-transfer-cost-price-unavailable">
+              <div class="head">
+                <a class="name permalink" href="#478-send-process-transfer-cost-price-unavailable">478-send-process-transfer-cost-price-unavailable</a>
+                <button class="copy-link" type="button" data-target="478-send-process-transfer-cost-price-unavailable" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/478-send-process-transfer-cost-price-unavailable.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Die Überweisungskosten können gerade nicht geprüft werden. Bitte versuchen Sie es später erneut.</b>
               </div>
             </div>
             <div class="test" id="370-send-holding-kauf">

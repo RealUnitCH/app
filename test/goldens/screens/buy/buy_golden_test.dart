@@ -302,6 +302,19 @@ void main() {
     );
 
     goldenTest(
+      'unreadable amount failure says how to enter the amount',
+      fileName: 'buy_invalid_amount_format',
+      constraints: const BoxConstraints.tightFor(width: 390, height: 844),
+      builder: () {
+        when(() => paymentInfoCubit.state).thenReturn(
+          const BuyPaymentInfoFailure(PaymentInfoError.invalidAmountFormat),
+        );
+        stubTypedConverter(fiatText: '1.000,000', sharesText: '');
+        return wrapForGolden(buildSubject());
+      },
+    );
+
+    goldenTest(
       'price source unavailable failure shows API message',
       fileName: 'buy_price_source_unavailable',
       constraints: const BoxConstraints.tightFor(width: 390, height: 844),
