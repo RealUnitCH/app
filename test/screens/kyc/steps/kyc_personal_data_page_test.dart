@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
@@ -33,7 +34,8 @@ class MockDfxKycService extends Mock implements DfxKycService {}
 void main() {
   late KycPersonalDataCubit personalDataCubit;
   late KycCubit kycCubit;
-  const url = 'https://example.com/kyc/data/personal/1';
+  // A session URL on the configured API host, as `startStep()` returns it.
+  const url = 'https://api.dfx.swiss/v1/kyc/data/personal/1';
 
   RealUnitUserDataDto userDataDto({
     KycAccountType accountType = KycAccountType.personal,
@@ -336,6 +338,19 @@ void main() {
       await tester.pump();
 
       expect(find.byType(SnackBar), findsOne);
+    });
+
+    testWidgets('shows the generic retry copy when the session URL is refused', (tester) async {
+      whenListen(
+        personalDataCubit,
+        Stream.fromIterable([const KycPersonalDataFailure('', refused: true)]),
+        initialState: const KycPersonalDataInitial(),
+      );
+
+      await tester.pumpApp(buildSubject(KycPersonalDataView(url: url, initialUserData: userDataDto())));
+      await tester.pump();
+
+      expect(find.text(S.current.startupFailureActionFailed), findsOne);
     });
   });
 }

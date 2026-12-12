@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_financial_data_dto.dart';
 import 'package:realunit_wallet/styles/language.dart';
 
@@ -33,6 +34,8 @@ class KycFinancialDataCubit extends Cubit<KycFinancialDataState> {
           url: url,
         ),
       );
+    } on KycSessionRefused {
+      emit(const KycFinancialDataFailure('', refused: true));
     } catch (e) {
       emit(KycFinancialDataFailure(ApiException.userFacingMessage(e)));
     }
@@ -87,6 +90,8 @@ class KycFinancialDataCubit extends Cubit<KycFinancialDataState> {
 
       await _kycService.setFinancialData(current.url, responses);
       emit(const KycFinancialDataSubmitSuccess());
+    } on KycSessionRefused {
+      emit(KycFinancialDataSubmitFailure.from(current, '', refused: true));
     } catch (e) {
       // 404 = the step is no longer pending (an earlier submit landed but the
       // response was lost) — treat as success so checkKyc advances the flow.

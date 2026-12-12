@@ -22,8 +22,12 @@ class KycPersonalDataSuccess extends KycPersonalDataState {
 class KycPersonalDataFailure extends KycPersonalDataState {
   final String message;
 
-  const KycPersonalDataFailure(this.message);
+  /// The session URL was not on the configured API host
+  /// ([KycSessionRefused]); the page shows its own localized text.
+  final bool refused;
+
+  const KycPersonalDataFailure(this.message, {this.refused = false});
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, refused];
 }
