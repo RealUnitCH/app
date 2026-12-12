@@ -171,14 +171,27 @@ abstract class DFXAuthService {
   // bitbox_flutter v0.0.2 fixed the BLE force-unwrap and dedup hang, the
   // empty-signature guard in `getSignature` covers the cancel/disconnect
   // case gracefully, and the SDK no longer panics on NACK.
+  //
+  // The cached token always belongs to the current wallet: a wallet switch
+  // clears the session cache (`WalletService.switchCurrentWallet`), and the
+  // answer to a sign-in that started for one wallet is dropped when the
+  // current wallet changed while it ran, so it is never stored or sent for
+  // the other one.
   Future<String?> getAuthToken() async {
-    if (appStore.sessionCache.authToken == null) {
+    for (var attempt = 0; attempt < _maxSignInAttempts; attempt++) {
+      final cached = appStore.sessionCache.authToken;
+      if (cached != null) return cached;
       await appStore.sessionCache.loadSignature();
+      final address = walletAddress;
       final response = await getAuthResponse();
+      if (walletAddress != address) continue;
       appStore.sessionCache.setAuthToken(response['accessToken'] as String);
+      return appStore.sessionCache.authToken;
     }
-    return appStore.sessionCache.authToken;
+    throw StateError('The wallet changed during every sign-in attempt');
   }
+
+  static const _maxSignInAttempts = 3;
 
   void invalidateAuthToken() => appStore.sessionCache.clearAuthToken();
 

@@ -14,7 +14,8 @@ class ConnectBitboxPage extends StatelessWidget {
   final void Function(AWallet wallet) onFinish;
 
   /// Wallet step of the pairing, see [ConnectBitboxCubit]. Null keeps the
-  /// cubit's default.
+  /// cubit's default. Pairing a BitBox beside an existing software wallet
+  /// passes [WalletService.addBitboxWallet].
   final Future<BitboxWallet> Function()? acquireWallet;
 
   @override

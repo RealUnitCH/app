@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/client_policy/real_unit_client_policy.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_summary_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
+import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -72,8 +73,12 @@ void main() {
     final appStore = MockAppStore();
     when(() => appStore.isWalletLoaded).thenReturn(true);
     when(() => appStore.wallet).thenReturn(wallet);
+    // The settings page reads the stored wallets for its hardware-wallet rows.
+    final walletService = MockWalletService();
+    when(() => walletService.listWallets()).thenAnswer((_) async => []);
 
     GetIt.instance
+      ..registerSingleton<WalletService>(walletService)
       ..registerSingleton<PinAuthCubit>(pinAuthCubit)
       ..registerSingleton<HomeBloc>(homeBloc)
       ..registerSingleton<SettingsBloc>(settingsBloc)

@@ -3,8 +3,8 @@ import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
-/// Deletes the current wallet together with the PIN that protects it, for
-/// "Forgot PIN" and "Delete wallet".
+/// Deletes every stored wallet together with the PIN that protects them, for
+/// "Forgot PIN" and "Delete wallet" of the last wallet.
 ///
 /// The wallet goes first and the PIN last, and a marker in secure storage
 /// spans both steps. A wipe that stops part-way (the app is closed, the
@@ -20,7 +20,9 @@ class WalletWipeService {
 
   Future<void> wipe() async {
     await _secureStorage.setWalletWipePending();
-    if (_walletService.hasWallet()) {
+    // The PIN protects every stored wallet (a BitBox kept beside the software
+    // wallet included), so each of them goes before the PIN.
+    while (_walletService.hasWallet()) {
       await _walletService.deleteCurrentWallet();
     }
     // All seed-key material, including the hardware keys, whenever no stored

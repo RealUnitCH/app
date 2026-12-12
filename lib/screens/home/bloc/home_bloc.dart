@@ -34,6 +34,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<LoadWalletEvent>(_onLoadWallet);
     on<SyncWalletServicesEvent>(_onSyncWalletServices);
     on<DeleteCurrentWalletEvent>(_onDeleteCurrentWallet);
+    on<SwitchWalletEvent>(_onSwitchWallet);
     on<DiscardUnrecoverableBitboxWalletEvent>(_onDiscardUnrecoverableBitboxWallet);
     on<CompleteOnboardingEvent>(_onCompleteOnboarding);
     on<AcceptSoftwareTermsEvent>(_onAcceptSoftwareTerms);
@@ -101,18 +102,58 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     _syncHistory();
   }
 
+  Future<void> _onSwitchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) async {
+    // Always reload, even when [openWallet] is already set — the caller is
+    // switching to a different persisted row.
+    final wallet = await _walletService.switchCurrentWallet(event.id);
+    // A WalletConnect session belongs to the wallet the user leaves.
+    await _walletConnectService?.reset();
+    _appStore.wallet = wallet;
+    emit(
+      state.copyWith(
+        openWallet: wallet,
+        hasWallet: true,
+        isLoadingWallet: false,
+      ),
+    );
+    // startSync also fetches the balance at once.
+    _balanceService.startSync(_appStore.primaryAddress);
+    _syncHistory();
+  }
+
   Future<void> _onDeleteCurrentWallet(
     DeleteCurrentWalletEvent event,
     Emitter<HomeState> emit,
   ) async {
     emit(state.copyWith(isLoadingWallet: true));
 
-    _bitboxService.stopConnectionStatusObserver();
+    final deletedIsBitbox = state.openWallet?.walletType == WalletType.bitbox;
     await _appStore.sessionCache.clear();
+    if (deletedIsBitbox) {
+      await _bitboxService.detachConnectedDevice();
+    }
     await _walletConnectService?.reset();
     if (_walletService.hasWallet()) {
-      await _walletService.deleteCurrentWallet();
+      final remainingId = await _walletService.deleteCurrentWallet();
+      if (remainingId != null) {
+        final wallet = await _walletService.getWalletById(remainingId);
+        _appStore.wallet = wallet;
+        emit(
+          state.copyWith(
+            hasWallet: true,
+            openWallet: wallet,
+            isLoadingWallet: false,
+          ),
+        );
+        // startSync also fetches the balance at once.
+        _balanceService.startSync(_appStore.primaryAddress);
+        _syncHistory();
+        return;
+      }
       _settingsService.setTermsAccepted(false);
+    }
+    if (!deletedIsBitbox) {
+      _bitboxService.stopConnectionStatusObserver();
     }
     // Drop any stashed payment deeplink so it cannot replay into a re-onboarded
     // wallet. Covers every DeleteCurrentWalletEvent path (settings delete and

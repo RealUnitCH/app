@@ -174,6 +174,33 @@ void main() {
       verify(() => seedKeys.deleteAll()).called(1); // every key copy removed
     });
 
+    test('listWalletInfos returns every persisted row', () async {
+      final softwareId = await repo.createWallet(walletName, WalletType.software, seed, address);
+      final bitboxId = await repo.createViewWallet('BitBox', WalletType.bitbox, address);
+
+      final infos = await repo.listWalletInfos();
+      expect(infos.map((row) => row.id), containsAll([softwareId, bitboxId]));
+    });
+
+    test('purgeWallet keeps the mnemonic key when another software row remains', () async {
+      final first = await repo.createWallet(walletName, WalletType.software, seed, address);
+      await repo.createWallet('Second', WalletType.software, seed, address);
+
+      await repo.purgeWallet(first);
+
+      verifyNever(() => seedKeys.deleteAll());
+    });
+
+    test('purgeWallet never deletes the mnemonic key when deleting a BitBox row beside software',
+        () async {
+      await repo.createWallet(walletName, WalletType.software, seed, address);
+      final bitboxId = await repo.createViewWallet('BitBox', WalletType.bitbox, address);
+
+      await repo.purgeWallet(bitboxId);
+
+      verifyNever(() => seedKeys.deleteAll());
+    });
+
     test('deleteWallet (account-only) leaves the seed row and mnemonic key intact', () async {
       // Onboarding-regenerate contract: the account-only primitive must NOT
       // wipe the seed row or the AES key.
