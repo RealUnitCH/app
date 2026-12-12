@@ -3,16 +3,19 @@ name: Release
 # Single store-release pipeline. Triggers on every plain `vX.Y.Z` tag and
 # routes based on the PATCH component:
 #
-#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. Manually pushed
-#                             MAJOR/MINOR tag marking an App-Store-update
+#   * PATCH == 0 (vX.Y.0)   → Production Release Candidate. MAJOR/MINOR
+#                             tag that auto-tag creates after a
+#                             pubspec bump on develop (no tag push by
+#                             hand), marking an App-Store-update
 #                             candidate. GitHub release is created with
 #                             prerelease: false.
 #   * PATCH >= 1 (vX.Y.Z)   → Internal Release. Tag produced by auto-tag on
 #                             develop. GitHub release is created with
 #                             prerelease: true.
 #
-# Both lanes ship to the same Test tracks (TestFlight + Play Internal).
-# Production promotion is still done manually in the store backends.
+# Both lanes ship to the same Test tracks (TestFlight + Play open testing,
+# track `beta`). Production promotion is a person's decision, done by hand
+# in the store backends.
 #
 # The `concurrency: store-release` mutex serialises store uploads so a fast
 # back-to-back push of `vX.Y.0` followed by `vX.Y.1` cannot race for the
@@ -21,7 +24,19 @@ name: Release
 # Signing and store credentials live only in the `store` environment, which
 # admits `main` and `v*` tags. The two deploy jobs bind to it; no other job
 # and no other ref can read them. Jobs that hold these credentials restore no
-# Actions cache and run third-party actions only by full commit SHA.
+# Actions cache and run every action, `actions/*` included, only by full
+# commit SHA.
+#
+# The guard job binds the release to reviewed history before any job with
+# store credentials starts: the run must be for a tag (also when it is
+# dispatched), the tag on the remote must still point at the commit the run
+# was started for, and that commit must be reachable from `origin/main` or
+# `origin/develop` (auto-tag.yaml tags the head of `develop`, the `vX.Y.0` tag
+# of a pubspec bump included; release tags are not pushed by hand, see
+# CONTRIBUTING.md). Anything else fails the guard, so the
+# deploy jobs never start. The guard is part of the tagged commit, so it is
+# no boundary against people who may push tags: the tag ruleset and the
+# `store` environment rules are (see docs/ci-security.md).
 
 on:
   workflow_dispatch:
@@ -30,7 +45,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: store-release
@@ -42,41 +57,97 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      proceed: ${{ steps.check.outputs.proceed }}
+      # `proceed` is true only when the last step below verified the tag.
+      proceed: ${{ steps.binding.outputs.proceed == 'true' && 'true' || 'false' }}
       is_prerelease: ${{ steps.check.outputs.is_prerelease }}
       sentry_environment: ${{ steps.check.outputs.sentry_environment }}
     steps:
       - name: Inspect tag
         id: check
+        env:
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${{ github.ref_name }}"
+          # A release runs only for a tag, also when it is dispatched.
+          if [ "$REF_TYPE" != "tag" ] || [ "$REF" != "refs/tags/$TAG" ]; then
+            echo "::error::Release runs only for a vX.Y.Z tag, not for $REF."
+            exit 1
+          fi
           # Strict shape: vX.Y.Z with all parts numeric, no suffix.
-          if ! echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::notice::Tag $TAG is not a plain vX.Y.Z tag; skipping release."
             {
-              echo "proceed=false"
+              echo "shape_ok=false"
               echo "is_prerelease=false"
               echo "sentry_environment=internal"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          PATCH=$(echo "$TAG" | cut -d. -f3)
+          PATCH=$(printf '%s\n' "$TAG" | cut -d. -f3)
           if [ "$PATCH" -eq 0 ]; then
-            echo "::notice::Tag $TAG has PATCH=0; running production-candidate release."
+            echo "::notice::Tag $TAG has PATCH=0; production-candidate lane."
             {
-              echo "proceed=true"
+              echo "shape_ok=true"
               echo "is_prerelease=false"
               echo "sentry_environment=production"
             } >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Tag $TAG has PATCH=$PATCH; running internal release."
+            echo "::notice::Tag $TAG has PATCH=$PATCH; internal lane."
             {
-              echo "proceed=true"
+              echo "shape_ok=true"
               echo "is_prerelease=true"
               echo "sentry_environment=internal"
             } >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Fetch branches and tags
+        if: steps.check.outputs.shape_ok == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require the tagged commit on main or develop
+        id: binding
+        if: steps.check.outputs.shape_ok == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+          RUN_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The tag on the remote must still point at the commit this run was
+          # started for. The local tag cannot show that: the checkout fetches
+          # it at the run's commit. Ask the remote; an annotated tag is
+          # compared by its peeled commit. No answer fails the guard.
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          REMOTE="$(git -c "http.extraheader=AUTHORIZATION: basic ${AUTH}" \
+            ls-remote origin "refs/tags/${TAG}" "refs/tags/${TAG}^{}")"
+          TAG_SHA="$(printf '%s\n' "$REMOTE" | awk -v ref="refs/tags/${TAG}^{}" '$2 == ref {print $1}')"
+          if [ -z "$TAG_SHA" ]; then
+            TAG_SHA="$(printf '%s\n' "$REMOTE" | awk -v ref="refs/tags/${TAG}" '$2 == ref {print $1}')"
+          fi
+          if [ -z "$TAG_SHA" ] || [ "$TAG_SHA" != "$RUN_SHA" ]; then
+            echo "::error::Tag $TAG on the remote resolves to '${TAG_SHA}', the run is for $RUN_SHA."
+            exit 1
+          fi
+          # The tagged commit must be part of reviewed history.
+          REACHABLE=""
+          for BRANCH in main develop; do
+            if git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH}" >/dev/null \
+              && git merge-base --is-ancestor "$RUN_SHA" "refs/remotes/origin/${BRANCH}"; then
+              REACHABLE="$BRANCH"
+              break
+            fi
+          done
+          if [ -z "$REACHABLE" ]; then
+            echo "::error::Commit $RUN_SHA of tag $TAG is not reachable from origin/main or origin/develop."
+            exit 1
+          fi
+          echo "::notice::Commit $RUN_SHA of tag $TAG is reachable from origin/${REACHABLE}."
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
 
   store-metadata-preflight:
     # The beta lanes push the store listing (metadata + screenshots) to the
@@ -88,7 +159,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Reject FIXME placeholders + enforce character limits
         run: bash scripts/check-store-metadata.sh
 
@@ -105,7 +178,9 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       # -------------------
       # Setup Environment
@@ -115,11 +190,15 @@ jobs:
       # build stops in :maplibre_gl:compileReleaseJavaWithJavac with
       # "invalid source release: 21".
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: "temurin"
-          java-version: "21"
+          # Exact patch release. Adoptium publishes rebuilds of a patch under
+          # the same number; setup-java takes the newest build of it.
+          java-version: "21.0.13"
 
+      # sdkmanager offers only the newest platform-tools, so this package
+      # cannot be pinned here (see docs/ci-security.md).
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools
@@ -132,22 +211,52 @@ jobs:
           cache: false
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.25.5"
           cache: false
 
-      - name: Init GoMobile
+      # The bitbox_flutter Android build binds its Go code with gomobile.
+      # gomobile and gobind are installed at the golang.org/x/mobile version
+      # that the pinned bitbox_flutter go.mod requires (see pubspec.lock), and
+      # the Go checksum database verifies the download. `gomobile init` would
+      # install gobind at its newest version, so the `gomobile` on PATH is a
+      # wrapper: `init` only checks that the pinned gobind is there, every
+      # other command runs the pinned gomobile.
+      - name: Install pinned gomobile and gobind
+        env:
+          GOMOBILE_VERSION: v0.0.0-20250813145510-f12310a0cfd9
         run: |
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          gomobile init
-        working-directory: ${{ github.workspace }}
+          set -euo pipefail
+          TOOLS="${RUNNER_TEMP}/gomobile-pinned"
+          mkdir -p "${TOOLS}/bin" "${TOOLS}/libexec"
+          GOBIN="${TOOLS}/libexec" go install \
+            "golang.org/x/mobile/cmd/gomobile@${GOMOBILE_VERSION}" \
+            "golang.org/x/mobile/cmd/gobind@${GOMOBILE_VERSION}"
+          mv "${TOOLS}/libexec/gobind" "${TOOLS}/bin/gobind"
+          cat > "${TOOLS}/bin/gomobile" <<EOF
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if [ "\${1:-}" = "init" ]; then
+            command -v gobind >/dev/null
+            mkdir -p "\$(go env GOPATH)/pkg/gomobile"
+            exit 0
+          fi
+          exec "${TOOLS}/libexec/gomobile" "\$@"
+          EOF
+          chmod +x "${TOOLS}/bin/gomobile"
+          echo "${TOOLS}/bin" >> "$GITHUB_PATH"
+          for BIN in "${TOOLS}/libexec/gomobile" "${TOOLS}/bin/gobind"; do
+            go version -m "${BIN}" | awk -v want="${GOMOBILE_VERSION}" '
+              $1 == "mod" && $2 == "golang.org/x/mobile" && $3 == want { found = 1 }
+              END { exit !found }' \
+              || { echo "::error::${BIN} is not golang.org/x/mobile ${GOMOBILE_VERSION}"; exit 1; }
+          done
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: "3.4"
+          ruby-version: "3.4.13"
           # The "Install Gems" step below installs the bundle from the
           # lockfile (BUNDLE_FROZEN above); no cache.
           bundler-cache: false
@@ -184,10 +293,14 @@ jobs:
           EOF
 
       - name: Install Flutter Dependencies
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          flutter pub get
+          set -euo pipefail
+          # Resolve exactly what pubspec.lock names (versions and hashes).
+          flutter pub get --enforce-lockfile
           dart run tool/generate_localization.dart
-          dart run tool/generate_release_info.dart --tag=${{ github.ref_name }}
+          dart run tool/generate_release_info.dart "--tag=${RELEASE_TAG}"
           dart run build_runner build --delete-conflicting-outputs
         working-directory: ${{ github.workspace }}
 
@@ -207,18 +320,47 @@ jobs:
       # Archive before Play is contacted. A rejected upload must leave
       # the bundle on the run. The APK name stays android-apk because
       # the GitHub release job downloads that artifact. Both uploads run
-      # whenever their file was built, also when a step around them failed.
+      # whenever their file was built, also when a step around them failed,
+      # and never when the run was cancelled.
+      #
+      # The next step tests only the two output paths and tells the uploads
+      # what was built. A hashFiles() condition here ran out of its 120 s
+      # limit right after the Gradle build (run 48375824251) and failed
+      # the job.
+      - name: Find built Android packages
+        id: android_outputs
+        if: ${{ !cancelled() }}
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          apk=false
+          for file in build/app/outputs/flutter-apk/realunit-*.apk; do
+            if [ -f "$file" ]; then
+              apk=true
+              break
+            fi
+          done
+          aab=false
+          if [ -f build/app/outputs/bundle/release/app-release.aab ]; then
+            aab=true
+          fi
+          echo "APK built: ${apk}, AAB built: ${aab}"
+          {
+            echo "apk=${apk}"
+            echo "aab=${aab}"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
-        if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/realunit-*.apk') != '' }}
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.android_outputs.outputs.apk == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-apk
           path: build/app/outputs/flutter-apk/realunit-*.apk
           if-no-files-found: error
 
       - name: Upload Android App Bundle
-        if: ${{ !cancelled() && hashFiles('build/app/outputs/bundle/release/app-release.aab') != '' }}
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.android_outputs.outputs.aab == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-aab
           path: build/app/outputs/bundle/release/app-release.aab
@@ -244,11 +386,16 @@ jobs:
       BUNDLE_FROZEN: "true"
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       # -------------------
       # Setup Environment
       # -------------------
+
+      # No Go toolchain here: bitbox_flutter ships a prebuilt iOS framework
+      # (vendored_frameworks in its podspec), so gomobile never runs on iOS.
 
       - name: Setup SSH access for Fastlane Match
         uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
@@ -262,23 +409,10 @@ jobs:
           channel: "stable"
           cache: false
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: "1.25.5"
-          cache: false
-
-      - name: Init GoMobile
-        run: |
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          gomobile init
-        working-directory: ${{ github.workspace }}
-
       - name: Set up Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: "3.4"
+          ruby-version: "3.4.13"
           # The "Install Gems" step below installs the bundle from the
           # lockfile (BUNDLE_FROZEN above); no cache.
           bundler-cache: false
@@ -292,30 +426,39 @@ jobs:
         working-directory: ios
 
       - name: Install Flutter Dependencies
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          flutter pub get
+          set -euo pipefail
+          # Resolve exactly what pubspec.lock names (versions and hashes).
+          flutter pub get --enforce-lockfile
           dart run tool/generate_localization.dart
-          dart run tool/generate_release_info.dart --tag=${{ github.ref_name }}
+          dart run tool/generate_release_info.dart "--tag=${RELEASE_TAG}"
           dart run build_runner build --delete-conflicting-outputs
         working-directory: ${{ github.workspace }}
 
+      # The pod versions come from ios/Podfile.lock; --repo-update only
+      # refreshes the spec index that resolves them (see docs/ci-security.md).
       - name: Setup Pods (CocoaPods)
         run: pod install --repo-update
         working-directory: ios
 
       - name: Setup App Store Connect API Key
         run: |
+          set -euo pipefail
           # Use an absolute path for reliability
-          KEY_PATH="${{ github.workspace }}/AuthKey.p8"
+          KEY_PATH="${GITHUB_WORKSPACE}/AuthKey.p8"
 
           # Create the .p8 file
-          echo "${{ secrets.APP_STORE_CONNECT_KEY }}" > "$KEY_PATH"
+          printf '%s\n' "$APP_STORE_CONNECT_KEY" > "$KEY_PATH"
 
           # Export Environment Variables GLOBALLY for all subsequent steps (including match)
-          echo "FASTLANE_APPLE_API_KEY_PATH=$KEY_PATH" >> $GITHUB_ENV
-          echo "FASTLANE_APPLE_API_KEY_ID=${{ secrets.APP_STORE_CONNECT_KEY_ID }}" >> $GITHUB_ENV
-          echo "FASTLANE_APPLE_API_ISSUER_ID=${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" >> $GITHUB_ENV
-          echo "MATCH_PASSWORD=${{ secrets.MATCH_PASSWORD }}" >> $GITHUB_ENV
+          {
+            echo "FASTLANE_APPLE_API_KEY_PATH=$KEY_PATH"
+            echo "FASTLANE_APPLE_API_KEY_ID=$APP_STORE_CONNECT_KEY_ID"
+            echo "FASTLANE_APPLE_API_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID"
+            echo "MATCH_PASSWORD=$MATCH_PASSWORD"
+          } >> "$GITHUB_ENV"
         env:
           APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -336,7 +479,7 @@ jobs:
           SENTRY_ENVIRONMENT: ${{ needs.guard.outputs.sentry_environment }}
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-ipa
           path: ios/realunit-*.ipa
@@ -357,8 +500,13 @@ jobs:
     if: needs.guard.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The only job that writes: it creates the GitHub release.
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Generate Changelog
         id: changelog
@@ -402,13 +550,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: android-apk
           path: .
 
       - name: Download iOS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ios-ipa
           path: .

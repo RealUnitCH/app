@@ -44,7 +44,10 @@ final _walletAddress = _privKey.address.hexEip55.toLowerCase();
 
 const _metaMaskDelegator = '0x63c0c19a282a1b52b07dd5a65b58948a07dae32b';
 const _delegationManager = '0xdb9b1e94b5b69df7e401ddbede43491141047db3';
-const _relayerAddress = '0x1111111111111111111111111111111111111111';
+// Relayer, deposit, salt and amounts of the `boundSellWrapperAmount100` vector.
+const _relayerAddress = '0x2222222222222222222222222222222222222222';
+const _depositAddress = '0x9f5713deacb8e9cab6c2d3fae1afc2715f8d2d71';
+const _salt = 1700000000000;
 const _authority = '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 
 final Map<String, dynamic> _caveatVectors = _loadCaveatVectors();
@@ -97,12 +100,17 @@ Map<String, dynamic> _validEip7702Json() => {
     'delegate': _relayerAddress,
     'delegator': _walletAddress,
     'authority': _authority,
-    'caveats': _sellCaveats('sellWrapperAmount100'),
-    'salt': 0,
+    'caveats': _sellCaveats('boundSellWrapperAmount100'),
+    'salt': _salt,
   },
   'tokenAddress': '0x553C7f9C780316FC1D34b8e14ac2465Ab22a090B',
   'amountWei': '100',
-  'depositAddress': '0xdeposit',
+  'depositAddress': _depositAddress,
+  'transfers': {
+    'payout': {'recipient': _depositAddress, 'amountWei': '1234500000000000000000'},
+    'fee': {'recipient': _relayerAddress, 'amountWei': '1500000000000000000'},
+    'proceedsWei': '1236000000000000000000',
+  },
 };
 
 SellPaymentInfo _info({int amount = 100, Map<String, dynamic>? eip7702Json}) {
@@ -121,15 +129,19 @@ SellPaymentInfo _info({int amount = 100, Map<String, dynamic>? eip7702Json}) {
     beneficiary: const BeneficiaryDto(iban: 'CH...'),
     estimatedAmount: 100.0,
     currency: Currency.chf,
-    depositAddress: '0xdeposit',
+    depositAddress: _depositAddress,
     tokenAddress: '0xtoken',
     chainId: 1,
     ethBalance: 0.1,
     requiredGasEth: 0.001,
+    zchfAmount: 1236,
+    ethereumTransactionFeeChf: 1.5,
   );
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -152,8 +164,10 @@ void main() {
     // Wallet is already a full SoftwareWallet in this fixture —
     // ensureCurrentWalletUnlocked is a no-op for non-view wallets, but
     // mocktail still needs a stub.
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitSellPaymentInfoService build(http.Client client) {
@@ -188,7 +202,12 @@ void main() {
       expect(delegation['delegate'], _relayerAddress);
       expect(delegation['delegator'], _walletAddress);
       expect(delegation['authority'], _authority);
-      expect(delegation['salt'], '0');
+      expect(delegation['salt'], '$_salt');
+      // The signed transfers go back unchanged.
+      expect(envelope['transfers'], {
+        'payout': {'recipient': _depositAddress, 'amountWei': '1234500000000000000000'},
+        'fee': {'recipient': _relayerAddress, 'amountWei': '1500000000000000000'},
+      });
       expect((delegation['signature'] as String).startsWith('0x'), isTrue);
       // 65-byte EIP-712 signature → 0x + 130 hex chars.
       expect((delegation['signature'] as String).length, 132);
@@ -215,6 +234,66 @@ void main() {
           ),
         ),
       );
+    });
+
+    group('refuses to sign before any request', () {
+      final cases = <String, void Function(Map<String, dynamic> json)>{
+        'a quote without bound transfers': (json) => json.remove('transfers'),
+        'a payout to another address than the quote deposit': (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['payout']
+                    as Map<String, dynamic>)['recipient'] =
+                _relayerAddress,
+        'a fee above the quoted network fee': (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['fee']
+                    as Map<String, dynamic>)['amountWei'] =
+                '1500000000000000001',
+        'the open ZCHF wrapper': (json) => (json['message'] as Map<String, dynamic>)['caveats'] =
+            _sellCaveats('sellWrapperAmount100'),
+        'transfers the wrapper does not sign': (json) =>
+            ((json['transfers'] as Map<String, dynamic>)['payout']
+                    as Map<String, dynamic>)['amountWei'] =
+                '1234400000000000000000',
+      };
+      for (final entry in cases.entries) {
+        test(entry.key, () async {
+          final json = _validEip7702Json();
+          entry.value(json);
+          final client = MockClient((_) async => fail('network'));
+
+          await expectLater(
+            build(client).confirmPayment(_info(eip7702Json: json)),
+            throwsA(isA<Exception>()),
+          );
+          verify(() => walletService.lockCurrentWallet(any())).called(1);
+        });
+      }
+    });
+
+    test('a quote without a delegation is refused before the wallet unlocks', () async {
+      final client = MockClient((_) async => fail('network'));
+      const info = SellPaymentInfo(
+        id: 42,
+        amount: 100,
+        exchangeRate: 1.0,
+        rate: 1.0,
+        beneficiary: BeneficiaryDto(iban: 'CH...'),
+        estimatedAmount: 100.0,
+        currency: Currency.chf,
+        depositAddress: _depositAddress,
+        tokenAddress: '0xtoken',
+        chainId: 1,
+        ethBalance: 0.1,
+        requiredGasEth: 0.001,
+        zchfAmount: 1236,
+        ethereumTransactionFeeChf: 1.5,
+      );
+
+      await expectLater(
+        build(client).confirmPayment(info),
+        throwsA(isA<SellDelegationMissingException>()),
+      );
+      verifyNever(() => walletService.ensureCurrentWalletUnlocked());
+      verifyNever(() => walletService.lockCurrentWallet(any()));
     });
 
     test('4xx response → ApiException', () async {
@@ -289,11 +368,13 @@ void main() {
         beneficiary: const BeneficiaryDto(iban: 'CH...'),
         estimatedAmount: 100.0,
         currency: Currency.chf,
-        depositAddress: '0xdeposit',
+        depositAddress: _depositAddress,
         tokenAddress: '0xtoken',
         chainId: 1,
         ethBalance: 0.1,
         requiredGasEth: 0.001,
+        zchfAmount: 1236,
+        ethereumTransactionFeeChf: 1.5,
       );
     }
 

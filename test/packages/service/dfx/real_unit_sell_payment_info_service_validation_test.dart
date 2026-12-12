@@ -95,6 +95,8 @@ SellPaymentInfo _info({
     );
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -117,8 +119,10 @@ void main() {
     // Wallet address must match message.delegator for the validation guard
     // to pass the delegator check.
     when(() => account.primaryAddress).thenReturn(_PrivKeyCreds(_walletAddress));
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitSellPaymentInfoService build({http.Client? client}) {

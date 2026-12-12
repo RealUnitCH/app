@@ -19,6 +19,13 @@ final class DeleteCurrentWalletEvent extends HomeEvent {
   const DeleteCurrentWalletEvent();
 }
 
+/// Removes the current wallet only when it is a BitBox wallet whose stored
+/// address cannot be used (`WalletService.currentWalletNeedsAddressRecovery`).
+/// Any other current wallet stays as it is.
+final class DiscardUnrecoverableBitboxWalletEvent extends HomeEvent {
+  const DiscardUnrecoverableBitboxWalletEvent();
+}
+
 final class LoadWalletEvent extends HomeEvent {
   const LoadWalletEvent(this.wallet, {this.isNewWallet = false});
 

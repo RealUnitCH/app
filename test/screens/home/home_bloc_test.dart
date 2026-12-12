@@ -9,6 +9,7 @@ import 'package:realunit_wallet/packages/service/settings_service.dart';
 import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
@@ -26,6 +27,8 @@ class _MockAppStore extends Mock implements AppStore {}
 class _MockBitboxService extends Mock implements BitboxService {}
 
 class _MockSessionCache extends Mock implements SessionCache {}
+
+class _MockWalletConnectService extends Mock implements WalletConnectService {}
 
 class _FakeWallet extends Fake implements AWallet {}
 
@@ -169,8 +172,10 @@ void main() {
           expect(bloc.state.openWallet, same(wallet));
           expect(bloc.state.isLoadingWallet, isFalse);
           verify(() => appStore.wallet = wallet).called(1);
-          verify(() => balanceService.updateBalance(_primary)).called(1);
+          // startSync fetches at once itself; a separate eager updateBalance
+          // would latch the missing-account gate of the poll it just armed.
           verify(() => balanceService.startSync(_primary)).called(1);
+          verifyNever(() => balanceService.updateBalance(any()));
           verify(() => transactionHistoryService.apiBasedSync()).called(1);
         },
       );
@@ -331,8 +336,8 @@ void main() {
         expect(bloc.state.openWallet, same(wallet));
         expect(bloc.state.isLoadingWallet, isFalse);
         verify(() => appStore.wallet = wallet).called(1);
-        verify(() => balanceService.updateBalance(_primary)).called(1);
         verify(() => balanceService.startSync(_primary)).called(1);
+        verifyNever(() => balanceService.updateBalance(any()));
         verify(() => transactionHistoryService.apiBasedSync()).called(1);
       });
 
@@ -441,8 +446,8 @@ void main() {
           await sub.cancel();
 
           verify(() => appStore.wallet = wallet).called(1);
-          verify(() => balanceService.updateBalance(_primary)).called(1);
           verify(() => balanceService.startSync(_primary)).called(1);
+          verifyNever(() => balanceService.updateBalance(any()));
           verify(() => transactionHistoryService.apiBasedSync()).called(1);
           // The handler is the arrow-form `_onSyncWalletServices` that does
           // not call `emit`. Documented contract: no state change.
@@ -539,6 +544,119 @@ void main() {
         );
 
         expect(peekKycAfterOnboarding(), isFalse);
+      });
+
+      test('clears a stashed WalletConnect pairing so it cannot replay into a re-onboarded wallet', () async {
+        addTearDown(clearPendingWalletConnect);
+        stashPendingWalletConnectPairing('wc:test-pairing');
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => true);
+
+        bloc.add(const DeleteCurrentWalletEvent());
+        await bloc.stream.firstWhere(
+          (s) => s.isLoadingWallet == false && s.hasWallet == false,
+        );
+
+        expect(peekPendingWalletConnect(), isNull);
+      });
+
+      test('resets WalletConnect sessions after stash clears', () async {
+        final walletConnectService = _MockWalletConnectService();
+        when(() => walletConnectService.reset()).thenAnswer((_) async {});
+
+        final bloc = HomeBloc(
+          walletService,
+          balanceService,
+          transactionHistoryService,
+          settingsService,
+          appStore,
+          bitboxService,
+          walletConnectService: walletConnectService,
+        );
+        await bloc.stream.firstWhere((s) => true);
+
+        bloc.add(const DeleteCurrentWalletEvent());
+        await bloc.stream.firstWhere(
+          (s) => s.isLoadingWallet == false && s.hasWallet == false,
+        );
+
+        verify(() => walletConnectService.reset()).called(1);
+        await bloc.close();
+      });
+    });
+
+    group('DiscardUnrecoverableBitboxWalletEvent', () {
+      test('keeps a wallet that does not need the BitBox address recovery', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {});
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await pumpEventQueue();
+
+        expect(bloc.state.hasWallet, isTrue);
+        verify(() => walletService.currentWalletNeedsAddressRecovery()).called(1);
+        verifyNever(() => walletService.deleteCurrentWallet());
+        verifyNever(() => sessionCache.clear());
+        verifyNever(() => settingsService.setTermsAccepted(false));
+      });
+
+      test('clears a stale recovery flag without deleting the wallet', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        var needsRecovery = true;
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => needsRecovery);
+
+        final bloc = build();
+        bloc.add(const LoadCurrentWalletEvent());
+        await bloc.stream.firstWhere((s) => s.bitboxAddressRecoveryNeeded);
+
+        needsRecovery = false;
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await bloc.stream.firstWhere((s) => !s.bitboxAddressRecoveryNeeded);
+
+        expect(bloc.state.hasWallet, isTrue);
+        verifyNever(() => walletService.deleteCurrentWallet());
+      });
+
+      test('keeps the wallet when the check fails', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => throw Exception('storage unavailable'));
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await pumpEventQueue();
+
+        expect(bloc.state.hasWallet, isTrue);
+        verifyNever(() => walletService.deleteCurrentWallet());
+      });
+
+      test('removes a BitBox wallet that needs the address recovery', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => true);
+        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {});
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await bloc.stream.firstWhere(
+          (s) => s.isLoadingWallet == false && s.hasWallet == false,
+        );
+
+        expect(bloc.state.bitboxAddressRecoveryNeeded, isFalse);
+        verify(() => walletService.deleteCurrentWallet()).called(1);
+        verify(() => sessionCache.clear()).called(1);
       });
     });
 

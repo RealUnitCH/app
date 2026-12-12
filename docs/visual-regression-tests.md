@@ -1,7 +1,7 @@
 # Visual Regression Tests
 
 Pixel-checked baseline tests for every page in the app (exact match, except
-`home_page_loaded`, which keeps a scoped 0.5 % tolerance for its price chart). 88 `lib/screens/**/*_page.dart`
+`home_page_loaded`, which keeps a scoped 0.5 % tolerance for its price chart). 90 `lib/screens/**/*_page.dart`
 files mapped to one Golden PNG per handbook row under `test/goldens/` (`screens/` and `widgets/`) (page renderings
 plus state variants: Buy/Sell error banners, KYC loading/failure, Dashboard
 with-balance, RestoreWallet valid/invalid, Legal-Disclaimer steps, etc.),

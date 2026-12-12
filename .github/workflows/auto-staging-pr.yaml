@@ -1,8 +1,10 @@
 name: Auto Staging PR
 
 # First release step: every push to `develop` makes sure one release pull
-# request `develop → staging` is open. A person merges it. The second
-# release step (`staging → main`) is opened by auto-release-pr.yaml.
+# request `develop → staging` is open. Only this workflow opens it; an
+# AI agent merges it under "Merge authority" in CONTRIBUTING.md, or a
+# person does. The second release step (`staging → main`) is opened by
+# auto-release-pr.yaml.
 
 on:
   push:
@@ -24,9 +26,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Fetch staging branch
         run: git fetch origin staging
