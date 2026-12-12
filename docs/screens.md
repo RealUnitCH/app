@@ -108,8 +108,8 @@ Column meaning:
 | Settings | `ReferralOverviewPage` | — | — | `276`, `351`, `352`, `353`, `354`, `355`, `408`, `409` |
 | Settings | `ReferralTermsPage` | `referralTerms` | `/referralTerms` | `281`, `283`, `358` |
 | Settings | `SettingsUserDataPage` | `settingsUserData` | `/settings/userData` | `227`, `228`, `229`, `230`, `231`, `232`, `233`, `234`, `235`, `451`, `452`, `453` |
-| Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236`, `490`, `491` |
-| Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238`, `492`, `493` |
+| Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236`, `491`, `492` |
+| Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238`, `493`, `494` |
 | Settings | `SettingsEditPhoneNumberPage` | `settingsEditPhone` | `/settings/userData/editPhoneNumber` | `237` |
 | Settings | `SettingsEditLoadingPage` | — | — | `239` |
 | Settings | `SettingsEditPendingPage` | — | — | `240` |
@@ -124,10 +124,10 @@ Column meaning:
 | KYC | `KycUnsupportedStepPage` | — | — | `331` |
 | KYC | `KycRegistrationReferralStep` | — | — | `277`, `287`, `290`, `327`, `328`, `329`, `330` |
 | KYC | `KycRegistrationPersonalStep` | — | — | `40`, `54`, `163`, `164`, `165` |
-| KYC | `KycPersonalDataPage` | — | — | `324`, `325`, `489` |
+| KYC | `KycPersonalDataPage` | — | — | `324`, `325`, `490` |
 | KYC | `KycRegistrationAddressStep` | — | — | `41`, `55`, `167` |
 | KYC | `KycRegistrationTaxStep` | — | — | `56`, `57`, `58`, `59`, `60`, `61`, `61b`, `61c`, `61d`, `61e`, `61f`, `61g`, `61h`, `61i`, `61j`, `61k` |
-| KYC | `KycNationalityPage` | — | — | `173`, `174`, `175`, `176`, `177`, `178`, `179`, `488` |
+| KYC | `KycNationalityPage` | — | — | `173`, `174`, `175`, `176`, `177`, `178`, `179`, `489` |
 | KYC | `KycEmailPage` | — | — | `37`, `38`, `39`, `148`, `149`, `150` |
 | KYC | `KycEmailVerificationPage` | — | — | `152`, `153`, `154`, `155` |
 | KYC | `KycConfirmEmailPage` | — | — | `151` |
@@ -136,7 +136,7 @@ Column meaning:
 | KYC | `KycLinkWalletPage` | — | — | `197`, `198`, `199`, `200`, `201`, `202` |
 | KYC | `KycUpdateShareRegisterNamePage` | — | — | `444`, `446`, `447`, `448`, `449`, `450`, `454`, `455`, `456`, `457` |
 | KYC | `KycSignatureUnsupportedPage` | — | — | `203` |
-| KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184`, `486`, `487` |
+| KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184`, `487`, `488` |
 | KYC | `KycFinancialDataQuestionsPage` | — | — | `185`, `186`, `187`, `188`, `189`, `190`, `191`, `192` |
 | KYC | `KycFinancialDataLoadingPage` | — | — | `181` |
 | KYC | `KycFinancialDataFailurePage` | — | — | `183` |
