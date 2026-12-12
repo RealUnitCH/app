@@ -320,9 +320,38 @@ jobs:
       # Archive before Play is contacted. A rejected upload must leave
       # the bundle on the run. The APK name stays android-apk because
       # the GitHub release job downloads that artifact. Both uploads run
-      # whenever their file was built, also when a step around them failed.
+      # whenever their file was built, also when a step around them failed,
+      # and never when the run was cancelled.
+      #
+      # The next step tests only the two output paths and tells the uploads
+      # what was built. A hashFiles() condition here ran out of its 120 s
+      # limit right after the Gradle build (run 48375824251) and failed
+      # the job.
+      - name: Find built Android packages
+        id: android_outputs
+        if: ${{ !cancelled() }}
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          apk=false
+          for file in build/app/outputs/flutter-apk/realunit-*.apk; do
+            if [ -f "$file" ]; then
+              apk=true
+              break
+            fi
+          done
+          aab=false
+          if [ -f build/app/outputs/bundle/release/app-release.aab ]; then
+            aab=true
+          fi
+          echo "APK built: ${apk}, AAB built: ${aab}"
+          {
+            echo "apk=${apk}"
+            echo "aab=${aab}"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
-        if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/realunit-*.apk') != '' }}
+        if: ${{ !cancelled() && steps.android_outputs.outputs.apk == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-apk
@@ -330,7 +359,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload Android App Bundle
-        if: ${{ !cancelled() && hashFiles('build/app/outputs/bundle/release/app-release.aab') != '' }}
+        if: ${{ !cancelled() && steps.android_outputs.outputs.aab == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-aab

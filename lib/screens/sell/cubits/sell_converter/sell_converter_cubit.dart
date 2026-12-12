@@ -49,7 +49,7 @@ class SellConverterCubit extends Cubit<SellConverterState> {
       } catch (e) {
         developer.log(e.toString());
         if (isClosed || mySeq != _seq) return;
-        emit(state.copyWith(loading: false));
+        emit(state.copyWith(loading: false, sharesText: ''));
       }
     });
   }
@@ -76,7 +76,7 @@ class SellConverterCubit extends Cubit<SellConverterState> {
       } catch (e) {
         developer.log(e.toString());
         if (isClosed || mySeq != _seq) return;
-        emit(state.copyWith(loading: false));
+        emit(state.copyWith(loading: false, fiatText: ''));
       }
     });
   }
@@ -100,7 +100,7 @@ class SellConverterCubit extends Cubit<SellConverterState> {
     } catch (e) {
       developer.log(e.toString());
       if (isClosed || mySeq != _seq) return;
-      emit(state.copyWith(loading: false));
+      emit(state.copyWith(loading: false, fiatText: ''));
     }
   }
 
