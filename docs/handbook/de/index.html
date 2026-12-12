@@ -3848,7 +3848,7 @@
                 />
               </div>
               <div class="desc">
-                Der Ziffernblock ist gesperrt und die Meldung lautet <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Schließen Sie die App und starten Sie sie neu; auf dem Sperrbildschirm setzen Sie die Wallet über 'PIN vergessen?' zurück.</b> Diese Variante ohne 'PIN vergessen?'-Taste erscheint, wenn eine geschützte Funktion die PIN nicht aus dem Speicher lesen kann.
+                Der Ziffernblock ist gesperrt und die Meldung lautet <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Schließen Sie die App und starten Sie sie neu; auf dem Sperrbildschirm setzen Sie die Wallet über 'PIN vergessen?' zurück.</b> Diese Variante ohne 'PIN vergessen?'-Taste erscheint, wenn eine geschützte Funktion die PIN nicht aus dem Speicher lesen kann oder der Schlüssel der Seed-Phrase auf diesem Gerät nicht geöffnet werden kann.
               </div>
             </div>
           </div>
@@ -3908,7 +3908,7 @@
                 />
               </div>
               <div class="desc">
-                Die App-Sperre bei einem Speicherfehler: der Ziffernblock ist gesperrt und die Meldung <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Setzen Sie die Wallet über 'PIN vergessen?' zurück und stellen Sie sie mit Ihrer Seed-Phrase wieder her.</b> verweist auf die darunter angebotene Aktion <b>PIN vergessen?</b>
+                Die App-Sperre bei einem Speicherfehler: der Ziffernblock ist gesperrt und die Meldung <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Setzen Sie die Wallet über 'PIN vergessen?' zurück und stellen Sie sie mit Ihrer Seed-Phrase wieder her.</b> verweist auf die darunter angebotene Aktion <b>PIN vergessen?</b> Derselbe Zustand erscheint nach der richtigen PIN, wenn der Schlüssel der Seed-Phrase auf diesem Gerät nicht geöffnet werden kann; die Wallet wird dann nicht geöffnet. Nach einer Neuinstallation oder einem auf ein anderes iPhone übertragenen Geräte-Backup startet die App dagegen beim Einrichten: die Wallet wird dort mit der Seed-Phrase wiederhergestellt.
               </div>
             </div>
             <div class="test" id="88-forgot-pin-bottom-sheet-default">
@@ -4974,7 +4974,7 @@
                 <div class="file">test/goldens/screens/buy/</div>
               </div>
               <div class="rhs">
-                <b>5 Screens</b>
+                <b>6 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/buy"
@@ -5020,6 +5020,22 @@
               <div class="desc">
                 Fehlerzustand, weil die <b>primäre E-Mail-Adresse</b> noch nicht
                 bestätigt ist.
+              </div>
+            </div>
+            <div class="test" id="486-buy-invalid-amount-format">
+              <div class="head">
+                <a class="name permalink" href="#486-buy-invalid-amount-format">486-buy-invalid-amount-format</a>
+                <button class="copy-link" type="button" data-target="486-buy-invalid-amount-format" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/buy/goldens/macos/buy_invalid_amount_format.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/486-buy-invalid-amount-format.png"
+                  alt="Hinweis Betrag nicht lesbar"
+                />
+              </div>
+              <div class="desc">
+                Der eingegebene Betrag lässt sich nicht lesen, zum Beispiel <b>1.000,000</b>. Der Info-Block zeigt <b>Betrag nicht lesbar</b> und darunter «Bitte geben Sie den Betrag zum Beispiel als 1000 oder 1000,50 ein.». Die App fragt kein Angebot an und zeigt keine Schaltfläche. Tausendertrennzeichen wie <b>1.000</b>, <b>1'000</b> oder <b>1.000,50</b> liest die App selbst.
               </div>
             </div>
             <div class="test" id="108-buy-bitbox-disconnected">
@@ -10195,15 +10211,15 @@
                 EUR gewählt ist.
               </div>
             </div>
-            <div class="test" id="486-pay-quote-page-country-not-allowed">
+            <div class="test" id="487-pay-quote-page-country-not-allowed">
               <div class="head">
-                <a class="name permalink" href="#486-pay-quote-page-country-not-allowed">486-pay-quote-page-country-not-allowed</a>
-                <button class="copy-link" type="button" data-target="486-pay-quote-page-country-not-allowed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#487-pay-quote-page-country-not-allowed">487-pay-quote-page-country-not-allowed</a>
+                <button class="copy-link" type="button" data-target="487-pay-quote-page-country-not-allowed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">pay_quote_golden_test.dart</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/486-pay-quote-page-country-not-allowed.png"
+                  src="../screenshots/487-pay-quote-page-country-not-allowed.png"
                   alt="Bezahlen für das Wohnsitzland nicht verfügbar"
                 />
               </div>
