@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart';
 import 'package:realunit_wallet/generated/release_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/pinning/pinned_api_client.dart';
 
 /// HTTP client wrapper that tags every outgoing request with an `X-Client`
 /// header, so the DFX API can attribute and trace realunit-app traffic.
@@ -26,8 +27,10 @@ class RealUnitApiClient extends BaseClient {
 
   void Function(UpgradeRequiredException error)? onUpgradeRequired;
 
+  /// Without [inner], requests to the DFX API hosts are certificate-pinned
+  /// through [PinnedApiClient].
   RealUnitApiClient([Client? inner, String Function()? policyAuthority])
-    : _inner = inner ?? Client(),
+    : _inner = inner ?? PinnedApiClient(),
       _policyAuthority = policyAuthority;
 
   bool _isPolicyAuthority(Uri url) {

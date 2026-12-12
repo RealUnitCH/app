@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -62,13 +64,22 @@ void main() {
       expect(closed, isTrue);
     });
 
-    test('default constructor instantiates its own inner Client', () {
-      // The optional-argument branch (`inner ?? Client()`) is otherwise
-      // never exercised by the injecting tests above. close() must
-      // still work — it would throw if the default branch were broken
-      // (e.g. `null!` dereference).
+    test('default constructor pins the DFX API hosts', () async {
+      // Without an injected client, requests to an API host go through
+      // PinnedApiClient: plain http to the host is refused before anything
+      // is sent, which only the pinned client does. The refusal is the same
+      // HandshakeException a failed TLS handshake raises.
       final client = RealUnitApiClient();
-      expect(() => client.close(), returnsNormally);
+      addTearDown(client.close);
+
+      await expectLater(
+        client.get(Uri.parse('http://api.dfx.swiss/v1/realunit/price')),
+        throwsA(isA<HandshakeException>()),
+      );
+      await expectLater(
+        client.get(Uri.parse('http://dev-api.dfx.swiss./v1/realunit/price')),
+        throwsA(isA<HandshakeException>()),
+      );
     });
 
     test('426 UPGRADE_REQUIRED fires onUpgradeRequired once and still completes', () async {
