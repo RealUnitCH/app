@@ -532,6 +532,7 @@ MAPPING=(
   "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
   "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
   "486-buy-invalid-amount-format=screens/buy/goldens/macos/buy_invalid_amount_format.png"
+  "487-pay-quote-page-country-not-allowed=screens/pay/goldens/macos/pay_quote_page_country_not_allowed.png"
 )
 
 missing=()
