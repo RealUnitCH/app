@@ -16,6 +16,7 @@ import 'package:realunit_wallet/screens/settings/widgets/settings_version_unlock
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/pin_route_guard.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/setup/routing/routes/migration_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:realunit_wallet/styles/colors.dart';
@@ -164,6 +165,18 @@ class SettingsPage extends StatelessWidget {
                               ),
                               trailing: _forwardIcon,
                               onTap: () => context.pushNamed(SettingsRoutes.insider),
+                            ),
+                          if (context.read<HomeBloc>().state.openWallet?.walletType ==
+                              WalletType.software)
+                            SettingOption(
+                              title: S.of(context).migrateBitbox,
+                              leading: const Icon(
+                                Icons.usb_rounded,
+                                size: 24,
+                                color: RealUnitColors.realUnitBlue,
+                              ),
+                              trailing: _forwardIcon,
+                              onTap: () => context.pushNamed(MigrationRoutes.migrateBitbox),
                             ),
                           if (context.read<HomeBloc>().state.openWallet?.walletType ==
                               WalletType.software)

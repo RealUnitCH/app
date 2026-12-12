@@ -51,7 +51,7 @@ class DebugAuthService {
     if (response.statusCode == 201) {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final checksumAddress = EthereumAddress.fromHex(address).hexEip55;
-      _appStore.sessionCache.setAuthToken(body['accessToken'] as String);
+      _appStore.sessionCache.setAuthToken(body['accessToken'] as String, checksumAddress);
       await _appStore.sessionCache.saveSignature(checksumAddress, signature, message);
       await _prefs.setString(_addressKey, address);
       await _prefs.setString(_signatureKey, signature);

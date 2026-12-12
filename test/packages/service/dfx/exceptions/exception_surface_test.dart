@@ -3,6 +3,7 @@ import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
 import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/address_already_linked_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_exception.dart';
@@ -33,6 +34,7 @@ void main() {
     final exceptions = <Object>[
       const BitboxNotConnectedException(),
       const BitboxAddressUnavailableException(),
+      const AddressAlreadyLinkedException(),
       const SigningCancelledException(),
       const WalletAlreadyExistsException(),
       const ApiException(code: 'TEST', message: 'test'),

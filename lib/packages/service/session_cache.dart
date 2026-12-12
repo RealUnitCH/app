@@ -10,18 +10,28 @@ class SessionCache {
   SessionCache(CacheRepository cacheRepository) : _cacheRepository = cacheRepository;
 
   String? _authToken;
+  String? _authTokenAddress;
   String? _signature;
   String? _signatureAddress;
   String? _signatureMessage;
 
   String? get authToken => _authToken;
+  String? get authTokenAddress => _authTokenAddress;
   String? get signature => _signature;
   String? get signatureAddress => _signatureAddress;
   String? get signatureMessage => _signatureMessage;
 
-  void setAuthToken(String token) => _authToken = token;
+  /// Stores [token] as the session token of [address]. A token is only ever
+  /// handed out for the address it was issued to.
+  void setAuthToken(String token, String address) {
+    _authToken = token;
+    _authTokenAddress = address;
+  }
 
-  void clearAuthToken() => _authToken = null;
+  void clearAuthToken() {
+    _authToken = null;
+    _authTokenAddress = null;
+  }
 
   Future<void> saveSignature(String address, String signature, String message) async {
     _signature = signature;
@@ -42,7 +52,7 @@ class SessionCache {
     _signature = null;
     _signatureAddress = null;
     _signatureMessage = null;
-    _authToken = null;
+    clearAuthToken();
     await _cacheRepository.delete(_signatureKey);
     await _cacheRepository.delete(_signatureAddressKey);
     await _cacheRepository.delete(_signatureMessageKey);

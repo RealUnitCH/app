@@ -101,6 +101,9 @@ void main() {
       Uri? sentUri;
       Map<String, dynamic>? body;
       final client = MockClient((request) async {
+        if (request.url.path.endsWith('/signMessage')) {
+          return http.Response(jsonEncode({'message': 'Sign me exactly'}), 200);
+        }
         sentUri = request.url;
         body = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(
@@ -126,6 +129,7 @@ void main() {
 
       // Auth token lands in the session cache.
       expect(session.authToken, 'jwt-OK');
+      expect(session.authTokenAddress, checksum);
       // Signature lands under the EIP-55 checksum address.
       expect(session.signatureAddress, checksum);
       expect(session.signatureMessage, message);

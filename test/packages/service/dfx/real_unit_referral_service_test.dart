@@ -44,7 +44,8 @@ void main() {
     account = _MockAccount();
     walletService = _MockWalletService();
     session = SessionCache(_MockCacheRepository());
-    session.setAuthToken('jwt-1');
+    final authAccount = DebugWalletAccount('0x1111111111111111111111111111111111111111');
+    session.setAuthToken('jwt-1', authAccount.primaryAddress.address.hexEip55);
 
     when(() => appStore.apiConfig).thenReturn(
       const ApiConfig(networkMode: NetworkMode.mainnet),
@@ -53,6 +54,7 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => wallet.currentAccount).thenReturn(account);
+    when(() => account.primaryAddress).thenReturn(authAccount.primaryAddress);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
     ).thenAnswer((_) async => WalletUnlockHold.forTest());

@@ -20,23 +20,26 @@ void main() {
     group('auth token', () {
       test('starts null', () {
         expect(cache.authToken, isNull);
+        expect(cache.authTokenAddress, isNull);
       });
 
       test('setAuthToken stores in memory only', () {
-        cache.setAuthToken('jwt-123');
+        cache.setAuthToken('jwt-123', '0xabc');
 
         expect(cache.authToken, 'jwt-123');
+        expect(cache.authTokenAddress, '0xabc');
         // setAuthToken must NEVER touch the repository — JWTs live for one
         // session and persisting them to disk would defeat that lifetime.
         verifyNever(() => repo.write(any(), any()));
       });
 
       test('clearAuthToken resets to null without touching the repository', () {
-        cache.setAuthToken('jwt-123');
+        cache.setAuthToken('jwt-123', '0xabc');
 
         cache.clearAuthToken();
 
         expect(cache.authToken, isNull);
+        expect(cache.authTokenAddress, isNull);
         verifyNever(() => repo.write(any(), any()));
         verifyNever(() => repo.delete(any()));
       });
@@ -108,8 +111,8 @@ void main() {
     });
 
     group('clear', () {
-      test('removes both signature keys and resets auth token + memory', () async {
-        cache.setAuthToken('jwt-123');
+      test('removes all signature keys and resets auth token + memory', () async {
+        cache.setAuthToken('jwt-123', '0xabc');
         await cache.saveSignature('0xabc', '0xsig', '0xmsg');
         clearInteractions(repo);
         when(() => repo.delete(any())).thenAnswer((_) async {});
@@ -117,6 +120,7 @@ void main() {
         await cache.clear();
 
         expect(cache.authToken, isNull);
+        expect(cache.authTokenAddress, isNull);
         expect(cache.signature, isNull);
         expect(cache.signatureAddress, isNull);
         expect(cache.signatureMessage, isNull);

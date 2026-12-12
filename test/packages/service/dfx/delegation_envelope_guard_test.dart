@@ -194,7 +194,10 @@ void main() {
     walletService = _MockWalletService();
     final wallet = _MockWallet();
     final account = _MockAccount();
-    final session = SessionCache(_MockCacheRepository())..setAuthToken('jwt-1');
+    final session = SessionCache(_MockCacheRepository())..setAuthToken(
+      'jwt-1',
+      _privKey.address.hexEip55,
+    );
     requests = [];
 
     when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));

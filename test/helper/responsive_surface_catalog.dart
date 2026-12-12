@@ -380,4 +380,67 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
         'test/screens/transaction_history/transaction_detail_responsive_matrix_test.dart',
     productionPath: 'lib/screens/transaction_history/transaction_detail_page.dart',
   ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_intro_view',
+    description: 'BitBox migration intro (start CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_intro_view.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_register_view',
+    description: 'BitBox migration registration confirmation (register CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_register_view.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_register_failure_view',
+    description: 'BitBox migration registration failure (retry/close CTAs)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_register_view.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_transfer_ready_view',
+    description: 'BitBox migration transfer confirmation (transfer CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_transfer_view.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_registration_pending_page',
+    description: 'BitBox migration registration-pending result (close CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_result_views.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_settling_timeout_page',
+    description: 'BitBox migration transfer-settling timeout (close CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_result_views.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_success_page',
+    description: 'BitBox migration success result (done CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_result_views.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_failure_page',
+    description: 'BitBox migration failure result (retry/close CTA states)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_result_views.dart',
+  ),
+  ResponsiveSurface(
+    id: 'migrate_bitbox_transfer_failure_view',
+    description: 'BitBox migration embedded transfer failure (retry CTA)',
+    matrixTestPath:
+        'test/screens/migrate_bitbox/migrate_bitbox_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/migrate_bitbox/widgets/migrate_transfer_view.dart',
+  ),
 ];

@@ -13,6 +13,7 @@ import 'package:realunit_wallet/packages/service/dfx/dfx_faucet_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 class _MockAppStore extends Mock implements AppStore {}
 
@@ -20,20 +21,25 @@ class _MockCacheRepository extends Mock implements CacheRepository {}
 
 class _MockWalletService extends Mock implements WalletService {}
 
+const _authMnemonic = 'test test test test test test test test test test test junk';
+
 void main() {
   setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
 
   late _MockAppStore appStore;
   late _MockWalletService walletService;
   late SessionCache sessionCache;
+  late SoftwareWallet authWallet;
 
   setUp(() {
     appStore = _MockAppStore();
     walletService = _MockWalletService();
     sessionCache = SessionCache(_MockCacheRepository());
+    authWallet = SoftwareWallet(1, 'Auth', _authMnemonic);
     when(() => appStore.sessionCache).thenReturn(sessionCache);
     when(() => appStore.apiConfig)
         .thenReturn(const ApiConfig(networkMode: NetworkMode.testnet));
+    when(() => appStore.wallet).thenReturn(authWallet);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
     ).thenAnswer((_) async => WalletUnlockHold.forTest());
@@ -47,7 +53,10 @@ void main() {
 
   group('$DfxFaucetService', () {
     test('requestFaucet posts to /v1/faucet with the JWT and parses the response', () async {
-      sessionCache.setAuthToken('jwt-zzz');
+      sessionCache.setAuthToken(
+        'jwt-zzz',
+        authWallet.currentAccount.primaryAddress.address.hexEip55,
+      );
       Map<String, String>? capturedHeaders;
       String? capturedPath;
       final client = MockClient((request) async {
@@ -70,7 +79,10 @@ void main() {
     });
 
     test('accepts a 201 response in addition to 200', () async {
-      sessionCache.setAuthToken('jwt-zzz');
+      sessionCache.setAuthToken(
+        'jwt-zzz',
+        authWallet.currentAccount.primaryAddress.address.hexEip55,
+      );
       final client = MockClient((_) async => http.Response(
             jsonEncode({'txId': 'tx-1', 'amount': 1.0}),
             201,
@@ -82,7 +94,10 @@ void main() {
     });
 
     test('throws ApiException on a non-2xx response', () async {
-      sessionCache.setAuthToken('jwt-zzz');
+      sessionCache.setAuthToken(
+        'jwt-zzz',
+        authWallet.currentAccount.primaryAddress.address.hexEip55,
+      );
       final client = MockClient((_) async => http.Response(
             jsonEncode({'statusCode': 429, 'message': 'Too Many Requests'}),
             429,

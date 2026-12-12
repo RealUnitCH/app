@@ -15,6 +15,7 @@ import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 class _MockAppStore extends Mock implements AppStore {}
 
@@ -30,6 +31,11 @@ class _FakeDfxTransaction extends Fake implements DfxTransaction {}
 
 const _wallet = '0x000000000000000000000000000000000000beef';
 const _other = '0x0000000000000000000000000000000000001234';
+
+/// The loaded wallet; the session token below is issued for its address.
+final _authWallet = DebugWallet(1, 'Debug', _wallet);
+
+String get _authAddress => _authWallet.currentAccount.primaryAddress.address.hexEip55;
 
 Map<String, dynamic> _historyEntry({
   required String txHash,
@@ -95,6 +101,7 @@ void main() {
     when(() => appStore.sessionCache).thenReturn(sessionCache);
     when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
     when(() => appStore.primaryAddress).thenReturn(_wallet);
+    when(() => appStore.wallet).thenReturn(_authWallet);
     when(() => txRepo.existsTransaction(any())).thenAnswer((_) async => false);
     when(() => txRepo.findTxIdIgnoreCase(any())).thenAnswer((inv) async {
       final id = inv.positionalArguments[0] as String;
@@ -275,7 +282,7 @@ void main() {
     test(
       'does not rewrite a prize as a buy when account history repeats the hash',
       () async {
-        sessionCache.setAuthToken('jwt-1');
+        sessionCache.setAuthToken('jwt-1', _authAddress);
         when(() => txRepo.isReferralPayoutIgnoreCase('0xprize')).thenAnswer((_) async => true);
         final client = MockClient((request) async {
           if (request.url.path.endsWith('/history')) {
@@ -372,7 +379,7 @@ void main() {
     });
 
     test('a settled payout with no txHash gets a synthetic id-based txId', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -405,7 +412,7 @@ void main() {
     });
 
     test('writes referral payouts with frozen CHF even when chain history is empty', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -443,7 +450,7 @@ void main() {
     });
 
     test('truncates a fractional REALU prize and never rounds up', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -479,7 +486,7 @@ void main() {
     });
 
     test('writes wrapped {payouts: [...]} rows with frozen CHF', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -518,7 +525,7 @@ void main() {
     });
 
     test('skips a pending payout missing amount/created without failing sync', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -555,7 +562,7 @@ void main() {
     });
 
     test('propagates a referral-payout parse error after writing valid rows', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -598,7 +605,7 @@ void main() {
     });
 
     test('does not write pending referral payouts into history', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -627,7 +634,7 @@ void main() {
     });
 
     test('updates an existing payout row when the hash casing differs', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       when(() => txRepo.existsTransaction('0xPayOut')).thenAnswer((_) async => false);
       when(() => txRepo.existsTransaction('0xpayout')).thenAnswer((_) async => true);
       final client = MockClient((request) async {
@@ -668,7 +675,7 @@ void main() {
     test(
       'converts a mixed-case on-chain transfer to a prize instead of inserting a second row',
       () async {
-        sessionCache.setAuthToken('jwt-1');
+        sessionCache.setAuthToken('jwt-1', _authAddress);
         when(() => txRepo.findTxIdIgnoreCase('0xpayout')).thenAnswer((_) async => '0xPayOut');
         final client = MockClient((request) async {
           if (request.url.path.endsWith('/history')) {
@@ -713,7 +720,7 @@ void main() {
     test(
       'drops the synthetic payout row once the transfer hash lands',
       () async {
-        sessionCache.setAuthToken('jwt-1');
+        sessionCache.setAuthToken('jwt-1', _authAddress);
         when(
           () => txRepo.findTxIdIgnoreCase('referral-payout-9'),
         ).thenAnswer((_) async => 'referral-payout-9');
@@ -759,7 +766,7 @@ void main() {
     );
 
     test('writes a duplicate id or hash in one payload only once', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -813,7 +820,7 @@ void main() {
     });
 
     test('does not write a settled payout with neither id nor tx hash', () async {
-      sessionCache.setAuthToken('jwt-1');
+      sessionCache.setAuthToken('jwt-1', _authAddress);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(jsonEncode(_accountHistory([])), 200);
