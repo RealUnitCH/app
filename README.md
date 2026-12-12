@@ -178,23 +178,26 @@ Tier 1 specs live under `test/integration/**` and run inside the same `flutter t
 
 ## CI/CD
 
+The CI security rules (runners, events, secrets, pinning, required repository settings) are in [`docs/ci-security.md`](docs/ci-security.md).
+
 | Workflow                     | Trigger                                                       | Action                                                                                  |
 | ---------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `pull-request.yaml`          | Any PR except the release PRs to `staging` and `main` · push `develop` / `staging` · manual | Runs `flutter analyze` + `flutter test --coverage --exclude-tags golden`, enforces scoped coverage, validates Goldens on the pinned GitHub-hosted `macos-15` image, and uploads diagnostics. Jobs: `Analyze & Test`, `Coverage Floor Gate`, `Visual Regression`, `BitBox quirks audit`. |
 | `pr-base.yaml`               | Any PR (opened, edited, synchronize, reopened)                | `Release base guard`: a PR into `staging` must come from this repository's `develop`, a PR into `main` from this repository's `staging`; every other base passes. |
 | `tier3-handbook.yaml`        | Manual only (no pull request or push trigger)                 | Tier-3 navigation/tap-routing smoke: runs every `.maestro/handbook/*.yaml` flow on a fresh `iPhone 17` simulator and uploads diagnostic captures (`build/handbook-captures/`) as a build artifact. Pixel drift on the page renders is owned by `Visual Regression` in `pull-request.yaml`, not this job. |
 | `bitbox-simulator.yml`       | Any PR except the release PRs to `staging` and `main` touching `lib/packages/hardware_wallet/**`, `lib/packages/wallet/**`, `lib/screens/hardware_connect_bitbox/**`, their test mirrors, `pubspec.yaml`, or the workflow itself · manual | Runs the BitBox02 firmware simulator with `bitbox-testkit` baselines (Tier 2)           |
-| `bitbox-simulator-slash.yml` | `/bitbox-simulator` comment on any PR                         | Same engine as above, on-demand per PR (variants: default / `ref=main`)                 |
+| `native-security-tests.yaml` | Manual only (no pull request or push trigger: a cold macOS runner or emulator needs more than 10 minutes) | Run it after changing the native seed key store or its wiring (see `docs/security/seed-key-binding.md`, "Native tests"). Runs the native seed key store tests: XCTest `RunnerTests` on a `macos-15` iOS simulator and the instrumented `connectedDebugAndroidTest` on an API 34 emulator. Jobs: `iOS seed key store (XCTest)`, `Android seed key store (instrumented)`. |
+| `bitbox-simulator-slash.yml` | `/bitbox-simulator` comment on any PR (org owners and members) | Same simulator engine on demand (variants: default / `ref=main`). Checks out no pull request code: the scenarios come from the testkit; the pull request's own code runs in `bitbox-simulator.yml`. |
 | `a38-pr-event.yml`           | Any PR (opened, reopened, synchronize, edited, ready for review) | Job `event`: a permissionless no-op (`permissions: {}`, no checkout, one `echo` of the PR number and action), the same as `examples/a38-pr-event.yml` in DFXswiss/agent. Its completion starts `a38-guard.yml` through `workflow_run`. GitHub does not run it while the PR has a merge conflict, and holds it for fork PRs of external contributors until approved; the guard's schedule and PR comments cover both cases (see CONTRIBUTING.md § A38). |
 | `a38-guard.yml`              | `workflow_run` of `a38 pr event` · PR comment · schedule · manual | `dfx pr guard`: checks the A38 author report and the PR lifecycle from the base repository. Never checks out or runs PR code. Does not use `pull_request_target`, which GitHub restricts on public repositories. Event runs share one concurrency group per head (signal runs) or per PR (comment and manual runs) and stop after 4 minutes, so one waiting plus one running run stay under 10 minutes; the sweep has 45 minutes. The schedule (`17,47 * * * *`, twice an hour) and PR comments reach PRs that send no `a38 pr event` signal. Its triggers and `.github/pr-guard.json` take effect from the default branch `develop`, as soon as a change is merged there. |
 | `auto-staging-pr.yaml`       | Push `develop` · manual                                       | Opens Release PR `develop` → `staging`                                                  |
 | `auto-release-pr.yaml`       | Push `staging` · manual                                       | Opens Release PR `staging` → `main`                                                     |
 | `auto-tag.yaml`              | Push `develop`                                                | Creates the next `vX.Y.Z` patch tag (PATCH = previous + 1, MINOR/MAJOR from pubspec floor) |
-| `release.yaml`               | Tag `v*` · manual                                             | Single store-release pipeline. Guard job routes by PATCH: `vX.Y.0` → production candidate (GitHub release, prerelease: false); `vX.Y.Z` (Z >= 1) → internal release (GitHub pre-release). Both lanes deploy Android + iOS to Play open testing (`beta`) + TestFlight; production promotion stays manual in the store backends. |
+| `release.yaml`               | Tag `v*` · manual dispatch on a `v*` tag only                 | Single store-release pipeline. The guard job fails unless the tag on the remote still points at the run's commit and that commit is reachable from `main` or `develop`; then it routes by PATCH: `vX.Y.0` → production candidate (GitHub release, prerelease: false); `vX.Y.Z` (Z >= 1) → internal release (GitHub pre-release). Both lanes deploy Android + iOS to Play open testing (`beta`) + TestFlight; production promotion stays manual in the store backends. |
 | `match-renew.yaml`           | Manual `workflow_dispatch` on `main`                          | Renews the iOS App Store signing: creates a new distribution certificate and App Store profile for `swiss.realunit.app` with the App Store Connect API key and pushes them, encrypted with `MATCH_PASSWORD`, to branch `v2` of `RealUnitCH/fastlane-certificates`. At Apple's certificate limit it revokes only the earlier match certificate. Needs `MATCH_SSH_KEY` (deploy key with write access) in the `store` environment. |
-| `store-metadata.yaml`        | Push `main` under `*/fastlane/metadata/**` or `ios/fastlane/screenshots/**` · manual `workflow_dispatch` | Sync App Store + Play Store listing text + screenshots without rebuilding the app. Disabled in Actions today. A `preflight` gate rejects `FIXME-` placeholders and over-length text fields before either store upload runs. |
+| `store-metadata.yaml`        | Push `main` under `*/fastlane/metadata/**` or `ios/fastlane/screenshots/**` · manual `workflow_dispatch` on `main` only | Sync App Store + Play Store listing text + screenshots without rebuilding the app. Disabled in Actions today. A `preflight` gate fails for any ref other than `main` and rejects `FIXME-` placeholders and over-length text fields before either store upload runs. |
 | `handbook-deploy.yaml`       | Manual only; the deploy job is paused (`if: false`)           | Builds the handbook image from `main` and deploys it to PRD via the reusable `handbook.yaml` (`:latest`, handbook.realunit.app). Content is pre-gated by `handbook-build-check.yaml` (screenshot-assembly, store-listing sync, legal-sync, and image build + container smoke); this workflow alone exercises the deploy WIRING (SSH, secrets, rollout) |
-| `handbook.yaml`              | Called by `handbook-deploy.yaml` (`workflow_call`)            | Reusable build → Docker Hub push → server pull/recreate → smoke check, parameterised per environment |
+| `handbook.yaml`              | Called by `handbook-deploy.yaml` (`workflow_call`)            | Reusable handbook pipeline in three jobs: `api-content` (environment `handbook-source`) generates the mail previews from the pinned DFXswiss/api commit `api_sha` with the locked handlebars; `image` (no secrets) stages that content and the web baselines of the pinned RealUnitCH/web commit `web_sha` and builds the image; `deploy` (environment `handbook`) verifies the image checksum, pushes it to Docker Hub, triggers the server pull/recreate and runs the smoke check. See [`docs/ci-security.md`](docs/ci-security.md). |
 
 ## Release versioning
 
@@ -221,12 +224,15 @@ Typical patch flow: PR merges into `develop` → `auto-tag.yaml` creates `v1.0.X
 
 ## Getting started
 
-Before getting started, please make sure you have Flutter version 3.41.6 and the latest version of golang and gomobile installed.
+Before getting started, please make sure you have Flutter version 3.41.6, Go 1.25.5, and gomobile and gobind at the `golang.org/x/mobile` version that the pinned `bitbox_flutter` `go.mod` uses (the same version `release.yaml` installs):
 
 ```shell
-go install golang.org/x/mobile/cmd/gomobile@latest
-gomobile init
+go install \
+  golang.org/x/mobile/cmd/gomobile@v0.0.0-20250813145510-f12310a0cfd9 \
+  golang.org/x/mobile/cmd/gobind@v0.0.0-20250813145510-f12310a0cfd9
 ```
+
+The `bitbox_flutter` Android build calls `gomobile init`, which installs the newest gobind. CI replaces `gomobile init` with a check of the pinned gobind; see the step "Install pinned gomobile and gobind" in [`.github/workflows/release.yaml`](.github/workflows/release.yaml) and the tool pins in [`docs/ci-security.md`](docs/ci-security.md#pinned-tools).
 
 ### 1. Generate translations
 

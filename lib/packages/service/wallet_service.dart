@@ -94,9 +94,11 @@ class WalletService {
   /// Throws a [WalletAlreadyExistsException] and writes nothing while a current wallet exists:
   /// a new wallet is only set up after the existing one was removed.
   Future<SoftwareWallet> commitGeneratedWallet(SoftwareWallet draft) async {
-    assert(draft.id == 0,
-        'commitGeneratedWallet expects an uncommitted draft (id == 0); '
-        'got id=${draft.id} — likely double-commit or wrong caller.');
+    assert(
+      draft.id == 0,
+      'commitGeneratedWallet expects an uncommitted draft (id == 0); '
+      'got id=${draft.id} — likely double-commit or wrong caller.',
+    );
     _ensureNoCurrentWallet();
     return _persistSoftwareWallet(draft.name, draft.seed);
   }
@@ -472,6 +474,30 @@ class WalletService {
   }
 
   bool hasWallet() => _settingsRepository.currentWalletId != null;
+
+  /// Whether seed-key material is stored that no stored wallet needs (see
+  /// [WalletRepository.hasOrphanedSeedKeys]).
+  Future<bool> hasOrphanedSeedKeys() => _repository.hasOrphanedSeedKeys();
+
+  /// Removes seed-key material that no stored wallet needs (see
+  /// [WalletRepository.discardOrphanedSeedKeys]). Returns whether a binding was
+  /// removed.
+  Future<bool> discardOrphanedSeedKeys() => _repository.discardOrphanedSeedKeys();
+
+  /// Removes all seed-key material when no stored wallet holds a seed, also
+  /// without a stored binding (see
+  /// [WalletRepository.clearSeedKeysWithoutSeedWallet]). Returns whether
+  /// anything was deleted.
+  Future<bool> clearSeedKeysWithoutSeedWallet() => _repository.clearSeedKeysWithoutSeedWallet();
+
+  /// Whether a current wallet id is stored and its wallet row exists. False
+  /// when the id is left over without its row (the wallet database does not
+  /// move with a device backup, the stored id does).
+  Future<bool> currentWalletExists() async {
+    final id = _settingsRepository.currentWalletId;
+    if (id == null) return false;
+    return await _repository.getWalletInfo(id) != null;
+  }
 
   bool validateSeed(String seed) => bip39.validateMnemonic(seed);
 }

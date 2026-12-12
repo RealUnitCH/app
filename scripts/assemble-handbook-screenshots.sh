@@ -524,12 +524,17 @@ MAPPING=(
   "472-walletconnect-session-page-approve-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_approve_failed.png"
   "473-walletconnect-session-page-connected=screens/walletconnect/goldens/macos/walletconnect_session_page_connected.png"
   "474-walletconnect-session-page-pairing-failed=screens/walletconnect/goldens/macos/walletconnect_session_page_pairing_failed.png"
+  "475-send-process-transfer-gas-too-high=screens/send/goldens/macos/send_process_transfer_gas_too_high.png"
+  "476-send-process-transfer-monthly-cap=screens/send/goldens/macos/send_process_transfer_monthly_cap.png"
+  "477-send-process-transfer-cost-not-configured=screens/send/goldens/macos/send_process_transfer_cost_not_configured.png"
+  "478-send-process-transfer-cost-price-unavailable=screens/send/goldens/macos/send_process_transfer_cost_price_unavailable.png"
   "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
   "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
   "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
-  "486-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
-  "487-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
-  "488-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
+  "486-buy-invalid-amount-format=screens/buy/goldens/macos/buy_invalid_amount_format.png"
+  "487-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
+  "488-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
+  "489-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
 )
 
 missing=()

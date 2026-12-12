@@ -62,8 +62,18 @@
     },
     {
       "workflow": ".github/workflows/handbook.yaml",
-      "job": "build-and-deploy",
-      "reason": "Reusable handbook build and deploy. It is a publication path, not an author-measured test."
+      "job": "api-content",
+      "reason": "Reusable handbook build: prepares the mail previews and example PDFs for the deploy. It is a publication path, not an author-measured test."
+    },
+    {
+      "workflow": ".github/workflows/handbook.yaml",
+      "job": "image",
+      "reason": "Reusable handbook build: builds the image for the deploy. It is a publication path, not an author-measured test."
+    },
+    {
+      "workflow": ".github/workflows/handbook.yaml",
+      "job": "deploy",
+      "reason": "Reusable handbook deploy: pushes the image and rolls it out. It is a deploy path, not an author-measured test."
     },
     {
       "workflow": ".github/workflows/tier3-handbook.yaml",
@@ -84,6 +94,16 @@
       "workflow": ".github/workflows/bitbox-simulator-slash.yml",
       "job": "simulator",
       "reason": "Slash-command firmware simulator. It is not an author-measured test."
+    },
+    {
+      "workflow": ".github/workflows/native-security-tests.yaml",
+      "job": "ios",
+      "reason": "XCTest run of the native seed key store on a GitHub-hosted macOS simulator, started by hand only (workflow_dispatch). It is not part of the author report."
+    },
+    {
+      "workflow": ".github/workflows/native-security-tests.yaml",
+      "job": "android",
+      "reason": "Instrumented test run of the native seed key store on a GitHub-hosted Android emulator, started by hand only (workflow_dispatch). It is not part of the author report."
     },
     {
       "workflow": ".github/workflows/golden-regenerate.yaml",
@@ -129,6 +149,11 @@
       "workflow": ".github/workflows/release.yaml",
       "job": "github-release",
       "reason": "Publishes the GitHub release. It is not an author-measured test."
+    },
+    {
+      "workflow": ".github/workflows/match-renew.yaml",
+      "job": "ref-guard",
+      "reason": "Ref guard without credentials that lets the signing renewal run only on main. It performs no author-measurable test."
     },
     {
       "workflow": ".github/workflows/match-renew.yaml",

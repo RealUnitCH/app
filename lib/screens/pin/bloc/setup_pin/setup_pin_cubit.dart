@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_auth_outcome.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
@@ -10,13 +11,16 @@ part 'setup_pin_state.dart';
 class SetupPinCubit extends Cubit<SetupPinState> {
   SetupPinCubit(
     SecureStorage secureStorage,
-    BiometricService biometricService,
-  ) : _secureStorage = secureStorage,
-      _biometricService = biometricService,
-      super(const SetupPinState());
+    BiometricService biometricService, {
+    SeedKeyService? seedKeys,
+  }) : _secureStorage = secureStorage,
+       _biometricService = biometricService,
+       _seedKeys = seedKeys,
+       super(const SetupPinState());
 
   final SecureStorage _secureStorage;
   final BiometricService _biometricService;
+  final SeedKeyService? _seedKeys;
 
   String? _createPin;
 
@@ -88,7 +92,15 @@ class SetupPinCubit extends Cubit<SetupPinState> {
       // a process kill during a PIN change strand a new hash beside the old salt
       // (both keys non-null) — unverifiable-but-counted, driving the user into
       // the lockout cascade with no recovery (audit F-09).
-      await _secureStorage.setPinCredential(salt, hash);
+      Future<void> persistPin() => _secureStorage.setPinCredential(salt, hash);
+      final seedKeys = _seedKeys;
+      if (seedKeys == null) {
+        await persistPin();
+      } else {
+        // Binds the seed key to the new PIN around the credential write, so the
+        // stored binding always matches the stored PIN.
+        await seedKeys.setPin(confirmPin, persistPin);
+      }
       if (isClosed) return;
       emit(state.copyWith(isSubmitting: false, isComplete: true));
     } catch (_) {
