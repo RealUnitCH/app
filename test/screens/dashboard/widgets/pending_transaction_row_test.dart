@@ -82,5 +82,20 @@ void main() {
       expect(processingSecondLine, isNotNull);
       expect(waitingSecondLine, isNot(processingSecondLine));
     });
+
+    testWidgets('a given onTap replaces the default tap', (tester) async {
+      var taps = 0;
+      await tester.pumpApp(Scaffold(
+        body: PendingTransactionRow(
+          transaction: _tx(type: TransactionType.buy, state: TransactionState.processing),
+          onTap: () => taps++,
+        ),
+      ));
+
+      await tester.tap(find.byType(PendingTransactionRow));
+      await tester.pump();
+
+      expect(taps, 1);
+    });
   });
 }

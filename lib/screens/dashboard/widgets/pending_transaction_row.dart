@@ -10,9 +10,14 @@ import 'package:realunit_wallet/widgets/transaction_date_label.dart';
 class PendingTransactionRow extends StatelessWidget {
   final TransactionDto transaction;
 
+  /// Replaces the default tap, which opens the detail page. The dashboard
+  /// list passes its own to refresh itself when the page closes.
+  final VoidCallback? onTap;
+
   const PendingTransactionRow({
     super.key,
     required this.transaction,
+    this.onTap,
   });
 
   bool get _isBuy => transaction.type == TransactionType.buy;
@@ -20,7 +25,7 @@ class PendingTransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => openPendingTransactionDetail(context, transaction),
+      onTap: onTap ?? () => openPendingTransactionDetail(context, transaction),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: .circular(20),

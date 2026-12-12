@@ -223,6 +223,18 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/buy/buy_page.dart',
   ),
   ResponsiveSurface(
+    id: 'pending_transaction_detail_page',
+    description: 'Pending transaction detail page (cancel-quote CTA)',
+    matrixTestPath: 'test/screens/dashboard/pending_transaction_detail_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/dashboard/widgets/pending_transaction_detail_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'cancel_quote_confirm_sheet',
+    description: 'Cancel-quote confirm bottom sheet (shrinkWrap mode)',
+    matrixTestPath: 'test/screens/dashboard/cancel_quote_confirm_sheet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart',
+  ),
+  ResponsiveSurface(
     id: 'pay_quote_page',
     description: 'Pay quote page (confirm CTA)',
     matrixTestPath: 'test/screens/pay/pay_quote_responsive_matrix_test.dart',

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
@@ -6,7 +8,9 @@ import 'package:realunit_wallet/screens/dashboard/bloc/pending_transactions_cubi
 
 class _MockTransactionHistoryService extends Mock implements TransactionHistoryService {}
 
-class _StubTx extends Fake implements TransactionDto {}
+const _byId = TransactionDto(id: 1, type: TransactionType.buy);
+const _byUid = TransactionDto(uid: 'quote-uid', type: TransactionType.buy);
+const _other = TransactionDto(id: 2, type: TransactionType.sell);
 
 void main() {
   late _MockTransactionHistoryService service;
@@ -14,6 +18,13 @@ void main() {
   setUp(() {
     service = _MockTransactionHistoryService();
   });
+
+  Future<PendingTransactionsCubit> loaded(List<TransactionDto> transactions) async {
+    when(() => service.fetchPendingTransactions()).thenAnswer((_) async => transactions);
+    final cubit = PendingTransactionsCubit(service);
+    await cubit.stream.firstWhere((s) => s.isNotEmpty);
+    return cubit;
+  }
 
   group('$PendingTransactionsCubit', () {
     test('initial state is an empty list', () {
@@ -25,24 +36,119 @@ void main() {
     });
 
     test('emits the fetched pending list on construction', () async {
-      final tx1 = _StubTx();
-      final tx2 = _StubTx();
-      when(() => service.fetchPendingTransactions())
-          .thenAnswer((_) async => [tx1, tx2]);
+      final cubit = await loaded([_byId, _other]);
 
-      final cubit = PendingTransactionsCubit(service);
-      await cubit.stream.firstWhere((s) => s.isNotEmpty);
-
-      expect(cubit.state, [tx1, tx2]);
+      expect(cubit.state, [_byId, _other]);
     });
 
-    test('falls back to an empty list when the service throws', () async {
+    test('stays empty when the first load throws', () async {
       when(() => service.fetchPendingTransactions())
           .thenAnswer((_) async => throw Exception('network'));
 
       final cubit = PendingTransactionsCubit(service);
-      // The catch branch emits the same [] the cubit started in, so we
-      // just give the microtask queue a tick and then assert state.
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cubit.state, isEmpty);
+    });
+
+    test('a failed reload keeps the rows already shown', () async {
+      final cubit = await loaded([_byId, _other]);
+      when(() => service.fetchPendingTransactions())
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await cubit.applyDetailReturn(null);
+
+      expect(cubit.state, [_byId, _other]);
+    });
+
+    test('a quote with id and uid is recognised by its uid, not by its id', () async {
+      const both = TransactionDto(id: 5, uid: 'quote-5', type: TransactionType.buy);
+      final cubit = await loaded([both, _other]);
+      when(() => service.fetchPendingTransactions())
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await cubit.applyDetailReturn('5');
+      expect(cubit.state, [both, _other]);
+
+      await cubit.applyDetailReturn('quote-5');
+      expect(cubit.state, [_other]);
+    });
+
+    test('applyDetailReturn(null) only reloads', () async {
+      final cubit = await loaded([_byId, _other]);
+      when(() => service.fetchPendingTransactions()).thenAnswer((_) async => [_byId]);
+
+      await cubit.applyDetailReturn(null);
+
+      expect(cubit.state, [_byId]);
+      verify(() => service.fetchPendingTransactions()).called(2);
+    });
+
+    test('applyDetailReturn drops the cancelled quote by id before the reload answers', () async {
+      final cubit = await loaded([_byId, _other]);
+      final answer = Completer<List<TransactionDto>>();
+      when(() => service.fetchPendingTransactions()).thenAnswer((_) => answer.future);
+
+      final done = cubit.applyDetailReturn('1');
+      expect(cubit.state, [_other]);
+
+      answer.complete([_other]);
+      await done;
+      expect(cubit.state, [_other]);
+    });
+
+    test('applyDetailReturn drops a quote that only has a uid', () async {
+      final cubit = await loaded([_byUid, _other]);
+      when(() => service.fetchPendingTransactions())
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await cubit.applyDetailReturn('quote-uid');
+
+      expect(cubit.state, [_other]);
+    });
+
+    test('a cancelled quote stays gone when the reload fails', () async {
+      final cubit = await loaded([_byId, _other]);
+      when(() => service.fetchPendingTransactions())
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await cubit.applyDetailReturn('1');
+
+      expect(cubit.state, [_other]);
+    });
+
+    test('an older load that answers late cannot restore a cancelled quote', () async {
+      final slowFirst = Completer<List<TransactionDto>>();
+      when(() => service.fetchPendingTransactions()).thenAnswer((_) => slowFirst.future);
+      final cubit = PendingTransactionsCubit(service);
+
+      when(() => service.fetchPendingTransactions()).thenAnswer((_) async => [_other]);
+      await cubit.applyDetailReturn('1');
+      expect(cubit.state, [_other]);
+
+      slowFirst.complete([_byId, _other]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cubit.state, [_other]);
+    });
+
+    test('applyDetailReturn after close does nothing', () async {
+      final cubit = await loaded([_byId]);
+      await cubit.close();
+
+      await cubit.applyDetailReturn('1');
+
+      expect(cubit.state, [_byId]);
+      verify(() => service.fetchPendingTransactions()).called(1);
+    });
+
+    test('a load that answers after close emits nothing', () async {
+      final answer = Completer<List<TransactionDto>>();
+      when(() => service.fetchPendingTransactions()).thenAnswer((_) => answer.future);
+      final cubit = PendingTransactionsCubit(service);
+
+      await cubit.close();
+      answer.complete([_byId]);
       await Future<void>.delayed(Duration.zero);
 
       expect(cubit.state, isEmpty);

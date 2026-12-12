@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
+import 'package:realunit_wallet/packages/service/dfx/real_unit_buy_payment_info_service.dart';
 import 'package:realunit_wallet/packages/service/legal/legal_document_api.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/buy/buy_page.dart';
 import 'package:realunit_wallet/screens/buy/buy_payment_details_page.dart';
 import 'package:realunit_wallet/screens/create_wallet/create_wallet_page.dart';
+import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
 import 'package:realunit_wallet/screens/dashboard/dashboard_page.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/screens/debug_auth/debug_auth_page.dart';
@@ -195,7 +197,12 @@ final GoRouter routerConfig = GoRouter(
               return TransactionDetailPage(args: extra);
             }
             if (extra is PendingTransactionDetailArgs) {
-              return PendingTransactionDetailPage(args: extra);
+              return BlocProvider(
+                create: (_) => PendingTransactionDetailCubit(
+                  getIt<RealUnitBuyPaymentInfoService>(),
+                ),
+                child: PendingTransactionDetailPage(args: extra),
+              );
             }
             return const _MissingTransactionDetail();
           },

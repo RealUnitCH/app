@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -427,6 +429,105 @@ void main() {
         expect(result.reference, equals(referenceText));
         expect(result.remittanceInfo, equals(referenceText));
         expect(result.paymentRequest, isNull);
+      });
+    });
+
+    group('deactivateQuote', () {
+      test('PUTs /v1/realunit/buy/{id}/deactivate with Authorization and empty 200', () async {
+        String? capturedMethod;
+        String? capturedPath;
+        Map<String, String>? capturedHeaders;
+        String? capturedBody;
+        final appStore = buildAppStore((request) async {
+          capturedMethod = request.method;
+          capturedPath = request.url.path;
+          capturedHeaders = request.headers;
+          capturedBody = request.body;
+          return http.Response('', 200);
+        });
+
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+        await service.deactivateQuote('123');
+
+        expect(capturedMethod, 'PUT');
+        expect(capturedPath, '/v1/realunit/buy/123/deactivate');
+        expect(capturedHeaders!['Authorization'], 'Bearer test-auth-token');
+        expect(capturedBody, isEmpty);
+      });
+
+      test('works with a uid path', () async {
+        String? capturedPath;
+        final appStore = buildAppStore((request) async {
+          capturedPath = request.url.path;
+          return http.Response('', 200);
+        });
+
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+        await service.deactivateQuote('abc-uid-1');
+
+        expect(capturedPath, '/v1/realunit/buy/abc-uid-1/deactivate');
+      });
+
+      test('throws ApiException with the API message on non-200', () async {
+        final appStore = buildAppStore(
+          (request) async => http.Response(
+            '{"statusCode": 404, "message": "Not found"}',
+            404,
+          ),
+        );
+
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+        await expectLater(
+          service.deactivateQuote('999'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 404)
+                .having((e) => e.message, 'message', 'Not found'),
+          ),
+        );
+      });
+
+      test('throws ApiException without a message on a non-JSON error body', () async {
+        final appStore = buildAppStore(
+          (request) async => http.Response('Bad Gateway', 502),
+        );
+
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+        await expectLater(
+          service.deactivateQuote('999'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 502)
+                .having((e) => e.message, 'message', isEmpty),
+          ),
+        );
+      });
+
+      test('fails after 20 s instead of hanging forever', () {
+        // Without a limit a stalled request kept the cancel button spinning
+        // and the page locked, because the page cannot be left while it runs.
+        fakeAsync((async) {
+          final appStore = buildAppStore((_) => Completer<http.Response>().future);
+          service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+          Object? failure;
+          unawaited(() async {
+            try {
+              await service.deactivateQuote('quote-uid');
+            } catch (error) {
+              failure = error;
+            }
+          }());
+          async.flushMicrotasks();
+
+          async.elapse(const Duration(seconds: 19));
+          expect(failure, isNull, reason: 'request must still be in flight before the 20 s budget');
+
+          async.elapse(const Duration(seconds: 2));
+          expect(failure, isA<TimeoutException>());
+        });
       });
     });
 

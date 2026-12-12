@@ -49,6 +49,7 @@ enum TransactionState {
 
 class TransactionDto {
   final int? id;
+  final String? uid;
   final TransactionType? type;
   final TransactionState? state;
   final double? rate;
@@ -64,6 +65,7 @@ class TransactionDto {
 
   const TransactionDto({
     this.id,
+    this.uid,
     this.type,
     this.state,
     this.rate,
@@ -81,6 +83,7 @@ class TransactionDto {
   factory TransactionDto.fromJson(Map<String, dynamic> json) {
     return TransactionDto(
       id: json['id'] as int?,
+      uid: json['uid'] as String?,
       type: TransactionType.fromString(json['type'] as String?),
       state: TransactionState.fromString(json['state'] as String?),
       rate: (json['rate'] as num?)?.toDouble(),
@@ -97,6 +100,14 @@ class TransactionDto {
   }
 
   bool get isPending => state?.isPending ?? false;
+
+  /// The identifier a pending buy quote is cancelled with: its `uid`, or its
+  /// `id` when the API sent no `uid`. `null` when it has neither.
+  String? get quoteReference {
+    final uid = this.uid;
+    if (uid != null && uid.isNotEmpty) return uid;
+    return id?.toString();
+  }
 
   bool belongsToWallet(String walletAddress) {
     final address = walletAddress.toLowerCase();

@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
+import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
+
+/// The `Angebot stornieren` button of a pending buy quote.
+///
+/// Asks for confirmation in [CancelQuoteConfirmSheet], then lets
+/// [PendingTransactionDetailCubit] call the API. On success the page pops with
+/// [quoteId], so the dashboard drops that row; on failure a snackbar shows the
+/// API's message, or the generic sentence when the API sent none. The page
+/// cannot be left while the call is running.
+class PendingTransactionCancelAction extends StatelessWidget {
+  const PendingTransactionCancelAction({super.key, required this.quoteId});
+
+  /// The quote's `uid`, or its `id` when the API sent no `uid`
+  /// (see `TransactionDto.quoteReference`).
+  final String quoteId;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<PendingTransactionDetailCubit, PendingTransactionDetailState>(
+      listener: (context, state) {
+        if (state is PendingTransactionDetailSuccess) {
+          context.pop(quoteId);
+        }
+        if (state is PendingTransactionDetailFailure) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                state.message.isEmpty
+                    ? S.of(context).pendingTransactionDeactivateFailed
+                    : state.message,
+              ),
+            ),
+          );
+        }
+      },
+      builder: (context, state) {
+        final loading = state is PendingTransactionDetailLoading;
+        return PopScope(
+          canPop: !loading,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: AppFilledButton(
+              variant: FilledButtonVariant.secondary,
+              label: S.of(context).pendingTransactionDeactivate,
+              state: loading ? .loading : .idle,
+              onPressed: () => _confirmAndCancel(context),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmAndCancel(BuildContext context) async {
+    final cubit = context.read<PendingTransactionDetailCubit>();
+    final confirmed = await showCancelQuoteConfirmSheet(context);
+    if (confirmed != true) return;
+    await cubit.deactivate(quoteId);
+  }
+}

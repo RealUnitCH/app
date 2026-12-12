@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
@@ -40,6 +42,21 @@ void main() {
       expect(success.remittanceInfo, 'REF-123');
       expect(success.paymentRequest, 'SPC-payload');
       verify(() => service.confirmPayment(7)).called(1);
+    });
+
+    test('a second confirmPayment while the first is running sends nothing', () async {
+      final answer = Completer<RealUnitBuyConfirmDto>();
+      when(() => service.confirmPayment(any())).thenAnswer((_) => answer.future);
+
+      final cubit = BuyConfirmCubit(service);
+      final first = cubit.confirmPayment(7);
+      await cubit.confirmPayment(7);
+
+      verify(() => service.confirmPayment(7)).called(1);
+
+      answer.complete(const RealUnitBuyConfirmDto(reference: 'REF-1'));
+      await first;
+      expect(cubit.state, isA<BuyConfirmSuccess>());
     });
 
     test('confirmPayment is backward compatible: a reference-only DTO emits '

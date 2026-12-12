@@ -1,8 +1,17 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
+import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 
 import '../../../helper/helper.dart';
+
+class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
+    implements PendingTransactionDetailCubit {}
 
 void main() {
   // This test does not commit a PNG; the regenerate workflow writes it.
@@ -32,6 +41,7 @@ void main() {
   );
 
   final buyWaitingForPayment = TransactionDto(
+    uid: 'Q7B2K9',
     type: TransactionType.buy,
     inputAmount: 5000,
     inputAsset: 'CHF',
@@ -97,6 +107,20 @@ void main() {
     ),
   );
 
+  late _MockDetailCubit detailCubit;
+
+  setUp(() {
+    detailCubit = _MockDetailCubit();
+    when(() => detailCubit.state).thenReturn(const PendingTransactionDetailInitial());
+  });
+
+  Widget waitingForPaymentPage() => BlocProvider<PendingTransactionDetailCubit>.value(
+    value: detailCubit,
+    child: PendingTransactionDetailPage(
+      args: PendingTransactionDetailArgs(transaction: buyWaitingForPayment),
+    ),
+  );
+
   // This test does not commit a PNG; the regenerate workflow writes it.
   goldenTest(
     'pending buy transaction detail waiting for payment',
@@ -110,11 +134,65 @@ void main() {
       expect(find.text('Warte auf REALU'), findsNothing);
       expect(find.text('Betrag in REALU'), findsOneWidget);
       expect(find.text('ca. 50.00'), findsOneWidget);
+      expect(find.text('Angebot stornieren'), findsOneWidget);
     },
-    builder: () => wrapForGolden(
-      PendingTransactionDetailPage(
-        args: PendingTransactionDetailArgs(transaction: buyWaitingForPayment),
-      ),
-    ),
+    builder: () => wrapForGolden(waitingForPaymentPage()),
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'cancel quote confirm sheet over the pending buy',
+    fileName: 'pending_transaction_detail_cancel_confirm_sheet',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      await tester.tap(find.text('Angebot stornieren'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CancelQuoteConfirmSheet), findsOneWidget);
+      expect(find.text('Dieses ausstehende Kaufangebot stornieren?'), findsOneWidget);
+      expect(find.text('Angebot behalten'), findsOneWidget);
+    },
+    builder: () => wrapForGolden(waitingForPaymentPage()),
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending buy transaction detail while the quote is being cancelled',
+    fileName: 'pending_transaction_detail_cancelling',
+    constraints: phoneConstraints,
+    // The loading button hosts a CupertinoActivityIndicator; freeze it on the
+    // first frame instead of letting pumpAndSettle time out.
+    pumpBeforeTest: pumpOnce,
+    builder: () {
+      when(() => detailCubit.state).thenReturn(const PendingTransactionDetailLoading());
+      return wrapForGolden(waitingForPaymentPage());
+    },
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending buy transaction detail when the quote could not be cancelled',
+    fileName: 'pending_transaction_detail_cancel_failed',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump(); // deliver the whenListen emission to the listener
+      await tester.pumpAndSettle(); // run the SnackBar entrance to completion
+      expect(
+        find.text(
+          'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
+        ),
+        findsOneWidget,
+      );
+    },
+    builder: () {
+      whenListen(
+        detailCubit,
+        Stream<PendingTransactionDetailState>.value(
+          const PendingTransactionDetailFailure(message: ''),
+        ),
+        initialState: const PendingTransactionDetailInitial(),
+      );
+      return wrapForGolden(waitingForPaymentPage());
+    },
   );
 }

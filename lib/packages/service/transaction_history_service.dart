@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/io/format_frozen_chf.dart';
 import 'package:realunit_wallet/packages/repository/transaction_repository.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/history/dto/account_history_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_payout_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/referral_json_list.dart';
@@ -214,7 +215,9 @@ class TransactionHistoryService extends DFXAuthService {
     final uri = buildUri(host, '$_transactionsPath/detail');
     final response = await authenticatedGet(uri);
 
-    if (response.statusCode != 200) return [];
+    if (response.statusCode != 200) {
+      throw ApiException.fromBody(response.body, httpStatusCode: response.statusCode);
+    }
 
     final List<dynamic> json = jsonDecode(response.body);
     final transactions = json
