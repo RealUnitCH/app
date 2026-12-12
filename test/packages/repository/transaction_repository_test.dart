@@ -253,6 +253,17 @@ void main() {
       expect(await repo.findTxIdIgnoreCase('0xdef'), isNull);
     });
 
+    test('transactionDataIgnoreCase returns stored text and ignores case', () async {
+      await repo.insertTransaction(
+        buildTokenTransfer(txId: '0xAbC', height: 1, data: '{"kind":"payQuote"}'),
+      );
+      await repo.insertTransaction(buildTokenTransfer(txId: '0xempty', height: 2));
+
+      expect(await repo.transactionDataIgnoreCase('0xabc'), '{"kind":"payQuote"}');
+      expect(await repo.transactionDataIgnoreCase('0xempty'), isNull);
+      expect(await repo.transactionDataIgnoreCase('0xmissing'), isNull);
+    });
+
     test('isReferralPayoutIgnoreCase is true only for stored prize rows', () async {
       await repo.insertTransaction(
         buildTokenTransfer(
@@ -524,6 +535,41 @@ void main() {
       expect(fetched.inputTxId, 'input-2');
       expect(fetched.outputTxId, 'output-2');
       expect(fetched.note, 'updated');
+    });
+
+    test('updateDfxTransaction adds the DFX details to a plain stored row', () async {
+      // The pay confirmation stores the payment before the history lists it.
+      await repo.insertTransaction(
+        buildTokenTransfer(txId: 'tx-paid', height: 0, data: '{"kind":"payQuote"}'),
+      );
+
+      await repo.updateDfxTransaction(
+        DfxTransaction(
+          dfxId: 7,
+          rate: 1.2,
+          inputTxId: 'tx-paid',
+          outputTxId: 'output-7',
+          height: 0,
+          txId: 'tx-paid',
+          chainId: 1,
+          senderAddress: sender,
+          receiverAddress: receiver,
+          amount: BigInt.from(3),
+          asset: tokenAssetMainnet,
+          type: TransactionTypes.tokenTransfer,
+          note: null,
+          data: '{"kind":"payQuote"}',
+          timestamp: DateTime.utc(2025, 1, 2),
+        ),
+      );
+
+      final all = await repo.allTransactions;
+      expect(all, hasLength(1));
+      final fetched = all.single;
+      expect(fetched, isA<DfxTransaction>());
+      expect((fetched as DfxTransaction).dfxId, 7);
+      expect(fetched.outputTxId, 'output-7');
+      expect(fetched.data, '{"kind":"payQuote"}');
     });
 
     test(

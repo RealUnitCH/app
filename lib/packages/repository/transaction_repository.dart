@@ -90,6 +90,17 @@ class TransactionRepository {
 
   Future<void> insertDfxTransaction(DfxTransaction transaction) async {
     await insertTransaction(transaction);
+    await _upsertDfxTransactionDetails(transaction);
+  }
+
+  /// A row the app stored before the history listed it has no DFX details
+  /// yet, so the details are inserted when they are missing.
+  Future<void> updateDfxTransaction(DfxTransaction transaction) async {
+    await updateTransaction(transaction);
+    await _upsertDfxTransactionDetails(transaction);
+  }
+
+  Future<void> _upsertDfxTransactionDetails(DfxTransaction transaction) async {
     final stored = await findTxIdIgnoreCase(transaction.txId) ?? transaction.txId;
     final existing = await _appDatabase.getDfxTransactionDetails(stored);
     if (existing != null) {
@@ -119,28 +130,20 @@ class TransactionRepository {
     );
   }
 
-  Future<void> updateDfxTransaction(DfxTransaction transaction) async {
-    await updateTransaction(transaction);
-    final stored = await findTxIdIgnoreCase(transaction.txId) ?? transaction.txId;
-    await _appDatabase.updateDfxTransactionDetails(
-      txId: stored,
-      dfxId: transaction.dfxId,
-      rate: transaction.rate.toString(),
-      inputTxId: transaction.inputTxId,
-      outputTxId: transaction.outputTxId,
-      inputAmount: transaction.inputAmount?.toString(),
-      inputAsset: transaction.inputAsset,
-      outputAmount: transaction.outputAmount?.toString(),
-      outputAsset: transaction.outputAsset,
-    );
-  }
-
   Future<bool> existsTransaction(String txId) =>
       _appDatabase.getTransaction(txId).then((txData) => txData != null);
 
   /// Stored `txId` when [txId] matches ignoring case, otherwise null.
   Future<String?> findTxIdIgnoreCase(String txId) =>
       _appDatabase.getTransactionIgnoreCase(txId).then((row) => row?.txId);
+
+  /// Stored booking text when [txId] matches ignoring case, otherwise null.
+  /// An empty column is null so a missing quote is not kept.
+  Future<String?> transactionDataIgnoreCase(String txId) async {
+    final data = (await _appDatabase.getTransactionIgnoreCase(txId))?.data;
+    if (data == null || data.isEmpty) return null;
+    return data;
+  }
 
   /// True when the stored row is already a prize (Offerte Punkt 2).
   /// Account history must not rewrite it as a buy and drop frozen CHF.
