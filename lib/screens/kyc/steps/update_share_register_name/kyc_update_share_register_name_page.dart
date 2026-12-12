@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -59,7 +60,7 @@ class KycUpdateShareRegisterNameView extends StatelessWidget {
             current is KycUpdateShareRegisterNameBitboxRequired,
         listener: (context, state) async {
           if (state is KycUpdateShareRegisterNameSuccess) {
-            context.read<KycCubit>().checkKyc();
+            unawaited(context.read<KycCubit>().checkKyc());
           }
           if (state is KycUpdateShareRegisterNameFailure) {
             ScaffoldMessenger.of(context).showSnackBar(

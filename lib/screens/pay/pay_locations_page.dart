@@ -885,7 +885,7 @@ class _PayLocationsPageState extends State<PayLocationsPage> {
 enum _CameraKind { point, span }
 
 class _CameraIntent {
-  const _CameraIntent.point(this.lat, this.lon, this.zoom)
+  const _CameraIntent.point(double this.lat, double this.lon, double this.zoom)
       : kind = _CameraKind.point,
         zoomDelta = 0,
         south = null,
@@ -896,12 +896,12 @@ class _CameraIntent {
         maxZoom = null;
 
   const _CameraIntent.span({
-    required this.south,
-    required this.north,
-    required this.west,
-    required this.east,
-    required this.padding,
-    required this.maxZoom,
+    required double this.south,
+    required double this.north,
+    required double this.west,
+    required double this.east,
+    required double this.padding,
+    required double this.maxZoom,
     this.zoomDelta = 0,
   }) : kind = _CameraKind.span,
        lat = null,

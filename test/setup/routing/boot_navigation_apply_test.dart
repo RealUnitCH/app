@@ -89,7 +89,7 @@ void main() {
         GoRoute(
           name: AppRoutes.buyPaymentDetails,
           path: '/buyPaymentDetails',
-          builder: (_, state) => Text('buy ${state.extra as Object}'),
+          builder: (_, state) => Text('buy ${state.extra!}'),
         ),
         GoRoute(
           name: AppRoutes.pay,
@@ -1083,7 +1083,7 @@ void main() {
         expect(bindStarted.isCompleted, isTrue);
 
         var firstBindDone = false;
-        firstBind.then((_) => firstBindDone = true);
+        unawaited(firstBind.then((_) => firstBindDone = true));
 
         applyBootNavAction(
           const BootNavGoNamed(AppRoutes.dashboard),

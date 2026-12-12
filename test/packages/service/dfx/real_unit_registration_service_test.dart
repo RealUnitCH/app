@@ -429,7 +429,10 @@ void main() {
         expect(creds.signCallCount, 1);
         expect(paths, contains('/v1/realunit/register/date'));
         expect(walletBodies, hasLength(1));
-        expect(jsonDecode(walletBodies.single)['registrationDate'], '2026-07-13');
+        expect(
+          (jsonDecode(walletBodies.single) as Map<String, dynamic>)['registrationDate'],
+          '2026-07-13',
+        );
       });
 
       for (final date in const [

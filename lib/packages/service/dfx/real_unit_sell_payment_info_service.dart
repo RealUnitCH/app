@@ -57,7 +57,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     );
 
     if (response.statusCode == 200) {
-      final json = jsonDecode(response.body);
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
       final responseDto = RealUnitSellPaymentInfoDto.fromJson(json);
       requireSellQuoteMatchesRequestedShares(
         requestedShares: amount,
