@@ -15,7 +15,7 @@ name: Golden Regenerate
 # `golden-baselines` artifact so the user can rsync them onto a feature
 # branch manually.
 #
-# The toolchain steps mirror the `golden-tests` job in `pull-request.yaml`.
+# The toolchain steps mirror the `golden-shards` job in `pull-request.yaml`.
 # Two steps differ because this job holds a write token: the checkout is
 # pinned by commit and carries the token and ref, and `flutter pub get`
 # enforces the lockfile. Keep the toolchain steps in sync; a divergence
@@ -45,15 +45,16 @@ permissions:
 jobs:
   regenerate:
     name: Regenerate golden baselines
-    # Same pinned image as `golden-tests` in `pull-request.yaml`. Move this
+    # Same pinned image as `golden-shards` in `pull-request.yaml`. Move this
     # label only together with that job and a regeneration.
     runs-on: macos-15
-    # Same time zone as `golden-tests`: some baselines render timestamps in
+    # Same time zone as `golden-shards`: some baselines render timestamps in
     # the runner's local time, and GitHub runners default to UTC.
     env:
       TZ: Europe/Zurich
-    # Same workload as `golden-tests` plus a commit+push. Keep the two jobs'
-    # timeouts in sync, like the rest of their setup.
+    # The whole golden workload of the three `golden-shards` in one job plus
+    # a commit+push. It is a manual maintenance run, not pull request CI, so
+    # it keeps the longer limit.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

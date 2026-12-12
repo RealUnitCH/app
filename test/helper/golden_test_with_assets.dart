@@ -44,7 +44,7 @@ Future<void> goldenTest(
   bool skip = false,
   // Default kept in lockstep with alchemist 0.14.0
   // (package:alchemist/src/golden_test.dart) so the `--exclude-tags golden`
-  // filter in `pull-request.yaml`'s build job keeps matching.
+  // filter in `pull-request.yaml`'s unit-tests job keeps matching.
   List<String> tags = const ['golden'],
   double textScaleFactor = 1.0,
   BoxConstraints constraints = const BoxConstraints(),

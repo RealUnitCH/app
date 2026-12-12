@@ -43,10 +43,24 @@ permissions:
   contents: read
 
 jobs:
+  # Time budget: a pull request runs green in at most 10 minutes from start,
+  # and no job may run longer than 12 minutes, so a hanging job fails early.
+  # The job graph that keeps it there:
+  #   analyze ───────────────┐
+  #   unit-tests ×4 (ubuntu) ─┴─►  build (Analyze & Test)  ─►  coverage-floor
+  #   golden-shards ×3 (macos-15)  ─►  golden-tests (Visual Regression)
+  #   bitbox-audit                     (ubuntu, parallel, informational)
+  # Unit and widget tests need no render determinism and run on ubuntu; only
+  # the pixel goldens need the pinned macOS image. `scripts/ci-test-shard.sh`
+  # deals the test files out so each file runs in exactly one shard; every
+  # shard uploads the list it ran, and the collector jobs compare the union
+  # with all test files and merge the coverage. The check names stay
+  # `Analyze`, `Analyze & Test`, `Visual Regression` and `Coverage Floor
+  # Gate`.
   analyze:
     name: Analyze
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -58,22 +72,18 @@ jobs:
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
+      - run: bash scripts/run-handbook-flows.sh --matcher-self-test
       - run: flutter analyze
 
-  build:
-    name: Analyze & Test
-    runs-on: macos-latest
-    # Pay OCP integration + coverage regularly hits ~26–30 min on
-    # macos-latest; 30 cancelled the suite mid `flutter test --coverage`.
-    # In November 2026 the job took 20–42 min on hosted macos-latest
-    # (test step 17–39 min), and 45 cancelled it in its post steps after
-    # all tests had passed, so 60 leaves room for slow hosted machines.
-    # In December 2026 the suite reached about 9,000 tests: the job took
-    # 37-52 min on hosted macos-latest, and 60 cancelled it once in the test
-    # step on a slow machine with no test hanging (the same suite takes 7 min
-    # with coverage on an 8-core Linux machine). 90 keeps it within budget
-    # until the suite runs in shards.
-    timeout-minutes: 90
+  unit-tests:
+    name: Unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The shard count is the length of this list (`strategy.job-total`).
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -81,30 +91,105 @@ jobs:
           flutter-version: "3.41.6"
           channel: "stable"
           cache: true
-      # A download that stalls (after a failed pub cache restore, for example)
-      # once held this step until the job limit cancelled it. It now gets 10
-      # minutes and one retry instead of the whole job budget.
-      - id: pub-get
-        timeout-minutes: 10
-        continue-on-error: true
-        run: flutter pub get
-      - name: Retry flutter pub get
-        if: steps.pub-get.outcome == 'failure'
-        timeout-minutes: 10
-        run: flutter pub get
+      - run: flutter pub get
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
-      - run: bash scripts/run-handbook-flows.sh --matcher-self-test
-      - run: flutter analyze
-      # Excludes the `golden` tag: visual-regression tests live under
-      # `test/goldens/` and are validated on the pinned `macos-15` image
-      # in the parallel `golden-tests` job (render determinism, see
-      # `docs/visual-regression-tests.md`). Running them here too would
-      # both duplicate work and erroneously red this job on macos-latest
-      # where the Skia/font-rendering does not match the committed
-      # baselines.
-      - run: flutter test --coverage --exclude-tags golden
+      # Excludes the `golden` tag: the pixel goldens under `test/goldens/`
+      # run on the pinned `macos-15` image in `golden-shards` (render
+      # determinism, see `docs/visual-regression-tests.md`). The shard list
+      # already leaves out the `*_golden_test.dart` files, which do not load
+      # off macOS; the tag filter keeps any golden test elsewhere out too.
+      - name: Run unit and widget tests
+        run: |
+          set -euo pipefail
+          bash scripts/ci-test-shard.sh unit ${{ matrix.shard }} ${{ strategy.job-total }} > shard-files.txt
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < shard-files.txt
+          echo "${#files[@]} test files in this shard"
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::empty shard"
+            exit 1
+          fi
+          flutter test --coverage --exclude-tags golden "${files[@]}"
+      - name: Upload shard coverage
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage/lcov.info
+          if-no-files-found: error
+      - name: Upload the list of files this shard ran
+        uses: actions/upload-artifact@v6
+        with:
+          name: unit-files-${{ matrix.shard }}
+          path: shard-files.txt
+          if-no-files-found: error
+
+  # Collects the unit-test shards into the required `Analyze & Test` check.
+  # `if: always()` is load-bearing: GitHub treats a skipped required check as
+  # passed, so this job must run and fail itself whenever a shard did not
+  # pass, also when the run was cancelled (by hand, by a runner outage or by a
+  # newer push). A cancelled run therefore ends with this check failed, never
+  # skipped. When a newer push cancels a run (concurrency above), this job
+  # still starts briefly and fails on the outdated SHA; that is harmless,
+  # because the checks of the new head are the ones that count.
+  # It also requires `Analyze`: branch protection requires only `Analyze &
+  # Test`, `Visual Regression` and `Coverage Floor Gate`, and `flutter analyze`
+  # used to run inside this job.
+  build:
+    name: Analyze & Test
+    needs: [analyze, unit-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require Analyze and every unit-test shard to pass
+        run: |
+          if [ "${{ needs.analyze.result }}" != "success" ]; then
+            echo "::error::Analyze ended with '${{ needs.analyze.result }}'"
+            exit 1
+          fi
+          if [ "${{ needs.unit-tests.result }}" != "success" ]; then
+            echo "::error::unit-test shards ended with '${{ needs.unit-tests.result }}'"
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+      - name: Download the shard file lists
+        uses: actions/download-artifact@v7
+        with:
+          pattern: unit-files-*
+          path: shard-files
+      - name: Check that the shards ran every test file exactly once
+        run: |
+          set -euo pipefail
+          bash scripts/ci-test-shard.sh unit --all > all-files.txt
+          cat shard-files/*/shard-files.txt | LC_ALL=C sort > ran-files.txt
+          if [ -n "$(uniq -d ran-files.txt)" ]; then
+            echo "::error::test files ran in more than one shard:"; uniq -d ran-files.txt; exit 1
+          fi
+          if ! diff -u all-files.txt ran-files.txt; then
+            echo "::error::the shards did not run exactly the unit test files of the repository"; exit 1
+          fi
+          echo "$(wc -l < ran-files.txt) unit test files in $(ls shard-files | wc -l) shards"
+      - name: Download shard coverage
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-shard-*
+          path: coverage/shards
+      - name: Merge shard coverage
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq lcov >/dev/null
+          count="$(find coverage/shards -name lcov.info | wc -l)"
+          shards="$(ls shard-files | wc -l)"
+          if [ "$count" != "$shards" ]; then
+            echo "::error::expected $shards shard tracefiles, found $count"
+            exit 1
+          fi
+          args=()
+          for f in coverage/shards/*/lcov.info; do args+=(--add-tracefile "$f"); done
+          lcov "${args[@]}" --output-file coverage/lcov.info
 
       # Narrow the coverage report to the README-defined activated surface:
       #   lib/packages/**             — services, repositories, signers, utils
@@ -136,7 +221,6 @@ jobs:
             echo "::warning::coverage/lcov.info not found — skipping coverage filter"
             exit 0
           fi
-          brew install lcov >/dev/null
           lcov --extract coverage/lcov.info \
             'lib/packages/*' \
             'lib/screens/*/cubit/*' \
@@ -209,9 +293,8 @@ jobs:
   # Lives in its own job (not inline in `Analyze & Test`) so it can be set
   # as a separately required status check in branch protection — a single
   # job name on `Analyze & Test` would let the floor regress without
-  # blocking merge if it stayed inline. The job graph is:
-  #   build  ─►  coverage-floor       (sequential; needs the summary artifact)
-  #   build  ║   bitbox-audit          (parallel; informational only)
+  # blocking merge if it stayed inline. It runs after `build` and needs its
+  # summary artifact; the full job graph is at the top of `jobs`.
   #
   # Ratchet protocol (also documented under README "Coverage infrastructure
   # roadmap"):
@@ -240,7 +323,7 @@ jobs:
   # On the missing `coverage/lcov.summary` path:
   #   the gate fails CLOSED with `exit 1`. Previously this was a silent
   #   `exit 0` warning, which made the gate effectively advisory — a broken
-  #   upstream filter (e.g. lcov.info missing, brew install failure) would
+  #   upstream filter (e.g. lcov.info missing, lcov install failure) would
   #   skip the gate without anyone noticing. The new behaviour is: if
   #   `Analyze & Test` did not produce a summary, the gate is red, the PR
   #   is blocked, and the reviewer sees exactly where the pipeline broke.
@@ -322,18 +405,19 @@ jobs:
   # committed, and PRs that drift from them fail this job. Bootstrap and
   # re-generation is documented in `docs/visual-regression-tests.md`.
   #
-  # Runs parallel to `build` (which uses GitHub-hosted macos-latest). The
-  # separation is intentional:
-  #  * `build` covers analyze + unit/widget tests + coverage — needs no
-  #    render determinism.
-  #  * `golden-tests` covers pixel-exact rendering — it runs on the same
+  # Runs parallel to the unit-test shards (ubuntu). The separation is
+  # intentional:
+  #  * `unit-tests` / `build` cover unit/widget tests + coverage — no render
+  #    determinism needed.
+  #  * `golden-shards` cover pixel-exact rendering — they run on the same
   #    pinned image and time zone as `golden-regenerate.yaml`, so baselines
-  #    and validation use identical Skia/font-rendering state.
+  #    and validation use identical Skia/font-rendering state. Every file
+  #    under `test/goldens/` runs in exactly one shard.
   #
   # This repository uses no self-hosted runners: pull request code, including
   # code from forks, only ever runs on fresh GitHub-hosted machines.
-  golden-tests:
-    name: Visual Regression
+  golden-shards:
+    name: Visual Regression (${{ matrix.shard }}/${{ strategy.job-total }})
     # Pinned image instead of `macos-latest`: an image bump changes Skia or
     # CoreText slightly and would drift every baseline at once. Move this
     # label only together with `golden-regenerate.yaml` and a regeneration.
@@ -343,10 +427,12 @@ jobs:
     # Keep this in sync with `golden-regenerate.yaml`.
     env:
       TZ: Europe/Zurich
-    # The SDK is downloaded on every run (no Actions cache, see below), and a
-    # hosted macOS machine renders slower than a dedicated one; 30 leaves room
-    # for both.
-    timeout-minutes: 30
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The shard count is the length of this list (`strategy.job-total`).
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -361,14 +447,67 @@ jobs:
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
       - name: Run visual regression tests
-        run: flutter test test/goldens
+        run: |
+          set -euo pipefail
+          bash scripts/ci-test-shard.sh golden ${{ matrix.shard }} ${{ strategy.job-total }} > shard-files.txt
+          # macOS ships bash 3.2, which has no `mapfile`.
+          files=()
+          while IFS= read -r f; do files+=("$f"); done < shard-files.txt
+          echo "${#files[@]} test files in this shard"
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::empty shard"
+            exit 1
+          fi
+          flutter test "${files[@]}"
+      - name: Upload the list of files this shard ran
+        uses: actions/upload-artifact@v6
+        with:
+          name: golden-files-${{ matrix.shard }}
+          path: shard-files.txt
+          if-no-files-found: error
       - name: Upload golden diff on failure
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: golden-diffs
+          name: golden-diffs-${{ matrix.shard }}
           path: test/goldens/**/failures/**
           if-no-files-found: ignore
+
+  # Collects the golden shards into the required `Visual Regression` check.
+  # `if: always()`: a skipped required check would count as passed, so it runs
+  # in every case, also in a cancelled run, and fails unless every shard
+  # passed (see `build`).
+  golden-tests:
+    name: Visual Regression
+    needs: golden-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every golden shard to pass
+        run: |
+          if [ "${{ needs.golden-shards.result }}" != "success" ]; then
+            echo "::error::golden shards ended with '${{ needs.golden-shards.result }}'"
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+      - name: Download the shard file lists
+        uses: actions/download-artifact@v7
+        with:
+          pattern: golden-files-*
+          path: shard-files
+      - name: Check that the shards ran every golden test file exactly once
+        run: |
+          set -euo pipefail
+          bash scripts/ci-test-shard.sh golden --all > all-files.txt
+          cat shard-files/*/shard-files.txt | LC_ALL=C sort > ran-files.txt
+          if [ -n "$(uniq -d ran-files.txt)" ]; then
+            echo "::error::golden test files ran in more than one shard:"; uniq -d ran-files.txt; exit 1
+          fi
+          if ! diff -u all-files.txt ran-files.txt; then
+            echo "::error::the shards did not run exactly the golden test files of the repository"; exit 1
+          fi
+          echo "$(wc -l < ran-files.txt) golden test files in $(ls shard-files | wc -l) shards"
 
   # Runs the bitbox-audit CLI from DFXswiss/bitbox-testkit to surface which
   # of the documented BitBox firmware quirks are statically detected in this
