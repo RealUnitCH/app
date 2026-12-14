@@ -76,9 +76,18 @@ class BuyPaymentInfoCubit extends Cubit<BuyPaymentInfoState> {
   }
 
   Future<BuyPaymentInfoState> _runGetPaymentInfo(String amount, Currency currency) async {
+    // Only the typed amount decides this failure: a FormatException of the
+    // service below is a broken response, not an unreadable amount.
+    final double charged;
+    try {
+      charged = chargedFiatAmount(amount);
+    } on FormatException {
+      return const BuyPaymentInfoFailure(PaymentInfoError.invalidAmountFormat);
+    }
+
     try {
       final paymentInfo = await _buyPaymentInfoService.getPaymentInfo(
-        chargedFiatAmount(amount),
+        charged,
         currency: currency,
       );
 

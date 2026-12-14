@@ -7,19 +7,22 @@ class SellShareCountMismatchException implements Exception {
       'SellShareCountMismatchException: returned share count does not match the request';
 }
 
-/// A sell quote may open only when the returned share count and the signed
-/// base units are exactly the whole number this app sent.
+/// A sell quote may open only when the returned share count is exactly the
+/// whole number this app sent and, when the quote carries a delegation, its
+/// signed base units [amountWei] are exactly that number too. A quote without
+/// a delegation ([amountWei] null) has no signed base units to compare.
 void requireSellQuoteMatchesRequestedShares({
   required int requestedShares,
   required double returnedAmount,
-  required String amountWei,
+  required String? amountWei,
   required int decimals,
 }) {
-  final expectedWei =
-      BigInt.from(requestedShares) * BigInt.from(10).pow(decimals);
-  final actualWei = BigInt.tryParse(amountWei);
-  if (returnedAmount != requestedShares.toDouble() ||
-      actualWei != expectedWei) {
+  if (returnedAmount != requestedShares.toDouble()) {
+    throw const SellShareCountMismatchException();
+  }
+  if (amountWei == null) return;
+  final expectedWei = BigInt.from(requestedShares) * BigInt.from(10).pow(decimals);
+  if (BigInt.tryParse(amountWei) != expectedWei) {
     throw const SellShareCountMismatchException();
   }
 }

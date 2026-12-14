@@ -89,10 +89,25 @@ void main() {
 
       // The recursive parse must walk all the way down — pin one leaf field
       // from each level.
-      expect(dto.eip7702.relayerAddress, '0xrelay');
-      expect(dto.eip7702.domain.chainId, 1);
-      expect(dto.eip7702.message.delegate, '0xd');
-      expect(dto.eip7702.amountWei, '12345');
+      expect(dto.eip7702!.relayerAddress, '0xrelay');
+      expect(dto.eip7702!.domain.chainId, 1);
+      expect(dto.eip7702!.message.delegate, '0xd');
+      expect(dto.eip7702!.amountWei, '12345');
+    });
+
+    test('parses a quote without a delegation', () {
+      final json = base()..remove('eip7702');
+
+      final dto = RealUnitSellPaymentInfoDto.fromJson(json);
+
+      expect(dto.eip7702, isNull);
+      expect(dto.amount, 100.5);
+    });
+
+    test('parses a quote with a null delegation', () {
+      final json = base()..['eip7702'] = null;
+
+      expect(RealUnitSellPaymentInfoDto.fromJson(json).eip7702, isNull);
     });
 
     test('parses the network fee when the quote includes it', () {
@@ -118,7 +133,7 @@ void main() {
       expect(dto.isValid, isFalse);
       expect(dto.error, 'AmountTooLow');
       expect(dto.depositAddress, isNull);
-      expect(dto.eip7702.depositAddress, isNull);
+      expect(dto.eip7702!.depositAddress, isNull);
     });
 
     test('integer wire values for floating-point fields widen to double', () {

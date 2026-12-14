@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:convert/convert.dart' as convert;
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/delegation_caveat_dto.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/zchf_transfers_dto.dart';
 
 /// Which signed delegation the caveat list must match.
 enum DelegationCaveatKind { tokenTransfer, brokerbotSell }
@@ -11,11 +12,10 @@ enum DelegationCaveatKind { tokenTransfer, brokerbotSell }
 const delegationValiditySeconds = 1800;
 
 const _exactExecutionHex = '0x146713078D39eCC1F5338309c28405ccf85Abfbb';
-const _allowedTargetsHex = '0x7F20f61b1f09b08D970938F6fa563634d65c4EeB';
-const _allowedMethodsHex = '0x2c21fD0Cb9DC8445CB3fb0DC5E7Bb0Aca01842B5';
 const _limitedCallsHex = '0x04658B29F6b82ed55274221a06Fc97D318E25416';
 const _timestampHex = '0x1046bb45C8d673d4ea75321280DB34899413c069';
 const _logicalOrHex = '0xE1302607a3251AF54c3a6e69318d6aa07F5eB46c';
+const _idHex = '0xC8B5D93463c893401094cc70e66A206fb5987997';
 
 const _mainnetBrokerbotHex = '0xCFF32C60B87296B8c0c12980De685bEd6Cb9dD6d';
 const _sepoliaBrokerbotHex = '0x39c33c2fd5b07b8e890fd2115d4adff7235fc9d2';
@@ -26,11 +26,10 @@ const _erc20TransferSelectorHex = '0xa9059cbb';
 const _transferAndCallSelectorHex = '0x4000aea0';
 
 final Uint8List _exactExecution = _pinnedAddress(_exactExecutionHex);
-final Uint8List _allowedTargets = _pinnedAddress(_allowedTargetsHex);
-final Uint8List _allowedMethods = _pinnedAddress(_allowedMethodsHex);
 final Uint8List _limitedCalls = _pinnedAddress(_limitedCallsHex);
 final Uint8List _timestampEnforcer = _pinnedAddress(_timestampHex);
 final Uint8List _logicalOr = _pinnedAddress(_logicalOrHex);
+final Uint8List _idEnforcer = _pinnedAddress(_idHex);
 
 // Network pins. The delegation payload's deposit address is not the brokerbot.
 final Uint8List _mainnetBrokerbot = _pinnedAddress(_mainnetBrokerbotHex);
@@ -50,8 +49,6 @@ final Uint8List _transferAndCallSelector = _pinnedBytes(_transferAndCallSelector
 
 final List<Uint8List> _pinnedEnforcers = [
   _exactExecution,
-  _allowedTargets,
-  _allowedMethods,
   _limitedCalls,
   _timestampEnforcer,
   _logicalOr,
@@ -66,6 +63,9 @@ class _Caveat {
 
 /// Rejects a signed caveat list that is not the exact shape for [kind].
 ///
+/// A brokerbot sell needs [transfers] and the delegation [salt]: each ZCHF
+/// transfer of the sale is bound to its recipient and amount and allowed once.
+///
 /// [now] null uses `DateTime.now().toUtc()`. Comparison is in unix seconds.
 /// An empty list is rejected. Hex case does not matter.
 void checkDelegationCaveats({
@@ -74,6 +74,8 @@ void checkDelegationCaveats({
   required String tokenAddress,
   required BigInt amountWei,
   String? recipient,
+  ZchfTransfersDto? transfers,
+  int? salt,
   required bool testnet,
   DateTime? now,
 }) {
@@ -102,6 +104,8 @@ void checkDelegationCaveats({
         parsed: parsed,
         tokenAddress: tokenAddress,
         amountWei: amountWei,
+        transfers: transfers,
+        salt: salt,
         testnet: testnet,
         nowSeconds: nowSeconds,
       );
@@ -114,7 +118,8 @@ const delegationDomainVersion = '1';
 
 /// The delegation framework's root authority: the delegator grants the
 /// delegation directly, not through a parent delegation.
-const rootDelegationAuthority = '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
+const rootDelegationAuthority =
+    '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 
 /// A delegation outside the DelegationManager EIP-712 domain or one that is
 /// not a root delegation. Thrown before anything is signed.
@@ -167,7 +172,7 @@ List<_Caveat> _parseCaveats(List<DelegationCaveatDto> caveats) {
     }
     final enforcer = _decodeHex(caveat.enforcer);
     if (enforcer == null || enforcer.length != 20 || !_isPinnedEnforcer(enforcer)) {
-      _reject('enforcer is not one of the six pinned enforcers');
+      _reject('enforcer is not one of the pinned enforcers');
     }
     parsed.add(_Caveat(enforcer, terms));
   }
@@ -225,9 +230,17 @@ void _checkBrokerbotSell({
   required List<_Caveat> parsed,
   required String tokenAddress,
   required BigInt amountWei,
+  required ZchfTransfersDto? transfers,
+  required int? salt,
   required bool testnet,
   required int nowSeconds,
 }) {
+  if (transfers == null) {
+    _reject('brokerbot sell has no bound ZCHF transfers');
+  }
+  if (salt == null || salt.isNegative) {
+    _reject('brokerbot sell has no delegation salt');
+  }
   if (parsed.length != 2) {
     _reject('brokerbot sell requires exactly two caveats');
   }
@@ -261,26 +274,56 @@ void _checkBrokerbotSell({
     _caveatTuple(_exactExecution, execution),
     _caveatTuple(_limitedCalls, _word(BigInt.one)),
   ]);
-  // The wallet holds only REALU, never ZCHF as a user balance: ZCHF appears only
-  // as proceeds of this sell (or pay). group0 sells the exact confirmed REALU
-  // amount to the pinned brokerbot, which pays ZCHF to the wallet, and group1 lets
-  // the relayer forward it. Recipient, amount and call count of group1 are
-  // deliberately left to the relayer: the ZCHF on the address is sale proceeds
-  // it forwards, not user funds. Such caveats would not protect any user balance:
-  // the wallet holds no ZCHF of its own. group1 is limited to the pinned ZCHF
-  // token (AllowedTargets) and ERC-20 transfer selector (AllowedMethods); the
-  // Timestamp caveat expires it at most delegationValiditySeconds ahead.
-  // Intended behaviour, not a missing check; do not add recipient/amount/
-  // LimitedCalls caveats to group1 without changing this product decision first.
-  final group1 = _group([
-    _caveatTuple(_allowedTargets, zchf),
-    _caveatTuple(_allowedMethods, _erc20TransferSelector),
+  // group1 and group2 are the two ZCHF transfers after the sale: each one
+  // exact transfer, allowed once. The IdEnforcer ids follow from the salt.
+  final saltWord = BigInt.from(salt) * BigInt.two;
+  final group1 = _zchfTransferGroup(zchf, transfers.payout, saltWord, 'payout');
+  final group2 = _zchfTransferGroup(zchf, transfers.fee, saltWord + BigInt.one, 'fee');
+  final expected = _concat([
+    _word(BigInt.from(32)),
+    _dynamicArray([group0, group1, group2]),
   ]);
-  final expected = _concat([_word(BigInt.from(32)), _dynamicArray([group0, group1])]);
   if (!_sameBytes(parsed[0].terms, expected)) {
-    _reject('LogicalOr terms do not bind the token, brokerbot and amount');
+    _reject('LogicalOr terms do not bind the sale and the ZCHF transfers');
   }
   _checkTimestamp(parsed[1].terms, nowSeconds);
+}
+
+/// One ZCHF transfer group: the exact `transfer(recipient, amount)` on the
+/// pinned ZCHF token, and an IdEnforcer [id] so it runs once.
+Uint8List _zchfTransferGroup(
+  Uint8List zchf,
+  ZchfTransferDto transfer,
+  BigInt id,
+  String label,
+) {
+  final recipient = _requireAddress(transfer.recipient, '$label recipient');
+  final amount = parseZchfTransferAmount(transfer.amountWei);
+  if (amount == null) {
+    _reject('$label amount is not a uint256 decimal');
+  }
+  final execution = _exactExecutionTerms(
+    token: zchf,
+    value: BigInt.zero,
+    calldata: _concat([_erc20TransferSelector, _addressWord(recipient), _word(amount)]),
+  );
+  return _group([
+    _caveatTuple(_exactExecution, execution),
+    _caveatTuple(_idEnforcer, _word(id)),
+  ]);
+}
+
+/// The amount of a ZCHF transfer, or null when [value] is not a canonical
+/// decimal that fits in uint256.
+BigInt? parseZchfTransferAmount(String value) {
+  if (!RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(value)) {
+    return null;
+  }
+  final amount = BigInt.parse(value);
+  if (amount.bitLength > 256) {
+    return null;
+  }
+  return amount;
 }
 
 void _checkTimestamp(Uint8List terms, int nowSeconds) {

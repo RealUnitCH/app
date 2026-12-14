@@ -15,7 +15,11 @@ class StoredSellFiat extends Equatable {
 
 class SellPaymentInfo {
   final int id;
-  final Eip7702Data eip7702;
+
+  /// Absent when the API issues no signable delegation for this quote (e.g. a
+  /// BitBox quote, or a quote whose transfers it cannot bind). A software
+  /// wallet refuses to confirm such a quote.
+  final Eip7702Data? eip7702;
   final int amount;
   final double exchangeRate;
   final double rate;
@@ -46,7 +50,7 @@ class SellPaymentInfo {
 
   const SellPaymentInfo({
     required this.id,
-    required this.eip7702,
+    this.eip7702,
     required this.amount,
     required this.exchangeRate,
     required this.rate,

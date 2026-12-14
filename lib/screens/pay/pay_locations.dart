@@ -651,6 +651,7 @@ PayLocationZoomStep payLocationZoomStep({
 
 double _clampPayLocationZoom(double zoom) => zoom.clamp(5, 16).toDouble();
 
+/// Matches the shop name and the structured address shown in the list row.
 List<PayLocationPin> filterPayLocationPins(List<PayLocationPin> pins, String query) {
   final needle = query.trim().toLowerCase();
   if (needle.isEmpty) {
@@ -658,8 +659,27 @@ List<PayLocationPin> filterPayLocationPins(List<PayLocationPin> pins, String que
   }
   return [
     for (final pin in pins)
-      if (pin.name.toLowerCase().contains(needle)) pin,
+      if (pin.name.toLowerCase().contains(needle) ||
+          payLocationListAddress(pin).toLowerCase().contains(needle))
+        pin,
   ];
+}
+
+/// A list row shows the structured address only with a street or a city.
+bool payLocationHasStructuredAddress(PayLocationPin pin) {
+  return pin.street.isNotEmpty || pin.city.isNotEmpty;
+}
+
+/// One-line address of a list row: `street houseNumber, postalCode city`.
+/// Empty for a shop without a street and without a city.
+String payLocationListAddress(PayLocationPin pin) {
+  if (!payLocationHasStructuredAddress(pin)) {
+    return '';
+  }
+  return _joinNonEmpty([
+    _joinNonEmpty([pin.street, pin.houseNumber], ' '),
+    _joinNonEmpty([pin.postalCode, pin.city], ' '),
+  ], ', ');
 }
 
 class PayLocationLabel {
@@ -696,22 +716,105 @@ PayLocationLabel payLocationLabel(String name) {
   return PayLocationLabel(place, street);
 }
 
+/// A shop with a structured address sorts by city, name, street, and house
+/// number. A shop without one sorts by the town, place, and street parsed from
+/// its name. The coordinates break the last tie, so the order does not depend
+/// on the order of the response.
 List<PayLocationPin> sortPayLocationPins(List<PayLocationPin> pins) {
-  final sorted = [...pins]
-    ..sort((a, b) {
-      final left = payLocationLabel(a.name);
-      final right = payLocationLabel(b.name);
-      final byTown = left.town.compareTo(right.town);
-      if (byTown != 0) {
-        return byTown;
-      }
-      final byPlace = left.place.compareTo(right.place);
-      if (byPlace != 0) {
-        return byPlace;
-      }
-      return (left.street ?? '').compareTo(right.street ?? '');
-    });
+  final keys = {for (final pin in pins) pin: _PayLocationSortKey.of(pin)};
+  final sorted = [...pins]..sort((a, b) => keys[a]!.compareTo(keys[b]!));
   return sorted;
+}
+
+class _PayLocationSortKey {
+  final String town;
+  final String place;
+  final String street;
+  final int? houseNumber;
+  final String houseNumberText;
+  final String postalCode;
+  final double lat;
+  final double lon;
+
+  const _PayLocationSortKey({
+    required this.town,
+    required this.place,
+    required this.street,
+    required this.houseNumber,
+    required this.houseNumberText,
+    required this.postalCode,
+    required this.lat,
+    required this.lon,
+  });
+
+  factory _PayLocationSortKey.of(PayLocationPin pin) {
+    final label = payLocationLabel(pin.name);
+    final structured = payLocationHasStructuredAddress(pin);
+    return _PayLocationSortKey(
+      town: pin.city.isNotEmpty ? pin.city : label.town,
+      place: structured ? pin.name : label.place,
+      street: structured ? pin.street : label.street ?? '',
+      houseNumber: _leadingInt(pin.houseNumber),
+      houseNumberText: pin.houseNumber,
+      postalCode: pin.postalCode,
+      lat: pin.lat,
+      lon: pin.lon,
+    );
+  }
+
+  int compareTo(_PayLocationSortKey other) {
+    final byTown = town.compareTo(other.town);
+    if (byTown != 0) {
+      return byTown;
+    }
+    final byPlace = place.compareTo(other.place);
+    if (byPlace != 0) {
+      return byPlace;
+    }
+    final byStreet = street.compareTo(other.street);
+    if (byStreet != 0) {
+      return byStreet;
+    }
+    final byNumber = _compareHouseNumbers(houseNumber, other.houseNumber);
+    if (byNumber != 0) {
+      return byNumber;
+    }
+    final byNumberText = houseNumberText.compareTo(other.houseNumberText);
+    if (byNumberText != 0) {
+      return byNumberText;
+    }
+    final byPostalCode = postalCode.compareTo(other.postalCode);
+    if (byPostalCode != 0) {
+      return byPostalCode;
+    }
+    final byLat = lat.compareTo(other.lat);
+    if (byLat != 0) {
+      return byLat;
+    }
+    return lon.compareTo(other.lon);
+  }
+}
+
+/// A house number that starts with digits sorts by that number, before one
+/// that does not.
+int _compareHouseNumbers(int? left, int? right) {
+  if (left != null && right != null) {
+    return left.compareTo(right);
+  }
+  if (left != null) {
+    return -1;
+  }
+  if (right != null) {
+    return 1;
+  }
+  return 0;
+}
+
+final RegExp _leadingDigits = RegExp(r'^\d+');
+
+int? _leadingInt(String value) {
+  final digits = _leadingDigits.firstMatch(value)?.group(0);
+  return digits == null ? null : int.tryParse(digits);
 }
 
 bool samePayLocationPin(PayLocationPin a, PayLocationPin b) {

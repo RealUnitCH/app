@@ -25,3 +25,9 @@ class SellConfirmFailure extends SellConfirmState {
 class SellConfirmEnvelopeRejected extends SellConfirmFailure {
   SellConfirmEnvelopeRejected(super.error);
 }
+
+/// The ZCHF transfers of the delegation do not match the quote; nothing was
+/// signed. Shown like a refused caveat list.
+class SellConfirmTransfersRejected extends SellConfirmFailure {
+  SellConfirmTransfersRejected(super.error);
+}

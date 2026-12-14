@@ -95,4 +95,40 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     },
   );
+
+  testWidgets(
+    'the you-receive field keeps Swiss apostrophe grouping as typed, like the buy field',
+    (tester) async {
+      when(() => fiatRepo.getSellable()).thenAnswer((_) async => const [Currency.chf]);
+      when(() => converterCubit.onFiatChanged(any())).thenAnswer((_) async {});
+
+      final fiatController = TextEditingController();
+      addTearDown(fiatController.dispose);
+
+      await tester.pumpApp(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<SellConverterCubit>.value(value: converterCubit),
+            BlocProvider<SellBalanceCubit>.value(value: balanceCubit),
+          ],
+          child: Scaffold(
+            body: SellConverter(
+              amountController: TextEditingController(),
+              resultController: fiatController,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final fiatField = find.byWidgetPredicate(
+        (widget) => widget is TextField && widget.controller == fiatController,
+      );
+      await tester.enterText(fiatField, "1'000.50");
+      await tester.pump();
+
+      expect(fiatController.text, "1'000.50");
+      verify(() => converterCubit.onFiatChanged("1'000.50")).called(1);
+    },
+  );
 }

@@ -34,6 +34,7 @@ import UIKit
         }
         result(nil)
       }
+      SeedKeyChannel.register(with: controller.binaryMessenger)
     }
 
     GeneratedPluginRegistrant.register(with: self)
