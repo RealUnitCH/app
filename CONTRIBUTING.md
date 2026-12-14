@@ -88,11 +88,12 @@ The DFX team rule set makes its development and release workflow rule binding fo
 
 **Staging equals Production.** Owner decision of 2026-12-14, verbatim: „die Feature Schalter müssen zwischen PRD und STG immer identsich sein, wenn es nicht identisch ist, ist es ein bug! bitte sicherstellen dass das als Regel definiert und korrekt umgesetzt ist“ (the feature switches of PRD and STG must always be identical; a difference is a bug). It replaces every earlier text that let Staging differ from Production for a while, also during a release.
 
-- There is no exception: no allowlist, no test exception, no second file, no override, and no environment variable or dart-define that switches a feature outside the versioned files.
-- Production is live and Staging follows it. A difference is fixed by setting the Staging value to the Production value, never by changing a Production value.
-- An activation or a deactivation pull request changes [`stg_features.dart`](lib/packages/config/features/stg_features.dart) and [`prd_features.dart`](lib/packages/config/features/prd_features.dart) together, in the same commit.
-- Interpretation by the orchestrating agent session, for the owner to confirm or correct: the rule binds the versioned configuration files at every commit of every branch, so the Staging file equals the Production file in every switch. The only difference left is the one in time between the deployment of `staging` and the person's merge into `main`.
-- Enforcement: the test `Staging equals Production in every feature switch` in [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) calls `stgFeature` and `prdFeature` for every value of `AppFeature`, so it covers a new feature without being edited, and fails with every differing feature and both of its values. It has no allowlist and no skip. `RealUnit Build` ([`pull-request.yaml`](.github/workflows/pull-request.yaml)) runs it in the job `Analyze & Test` (`flutter test --coverage --exclude-tags golden`) on every pull request into `develop` and on every push to `develop` and `staging`.
+- There is no exception: no allowlist, no test exception, no second file, and no override, environment variable or dart-define that switches a feature on outside the versioned files. The *Emergency exception* above stays as written: it only switches a feature off at runtime, and its follow-up configuration pull request changes the Staging and the Production file together.
+- Interpretation by the orchestrating agent session, for the owner to confirm or correct:
+  - The rule binds the versioned configuration files at every commit of every branch: [`stg_features.dart`](lib/packages/config/features/stg_features.dart) equals [`prd_features.dart`](lib/packages/config/features/prd_features.dart) in every switch, and an activation or a deactivation pull request changes both files together, in the same commit.
+  - Production is live and Staging follows it: a difference is fixed by setting the Staging value to the Production value, never by changing a Production value.
+  - The only difference left is one in time. In the versioned files, a change that has reached `staging` reaches `main` only when a person merges the release PR `staging → main`. In the app in the stores, it lasts until a person promotes a build in the store backends (*Environments: target state and today* below); as long as no build passes `FEATURE_ENV`, the files gate nothing in any build (*Deviations of today's code from the model* below).
+- Enforcement: the test `Staging equals Production in every feature switch` in [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) calls `stgFeature` and `prdFeature` for every value of `AppFeature`, so it covers a new feature without being edited, and fails with every differing feature and both of its values. It has no allowlist and no skip. `RealUnit Build` ([`pull-request.yaml`](.github/workflows/pull-request.yaml)) runs it in two jobs, on every pull request into `develop` and on every push to `develop` and `staging`: in the light job `Analyze` as a step of its own (`flutter test test/packages/config/features/feature_config_test.dart`, also part of the A38 author report in [`.github/a38.json`](.github/a38.json)), and in `Analyze & Test` with the whole suite (`flutter test --coverage --exclude-tags golden`).
 
 **Merge authority.** An agent merges without a person when every condition below is met on the final head; if one is not met, it does not merge and reports what is missing. Where a GitHub branch rule requires a person's approval or another condition that is outside the agent's reach, the agent does not work around it and reports exactly what GitHub requires.
 
@@ -191,8 +192,10 @@ the heavy suite (unit and widget tests, the coverage floor, visual regression,
 the handbook image, and the BitBox simulator). A38 does not replace those
 GitHub checks. The author report only covers the light local job in
 `.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
-localization generation, release-info generation, and `build_runner`). Do not
-run `flutter test` or the visual-regression suite locally for A38.
+localization generation, release-info generation, and `build_runner`, followed by
+the single test file `test/packages/config/features/feature_config_test.dart`).
+Apart from that file, do not run `flutter test` or the visual-regression suite
+locally for A38.
 
 Draft pull requests run the GitHub CI jobs. GitHub holds fork runs from
 external contributors as `action_required`, including the `a38 pr event`
