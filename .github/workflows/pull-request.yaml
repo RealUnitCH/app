@@ -74,6 +74,9 @@ jobs:
       - run: flutter pub run build_runner build
       - run: bash scripts/run-handbook-flows.sh --matcher-self-test
       - run: flutter analyze
+      # Staging equals Production in every feature switch (CONTRIBUTING.md,
+      # *Staging equals Production*); this light job runs that test on its own.
+      - run: flutter test test/packages/config/features/feature_config_test.dart
 
   unit-tests:
     name: Unit tests (${{ matrix.shard }}/${{ strategy.job-total }})
