@@ -18,7 +18,8 @@
             ["dart", "run", "tool/generate_localization.dart"],
             ["dart", "run", "tool/generate_release_info.dart"],
             ["flutter", "pub", "run", "build_runner", "build"],
-            ["flutter", "analyze"]
+            ["flutter", "analyze"],
+            ["flutter", "test", "test/packages/config/features/feature_config_test.dart"]
           ]
         }
       }

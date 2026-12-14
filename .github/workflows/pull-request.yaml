@@ -59,6 +59,9 @@ jobs:
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
       - run: flutter analyze
+      # Staging equals Production in every feature switch (CONTRIBUTING.md,
+      # *Staging equals Production*); this light job runs that test on its own.
+      - run: flutter test test/packages/config/features/feature_config_test.dart
 
   build:
     name: Analyze & Test
