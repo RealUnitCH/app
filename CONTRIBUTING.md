@@ -77,7 +77,7 @@ The auto-opened release PRs are idempotent — only one is open per branch pair 
 The DFX team rule set makes its development and release workflow rule binding for this repository. Its core:
 
 - Development, deployment and the activation of a feature are separate steps.
-- Every new feature is defined explicitly in the versioned feature configuration below: enabled in Develop, disabled in Staging and Production. A missing value is not allowed. Staging and Production have the same configuration; they differ only for a while during a release a person ordered explicitly, to test the coming change on Staging. In this repository that difference lies between branches (the `staging` branch already carries an activation that `main` does not have yet), never between the Staging and the Production file of one branch.
+- Every new feature is defined explicitly in the versioned feature configuration below: enabled in Develop, disabled in Staging and Production. A missing value is not allowed. Staging and Production have the same configuration in every switch, without exception (*Staging equals Production* below).
 - A feature must be safe to merge and deploy while it is disabled, in the frontend, the backend, the API and background processes. Existing behaviour must not change unintentionally.
 - An agent develops and tests locally, creates the feature pull request, merges it into Develop and tests the feature there, promotes to Staging by merging the release PR that the release automation opened (it never opens one) and tests there that the feature is really off and has no side effects, runs regression tests, and then reports to a person that the change is ready for Production. The steps up to Staging run on its own within its existing permissions. After a failed test it does not promote and does not report a release as ready.
 - Activating or deactivating an existing feature is a pull request of its own that changes only the feature configuration: no code, no fixes, no refactorings, no unrelated configuration. Configuration changes go through GitHub and need a merge. An agent prepares such a pull request only after an explicit order from a person and never decides an activation or a deactivation itself. Tests that pin the value of a switch and documents that state it are part of the feature configuration for this purpose: they change in the same configuration-only pull request.
@@ -85,6 +85,15 @@ The DFX team rule set makes its development and release workflow rule binding fo
 - Only a person merges into Production.
 - Emergency exception: switching a feature off at runtime without a pull request, through an operational kill switch that can only switch off, and switching it back to the value of the configuration file, is allowed in an emergency. Whoever does it must follow up with a configuration pull request. Switching a feature on beyond the configuration file is never allowed without a pull request.
 - Still open: the test procedure for deactivations, and the technical enforcement of the rule through GitHub permissions and CI checks, which is not part of the rule and has not been examined yet.
+
+**Staging equals Production.** Owner decision of 2026-12-14, verbatim: „die Feature Schalter müssen zwischen PRD und STG immer identsich sein, wenn es nicht identisch ist, ist es ein bug! bitte sicherstellen dass das als Regel definiert und korrekt umgesetzt ist“ (the feature switches of PRD and STG must always be identical; a difference is a bug).
+
+- There is no exception: no allowlist, no test exception, no second file, and no override, environment variable or dart-define that switches a feature on outside the versioned files. The *Emergency exception* above stays as written: it only switches a feature off at runtime, and its follow-up configuration pull request changes the Staging and the Production file together.
+- Interpretation by the orchestrating agent session, for the owner to confirm or correct:
+  - The rule binds the versioned configuration files at every commit of every branch: [`stg_features.dart`](lib/packages/config/features/stg_features.dart) equals [`prd_features.dart`](lib/packages/config/features/prd_features.dart) in every switch, and an activation or a deactivation pull request changes both files together, in the same commit.
+  - The only difference left is one in time: for the versioned files between the merge of the release PR into `staging` (which deploys nothing today) and a person's merge into `main`; for the Production app in the stores until a person promotes a build in the store backends (*Environments: target state and today* below; as long as no build passes `FEATURE_ENV`, the files gate nothing in any build); and for a switch-off under the *Emergency exception* until its follow-up configuration pull request (the off-only kill switch it needs is still follow-up work, listed below).
+  - A difference between the Staging and the Production file themselves is a bug and is fixed in a pull request of its own. Because Production is live, the fix normally sets the Staging value to the Production value; where that would switch a feature on or off that no person ordered, or where the Production value is the mistaken one, a person decides which value is right.
+- Enforcement: the test `Staging equals Production in every feature switch` in [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) calls `stgFeature` and `prdFeature` for every value of `AppFeature`, so it covers a new feature without being edited, and fails with every differing feature and both of its values. It has no allowlist and no skip. `RealUnit Build` ([`pull-request.yaml`](.github/workflows/pull-request.yaml)) runs it in two jobs, on every pull request into `develop` and on every push to `develop` and `staging`: in the light job `Analyze` as a step of its own (`flutter test test/packages/config/features/feature_config_test.dart`, also part of the A38 author report in [`.github/a38.json`](.github/a38.json)), and in `Analyze & Test` with the whole suite (`flutter test --coverage --exclude-tags golden`).
 
 **Merge authority.** An agent merges without a person when every condition below is met on the final head; if one is not met, it does not merge and reports what is missing. Where a GitHub branch rule requires a person's approval or another condition that is outside the agent's reach, the agent does not work around it and reports exactly what GitHub requires.
 
@@ -183,8 +192,10 @@ the heavy suite (unit and widget tests, the coverage floor, visual regression,
 the handbook image, and the BitBox simulator). A38 does not replace those
 GitHub checks. The author report only covers the light local job in
 `.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
-localization generation, release-info generation, and `build_runner`). Do not
-run `flutter test` or the visual-regression suite locally for A38.
+localization generation, release-info generation, and `build_runner`, followed by
+the single test file `test/packages/config/features/feature_config_test.dart`).
+Apart from that file, do not run `flutter test` or the visual-regression suite
+locally for A38.
 
 Draft pull requests run the GitHub CI jobs. GitHub holds fork runs from
 external contributors as `action_required`, including the `a38 pr event`

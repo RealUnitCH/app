@@ -88,14 +88,20 @@ void main() {
       }
     });
 
-    test('Staging equals Production', () {
-      for (final feature in AppFeature.values) {
-        expect(
-          featureEnabledIn(FeatureEnvironment.stg, feature),
-          featureEnabledIn(FeatureEnvironment.prd, feature),
-          reason: feature.name,
-        );
-      }
+    test('Staging equals Production in every feature switch', () {
+      // A difference is a bug, without exception: CONTRIBUTING.md
+      // § Development and release workflow, *Staging equals Production*.
+      final differences = [
+        for (final feature in AppFeature.values)
+          if (stgFeature(feature) != prdFeature(feature))
+            '${feature.name} (stg ${stgFeature(feature)}, prd ${prdFeature(feature)})',
+      ];
+
+      expect(
+        differences,
+        isEmpty,
+        reason: 'Staging differs from Production in: ${differences.join(', ')}',
+      );
     });
 
     test('parseFeatureEnvironment accepts exactly dev, stg and prd', () {

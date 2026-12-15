@@ -81,13 +81,37 @@ void main() {
       const a = SettingsEditAddressFailure('rejected');
       const b = SettingsEditAddressFailure('rejected');
       expect(a, equals(b));
-      expect(a.props, ['rejected']);
+      expect(a.props, ['rejected', false]);
     });
 
     test('different messages are unequal', () {
       const a = SettingsEditAddressFailure('rejected');
       const b = SettingsEditAddressFailure('timeout');
       expect(a, isNot(equals(b)));
+    });
+
+    test('refused is part of the identity', () {
+      const refused = SettingsEditAddressFailure('', refused: true);
+      expect(refused, equals(const SettingsEditAddressFailure('', refused: true)));
+      expect(refused, isNot(equals(const SettingsEditAddressFailure(''))));
+      expect(refused.props, ['', true]);
+    });
+  });
+
+  group('SettingsEditAddressSubmitRefused', () {
+    test('same url is equal and keeps the Ready url', () {
+      const a = SettingsEditAddressSubmitRefused('https://kyc.example/x');
+      const b = SettingsEditAddressSubmitRefused('https://kyc.example/x');
+      expect(a, equals(b));
+      expect(a, isA<SettingsEditAddressReady>());
+      expect(a.props, ['https://kyc.example/x']);
+    });
+
+    test('is distinct from Ready with the same url', () {
+      expect(
+        const SettingsEditAddressSubmitRefused('https://kyc.example/x'),
+        isNot(equals(const SettingsEditAddressReady('https://kyc.example/x'))),
+      );
     });
   });
 
