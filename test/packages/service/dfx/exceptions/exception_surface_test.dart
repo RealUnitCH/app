@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
@@ -45,6 +47,10 @@ void main() {
         currentLevel: 0,
       ),
       const SeedDecryptionException('test'),
+      const SeedKeyLockedException(),
+      const SeedKeyUnavailableException('test'),
+      const SeedKeyHardwareException(SeedKeyHardwareFailure.crypto),
+      const SeedKeyHardwareException(SeedKeyHardwareFailure.cancelled, 'test'),
       const AlreadyConfirmedException(code: 'TEST', message: 'test'),
       const SellDelegationMissingException(),
       const SellShareCountMismatchException(),
