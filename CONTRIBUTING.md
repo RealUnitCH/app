@@ -162,20 +162,21 @@ Follow-up work, outside the pull request that added this section (it changes no 
   - Whether a public test network (such as Sepolia) or a provider's sandbox counts as a simulator or as a real provider is not decided here; the owner decides that.
   - A feature switch never differs between [`stg_features.dart`](lib/packages/config/features/stg_features.dart) and [`prd_features.dart`](lib/packages/config/features/prd_features.dart), also not for want of a provider (*Staging equals Production* above): a provider that is absent on Develop or Staging is covered by its mock or simulator, never by a switch that differs; Staging must reach the mock where Production reaches the real provider.
 
-Today's deviations from this rule:
+Today's deviations from this rule, whatever the owner decides about test networks and sandboxes:
 
-- One build for Develop and Production, network chosen at runtime: the build of a `develop` tag goes to the test tracks and is the build a person promotes to Production (*Environments: target state and today* above). Which API and chain it reaches is decided at runtime by the network switch, not by the build: testnet uses the DEV API with Sepolia, mainnet uses `api.dfx.swiss` with Ethereum mainnet ([`api_config.dart`](lib/packages/config/api_config.dart)). So a Develop build in mainnet mode reaches the Production API and mainnet with real effect, and the Production app in testnet mode reaches the DEV API.
+- One build for Develop and Production, network chosen at runtime: the build of a `develop` tag goes to the test tracks and is the build a person promotes to Production (*Environments: target state and today* above). Which API and chain it reaches is decided at runtime by the network switch, not by the build: testnet uses the DEV API with Sepolia, mainnet uses `api.dfx.swiss` with Ethereum mainnet ([`api_config.dart`](lib/packages/config/api_config.dart)). So a Develop build in mainnet mode reaches the Production API and Ethereum mainnet with real effect.
 - No Staging build: `staging` deploys nothing, so nothing can be simulated or tested on Staging yet.
-- KYC SDK: when a KYC step opens the Sumsub SDK, it runs with the session of the API the network switch selects; whether that is a sandbox is set by the API.
 - WalletConnect: once a user starts a pairing, every build talks to the real relay and verify service; there is no mock or simulator of them for Develop.
 - Place list and map: `api.opencryptopay.io` and `tiles.openfreemap.org` are fixed, so the Develop build, like every build, reaches the real services when the pay-locations screen opens. Widget tests inject an `http.Client` and draw a fixed map snapshot, but no Develop build uses a mock.
+
+Open, not decided here, because it depends on the owner's decision whether a public test network or a provider's sandbox counts as a simulator (interpretation above): in testnet mode a Develop build reaches the DEV API with Sepolia, and so does the Production app; and when a KYC step opens the Sumsub SDK, it runs with the session of the API the network switch selects, a sandbox or not as that API sets it. If the decision goes against them, these are deviations of this rule as well.
 
 For the test suites, not deviations of Develop or Staging: [`docs/testing.md`](docs/testing.md) lists the Sumsub SDK among the surfaces that need an injection point before they can be tested without the real SDK; *A38* below says the heavy suite on GitHub runs the BitBox simulator, while the tier table of `docs/testing.md` lists the firmware simulator over TCP (Tier 2) as deferred; whether every external provider is mocked in every test has not been checked.
 
 Follow-up work for this rule, each in a pull request of its own:
 
 - What must hold, with the build and track layout and the owner's decisions of *Follow-up work* above: a Develop or Staging build reaches only the API of its own environment and no mainnet, and a Production build no mock; how the builds achieve that is left to those decisions.
-- Mocks or simulators for Develop and Staging of the KYC SDK, WalletConnect, and the place list and map, after the owner has decided on test networks and sandboxes.
+- Mocks or simulators for Develop and Staging of WalletConnect and of the place list and map, and of the KYC SDK as far as the owner's decision on test networks and sandboxes asks for it.
 - Reconcile the BitBox simulator statements of *A38* and `docs/testing.md`.
 
 ## A38
