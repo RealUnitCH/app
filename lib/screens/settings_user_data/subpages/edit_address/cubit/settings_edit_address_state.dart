@@ -24,6 +24,13 @@ class SettingsEditAddressReady extends SettingsEditAddressState {
   List<Object?> get props => [url];
 }
 
+/// The submit was refused because the session URL is not on the configured
+/// API host ([KycSessionRefused]). The form stays as it is; the page shows
+/// its own localized text.
+class SettingsEditAddressSubmitRefused extends SettingsEditAddressReady {
+  const SettingsEditAddressSubmitRefused(super.url);
+}
+
 class SettingsEditAddressPending extends SettingsEditAddressState {
   const SettingsEditAddressPending();
 }
@@ -44,8 +51,12 @@ class SettingsEditAddressSuccess extends SettingsEditAddressState {
 class SettingsEditAddressFailure extends SettingsEditAddressState {
   final String message;
 
-  const SettingsEditAddressFailure(this.message);
+  /// The session URL was not on the configured API host
+  /// ([KycSessionRefused]); the page shows its own localized text.
+  final bool refused;
+
+  const SettingsEditAddressFailure(this.message, {this.refused = false});
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, refused];
 }

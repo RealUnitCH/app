@@ -1,15 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_session_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/kyc_level.dart';
 import 'package:realunit_wallet/screens/settings_user_data/subpages/edit_address/cubit/settings_edit_address_cubit.dart';
 
 class _MockKycService extends Mock implements DfxKycService {}
 
+const _url = 'https://api.dfx.swiss/v1/kyc/edit-address';
+
 KycSessionDto _session({
   required KycStepStatus stepStatus,
-  String? url = 'https://kyc.example/edit-address',
+  String? url = _url,
 }) {
   final currentStep = url == null
       ? null
@@ -223,6 +226,56 @@ void main() {
         (cubit.state as SettingsEditAddressFailure).message,
         contains('400 bad request'),
       );
+    });
+
+    test('checks the session URL before Ready', () async {
+      when(
+        () => kyc.startStep(KycStepName.addressChange),
+      ).thenAnswer((_) async => _session(stepStatus: KycStepStatus.notStarted));
+
+      final cubit = SettingsEditAddressCubit(kycService: kyc);
+      await cubit.stream.firstWhere((s) => s is SettingsEditAddressReady);
+
+      verify(() => kyc.checkSessionUrl(_url)).called(1);
+    });
+
+    test('reaches a refused Failure when the session URL is refused on open', () async {
+      when(
+        () => kyc.startStep(KycStepName.addressChange),
+      ).thenAnswer((_) async => _session(stepStatus: KycStepStatus.notStarted));
+      when(() => kyc.checkSessionUrl(any())).thenThrow(const KycSessionRefused());
+
+      final cubit = SettingsEditAddressCubit(kycService: kyc);
+      await cubit.stream.firstWhere((s) => s is SettingsEditAddressFailure);
+
+      expect(cubit.state, const SettingsEditAddressFailure('', refused: true));
+      verifyNever(() => kyc.setData(any(), any()));
+    });
+
+    test('keeps the form and emits SubmitRefused when the submit is refused', () async {
+      when(
+        () => kyc.startStep(KycStepName.addressChange),
+      ).thenAnswer((_) async => _session(stepStatus: KycStepStatus.notStarted));
+      when(
+        () => kyc.setData(any(), any()),
+      ).thenAnswer((_) async => throw const KycSessionRefused());
+
+      final cubit = SettingsEditAddressCubit(kycService: kyc);
+      await cubit.stream.firstWhere((s) => s is SettingsEditAddressReady);
+
+      await cubit.submitAddress(
+        street: 'S',
+        houseNumber: '1',
+        zip: '8000',
+        city: 'Z',
+        countryId: 41,
+        fileBase64: 'A',
+        fileName: 'f',
+      );
+
+      expect(cubit.state, const SettingsEditAddressSubmitRefused(_url));
+      // Still a Ready subtype, so the form renders and a retry is possible.
+      expect(cubit.state, isA<SettingsEditAddressReady>());
     });
   });
 }

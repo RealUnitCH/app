@@ -1201,14 +1201,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 502 Visual-Regression Goldens (502 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 510 Visual-Regression Goldens (510 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 502 App-Screenshots dieser Seite sind Goldens aus
+            Die 510 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1248,7 +1248,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 502 Slots aus <code>test/goldens/</code> →
+              und assembliert die 510 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -6640,6 +6640,22 @@
                 Text <b>Fehler beim Laden</b>, Schaltfläche <b>Aktualisieren</b>.
               </div>
             </div>
+            <div class="test" id="490-kyc-personal-data-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#490-kyc-personal-data-page-submit-refused">490-kyc-personal-data-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="490-kyc-personal-data-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_personal_data_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/490-kyc-personal-data-page-submit-refused.png"
+                  alt="Persönliche Daten — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Das Formular bleibt ausgefüllt. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host, es wurde nichts gesendet.
+              </div>
+            </div>
             <div class="test" id="166-kyc-registration-page-address-step">
               <div class="head">
                 <a class="name permalink" href="#166-kyc-registration-page-address-step">166-kyc-registration-page-address-step</a>
@@ -6909,6 +6925,22 @@
                 Rote SnackBar mit der Server-Meldung (im Golden <b>network error</b>), wenn das <b>Setzen der Staatsangehörigkeit fehlschlägt</b>. Der darunterliegende Formularkörper bleibt im Ruhezustand.
               </div>
             </div>
+            <div class="test" id="489-kyc-nationality-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#489-kyc-nationality-page-submit-refused">489-kyc-nationality-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="489-kyc-nationality-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_nationality_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/489-kyc-nationality-page-submit-refused.png"
+                  alt="Staatsangehörigkeit — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host, es wurde nichts gesendet.
+              </div>
+            </div>
             <div class="test" id="179-kyc-nationality-page-validation-error">
               <div class="head">
                 <a class="name permalink" href="#179-kyc-nationality-page-validation-error">179-kyc-nationality-page-validation-error</a>
@@ -7017,6 +7049,22 @@
                 Die <b>Fehlerseite Finanzdaten</b> mit einer Fehlermeldung, wenn der Finanzdaten-Schritt nicht geladen oder verarbeitet werden konnte.
               </div>
             </div>
+            <div class="test" id="487-kyc-financial-data-page-refused">
+              <div class="head">
+                <a class="name permalink" href="#487-kyc-financial-data-page-refused">487-kyc-financial-data-page-refused</a>
+                <button class="copy-link" type="button" data-target="487-kyc-financial-data-page-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_financial_data_page_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/487-kyc-financial-data-page-refused.png"
+                  alt="Finanzdaten — Sitzungsadresse abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Finanzdaten</b> zeigt <b>Fehler beim Laden</b>, wenn die Sitzungsadresse der API nicht auf dem konfigurierten API-Host liegt. Die App sendet dann keine Anfrage.
+              </div>
+            </div>
             <div class="test" id="184-kyc-financial-data-page-submit-failure">
               <div class="head">
                 <a class="name permalink" href="#184-kyc-financial-data-page-submit-failure">184-kyc-financial-data-page-submit-failure</a>
@@ -7031,6 +7079,22 @@
               </div>
               <div class="desc">
                 Beim fehlgeschlagenen Absenden bleibt die <b>Fragenseite mit den Antworten erhalten</b> und eine rote SnackBar meldet, dass die Übermittlung fehlgeschlagen ist.
+              </div>
+            </div>
+            <div class="test" id="488-kyc-financial-data-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#488-kyc-financial-data-page-submit-refused">488-kyc-financial-data-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="488-kyc-financial-data-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_financial_data_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/488-kyc-financial-data-page-submit-refused.png"
+                  alt="Finanzdaten — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Antworten bleiben erhalten. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host, es wurde nichts gesendet.
               </div>
             </div>
             <div class="test" id="185-kyc-financial-data-questions-page-default">
@@ -8781,6 +8845,38 @@
                 Das Formular <b>Name ändern</b> im Ausgangszustand mit den leeren Feldern <b>Vorname</b> und <b>Nachname</b> (Platzhalter Max/Mustermann) sowie dem Upload-Feld <b>Nachweis-Dokument</b>. Unten steht <b>Speichern</b>. Ein Nachweisdokument ist zum Absenden erforderlich.
               </div>
             </div>
+            <div class="test" id="491-settings-edit-name-page-refused">
+              <div class="head">
+                <a class="name permalink" href="#491-settings-edit-name-page-refused">491-settings-edit-name-page-refused</a>
+                <button class="copy-link" type="button" data-target="491-settings-edit-name-page-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_name_page_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/491-settings-edit-name-page-refused.png"
+                  alt="Name ändern — Sitzungsadresse abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Fehlerseite mit <b>Fehler beim Laden</b> und dem Text <b>Beim Laden der Nutzerdaten ist ein Fehler aufgetreten.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host; <b>Aktualisieren</b> lädt neu.
+              </div>
+            </div>
+            <div class="test" id="492-settings-edit-name-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#492-settings-edit-name-page-submit-refused">492-settings-edit-name-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="492-settings-edit-name-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/492-settings-edit-name-page-submit-refused.png"
+                  alt="Name ändern — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Das Formular bleibt. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Es wurde nichts gesendet.
+              </div>
+            </div>
             <div class="test" id="237-settings-edit-phone-number-page-default">
               <div class="head">
                 <a class="name permalink" href="#237-settings-edit-phone-number-page-default">237-settings-edit-phone-number-page-default</a>
@@ -8811,6 +8907,38 @@
               </div>
               <div class="desc">
                 Das Formular <b>Adresse ändern</b> im Ausgangszustand mit den leeren Feldern <b>Strasse</b>, <b>Nummer</b>, <b>PLZ</b> und <b>Stadt</b>, der Auswahl <b>Land</b> und dem Upload-Feld <b>Nachweis-Dokument</b>. Unten steht <b>Speichern</b>. Auch hier ist ein Nachweisdokument nötig.
+              </div>
+            </div>
+            <div class="test" id="493-settings-edit-address-page-refused">
+              <div class="head">
+                <a class="name permalink" href="#493-settings-edit-address-page-refused">493-settings-edit-address-page-refused</a>
+                <button class="copy-link" type="button" data-target="493-settings-edit-address-page-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/493-settings-edit-address-page-refused.png"
+                  alt="Adresse ändern — Sitzungsadresse abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Fehlerseite mit <b>Fehler beim Laden</b> und dem Text <b>Beim Laden der Nutzerdaten ist ein Fehler aufgetreten.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host; <b>Aktualisieren</b> lädt neu.
+              </div>
+            </div>
+            <div class="test" id="494-settings-edit-address-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#494-settings-edit-address-page-submit-refused">494-settings-edit-address-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="494-settings-edit-address-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/494-settings-edit-address-page-submit-refused.png"
+                  alt="Adresse ändern — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Das Formular bleibt. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Es wurde nichts gesendet.
               </div>
             </div>
           </div>
@@ -15046,15 +15174,15 @@
             Software-Wallet-Zeile bleibt. Der Welcome-Pfad für die erste Wallet bleibt unverändert.
           </p>
           <div class="tests cols-2">
-            <div class="test" id="509-hardware-wallet-intro">
+            <div class="test" id="517-hardware-wallet-intro">
               <div class="head">
-                <a class="name permalink" href="#509-hardware-wallet-intro">509-hardware-wallet-intro</a>
-                <button class="copy-link" type="button" data-target="509-hardware-wallet-intro" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#517-hardware-wallet-intro">517-hardware-wallet-intro</a>
+                <button class="copy-link" type="button" data-target="517-hardware-wallet-intro" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_intro_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/509-hardware-wallet-intro.png"
+                  src="../screenshots/517-hardware-wallet-intro.png"
                   alt="REALU auf der BitBox02"
                 />
               </div>
@@ -15063,15 +15191,15 @@
                 <b>RealU auf die Hardware-Wallet verschieben</b> öffnet nur die nächste Seite.
               </div>
             </div>
-            <div class="test" id="487-hardware-wallet-buy">
+            <div class="test" id="495-hardware-wallet-buy">
               <div class="head">
-                <a class="name permalink" href="#487-hardware-wallet-buy">487-hardware-wallet-buy</a>
-                <button class="copy-link" type="button" data-target="487-hardware-wallet-buy" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#495-hardware-wallet-buy">495-hardware-wallet-buy</a>
+                <button class="copy-link" type="button" data-target="495-hardware-wallet-buy" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_buy_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/487-hardware-wallet-buy.png"
+                  src="../screenshots/495-hardware-wallet-buy.png"
                   alt="Passendes Gerät"
                 />
               </div>
@@ -15080,15 +15208,15 @@
                 <b>Ich habe ein passendes Gerät</b>.
               </div>
             </div>
-            <div class="test" id="488-hardware-wallet-setup">
+            <div class="test" id="496-hardware-wallet-setup">
               <div class="head">
-                <a class="name permalink" href="#488-hardware-wallet-setup">488-hardware-wallet-setup</a>
-                <button class="copy-link" type="button" data-target="488-hardware-wallet-setup" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#496-hardware-wallet-setup">496-hardware-wallet-setup</a>
+                <button class="copy-link" type="button" data-target="496-hardware-wallet-setup" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_setup_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/488-hardware-wallet-setup.png"
+                  src="../screenshots/496-hardware-wallet-setup.png"
                   alt="Wallet in der BitBox-App"
                 />
               </div>
@@ -15097,15 +15225,15 @@
                 <b>BitBox ist eingerichtet</b>.
               </div>
             </div>
-            <div class="test" id="489-move-balance">
+            <div class="test" id="497-move-balance">
               <div class="head">
-                <a class="name permalink" href="#489-move-balance">489-move-balance</a>
-                <button class="copy-link" type="button" data-target="489-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#497-move-balance">497-move-balance</a>
+                <button class="copy-link" type="button" data-target="497-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/489-move-balance.png"
+                  src="../screenshots/497-move-balance.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15113,15 +15241,15 @@
                 Beide Richtungen. Titel <b>Guthaben verschieben</b>.
               </div>
             </div>
-            <div class="test" id="490-move-balance-failure">
+            <div class="test" id="498-move-balance-failure">
               <div class="head">
-                <a class="name permalink" href="#490-move-balance-failure">490-move-balance-failure</a>
-                <button class="copy-link" type="button" data-target="490-move-balance-failure" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#498-move-balance-failure">498-move-balance-failure</a>
+                <button class="copy-link" type="button" data-target="498-move-balance-failure" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_page_failure.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/490-move-balance-failure.png"
+                  src="../screenshots/498-move-balance-failure.png"
                   alt="Guthaben verschieben, Fehler"
                 />
               </div>
@@ -15129,15 +15257,15 @@
                 Ein Fehlerzustand der Verschieben-Seite. Titel <b>Guthaben verschieben</b>.
               </div>
             </div>
-            <div class="test" id="510-hardware-wallet-paired">
+            <div class="test" id="518-hardware-wallet-paired">
               <div class="head">
-                <a class="name permalink" href="#510-hardware-wallet-paired">510-hardware-wallet-paired</a>
-                <button class="copy-link" type="button" data-target="510-hardware-wallet-paired" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#518-hardware-wallet-paired">518-hardware-wallet-paired</a>
+                <button class="copy-link" type="button" data-target="518-hardware-wallet-paired" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_paired_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/510-hardware-wallet-paired.png"
+                  src="../screenshots/518-hardware-wallet-paired.png"
                   alt="BitBox gekoppelt"
                 />
               </div>
@@ -15146,15 +15274,15 @@
                 <b>Beide Wallets sind vorhanden. Die Software-Wallet bleibt die aktuelle.</b>
               </div>
             </div>
-            <div class="test" id="491-move-balance-quote-fee">
+            <div class="test" id="499-move-balance-quote-fee">
               <div class="head">
-                <a class="name permalink" href="#491-move-balance-quote-fee">491-move-balance-quote-fee</a>
-                <button class="copy-link" type="button" data-target="491-move-balance-quote-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#499-move-balance-quote-fee">499-move-balance-quote-fee</a>
+                <button class="copy-link" type="button" data-target="499-move-balance-quote-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_quote_fee.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/491-move-balance-quote-fee.png"
+                  src="../screenshots/499-move-balance-quote-fee.png"
                   alt="Guthaben verschieben, Gebühr"
                 />
               </div>
@@ -15163,15 +15291,15 @@
                 <b>Gebühr</b> 1 REALU. Button <b>Bestätigen</b>.
               </div>
             </div>
-            <div class="test" id="492-move-balance-quote-eth">
+            <div class="test" id="500-move-balance-quote-eth">
               <div class="head">
-                <a class="name permalink" href="#492-move-balance-quote-eth">492-move-balance-quote-eth</a>
-                <button class="copy-link" type="button" data-target="492-move-balance-quote-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#500-move-balance-quote-eth">500-move-balance-quote-eth</a>
+                <button class="copy-link" type="button" data-target="500-move-balance-quote-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_quote_eth.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/492-move-balance-quote-eth.png"
+                  src="../screenshots/500-move-balance-quote-eth.png"
                   alt="Die Gebühr zahlen Sie in ETH."
                 />
               </div>
@@ -15180,15 +15308,15 @@
                 <b>Die Gebühr zahlen Sie in ETH.</b> Button <b>Bestätigen</b>.
               </div>
             </div>
-            <div class="test" id="493-move-balance-need-eth">
+            <div class="test" id="501-move-balance-need-eth">
               <div class="head">
-                <a class="name permalink" href="#493-move-balance-need-eth">493-move-balance-need-eth</a>
-                <button class="copy-link" type="button" data-target="493-move-balance-need-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#501-move-balance-need-eth">501-move-balance-need-eth</a>
+                <button class="copy-link" type="button" data-target="501-move-balance-need-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_need_eth.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/493-move-balance-need-eth.png"
+                  src="../screenshots/501-move-balance-need-eth.png"
                   alt="Insufficient ETH for gas: need 0.01, have 0"
                 />
               </div>
@@ -15197,15 +15325,15 @@
                 <b>Insufficient ETH for gas: need 0.01, have 0</b>.
               </div>
             </div>
-            <div class="test" id="494-move-balance-failure-retry">
+            <div class="test" id="502-move-balance-failure-retry">
               <div class="head">
-                <a class="name permalink" href="#494-move-balance-failure-retry">494-move-balance-failure-retry</a>
-                <button class="copy-link" type="button" data-target="494-move-balance-failure-retry" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#502-move-balance-failure-retry">502-move-balance-failure-retry</a>
+                <button class="copy-link" type="button" data-target="502-move-balance-failure-retry" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_failure_retry.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/494-move-balance-failure-retry.png"
+                  src="../screenshots/502-move-balance-failure-retry.png"
                   alt="Broadcast failed"
                 />
               </div>
@@ -15214,15 +15342,15 @@
                 <b>Broadcast failed</b>. Button <b>BitBox-Adresse registrieren</b>.
               </div>
             </div>
-            <div class="test" id="495-move-balance-wallets-missing">
+            <div class="test" id="503-move-balance-wallets-missing">
               <div class="head">
-                <a class="name permalink" href="#495-move-balance-wallets-missing">495-move-balance-wallets-missing</a>
-                <button class="copy-link" type="button" data-target="495-move-balance-wallets-missing" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#503-move-balance-wallets-missing">503-move-balance-wallets-missing</a>
+                <button class="copy-link" type="button" data-target="503-move-balance-wallets-missing" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_wallets_missing.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/495-move-balance-wallets-missing.png"
+                  src="../screenshots/503-move-balance-wallets-missing.png"
                   alt="Beide Wallets sind erforderlich."
                 />
               </div>
@@ -15231,15 +15359,15 @@
                 <b>Beide Wallets sind erforderlich.</b>
               </div>
             </div>
-            <div class="test" id="496-move-balance-software-empty">
+            <div class="test" id="504-move-balance-software-empty">
               <div class="head">
-                <a class="name permalink" href="#496-move-balance-software-empty">496-move-balance-software-empty</a>
-                <button class="copy-link" type="button" data-target="496-move-balance-software-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#504-move-balance-software-empty">504-move-balance-software-empty</a>
+                <button class="copy-link" type="button" data-target="504-move-balance-software-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_software_empty.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/496-move-balance-software-empty.png"
+                  src="../screenshots/504-move-balance-software-empty.png"
                   alt="Die Software-Wallet hat kein REALU."
                 />
               </div>
@@ -15248,15 +15376,15 @@
                 <b>Die Software-Wallet hat kein REALU.</b>
               </div>
             </div>
-            <div class="test" id="497-move-balance-bitbox-empty">
+            <div class="test" id="505-move-balance-bitbox-empty">
               <div class="head">
-                <a class="name permalink" href="#497-move-balance-bitbox-empty">497-move-balance-bitbox-empty</a>
-                <button class="copy-link" type="button" data-target="497-move-balance-bitbox-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#505-move-balance-bitbox-empty">505-move-balance-bitbox-empty</a>
+                <button class="copy-link" type="button" data-target="505-move-balance-bitbox-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_bitbox_empty.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/497-move-balance-bitbox-empty.png"
+                  src="../screenshots/505-move-balance-bitbox-empty.png"
                   alt="Die BitBox hat kein REALU."
                 />
               </div>
@@ -15265,15 +15393,15 @@
                 <b>Die BitBox hat kein REALU.</b>
               </div>
             </div>
-            <div class="test" id="498-move-balance-fee-exceeds">
+            <div class="test" id="506-move-balance-fee-exceeds">
               <div class="head">
-                <a class="name permalink" href="#498-move-balance-fee-exceeds">498-move-balance-fee-exceeds</a>
-                <button class="copy-link" type="button" data-target="498-move-balance-fee-exceeds" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#506-move-balance-fee-exceeds">506-move-balance-fee-exceeds</a>
+                <button class="copy-link" type="button" data-target="506-move-balance-fee-exceeds" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_fee_exceeds.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/498-move-balance-fee-exceeds.png"
+                  src="../screenshots/506-move-balance-fee-exceeds.png"
                   alt="Das Guthaben reicht nicht für die Netzwerkgebühr."
                 />
               </div>
@@ -15282,15 +15410,15 @@
                 <b>Das Guthaben reicht nicht für die Netzwerkgebühr.</b>
               </div>
             </div>
-            <div class="test" id="499-move-balance-no-quote">
+            <div class="test" id="507-move-balance-no-quote">
               <div class="head">
-                <a class="name permalink" href="#499-move-balance-no-quote">499-move-balance-no-quote</a>
-                <button class="copy-link" type="button" data-target="499-move-balance-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#507-move-balance-no-quote">507-move-balance-no-quote</a>
+                <button class="copy-link" type="button" data-target="507-move-balance-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_no_quote.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/499-move-balance-no-quote.png"
+                  src="../screenshots/507-move-balance-no-quote.png"
                   alt="Es liegt keine vorbereitete Überweisung vor."
                 />
               </div>
@@ -15299,15 +15427,15 @@
                 <b>Es liegt keine vorbereitete Überweisung vor.</b>
               </div>
             </div>
-            <div class="test" id="500-move-balance-quote-mismatch">
+            <div class="test" id="508-move-balance-quote-mismatch">
               <div class="head">
-                <a class="name permalink" href="#500-move-balance-quote-mismatch">500-move-balance-quote-mismatch</a>
-                <button class="copy-link" type="button" data-target="500-move-balance-quote-mismatch" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#508-move-balance-quote-mismatch">508-move-balance-quote-mismatch</a>
+                <button class="copy-link" type="button" data-target="508-move-balance-quote-mismatch" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_quote_mismatch.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/500-move-balance-quote-mismatch.png"
+                  src="../screenshots/508-move-balance-quote-mismatch.png"
                   alt="Der angebotene Betrag stimmt nicht mit dem angefragten Betrag überein."
                 />
               </div>
@@ -15316,15 +15444,15 @@
                 <b>Der angebotene Betrag stimmt nicht mit dem angefragten Betrag überein.</b>
               </div>
             </div>
-            <div class="test" id="501-move-balance-success">
+            <div class="test" id="509-move-balance-success">
               <div class="head">
-                <a class="name permalink" href="#501-move-balance-success">501-move-balance-success</a>
-                <button class="copy-link" type="button" data-target="501-move-balance-success" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#509-move-balance-success">509-move-balance-success</a>
+                <button class="copy-link" type="button" data-target="509-move-balance-success" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_success.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/501-move-balance-success.png"
+                  src="../screenshots/509-move-balance-success.png"
                   alt="Die Anteile wurden verschoben."
                 />
               </div>
@@ -15333,15 +15461,15 @@
                 <b>Die Anteile wurden verschoben.</b>
               </div>
             </div>
-            <div class="test" id="502-move-balance-registration-required">
+            <div class="test" id="510-move-balance-registration-required">
               <div class="head">
-                <a class="name permalink" href="#502-move-balance-registration-required">502-move-balance-registration-required</a>
-                <button class="copy-link" type="button" data-target="502-move-balance-registration-required" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#510-move-balance-registration-required">510-move-balance-registration-required</a>
+                <button class="copy-link" type="button" data-target="510-move-balance-registration-required" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_registration_required.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/502-move-balance-registration-required.png"
+                  src="../screenshots/510-move-balance-registration-required.png"
                   alt="register"
                 />
               </div>
@@ -15350,15 +15478,15 @@
                 <b>register</b>.
               </div>
             </div>
-            <div class="test" id="503-move-balance-loading">
+            <div class="test" id="511-move-balance-loading">
               <div class="head">
-                <a class="name permalink" href="#503-move-balance-loading">503-move-balance-loading</a>
-                <button class="copy-link" type="button" data-target="503-move-balance-loading" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#511-move-balance-loading">511-move-balance-loading</a>
+                <button class="copy-link" type="button" data-target="511-move-balance-loading" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_loading.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/503-move-balance-loading.png"
+                  src="../screenshots/511-move-balance-loading.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15366,15 +15494,15 @@
                 Laden. Titel <b>Guthaben verschieben</b>. Nur der Activity-Indicator im Body.
               </div>
             </div>
-            <div class="test" id="504-move-balance-confirming">
+            <div class="test" id="512-move-balance-confirming">
               <div class="head">
-                <a class="name permalink" href="#504-move-balance-confirming">504-move-balance-confirming</a>
-                <button class="copy-link" type="button" data-target="504-move-balance-confirming" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#512-move-balance-confirming">512-move-balance-confirming</a>
+                <button class="copy-link" type="button" data-target="512-move-balance-confirming" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_confirming.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/504-move-balance-confirming.png"
+                  src="../screenshots/512-move-balance-confirming.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15382,15 +15510,15 @@
                 Bestätigen. Titel <b>Guthaben verschieben</b>. Nur der Activity-Indicator im Body.
               </div>
             </div>
-            <div class="test" id="505-settings-hardware-wallet">
+            <div class="test" id="513-settings-hardware-wallet">
               <div class="head">
-                <a class="name permalink" href="#505-settings-hardware-wallet">505-settings-hardware-wallet</a>
-                <button class="copy-link" type="button" data-target="505-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#513-settings-hardware-wallet">513-settings-hardware-wallet</a>
+                <button class="copy-link" type="button" data-target="513-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">settings_hardware_wallet_row.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/505-settings-hardware-wallet.png"
+                  src="../screenshots/513-settings-hardware-wallet.png"
                   alt="Hardware-Wallet"
                 />
               </div>
@@ -15398,15 +15526,15 @@
                 Settings mit Hardware-Wallet-Zeile. Titel <b>Hardware-Wallet</b>.
               </div>
             </div>
-            <div class="test" id="506-settings-move-balance">
+            <div class="test" id="514-settings-move-balance">
               <div class="head">
-                <a class="name permalink" href="#506-settings-move-balance">506-settings-move-balance</a>
-                <button class="copy-link" type="button" data-target="506-settings-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#514-settings-move-balance">514-settings-move-balance</a>
+                <button class="copy-link" type="button" data-target="514-settings-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">settings_move_balance_row.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/506-settings-move-balance.png"
+                  src="../screenshots/514-settings-move-balance.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15414,15 +15542,15 @@
                 Settings mit Verschieben-Zeile. Titel <b>Guthaben verschieben</b>.
               </div>
             </div>
-            <div class="test" id="507-dashboard-wallet-switcher">
+            <div class="test" id="515-dashboard-wallet-switcher">
               <div class="head">
-                <a class="name permalink" href="#507-dashboard-wallet-switcher">507-dashboard-wallet-switcher</a>
-                <button class="copy-link" type="button" data-target="507-dashboard-wallet-switcher" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#515-dashboard-wallet-switcher">515-dashboard-wallet-switcher</a>
+                <button class="copy-link" type="button" data-target="515-dashboard-wallet-switcher" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">dashboard_wallet_switcher.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/507-dashboard-wallet-switcher.png"
+                  src="../screenshots/515-dashboard-wallet-switcher.png"
                   alt="Software-Wallet BitBox"
                 />
               </div>
@@ -15430,15 +15558,15 @@
                 Dashboard-Switcher. <b>Software-Wallet</b> und <b>BitBox</b>.
               </div>
             </div>
-            <div class="test" id="508-move-balance-failure-retry-software">
+            <div class="test" id="516-move-balance-failure-retry-software">
               <div class="head">
-                <a class="name permalink" href="#508-move-balance-failure-retry-software">508-move-balance-failure-retry-software</a>
-                <button class="copy-link" type="button" data-target="508-move-balance-failure-retry-software" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#516-move-balance-failure-retry-software">516-move-balance-failure-retry-software</a>
+                <button class="copy-link" type="button" data-target="516-move-balance-failure-retry-software" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_failure_retry_software.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/508-move-balance-failure-retry-software.png"
+                  src="../screenshots/516-move-balance-failure-retry-software.png"
                   alt="Broadcast failed"
                 />
               </div>

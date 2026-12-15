@@ -1,6 +1,9 @@
 import 'package:realunit_wallet/packages/config/features/feature_config.dart';
 
-/// Feature configuration of Production (`prd`). Staging equals it.
+/// Feature configuration of Production (`prd`). Staging equals it in every
+/// switch: a difference is a bug, and `feature_config_test.dart` fails on it.
+/// An activation or a deactivation changes this file and the Staging file
+/// together.
 ///
 /// A new feature is `false` here. `true` means the configuration does not
 /// hold the feature back; `false` means it is off. The switches that existed
