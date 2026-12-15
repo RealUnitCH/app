@@ -532,9 +532,17 @@ MAPPING=(
   "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
   "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
   "486-buy-invalid-amount-format=screens/buy/goldens/macos/buy_invalid_amount_format.png"
-  "487-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
-  "488-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
-  "489-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
+  "487-kyc-financial-data-page-refused=screens/kyc/goldens/macos/kyc_financial_data_page_refused.png"
+  "488-kyc-financial-data-page-submit-refused=screens/kyc/goldens/macos/kyc_financial_data_page_submit_refused.png"
+  "489-kyc-nationality-page-submit-refused=screens/kyc/goldens/macos/kyc_nationality_page_submit_refused.png"
+  "490-kyc-personal-data-page-submit-refused=screens/kyc/goldens/macos/kyc_personal_data_page_submit_refused.png"
+  "491-settings-edit-name-page-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_refused.png"
+  "492-settings-edit-name-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png"
+  "493-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
+  "494-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
+  "495-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
+  "496-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
+  "497-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
 )
 
 missing=()

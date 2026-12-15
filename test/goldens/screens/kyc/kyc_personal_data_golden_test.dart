@@ -95,5 +95,38 @@ void main() {
         ),
       ),
     );
+
+    // A refused session URL (KycSessionRefused) → red SnackBar with the generic
+    // retry copy `startupFailureActionFailed`; the seeded form stays.
+    goldenTest(
+      'submit refused — generic red snackbar',
+      fileName: 'kyc_personal_data_page_submit_refused',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump();
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        whenListen(
+          personalDataCubit,
+          Stream<KycPersonalDataState>.value(
+            const KycPersonalDataFailure('', refused: true),
+          ),
+          initialState: const KycPersonalDataInitial(),
+        );
+        return wrapForGolden(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<KycPersonalDataCubit>.value(value: personalDataCubit),
+              BlocProvider<KycCubit>.value(value: kycCubit),
+            ],
+            child: KycPersonalDataView(
+              url: 'https://api.dfx.swiss/v1/kyc/data/personal/1',
+              initialUserData: _userData(),
+            ),
+          ),
+        );
+      },
+    );
   });
 }
