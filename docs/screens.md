@@ -60,7 +60,7 @@ Column meaning:
 | Dashboard & trading | `DashboardPage` | `dashboard` | `/dashboard` | `35`, `89`, `90`, `91`, `92`, `93`, `94`, `269`, `289`, `291`, `292`, `308`, `309`, `310`, `311`, `312`, `313`, `314`, `315`, `316`, `317`, `318`, `319`, `320`, `321`, `322`, `340`, `341`, `342`, `387`, `388`, `396` |
 | Dashboard & trading | `TransactionHistoryPage` | `transactionHistory` | `/dashboard/transactionHistory` | `36`, `95`, `96`, `97`, `98`, `99`, `100`, `288`, `384`, `385`, `386` |
 | Dashboard & trading | `PendingTransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `397`, `398`, `421` |
-| Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422`, `487`, `488`, `489`, `490`, `491`, `492` |
+| Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422`, `495`, `496`, `497`, `498`, `499`, `500` |
 | Dashboard & trading | `BuyPage` | `buy` | `/buy` | `44`, `45`, `46`, `47`, `48`, `103`, `104`, `105`, `106`, `107`, `108`, `109`, `110`, `111`, `112`, `113`, `304`, `305`, `306`, `307` |
 | Dashboard & trading | `BuyPaymentDetailsPage` | `buyPaymentDetails` | `/buyPaymentDetails` | `53`, `114`, `115`, `116`, `117` |
 | Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362`, `427`, `428` |
@@ -108,8 +108,8 @@ Column meaning:
 | Settings | `ReferralOverviewPage` | — | — | `276`, `351`, `352`, `353`, `354`, `355`, `408`, `409` |
 | Settings | `ReferralTermsPage` | `referralTerms` | `/referralTerms` | `281`, `283`, `358` |
 | Settings | `SettingsUserDataPage` | `settingsUserData` | `/settings/userData` | `227`, `228`, `229`, `230`, `231`, `232`, `233`, `234`, `235`, `451`, `452`, `453` |
-| Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236` |
-| Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238` |
+| Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236`, `491`, `492` |
+| Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238`, `493`, `494` |
 | Settings | `SettingsEditPhoneNumberPage` | `settingsEditPhone` | `/settings/userData/editPhoneNumber` | `237` |
 | Settings | `SettingsEditLoadingPage` | — | — | `239` |
 | Settings | `SettingsEditPendingPage` | — | — | `240` |
@@ -124,10 +124,10 @@ Column meaning:
 | KYC | `KycUnsupportedStepPage` | — | — | `331` |
 | KYC | `KycRegistrationReferralStep` | — | — | `277`, `287`, `290`, `327`, `328`, `329`, `330` |
 | KYC | `KycRegistrationPersonalStep` | — | — | `40`, `54`, `163`, `164`, `165` |
-| KYC | `KycPersonalDataPage` | — | — | `324`, `325` |
+| KYC | `KycPersonalDataPage` | — | — | `324`, `325`, `490` |
 | KYC | `KycRegistrationAddressStep` | — | — | `41`, `55`, `167` |
 | KYC | `KycRegistrationTaxStep` | — | — | `56`, `57`, `58`, `59`, `60`, `61`, `61b`, `61c`, `61d`, `61e`, `61f`, `61g`, `61h`, `61i`, `61j`, `61k` |
-| KYC | `KycNationalityPage` | — | — | `173`, `174`, `175`, `176`, `177`, `178`, `179` |
+| KYC | `KycNationalityPage` | — | — | `173`, `174`, `175`, `176`, `177`, `178`, `179`, `489` |
 | KYC | `KycEmailPage` | — | — | `37`, `38`, `39`, `148`, `149`, `150` |
 | KYC | `KycEmailVerificationPage` | — | — | `152`, `153`, `154`, `155` |
 | KYC | `KycConfirmEmailPage` | — | — | `151` |
@@ -136,7 +136,7 @@ Column meaning:
 | KYC | `KycLinkWalletPage` | — | — | `197`, `198`, `199`, `200`, `201`, `202` |
 | KYC | `KycUpdateShareRegisterNamePage` | — | — | `444`, `446`, `447`, `448`, `449`, `450`, `454`, `455`, `456`, `457` |
 | KYC | `KycSignatureUnsupportedPage` | — | — | `203` |
-| KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184` |
+| KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184`, `487`, `488` |
 | KYC | `KycFinancialDataQuestionsPage` | — | — | `185`, `186`, `187`, `188`, `189`, `190`, `191`, `192` |
 | KYC | `KycFinancialDataLoadingPage` | — | — | `181` |
 | KYC | `KycFinancialDataFailurePage` | — | — | `183` |

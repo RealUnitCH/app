@@ -59,6 +59,14 @@ class _SettingsEditNameViewState extends State<SettingsEditNameView> {
           );
           context.pop(true);
         }
+        if (state is SettingsEditNameSubmitRefused) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(S.of(context).startupFailureActionFailed),
+              backgroundColor: RealUnitColors.status.red600,
+            ),
+          );
+        }
       },
       builder: (context, state) => switch (state) {
         SettingsEditNameLoading() => SettingsEditLoadingPage(
@@ -68,8 +76,8 @@ class _SettingsEditNameViewState extends State<SettingsEditNameView> {
           title: S.of(context).changeName,
           onRefresh: context.read<SettingsEditNameCubit>().refresh,
         ),
-        SettingsEditNameFailure(:final message) => SettingsEditFailurePage(
-          message,
+        SettingsEditNameFailure(:final message, :final refused) => SettingsEditFailurePage(
+          refused ? S.of(context).userDataLoadFailed : message,
           title: S.of(context).changeName,
           onRefresh: context.read<SettingsEditNameCubit>().refresh,
         ),
