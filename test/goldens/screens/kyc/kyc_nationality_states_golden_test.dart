@@ -116,6 +116,29 @@ void main() {
       },
     );
 
+    // A refused session URL (KycSessionRefused) → red SnackBar with the generic
+    // retry copy `startupFailureActionFailed`.
+    goldenTest(
+      'submit refused — generic red snackbar',
+      fileName: 'kyc_nationality_page_submit_refused',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump();
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        useCountryService(fixtureCountryService());
+        whenListen(
+          kycNationalityCubit,
+          Stream<KycNationalityState>.value(
+            const KycNationalityFailure('', refused: true),
+          ),
+          initialState: const KycNationalityInitial(),
+        );
+        return buildSubject();
+      },
+    );
+
     // CountryField waiting on the country list → the in-field
     // CupertinoActivityIndicator (country_field.dart:59-68). A never-completing
     // MockClient keeps the FutureBuilder in ConnectionState.waiting; a single
