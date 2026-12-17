@@ -205,6 +205,12 @@ String _failureMessage(BuildContext context, SendProcessFailureReason reason) =>
   SendProcessFailureReason.confirmMismatch => S.of(context).sendFailureConfirmMismatch,
   SendProcessFailureReason.recipientNotRegistered => S.of(context).sendFailureRecipientNotRegistered,
   SendProcessFailureReason.generic => S.of(context).sendFailureGeneric,
+  SendProcessFailureReason.transferGasTooHigh => S.of(context).sendFailureTransferGasTooHigh,
+  SendProcessFailureReason.transferMonthlyCap => S.of(context).sendFailureTransferMonthlyCap,
+  SendProcessFailureReason.transferCostNotConfigured =>
+    S.of(context).sendFailureTransferCostNotConfigured,
+  SendProcessFailureReason.transferCostPriceUnavailable =>
+    S.of(context).sendFailureTransferCostPriceUnavailable,
 };
 
 class _MigrateTransferInfoRow extends StatelessWidget {
