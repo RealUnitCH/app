@@ -12,8 +12,8 @@ import UIKit
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  /// Under the UIScene lifecycle the scene, not the app delegate, owns the window, so
-  /// `window?.rootViewController` is nil at launch. The app's channels and the plugins are
+  /// Under the UIScene lifecycle the scene, not the app delegate, owns the window, so the app
+  /// delegate has no Flutter view controller at launch. The app's channels and the plugins are
   /// registered on the implicit engine the scene's `FlutterViewController` creates.
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
