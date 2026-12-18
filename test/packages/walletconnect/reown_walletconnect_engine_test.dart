@@ -76,6 +76,10 @@ void main() {
     },
   );
 
+  test('an engine built without arguments starts WalletKit on the production core', () {
+    expect(ReownWalletConnectEngine().createCore, ReownWalletConnectEngine.createProductionCore);
+  });
+
   test('the production core is the app project without logging, over WalletConnectHttpClient', () {
     final calls = <({String projectId, LogLevel logLevel, IHttpClient httpClient})>[];
     final core = _OfflineCore();

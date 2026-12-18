@@ -20,6 +20,10 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
 
   final ReownCore Function() _createCore;
 
+  /// The core factory this engine starts WalletKit on.
+  @visibleForTesting
+  ReownCore Function() get createCore => _createCore;
+
   /// The core WalletKit runs on: the app's project, no SDK logging, and
   /// HTTP only through [WalletConnectHttpClient]. [build] stands in for the
   /// core constructor in tests.
