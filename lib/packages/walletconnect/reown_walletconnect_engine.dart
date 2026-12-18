@@ -256,7 +256,18 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     var walletKit = _walletKit;
     if (walletKit == null) {
       try {
-        walletKit = await _startWalletKit();
+        walletKit = await ReownWalletKit.createInstance(
+          projectId: WalletConnectConfig.projectId,
+          metadata: const PairingMetadata(
+            name: WalletConnectConfig.metadataName,
+            description: WalletConnectConfig.metadataName,
+            url: WalletConnectConfig.metadataUrl,
+            icons: ['https://realunit.app/favicon.ico'],
+            redirect: Redirect(native: WalletConnectConfig.redirectNative),
+          ),
+          logLevel: LogLevel.nothing,
+          httpClient: const WalletConnectHttpClient(),
+        );
         _walletKit = walletKit;
       } catch (_) {
         _walletKit = null;

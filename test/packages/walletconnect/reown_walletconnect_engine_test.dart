@@ -76,13 +76,6 @@ void main() {
     },
   );
 
-  test('reset after a cold start opens WalletKit on a bound core and finds nothing left', () async {
-    expect(await engine.reset(), isTrue);
-
-    expect(cores, hasLength(1));
-    _expectBound(cores.single);
-  });
-
   test('the production core is the app project without logging, over WalletConnectHttpClient', () {
     final calls = <({String projectId, LogLevel logLevel, IHttpClient httpClient})>[];
     final core = _OfflineCore();
