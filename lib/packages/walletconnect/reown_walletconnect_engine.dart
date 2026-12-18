@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:reown_walletkit/reown_walletkit.dart';
+import 'package:realunit_wallet/packages/walletconnect/relay_verification.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_config.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_engine.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_http_client.dart';
@@ -34,10 +35,14 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
   }) async {
     if (_walletKit != null) return;
 
-    // createInstance already calls init() (relay + verify). Do not init twice.
-    // logLevel.nothing: no SDK chatter. Init happens only on first pair().
-    final walletKit = await ReownWalletKit.createInstance(
+    final core = ReownCore(
       projectId: WalletConnectConfig.projectId,
+      logLevel: LogLevel.nothing,
+      httpClient: const WalletConnectHttpClient(),
+    );
+    bindRelayVerification(core);
+    final walletKit = ReownWalletKit(
+      core: core,
       metadata: const PairingMetadata(
         name: WalletConnectConfig.metadataName,
         description: WalletConnectConfig.metadataName,
@@ -45,9 +50,8 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
         icons: ['https://realunit.app/favicon.ico'],
         redirect: Redirect(native: WalletConnectConfig.redirectNative),
       ),
-      logLevel: LogLevel.nothing,
-      httpClient: const WalletConnectHttpClient(),
     );
+    await walletKit.init();
     _subscribe(walletKit);
     for (final chainId in chainIds) {
       walletKit.registerAccount(

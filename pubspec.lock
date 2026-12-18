@@ -1410,10 +1410,10 @@ packages:
     dependency: "direct main"
     description:
       name: reown_core
-      sha256: fb1b81e1d1888ca010183ff374bd8a30ff18e443511f1d05069defb90bb6de19
+      sha256: c0b70b7deb06377cab85b7fcd9f3f8492882558c25a17f688bb093a75ab97f8a
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.2"
+    version: "1.5.3"
   reown_sign:
     dependency: "direct main"
     description:
