@@ -1,8 +1,18 @@
 import 'dart:async';
 
 import 'package:reown_core/pairing/pairing.dart';
-import 'package:reown_core/reown_core.dart';
 import 'package:reown_core/verify/i_verify.dart';
+import 'package:reown_walletkit/reown_walletkit.dart';
+
+/// WalletKit on [core], with the relay verification bound before WalletKit
+/// registers its sign handlers in `init()`.
+ReownWalletKit createVerifiedWalletKit({
+  required ReownCore core,
+  required PairingMetadata metadata,
+}) {
+  bindRelayVerification(core);
+  return ReownWalletKit(core: core, metadata: metadata);
+}
 
 /// Install before WalletKit registers handlers. Remove when reown_sign can
 /// move to 1.4.3, which passes encryptedId directly to Verify.

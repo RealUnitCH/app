@@ -35,14 +35,12 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
   }) async {
     if (_walletKit != null) return;
 
-    final core = ReownCore(
-      projectId: WalletConnectConfig.projectId,
-      logLevel: LogLevel.nothing,
-      httpClient: const WalletConnectHttpClient(),
-    );
-    bindRelayVerification(core);
-    final walletKit = ReownWalletKit(
-      core: core,
+    final walletKit = createVerifiedWalletKit(
+      core: ReownCore(
+        projectId: WalletConnectConfig.projectId,
+        logLevel: LogLevel.nothing,
+        httpClient: const WalletConnectHttpClient(),
+      ),
       metadata: const PairingMetadata(
         name: WalletConnectConfig.metadataName,
         description: WalletConnectConfig.metadataName,
