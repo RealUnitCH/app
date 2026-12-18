@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/kyc/kyc_personal_data.dart';
 import 'package:realunit_wallet/screens/kyc/steps/personal_data/cubit/kyc_personal_data/kyc_personal_data_cubit.dart';
@@ -101,6 +102,19 @@ void main() {
         const KycPersonalDataFailure('Invalid address'),
       ],
     );
+
+    blocTest<KycPersonalDataCubit, KycPersonalDataState>(
+      'KycSessionRefused → refused Failure without a message',
+      setUp: () => when(
+        () => service.setData(any(), any()),
+      ).thenAnswer((_) async => throw const KycSessionRefused()),
+      build: build,
+      act: submit,
+      expect: () => const [
+        KycPersonalDataLoading(),
+        KycPersonalDataFailure('', refused: true),
+      ],
+    );
   });
 
   group('$KycPersonalDataFailure', () {
@@ -111,6 +125,7 @@ void main() {
 
       expect(a, b);
       expect(a, isNot(c));
+      expect(a, isNot(const KycPersonalDataFailure('x', refused: true)));
     });
   });
 }
