@@ -22,8 +22,12 @@ class KycNationalitySuccess extends KycNationalityState {
 class KycNationalityFailure extends KycNationalityState {
   final String message;
 
-  const KycNationalityFailure(this.message);
+  /// The session URL was not on the configured API host
+  /// ([KycSessionRefused]); the page shows its own localized text.
+  final bool refused;
+
+  const KycNationalityFailure(this.message, {this.refused = false});
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, refused];
 }
