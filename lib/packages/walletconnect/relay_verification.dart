@@ -40,12 +40,12 @@ class _RelayPairing extends Pairing {
 
     // Core supplies the original wire message only to five-argument handlers.
     // Keep its digest local to this async call, including overlapping requests.
-    final EncryptedMessageRequestFunction handler = (
-      topic,
-      request, [
-      attestation,
-      transport = TransportType.relay,
-      message,
+    dynamic handler(
+      String topic,
+      JsonRpcRequest request, [
+      String? attestation,
+      TransportType transport = TransportType.relay,
+      String? message,
     ]) {
       final digest = message == null || message.isEmpty
           ? null
@@ -54,7 +54,8 @@ class _RelayPairing extends Pairing {
         () => function(topic, request, attestation, transport),
         zoneValues: {_encryptedId: digest},
       );
-    };
+    }
+
     super.register(method: method, function: handler, type: type);
   }
 }

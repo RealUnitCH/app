@@ -35,6 +35,10 @@ class _VerifyFixture extends Mock implements IVerify {
     if (encryptedId == null || attestationJWT == null) return null;
     return policy.attestationResponseFromClaims(encryptedId, _claims(id: attestationJWT));
   }
+
+  @override
+  Validation getValidation(AttestationResponse? attestation, Uri? metadataUri) =>
+      policy.getValidation(attestation, metadataUri);
 }
 
 /// Far in the future, so no claim of these tests expires.
@@ -100,6 +104,25 @@ void main() {
       expect(results.skip(2), everyElement(isNull));
     });
   }
+
+  test('handlers of other protocols and the Verify validation are left as they are', () async {
+    final core = ReownCore(projectId: 'test', memoryStore: true);
+    core.verify = _VerifyFixture(verify);
+    bindRelayVerification(core);
+    final pairing = core.pairing as Pairing;
+    dynamic ping(String topic, JsonRpcRequest request, [String? jwt, TransportType? transport]) =>
+        null;
+    pairing.register(method: 'wc_test', type: ProtocolType.pair, function: ping);
+
+    expect(pairing.routerMapRequest['wc_test']!.function, same(ping));
+    expect(
+      core.verify.getValidation(
+        verify.attestationResponseFromClaims('this', _claims(id: 'this')),
+        Uri.parse('https://shares.realunit.ch'),
+      ),
+      Validation.VALID,
+    );
+  });
 
   group('Verify attestation binding (reown_core)', () {
     test('a replayed attestation of an allowlisted origin for another proposal is not trusted', () {
