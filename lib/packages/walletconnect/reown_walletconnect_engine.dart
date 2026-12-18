@@ -13,6 +13,24 @@ import 'package:realunit_wallet/packages/walletconnect/walletconnect_http_client
 // Reown WalletKit plugin/relay boundary; FakeEngine unit tests cover the port.
 // coverage:ignore-file
 class ReownWalletConnectEngine implements WalletConnectEngine {
+  /// [createCore] and [start] stand in for the relay connection in tests.
+  ReownWalletConnectEngine({
+    ReownCore Function()? createCore,
+    Future<void> Function(ReownWalletKit walletKit)? start,
+  }) : _createCore = createCore ?? _createProductionCore,
+       _start = start ?? _startWalletKit;
+
+  final ReownCore Function() _createCore;
+  final Future<void> Function(ReownWalletKit walletKit) _start;
+
+  static ReownCore _createProductionCore() => ReownCore(
+    projectId: WalletConnectConfig.projectId,
+    logLevel: LogLevel.nothing,
+    httpClient: const WalletConnectHttpClient(),
+  );
+
+  static Future<void> _startWalletKit(ReownWalletKit walletKit) => walletKit.init();
+
   /// How long one disconnect of a session or pairing may take on the relay.
   static const _disconnectTimeout = Duration(seconds: 5);
 
@@ -36,11 +54,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
     if (_walletKit != null) return;
 
     final walletKit = createVerifiedWalletKit(
-      core: ReownCore(
-        projectId: WalletConnectConfig.projectId,
-        logLevel: LogLevel.nothing,
-        httpClient: const WalletConnectHttpClient(),
-      ),
+      core: _createCore(),
       metadata: const PairingMetadata(
         name: WalletConnectConfig.metadataName,
         description: WalletConnectConfig.metadataName,
@@ -49,7 +63,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
         redirect: Redirect(native: WalletConnectConfig.redirectNative),
       ),
     );
-    await walletKit.init();
+    await _start(walletKit);
     _subscribe(walletKit);
     for (final chainId in chainIds) {
       walletKit.registerAccount(
