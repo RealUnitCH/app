@@ -48,8 +48,6 @@ class AccountSync {
   int _generation = 0;
   int? _fetchingGeneration;
 
-  AWallet? get currentWallet => _currentWallet();
-
   /// Captures the current account context before a GET /v2/user that is not
   /// started by this class (the KYC check), for [applyFromUser].
   AccountSyncCapture capture() => AccountSyncCapture._(_generation, _currentWallet());

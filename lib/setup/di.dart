@@ -311,6 +311,32 @@ Future<PinAuthCubit> createPinAuthCubit(
   return pinAuthCubit;
 }
 
+/// The app's [SettingsBloc]. It persists a network switch and refreshes the
+/// auth token first, then calls [onBackendNetworkChanged]; a failed refresh
+/// reverts the switch and calls nothing. Services are read from [locator]
+/// when used, so the bloc can be built before [AccountSync] is registered.
+SettingsBloc createSettingsBloc(GetIt locator) => SettingsBloc(
+  locator<SettingsRepository>(),
+  () => locator<DfxWidgetService>().refreshAuthToken(),
+  onNetworkModeChanged: () => onBackendNetworkChanged(locator),
+  fetchWalletFeatures: () => locator<RealUnitWalletFeaturesService>().get(),
+);
+
+/// Mainnet and testnet are separate backends: drop the reference-data caches
+/// (fiats, languages) and the account state of the previous backend.
+void onBackendNetworkChanged(GetIt locator) {
+  locator<DfxFiatService>().invalidateCache();
+  locator<DfxLanguageService>().invalidateCache();
+  locator<AccountSync>().onNetworkChanged();
+}
+
+/// The app's [AccountSync]; the open wallet is the one of [HomeBloc].
+AccountSync createAccountSync(GetIt locator) => AccountSync(
+  settings: locator<SettingsBloc>(),
+  kyc: locator<DfxKycService>(),
+  currentWallet: () => locator<HomeBloc>().state.openWallet,
+);
+
 Future<void> setupBlocs() async {
   // First, before HomeBloc reads the wallet.
   final pinAuthCubit = await createPinAuthCubit(
@@ -321,18 +347,7 @@ Future<void> setupBlocs() async {
   );
 
   getIt.registerSingleton(
-    SettingsBloc(
-      getIt<SettingsRepository>(),
-      () => getIt<DfxWidgetService>().refreshAuthToken(),
-      onNetworkModeChanged: () {
-        // Reference-data lists are scoped per backend (mainnet vs. testnet),
-        // so drop their session caches when the user switches networks.
-        getIt<DfxFiatService>().invalidateCache();
-        getIt<DfxLanguageService>().invalidateCache();
-        getIt<AccountSync>().onNetworkChanged();
-      },
-      fetchWalletFeatures: () => getIt<RealUnitWalletFeaturesService>().get(),
-    ),
+    createSettingsBloc(getIt),
     dispose: (bloc) => bloc.close(),
   );
   getIt.registerSingleton(
@@ -347,13 +362,7 @@ Future<void> setupBlocs() async {
     ),
     dispose: (bloc) => bloc.close(),
   );
-  getIt.registerSingleton(
-    AccountSync(
-      settings: getIt<SettingsBloc>(),
-      kyc: getIt<DfxKycService>(),
-      currentWallet: () => getIt<HomeBloc>().state.openWallet,
-    ),
-  );
+  getIt.registerSingleton(createAccountSync(getIt));
 
   getIt.registerSingleton(pinAuthCubit, dispose: (cubit) => cubit.close());
 

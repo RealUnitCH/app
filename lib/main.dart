@@ -10,6 +10,7 @@ import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/update_required/bloc/client_policy_cubit.dart';
 import 'package:realunit_wallet/setup/account_sync.dart';
+import 'package:realunit_wallet/setup/account_sync_listener.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/error_handling/crash_reporting.dart';
 import 'package:realunit_wallet/setup/error_handling/error_handlers.dart';
@@ -85,60 +86,40 @@ class _WalletAppState extends State<WalletApp> {
         locale: Locale(settingsState.language.code),
         routerConfig: routerConfig,
         builder: (context, child) => TestnetBanner(
-          child: MultiBlocListener(
-            listeners: [
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    previous.openWallet == null && current.openWallet != null,
-                listener: (context, homeState) {
-                  _accountSync.onOpened(homeState.openWallet);
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    previous.openWallet != null &&
-                    current.openWallet != null &&
-                    !identical(previous.openWallet, current.openWallet),
-                listener: (context, homeState) {
-                  _accountSync.onSwitched(homeState.openWallet);
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    previous.openWallet != null && current.openWallet == null,
-                listener: (context, homeState) {
-                  _accountSync.onClosed();
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listener: (context, homeState) {
-                  if (!homeState.isLoadingWallet) {
+          child: AccountSyncListener(
+            accountSync: _accountSync,
+            child: MultiBlocListener(
+              listeners: [
+                BlocListener<HomeBloc, HomeState>(
+                  listener: (context, homeState) {
+                    if (!homeState.isLoadingWallet) {
+                      _navigate();
+                    }
+                  },
+                ),
+                BlocListener<HomeBloc, HomeState>(
+                  listenWhen: (previous, current) =>
+                      !previous.historySyncFailed && current.historySyncFailed,
+                  listener: (context, _) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(S.of(context).historySyncFailed)),
+                    );
+                  },
+                ),
+                BlocListener<PinAuthCubit, PinAuthState>(
+                  listener: (context, pinState) {
+                    if (pinState.isPinVerified) {
+                      _loadWalletIfNeeded();
+                    }
                     _navigate();
-                  }
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    !previous.historySyncFailed && current.historySyncFailed,
-                listener: (context, _) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(S.of(context).historySyncFailed)),
-                  );
-                },
-              ),
-              BlocListener<PinAuthCubit, PinAuthState>(
-                listener: (context, pinState) {
-                  if (pinState.isPinVerified) {
-                    _loadWalletIfNeeded();
-                  }
-                  _navigate();
-                },
-              ),
-              BlocListener<ClientPolicyCubit, ClientPolicyState>(
-                listener: (_, _) => _navigate(),
-              ),
-            ],
-            child: child ?? const SizedBox.shrink(),
+                  },
+                ),
+                BlocListener<ClientPolicyCubit, ClientPolicyState>(
+                  listener: (_, _) => _navigate(),
+                ),
+              ],
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       ),
