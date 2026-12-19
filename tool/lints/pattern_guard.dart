@@ -104,11 +104,12 @@ int run(Directory root, StringSink out, StringSink err) {
     return 2;
   }
 
-  final rootPrefix = '${lib.parent.path}/';
+  // listSync returns every file below lib/ with lib's own path as its prefix.
+  final prefix = '${lib.parent.path}/'.replaceAll(r'\', '/');
   String relative(File f) {
     final path = f.path.replaceAll(r'\', '/');
-    final prefix = rootPrefix.replaceAll(r'\', '/');
-    return path.startsWith(prefix) ? path.substring(prefix.length) : path;
+    assert(path.startsWith(prefix), '$path is not below $prefix');
+    return path.substring(prefix.length);
   }
 
   final findings = <Finding>[];
