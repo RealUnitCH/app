@@ -11,6 +11,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/dfx_transaction.dart';
 import 'package:realunit_wallet/models/transaction.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/utils/default_assets.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/transaction_row.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
@@ -27,8 +28,7 @@ import 'package:realunit_wallet/widgets/frozen_chf_label.dart';
 class _MockReceiptCubit extends MockCubit<TransactionHistoryReceiptState>
     implements TransactionHistoryReceiptCubit {}
 
-class _MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState>
-    implements SettingsBloc {}
+class _MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState> implements SettingsBloc {}
 
 Transaction _tx({
   TransferCategory? category,
@@ -78,6 +78,37 @@ DfxTransaction _dfxTx({
   note: '',
   data: null,
   timestamp: DateTime.utc(2026, 8, 24, 10),
+);
+
+Transaction _paymentWithQuote({
+  double? feeChf = 0.05,
+  double? feeRealu = 0.05 / 1.2,
+  bool withEur = false,
+  int amount = 3,
+}) => Transaction(
+  height: 0,
+  txId: 'tx-payment-detail',
+  chainId: realUnitAsset.chainId,
+  senderAddress: '0x1111111111111111111111111111111111111111',
+  receiverAddress: '0x3333333333333333333333333333333333333333',
+  amount: BigInt.from(amount),
+  asset: realUnitAsset,
+  type: TransactionTypes.tokenTransfer,
+  category: TransferCategory.payment,
+  note: '',
+  data: PayQuoteDto(
+    merchantName: 'Café Zürich',
+    billChf: 2,
+    shares: 3,
+    proceedsChf: 3.6,
+    feeChf: feeChf,
+    feeRealu: feeRealu,
+    billEur: withEur ? 2.14 : null,
+    feeEur: withEur ? 0.0535 : null,
+    roundingEur: withEur ? 1.6050000000000002 : null,
+    totalEur: withEur ? 3.852 : null,
+  ).encode(),
+  timestamp: DateTime.utc(2026, 5, 14, 11, 5),
 );
 
 Transaction _referral() => Transaction(
@@ -336,6 +367,137 @@ void main() {
       verifyNever(() => receiptCubit.generateExchangeReceipt(any()));
     },
   );
+
+  testWidgets(
+    'payment with a pay quote breakdown shows the quote figures',
+    (tester) async {
+      await pumpDetail(tester, _paymentWithQuote());
+
+      expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+      expect(find.text('- 3 REALU'), findsOneWidget);
+      expect(find.text('Empfänger'), findsOneWidget);
+      expect(find.text('Café Zürich'), findsOneWidget);
+      expect(find.text('Sie verkaufen'), findsNothing);
+      expect(find.text('3 REALU'), findsNothing);
+      expect(find.text('Geforderter Betrag'), findsOneWidget);
+      expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
+      expect(find.text('Aufrundung auf ganze REALU'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('RealUnit-Verkauf'), findsOneWidget);
+      expect(find.text('Zahlungsbeleg'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'payment quote figures are masked when amounts are hidden',
+    (tester) async {
+      const hidden = SettingsState(language: Language.de, hideAmounts: true);
+      when(() => settings.state).thenReturn(hidden);
+      whenListen(
+        settings,
+        const Stream<SettingsState>.empty(),
+        initialState: hidden,
+      );
+
+      await pumpDetail(tester, _paymentWithQuote());
+
+      expect(find.text('Empfänger'), findsOneWidget);
+      expect(find.text('Café Zürich'), findsOneWidget);
+      expect(find.text('Sie verkaufen'), findsNothing);
+      expect(find.text('Geforderter Betrag'), findsOneWidget);
+      expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
+      expect(find.text('Aufrundung auf ganze REALU'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('3 REALU'), findsNothing);
+      expect(find.text('1.66666667 REALU'), findsNothing);
+      expect(find.text('2.00 CHF'), findsNothing);
+      expect(find.text('0.04166667 REALU'), findsNothing);
+      expect(find.text('0.05 CHF'), findsNothing);
+      expect(find.text('1.29166667 REALU'), findsNothing);
+      expect(find.text('1.55 CHF'), findsNothing);
+      expect(find.text('3.00 REALU'), findsNothing);
+      expect(find.text('3.60 CHF'), findsNothing);
+      expect(find.text('- 3 REALU'), findsNothing);
+      expect(find.text('- ***.**'), findsOneWidget);
+      expect(find.text('***.**'), findsNWidgets(8));
+    },
+  );
+
+  testWidgets('a zero fee the confirmation showed keeps its fee row', (tester) async {
+    await pumpDetail(tester, _paymentWithQuote(feeChf: 0, feeRealu: 0));
+
+    expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
+    expect(find.text('0.00 CHF'), findsOneWidget);
+  });
+
+  testWidgets('with euro chosen the stored euro figures replace the francs', (tester) async {
+    const eur = SettingsState(language: Language.de, currency: Currency.eur);
+    when(() => settings.state).thenReturn(eur);
+    whenListen(settings, const Stream<SettingsState>.empty(), initialState: eur);
+
+    await pumpDetail(tester, _paymentWithQuote(withEur: true));
+
+    // The bill the till asked for stays in francs, with its euro value below.
+    expect(find.text('2.00 CHF'), findsOneWidget);
+    expect(find.text('2.14 EUR'), findsOneWidget);
+    expect(find.text('0.05 EUR'), findsOneWidget);
+    expect(find.text('1.61 EUR'), findsOneWidget);
+    expect(find.text('3.85 EUR'), findsOneWidget);
+    expect(find.text('0.05 CHF'), findsNothing);
+    expect(find.text('3.60 CHF'), findsNothing);
+  });
+
+  testWidgets('with euro chosen an older quote without euro figures stays in francs', (
+    tester,
+  ) async {
+    const eur = SettingsState(language: Language.de, currency: Currency.eur);
+    when(() => settings.state).thenReturn(eur);
+    whenListen(settings, const Stream<SettingsState>.empty(), initialState: eur);
+
+    await pumpDetail(tester, _paymentWithQuote());
+
+    expect(find.text('2.00 CHF'), findsOneWidget);
+    expect(find.text('0.05 CHF'), findsOneWidget);
+    expect(find.text('3.60 CHF'), findsOneWidget);
+    expect(find.textContaining('EUR'), findsNothing);
+  });
+
+  testWidgets('a payment whose amount is not the quoted shares shows no breakdown', (
+    tester,
+  ) async {
+    // A shared hash can leave the 3-share quote of another payment on this
+    // 7 REALU row.
+    await pumpDetail(tester, _paymentWithQuote(amount: 7));
+
+    expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+    expect(find.text('- 7 REALU'), findsOneWidget);
+    expect(find.text('Geforderter Betrag'), findsNothing);
+    expect(find.text('Café Zürich'), findsNothing);
+    expect(find.text('3.60 CHF'), findsNothing);
+    expect(find.text('Zahlungsbeleg'), findsOneWidget);
+  });
+
+  testWidgets('a quote without a fee shows no fee row', (tester) async {
+    await pumpDetail(tester, _paymentWithQuote(feeChf: null, feeRealu: null));
+
+    expect(find.text('Geforderter Betrag'), findsOneWidget);
+    expect(find.text('Ethereum Transaction Fee'), findsNothing);
+  });
+
+  testWidgets('payment without a breakdown does not show the requested amount', (
+    tester,
+  ) async {
+    await pumpDetail(tester, _tx(category: TransferCategory.payment));
+
+    expect(find.text('Geforderter Betrag'), findsNothing);
+    expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+  });
+
+  testWidgets('sale does not show the requested amount', (tester) async {
+    await pumpDetail(tester, _tx(category: TransferCategory.sale));
+
+    expect(find.text('Geforderter Betrag'), findsNothing);
+  });
 
   testWidgets(
     'sale DfxTransaction names the sale proceeds and the payout, without sender or tx id',

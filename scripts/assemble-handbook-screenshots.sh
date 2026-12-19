@@ -543,6 +543,13 @@ MAPPING=(
   "493-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
   "494-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
   "495-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
+  "496-transaction-detail-payment-no-quote=screens/transaction_history/goldens/macos/transaction_detail_payment_no_quote.png"
+  "497-transaction-detail-payment-hidden=screens/transaction_history/goldens/macos/transaction_detail_payment_hidden.png"
+  "498-transaction-detail-back-to-main-hidden=screens/transaction_history/goldens/macos/transaction_detail_back_to_main_hidden.png"
+  "499-transaction-detail-sale-no-receipt-back-to-main-hidden=screens/transaction_history/goldens/macos/transaction_detail_sale_no_receipt_back_to_main_hidden.png"
+  "500-transaction-detail-payment-no-merchant=screens/transaction_history/goldens/macos/transaction_detail_payment_no_merchant.png"
+  "501-transaction-detail-payment-no-fee=screens/transaction_history/goldens/macos/transaction_detail_payment_no_fee.png"
+  "502-transaction-detail-payment-eur=screens/transaction_history/goldens/macos/transaction_detail_payment_eur.png"
 )
 
 missing=()

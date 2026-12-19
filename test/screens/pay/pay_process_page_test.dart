@@ -13,6 +13,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_blockchain_api_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_faucet_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/pay/swap_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pay_service.dart';
@@ -409,6 +410,91 @@ void main() {
       expect(requested?.txHash, '0xpay');
       expect(requested?.category, TransferCategory.payment);
       expect(completed.walletAddress, '0xwallet');
+    });
+
+    testWidgets('success stores the quote and pops the booked payment', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Transaction payment({String? data}) => Transaction(
+        height: 0,
+        txId: '0xpay',
+        chainId: realUnitAsset.chainId,
+        senderAddress: '0xwallet',
+        receiverAddress: kReferralPayoutSenderAddress,
+        amount: BigInt.from(2),
+        asset: realUnitAsset,
+        type: TransactionTypes.tokenTransfer,
+        category: TransferCategory.payment,
+        note: '',
+        data: data,
+        timestamp: DateTime.utc(2026, 10, 8),
+      );
+      const quote = PayQuoteDto(
+        merchantName: 'Café Zürich',
+        billChf: 2,
+        shares: 2,
+        proceedsChf: 2.4,
+        feeChf: 0.05,
+        feeRealu: 0.05 / 1.2,
+      );
+      final resolved = payment();
+      final booked = payment(data: quote.encode());
+      Transaction? attachedTo;
+      PayQuoteDto? attachedQuote;
+      Object? popped;
+      whenListen(
+        processCubit,
+        Stream<PayProcessState>.fromIterable([
+          const PayProcessSuccess(txHash: '0xpay', shareAmount: 2),
+        ]),
+        initialState: const PayProcessSwapping(),
+      );
+      await tester.pumpApp(
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  popped = await Navigator.of(context).push<Object>(
+                    MaterialPageRoute<Object>(
+                      builder: (_) => BlocProvider<PayProcessCubit>.value(
+                        value: processCubit,
+                        child: PayProcessView(
+                          quote: quote,
+                          resolveCompleted: (_) async => CompletedTransaction(
+                            transaction: resolved,
+                            walletAddress: '0xwallet',
+                          ),
+                          attachQuote: (transaction, stored) async {
+                            attachedTo = transaction;
+                            attachedQuote = stored;
+                            return booked;
+                          },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('go'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(attachedTo, same(resolved));
+      expect(attachedQuote, same(quote));
+      expect(popped, isA<PayProcessCompleted>());
+      expect((popped! as PayProcessCompleted).transaction, same(booked));
     });
 
     testWidgets('generic failure message', (tester) async {
