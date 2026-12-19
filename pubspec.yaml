@@ -44,6 +44,7 @@ dependencies:
   clock: ^1.1.2
   collection: ^1.19.0
   convert: ^3.1.2
+  dlibphonenumber: ^1.1.70
   drift: ^2.32.1
   eth_sig_util_plus: ^0.0.10
   eip7702:
@@ -74,12 +75,12 @@ dependencies:
   path_provider: 2.1.5
   pointycastle: ^3.9.1
   qr_flutter: ^4.1.0
-  # reown_core 1.5.2 binds the Verify attestation to the message it attests
+  # reown_core 1.5.3 binds Verify v2 to the encrypted relay message
   # and resolves an attestation it cannot trust to UNKNOWN. reown_sign stays at
   # 1.3.8 (from 1.3.9 it needs web3dart 3 and pointycastle 4) and
   # reown_walletkit at 1.3.8 (from 1.4.0 it starts the WalletConnect Pay
   # client, which the API Access rule does not allow).
-  reown_core: 1.5.2
+  reown_core: 1.5.3
   reown_sign: 1.3.8
   reown_walletkit: 1.3.8
   sentry_flutter: ^9.25.0

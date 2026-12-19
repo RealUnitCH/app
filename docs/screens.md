@@ -29,9 +29,10 @@ Column meaning:
   and `debugAuth` (a `kDebugMode`-only dev tool). Each row lists **all** the
   slots whose Golden renders that widget — a screen usually has several (its
   default plus its state variants), so most cells now carry a range rather
-  than a single anchor. Shared-widget goldens rather than screens: slot
-  `268` is `PhoneNumberField` under `test/goldens/widgets/form/`, and slot
-  `393` is `ImageSourceSheet`. `WebViewPage` is slots `394` and `395` (the
+  than a single anchor. Shared-widget goldens rather than screens: slots
+  `268`, `479` and `480` are `PhoneNumberField` under
+  `test/goldens/widgets/form/`. Slot `393` is `ImageSourceSheet`.
+  `WebViewPage` is slots `394` and `395` (the
   chrome; the page body is the website and is not part of the picture).
   `PayScanPage` is `338`. `PayInfoPage` is `300` and `425`. `/pay` shows
   `PayInfoPage` until a software wallet has seen that intro, then
@@ -108,8 +109,8 @@ Column meaning:
 | Settings | `ReferralOverviewPage` | — | — | `276`, `351`, `352`, `353`, `354`, `355`, `408`, `409` |
 | Settings | `ReferralTermsPage` | `referralTerms` | `/referralTerms` | `281`, `283`, `358` |
 | Settings | `SettingsUserDataPage` | `settingsUserData` | `/settings/userData` | `227`, `228`, `229`, `230`, `231`, `232`, `233`, `234`, `235`, `451`, `452`, `453` |
-| Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236` |
-| Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238` |
+| Settings | `SettingsEditNamePage` | `settingsEditName` | `/settings/userData/editName` | `236`, `491`, `492` |
+| Settings | `SettingsEditAddressPage` | `settingsEditAddress` | `/settings/userData/editAddress` | `238`, `493`, `494` |
 | Settings | `SettingsEditPhoneNumberPage` | `settingsEditPhone` | `/settings/userData/editPhoneNumber` | `237` |
 | Settings | `SettingsEditLoadingPage` | — | — | `239` |
 | Settings | `SettingsEditPendingPage` | — | — | `240` |
@@ -124,10 +125,10 @@ Column meaning:
 | KYC | `KycUnsupportedStepPage` | — | — | `331` |
 | KYC | `KycRegistrationReferralStep` | — | — | `277`, `287`, `290`, `327`, `328`, `329`, `330` |
 | KYC | `KycRegistrationPersonalStep` | — | — | `40`, `54`, `163`, `164`, `165` |
-| KYC | `KycPersonalDataPage` | — | — | `324`, `325` |
+| KYC | `KycPersonalDataPage` | — | — | `324`, `325`, `490` |
 | KYC | `KycRegistrationAddressStep` | — | — | `41`, `55`, `167` |
 | KYC | `KycRegistrationTaxStep` | — | — | `56`, `57`, `58`, `59`, `60`, `61`, `61b`, `61c`, `61d`, `61e`, `61f`, `61g`, `61h`, `61i`, `61j`, `61k` |
-| KYC | `KycNationalityPage` | — | — | `173`, `174`, `175`, `176`, `177`, `178`, `179` |
+| KYC | `KycNationalityPage` | — | — | `173`, `174`, `175`, `176`, `177`, `178`, `179`, `489` |
 | KYC | `KycEmailPage` | — | — | `37`, `38`, `39`, `148`, `149`, `150` |
 | KYC | `KycEmailVerificationPage` | — | — | `152`, `153`, `154`, `155` |
 | KYC | `KycConfirmEmailPage` | — | — | `151` |
@@ -136,7 +137,7 @@ Column meaning:
 | KYC | `KycLinkWalletPage` | — | — | `197`, `198`, `199`, `200`, `201`, `202` |
 | KYC | `KycUpdateShareRegisterNamePage` | — | — | `444`, `446`, `447`, `448`, `449`, `450`, `454`, `455`, `456`, `457` |
 | KYC | `KycSignatureUnsupportedPage` | — | — | `203` |
-| KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184` |
+| KYC | `KycFinancialDataPage` | — | — | `180`, `182`, `184`, `487`, `488` |
 | KYC | `KycFinancialDataQuestionsPage` | — | — | `185`, `186`, `187`, `188`, `189`, `190`, `191`, `192` |
 | KYC | `KycFinancialDataLoadingPage` | — | — | `181` |
 | KYC | `KycFinancialDataFailurePage` | — | — | `183` |
@@ -147,13 +148,14 @@ Column meaning:
 | KYC | `KycManualReviewPage` | — | — | `208`, `323` |
 | KYC | `KycAccountMergePage` | — | — | `209` |
 | KYC | `KycMergeProcessingPage` | — | — | `210` |
-| Shared widgets | `PhoneNumberField` | — | — | `268` |
+| Shared widgets | `PhoneNumberField` | — | — | `268`, `479`, `480` |
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
 102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
-which are not screens.
+which are not screens; the three Golden baselines under
+`test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook
 documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget
