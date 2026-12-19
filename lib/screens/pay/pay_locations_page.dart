@@ -456,8 +456,8 @@ class _PayLocationsPageState extends State<PayLocationsPage> {
       itemBuilder: (context, index) {
         final pin = visible[index];
         final label = payLocationLabel(pin.name);
-        final hasStructuredAddress = pin.street.isNotEmpty || pin.city.isNotEmpty;
-        final structuredAddress = _payLocationListAddress(pin);
+        final hasStructuredAddress = payLocationHasStructuredAddress(pin);
+        final structuredAddress = payLocationListAddress(pin);
         final selected = _selectedPin != null && samePayLocationPin(pin, _selectedPin!);
         return Material(
           color: selected ? RealUnitColors.brand200 : RealUnitColors.basic.white,
@@ -880,12 +880,6 @@ class _PayLocationsPageState extends State<PayLocationsPage> {
   void _openCluster(List<PayLocationPin> pins) {
     _fitPins(pins, padding: 48, maxZoom: 14);
   }
-}
-
-String _payLocationListAddress(PayLocationPin pin) {
-  final street = [pin.street, pin.houseNumber].where((part) => part.isNotEmpty).join(' ');
-  final city = [pin.postalCode, pin.city].where((part) => part.isNotEmpty).join(' ');
-  return [street, city].where((part) => part.isNotEmpty).join(', ');
 }
 
 enum _CameraKind { point, span }

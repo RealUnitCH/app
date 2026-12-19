@@ -1,15 +1,16 @@
 import 'dart:async';
 
-import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
-import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
@@ -46,7 +47,7 @@ import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/form/labeled_text_field.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:realunit_wallet/widgets/form/phone_number_field.dart';
 
 import '../../../helper/helper.dart';
 
@@ -117,6 +118,11 @@ const _registrationFixture = Registration(
 );
 
 const _switzerland = Country(id: 41, symbol: 'CH', name: 'Switzerland', kycAllowed: true);
+
+/// Continue of the referral step (the primary action, not the secondary Retry).
+final _referralContinue = find.byWidgetPredicate(
+  (widget) => widget is AppFilledButton && widget.variant == FilledButtonVariant.primary,
+);
 
 void main() {
   late KycRegistrationStepCubit registrationStepCubit;
@@ -255,7 +261,7 @@ void main() {
     });
 
     testWidgets(
-      'Skip after a typed code discards the prefs stash',
+      'a typed code is stored only after Continue, and Skip takes it back',
       (tester) async {
         debugSetPendingReferralCodeSync(null);
         addTearDown(clearPendingReferralCode);
@@ -276,7 +282,12 @@ void main() {
         await tester.enterText(find.byType(TextField), 'AB12CD');
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(await peekPendingReferralCode(), 'AB12CD');
+        expect(await peekPendingReferralCode(), isNull);
+
+        await tester.tap(_referralContinue);
+        await tester.pump();
+        await tester.pump();
+        expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD', confirmed: true));
 
         await tester.tap(find.byType(AppTextButton));
         await tester.pump();
@@ -302,14 +313,6 @@ void main() {
       await tester.pump();
 
       expect(find.byType(KycRegistrationReferralStep).hitTestable(), findsOne);
-      expect(
-        tester
-            .widget<KycRegistrationReferralStep>(
-              find.byType(KycRegistrationReferralStep),
-            )
-            .autoPasteOnEmpty,
-        isTrue,
-      );
       expect(find.byType(AppTextButton), findsOneWidget);
     });
 
@@ -554,8 +557,7 @@ void main() {
           Stream.fromIterable([
             const KycRegistrationSubmitSuccess(
               RegistrationStatus.forwardingFailed,
-              rejectionMessage:
-                  'Please enter your full name (first and last name).',
+              rejectionMessage: 'Please enter your full name (first and last name).',
             ),
           ]),
           initialState: KycRegistrationSubmitInitial(),
@@ -1022,12 +1024,22 @@ void main() {
     Future<void> showTaxStep(
       WidgetTester tester, {
       RealUnitUserDataDto dto = initialUserData,
+      String? nationalPhoneNumber,
     }) async {
       await tester.pumpApp(
         buildSubject(KycRegistrationView(initialUserData: dto)),
       );
       // Let the seeded country lookups resolve before we jump to the tax page.
       await tester.pumpAndSettle();
+
+      if (nationalPhoneNumber != null) {
+        final phoneNumberField = find.descendant(
+          of: find.byType(PhoneNumberField),
+          matching: find.byType(TextFormField),
+        );
+        await tester.enterText(phoneNumberField.at(1), nationalPhoneNumber);
+        await tester.pump();
+      }
 
       final index = registrationStepCubit.state.index;
       (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(index);
@@ -1053,7 +1065,7 @@ void main() {
         type: any(named: 'type'),
         firstName: any(named: 'firstName'),
         lastName: any(named: 'lastName'),
-        phoneNumber: any(named: 'phoneNumber'),
+        phoneNumber: captureAny(named: 'phoneNumber'),
         birthday: any(named: 'birthday'),
         nationality: any(named: 'nationality'),
         addressStreet: any(named: 'addressStreet'),
@@ -1108,6 +1120,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('submits the canonical Swiss phone number', (tester) async {
+      await showTaxStep(tester, nationalPhoneNumber: '0791234567');
+
+      await tapComplete(tester);
+
+      final captured = captureSubmit();
+      expect(captured[0], '+41791234567');
+    });
+
     // S1 — Address CH, tax: CH only → swiss=true, countryAndTINs=null
     testWidgets(
       'S1 CH only: locked Swiss address → swissTaxResidence true, null countryAndTINs',
@@ -1117,9 +1138,9 @@ void main() {
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
-        expect(captured[1], isTrue);
-        expect(captured[2], isNull);
+        expect(captured[1], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
+        expect(captured[2], isTrue);
+        expect(captured[3], isNull);
       },
     );
 
@@ -1135,9 +1156,9 @@ void main() {
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
-        expect(captured[1], isFalse);
-        final tins = captured[2] as List<CountryAndTin>;
+        expect(captured[1], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
+        expect(captured[2], isFalse);
+        final tins = captured[3] as List<CountryAndTin>;
         expect(tins, hasLength(1));
         expect(tins.single.country, 'DE');
         expect(tins.single.tin, '12 345 678 901');
@@ -1156,9 +1177,9 @@ void main() {
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
-        expect(captured[1], isTrue);
-        final tins = captured[2] as List<CountryAndTin>;
+        expect(captured[1], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
+        expect(captured[2], isTrue);
+        final tins = captured[3] as List<CountryAndTin>;
         expect(tins, hasLength(1));
         expect(tins.single.country, 'FR');
         expect(tins.single.tin, 'FR999');
@@ -1179,9 +1200,9 @@ void main() {
         final captured = captureSubmit();
         // DE (address, with TIN) + CH (additional) → swissTaxResidence true,
         // countryAndTINs only carries the non-CH entry.
-        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
-        expect(captured[1], isTrue);
-        final tins = captured[2] as List<CountryAndTin>;
+        expect(captured[1], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
+        expect(captured[2], isTrue);
+        final tins = captured[3] as List<CountryAndTin>;
         expect(tins, hasLength(1));
         expect(tins.single.country, 'DE');
         expect(tins.single.tin, 'DE111');
@@ -1204,9 +1225,9 @@ void main() {
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
-        expect(captured[1], isFalse);
-        final tins = captured[2] as List<CountryAndTin>;
+        expect(captured[1], isA<Country>().having((c) => c.symbol, 'symbol', 'DE'));
+        expect(captured[2], isFalse);
+        final tins = captured[3] as List<CountryAndTin>;
         expect(tins, hasLength(3));
         expect(tins[0].country, 'DE');
         expect(tins[0].tin, 'DE111');
@@ -1264,9 +1285,9 @@ void main() {
         await tapComplete(tester);
 
         final captured = captureSubmit();
-        expect(captured[0], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
-        expect(captured[1], isTrue);
-        final tins = captured[2] as List<CountryAndTin>;
+        expect(captured[1], isA<Country>().having((c) => c.symbol, 'symbol', 'CH'));
+        expect(captured[2], isTrue);
+        final tins = captured[3] as List<CountryAndTin>;
         expect(tins, hasLength(1));
         expect(tins.single.country, 'DE');
         expect(tins.single.tin, 'DE123');
@@ -1299,7 +1320,16 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(await peekPendingReferralCode(), 'AB12CD');
+      expect(await peekPendingReferralCode(), isNull);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(KycRegistrationReferralStep),
+          matching: _referralContinue,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD', confirmed: true));
       (tester.widget(find.byType(PageView)) as PageView).controller?.jumpToPage(
         registrationStepCubit.state.index,
       );

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
@@ -11,6 +12,8 @@ import 'package:realunit_wallet/screens/pin/constants/pin_constants.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 
 class _MockSecureStorage extends Mock implements SecureStorage {}
+
+class _MockSeedKeyService extends Mock implements SeedKeyService {}
 
 class _MockWalletConnectService extends Mock implements WalletConnectService {}
 
@@ -131,6 +134,36 @@ void main() {
         });
       },
     );
+
+    test('a re-lock drops the released seed key; a short hide keeps it', () {
+      fakeAsync((async) {
+        final seedKeys = _MockSeedKeyService();
+        final cubit = PinAuthCubit(storage, seedKeys: seedKeys)..onPinSetupComplete();
+
+        cubit
+          ..onAppHidden(null)
+          ..onAppResumed();
+        verifyNever(() => seedKeys.lock());
+
+        cubit.onAppHidden(null);
+        async.elapse(lockoutDuration + const Duration(seconds: 1));
+        cubit.onAppResumed();
+
+        expect(cubit.state.isPinVerified, isFalse);
+        verify(() => seedKeys.lock()).called(1);
+      });
+    });
+
+    test('reset drops the released seed key', () async {
+      final seedKeys = _MockSeedKeyService();
+      when(() => storage.deletePinHash()).thenAnswer((_) async {});
+      when(() => storage.deleteBiometricEnabled()).thenAnswer((_) async {});
+      when(() => storage.resetPinLockout()).thenAnswer((_) async {});
+
+      await PinAuthCubit(storage, seedKeys: seedKeys).reset();
+
+      verify(() => seedKeys.lock()).called(1);
+    });
 
     test('lockoutDuration constant is 5 minutes (boundary pin)', () {
       // The behaviour depends on this exact constant — pin it so changes

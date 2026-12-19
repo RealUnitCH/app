@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
@@ -27,6 +28,8 @@ class MockPinAuthCubit extends MockCubit<PinAuthState> implements PinAuthCubit {
 class MockSecureStorage extends Mock implements SecureStorage {}
 
 class MockBiometricService extends Mock implements BiometricService {}
+
+class MockSeedKeyService extends Mock implements SeedKeyService {}
 
 void main() {
   late VerifyPinCubit verifyPinCubit;
@@ -50,6 +53,9 @@ void main() {
     when(() => biometricService.isEnabled()).thenAnswer((_) => Future.value(false));
     when(() => biometricService.isAvailable()).thenAnswer((_) => Future.value(false));
     getIt.registerSingleton<BiometricService>(biometricService);
+    final seedKeys = MockSeedKeyService();
+    when(() => seedKeys.unlockWithPin(any())).thenAnswer((_) async {});
+    getIt.registerSingleton<SeedKeyService>(seedKeys);
     getIt.registerSingleton<PinAuthCubit>(pinAuthCubit);
   }
 

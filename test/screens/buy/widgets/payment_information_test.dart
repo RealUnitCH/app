@@ -59,6 +59,18 @@ void main() {
       expect(find.byType(PaymentActionRequired), findsOneWidget);
     });
 
+    testWidgets('Failure(invalidAmountFormat): says how to enter the amount', (tester) async {
+      when(() => cubit.state).thenReturn(
+        const BuyPaymentInfoFailure(PaymentInfoError.invalidAmountFormat),
+      );
+
+      await tester.pumpApp(_host(cubit));
+
+      expect(find.byType(PaymentActionRequired), findsOneWidget);
+      expect(find.text(S.current.invalidAmountFormatTitle), findsOneWidget);
+      expect(find.text(S.current.invalidAmountFormatDescription), findsOneWidget);
+    });
+
     testWidgets('Failure(unknown): PaymentActionRequired shows API message', (tester) async {
       when(() => cubit.state).thenReturn(
         const BuyPaymentInfoFailure(

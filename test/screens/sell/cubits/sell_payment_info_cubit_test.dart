@@ -367,10 +367,30 @@ void main() {
       'structurally invalid amount (multiple separators) fails without a service call',
       () async {
         final cubit = build();
-        await cubit.getPaymentInfo(amount: '1.300,75', iban: 'CH56');
+        await cubit.getPaymentInfo(amount: '1.000,000', iban: 'CH56');
+
+        expect(cubit.state, isA<SellPaymentInfoFailure>());
+
+        await cubit.getPaymentInfo(amount: '3,5,7', iban: 'CH56');
 
         expect(cubit.state, isA<SellPaymentInfoFailure>());
         verifyNever(() => service.getPaymentInfo(any(), any(), currency: any(named: 'currency')));
+      },
+    );
+
+    test(
+      'thousands groups with a decimal of the other separator are read like the shared parser',
+      () async {
+        // The share field only takes digits; this pins that the cubit reads
+        // `1.300,75` with the same parser as the buy side and rounds it.
+        when(
+          () => service.getPaymentInfo(any(), any(), currency: any(named: 'currency')),
+        ).thenAnswer((_) async => _info());
+
+        final cubit = build();
+        await cubit.getPaymentInfo(amount: '1.300,75', iban: 'CH56');
+
+        verify(() => service.getPaymentInfo(1301, 'CH56', currency: Currency.chf)).called(1);
       },
     );
 

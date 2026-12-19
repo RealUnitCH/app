@@ -17,5 +17,7 @@ class RealUnitSwapDto {
   Map<String, dynamic> toJson() => {
     if (amount != null) 'amount': amount,
     if (targetAmount != null) 'targetAmount': targetAmount,
+    // The app signs only a delegation whose ZCHF transfers are bound to the quote.
+    'boundTransfers': true,
   };
 }

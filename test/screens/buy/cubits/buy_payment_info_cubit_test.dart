@@ -309,6 +309,43 @@ void main() {
       verify(() => service.getPaymentInfo(105000, currency: Currency.chf)).called(1);
     });
 
+    test('thousands groups with a comma decimal (1.300,75) are quoted as 1300.75', () async {
+      when(
+        () => service.getPaymentInfo(any(), currency: any(named: 'currency')),
+      ).thenAnswer((_) async => _info());
+
+      final cubit = build();
+      await cubit.getPaymentInfo(amount: '1.300,75');
+
+      expect(cubit.state, isA<BuyPaymentInfoSuccess>());
+      verify(() => service.getPaymentInfo(1300.75, currency: Currency.chf)).called(1);
+    });
+
+    test('an unreadable amount (1.000,000) → Failure(invalidAmountFormat) without a quote', () async {
+      final cubit = build();
+      await cubit.getPaymentInfo(amount: '1.000,000');
+
+      expect(cubit.state, isA<BuyPaymentInfoFailure>());
+      expect(
+        (cubit.state as BuyPaymentInfoFailure).error,
+        PaymentInfoError.invalidAmountFormat,
+      );
+      verifyNever(() => service.getPaymentInfo(any(), currency: any(named: 'currency')));
+    });
+
+    test('a FormatException of the service stays unknown, not invalidAmountFormat', () async {
+      when(
+        () => service.getPaymentInfo(any(), currency: any(named: 'currency')),
+      ).thenAnswer((_) async => throw const FormatException('Unexpected character'));
+
+      final cubit = build();
+      await cubit.getPaymentInfo(amount: '300');
+
+      expect(cubit.state, isA<BuyPaymentInfoFailure>());
+      expect((cubit.state as BuyPaymentInfoFailure).error, PaymentInfoError.unknown);
+      verify(() => service.getPaymentInfo(300, currency: Currency.chf)).called(1);
+    });
+
     test('KycLevelRequiredException → Failure(kycRequired, requiredLevel)', () async {
       when(() => service.getPaymentInfo(any(), currency: any(named: 'currency'))).thenAnswer(
         (_) async => throw const KycLevelRequiredException(

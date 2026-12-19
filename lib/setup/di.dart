@@ -14,6 +14,8 @@ import 'package:realunit_wallet/packages/repository/supported_fiat_repository.da
 import 'package:realunit_wallet/packages/repository/supported_language_repository.dart';
 import 'package:realunit_wallet/packages/repository/transaction_repository.dart';
 import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
+import 'package:realunit_wallet/packages/security/seed_key_channel_adapter.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
@@ -103,6 +105,8 @@ Future<String> setupEssentials({
   getIt.registerFactory(() => SettingsRepository(getIt<SharedPreferences>()));
 
   getIt.registerSingleton(secureStorage);
+  // Singleton: it holds the released seed key for the unlocked session.
+  getIt.registerSingleton(SeedKeyService(secureStorage, const SeedKeyChannelAdapter()));
 
   await migrateSecurityFlags(sharedPreferences, secureStorage);
 
@@ -162,7 +166,7 @@ void setupRepositories() {
   getIt.registerFactory(
     () => WalletRepository(
       getIt<AppDatabase>(),
-      getIt<SecureStorage>(),
+      getIt<SeedKeyService>(),
     ),
   );
   getIt.registerFactory(() => BalanceRepository(getIt<AppDatabase>()));
@@ -186,6 +190,7 @@ void setupServices() {
   getIt.registerFactory(
     () => BiometricService(
       getIt<SecureStorage>(),
+      seedKeys: getIt<SeedKeyService>(),
     ),
   );
   getIt.registerSingleton(BitboxService());
@@ -293,11 +298,13 @@ void setupServices() {
 Future<PinAuthCubit> createPinAuthCubit(
   SecureStorage secureStorage,
   WalletWipeService walletWipe, {
+  SeedKeyService? seedKeys,
   WalletConnectService? walletConnectService,
 }) async {
   await walletWipe.finishPending();
   final pinAuthCubit = PinAuthCubit(
     secureStorage,
+    seedKeys: seedKeys,
     walletConnectService: walletConnectService,
   );
   await pinAuthCubit.initialize();
@@ -309,6 +316,7 @@ Future<void> setupBlocs() async {
   final pinAuthCubit = await createPinAuthCubit(
     getIt<SecureStorage>(),
     getIt<WalletWipeService>(),
+    seedKeys: getIt<SeedKeyService>(),
     walletConnectService: getIt<WalletConnectService>(),
   );
 

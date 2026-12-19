@@ -214,7 +214,7 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
       body: BlocListener<KycRegistrationSubmitCubit, KycRegistrationSubmitState>(
         listener: (context, state) async {
           if (state is KycRegistrationSubmitSuccess) {
-            // Persist a looked-up invite/promo code for post-auth bind.
+            // Persist the confirmed invite/promo code for post-auth bind.
             // Skip / invalid lookup leaves any prior deeplink stash untouched.
             // Stash I/O must not block checkKyc after a successful submit.
             await _typedReferral.persistIfStillCurrent();
@@ -305,8 +305,7 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
                   ),
                   BlocBuilder<KycRegistrationSubmitCubit, KycRegistrationSubmitState>(
                     builder: (context, state) {
-                      if (state is KycRegistrationSubmitLoading ||
-                          _submitInFlight) {
+                      if (state is KycRegistrationSubmitLoading || _submitInFlight) {
                         return Container(
                           color: RealUnitColors.basic.white,
                           child: const Center(
@@ -331,22 +330,19 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
       case KycRegistrationStep.referral:
         {
           // Hand the deeplink stash to the field only while the referral step
-          // is the one the user is on. This mirrors the old initState guard so
-          // a skipped-past step is not silently prefilled (the stash still
-          // binds post-auth); when active, the field owns the deeplink-stash-
-          // over-clipboard precedence instead of racing a prefill in initState.
-          // The PageView builds its children once, so the active step at mount
-          // is the right gate. Clipboard auto-paste stays unconditional.
+          // is the one the user is on, so a skipped-past step is not silently
+          // prefilled (the stash is still offered after auth). The PageView
+          // builds its children once, so the active step at mount is the right
+          // gate. The field code is stored only when the user presses
+          // Continue; the clipboard is read only on a tap on paste.
           final isReferralActive =
-              context.read<KycRegistrationStepCubit>().state.step ==
-              KycRegistrationStep.referral;
+              context.read<KycRegistrationStepCubit>().state.step == KycRegistrationStep.referral;
           return KycRegistrationReferralStep(
             referralCodeCtrl: referralCodeCtrl,
-            onResolved: (code) {
-              unawaited(_typedReferral.onResolved(code));
-            },
+            onResolved: _typedReferral.onResolved,
+            onConfirmed: _typedReferral.confirm,
+            onSkipped: _typedReferral.skip,
             pendingCode: isReferralActive ? peekPendingReferralCode : null,
-            autoPasteOnEmpty: true,
           );
         }
 
@@ -398,8 +394,8 @@ class _KycRegistrationViewState extends State<KycRegistrationView> {
     final cubit = context.read<KycRegistrationSubmitCubit>();
     var releaseGuard = true;
     try {
-      // Persist the typed code before POST so a crash after the backend
-      // accepts still binds. Skip/invalid already discarded via onResolved(null).
+      // Persist the confirmed code before POST so a crash after the backend
+      // accepts still binds. Skip/invalid already took it back.
       // Do not overwrite a newer distinct deeplink that landed during submit.
       await _typedReferral.persistIfStillCurrent();
       if (!mounted) return;

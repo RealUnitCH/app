@@ -9,4 +9,5 @@ enum PaymentInfoError {
   priceSourceUnavailable,
   shareCountMismatch,
   unknown,
+  invalidAmountFormat,
 }
