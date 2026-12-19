@@ -87,10 +87,12 @@ Transaction transactionWithData(Transaction source, String? data) {
 
 typedef PayQuoteAttacher = Future<Transaction> Function(Transaction transaction, PayQuoteDto quote);
 
-/// Stores the confirmation quote on the completed payment when the hash can
-/// identify the row later. Without a usable hash the in-memory booking is
-/// still returned with the quote. Nothing shows the stored quote yet; it is
-/// kept so that a later change can show it on the payment detail.
+/// Stores the confirmation quote of the completed payment without adding a
+/// row: on the row the history already wrote, otherwise as a pending quote of
+/// the on-chain hash that the next history sync puts on the row it writes.
+/// Without a usable hash the in-memory booking is still returned with the
+/// quote. Nothing shows the stored quote yet; it is kept so that a later
+/// change can show it on the payment detail.
 Future<Transaction> attachPayQuote(
   Transaction transaction,
   PayQuoteDto quote, {
@@ -107,11 +109,8 @@ Future<Transaction> attachPayQuote(
   try {
     final repo = repository ?? getIt<TransactionRepository>();
     await repo.withPayQuoteLock(booked.onChainTxHash, () async {
-      if (booked is DfxTransaction) {
-        await repo.insertDfxTransaction(booked);
-      } else {
-        await repo.insertTransaction(booked);
-      }
+      if (await repo.updateTransactionDataIgnoreCase(booked.txId, encoded)) return;
+      await repo.writePendingPayQuote(booked.onChainTxHash, encoded);
     });
   } catch (_) {}
   return booked;

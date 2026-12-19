@@ -80,11 +80,7 @@ Map<String, dynamic> _historyEntry({
   if (id != null) 'id': id,
   'timestamp': timestamp,
   'txHash': txHash,
-  'transfer': {
-    'from': from,
-    'to': to,
-    'value': value,
-  },
+  'transfer': {'from': from, 'to': to, 'value': value},
   if (category != null) 'category': category,
 };
 
@@ -151,14 +147,18 @@ void main() {
     sessionCache = SessionCache(_MockCacheRepository());
     txRepo = _MockTransactionRepository();
     when(() => appStore.sessionCache).thenReturn(sessionCache);
-    when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
+    when(
+      () => appStore.apiConfig,
+    ).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
     when(() => appStore.primaryAddress).thenReturn(_wallet);
     when(() => txRepo.existsTransaction(any())).thenAnswer((_) async => false);
     when(() => txRepo.findTxIdIgnoreCase(any())).thenAnswer((inv) async {
       final id = inv.positionalArguments[0] as String;
       return await txRepo.existsTransaction(id) ? id : null;
     });
-    when(() => txRepo.isReferralPayoutIgnoreCase(any())).thenAnswer((_) async => false);
+    when(
+      () => txRepo.isReferralPayoutIgnoreCase(any()),
+    ).thenAnswer((_) async => false);
     when(() => txRepo.deleteTransaction(any())).thenAnswer((_) async => 1);
     when(
       () => txRepo.deleteDfxTransactionDetailsIgnoreCase(any()),
@@ -170,7 +170,11 @@ void main() {
     when(() => txRepo.insertDfxTransaction(any())).thenAnswer((_) async {});
     when(() => txRepo.updateTransaction(any())).thenAnswer((_) async => 1);
     when(() => txRepo.updateDfxTransaction(any())).thenAnswer((_) async {});
-    when(() => txRepo.transactionDataIgnoreCase(any())).thenAnswer((_) async => null);
+    when(
+      () => txRepo.transactionDataIgnoreCase(any()),
+    ).thenAnswer((_) async => null);
+    when(() => txRepo.pendingPayQuote(any())).thenAnswer((_) async => null);
+    when(() => txRepo.deletePendingPayQuote(any())).thenAnswer((_) async {});
     when(() => txRepo.withPayQuoteLock(any(), any())).thenAnswer(
       (inv) => (inv.positionalArguments[1] as Future<void> Function())(),
     );
@@ -230,101 +234,114 @@ void main() {
       verifyNever(() => txRepo.insertDfxTransaction(any()));
     });
 
-    test('inserts a plain Transaction when there is no matching DFX entry', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
+    test(
+      'inserts a plain Transaction when there is no matching DFX entry',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc')])),
+              200,
+            );
+          }
+          // /v1/transaction returns [] → no matching DFX entry.
+          return http.Response('[]', 200);
+        });
+
+        await build(client).apiBasedSync();
+
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.txId, '0xabc');
+        expect(captured.amount, BigInt.from(1000000));
+        expect(captured.category, isNull);
+        verifyNever(() => txRepo.insertDfxTransaction(any()));
+      },
+    );
+
+    test(
+      'carries the API transfer category into the stored transaction',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(
+                _accountHistory([
+                  _historyEntry(txHash: '0xabc', category: 'transferIn'),
+                ]),
+              ),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
+
+        await build(client).apiBasedSync();
+
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.category, TransferCategory.transferIn);
+      },
+    );
+
+    test(
+      'ignores an unknown category value instead of failing the sync',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(
+                _accountHistory([
+                  _historyEntry(txHash: '0xabc', category: 'somethingNew'),
+                ]),
+              ),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
+
+        await build(client).apiBasedSync();
+
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.category, isNull);
+      },
+    );
+
+    test(
+      'inserts a DFX-enriched transaction when /v1/transaction has a matching id',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc')])),
+              200,
+            );
+          }
           return http.Response(
-            jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc')])),
+            jsonEncode([_txJson(id: 42, inputTxId: '0xabc')]),
             200,
           );
-        }
-        // /v1/transaction returns [] → no matching DFX entry.
-        return http.Response('[]', 200);
-      });
+        });
 
-      await build(client).apiBasedSync();
+        await build(client).apiBasedSync();
 
-      final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
-      expect(captured.txId, '0xabc');
-      expect(captured.amount, BigInt.from(1000000));
-      expect(captured.category, isNull);
-      verifyNever(() => txRepo.insertDfxTransaction(any()));
-    });
-
-    test('carries the API transfer category into the stored transaction', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(
-            jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc', category: 'transferIn')])),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
-
-      await build(client).apiBasedSync();
-
-      final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
-      expect(captured.category, TransferCategory.transferIn);
-    });
-
-    test('ignores an unknown category value instead of failing the sync', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(
-            jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc', category: 'somethingNew')])),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
-
-      await build(client).apiBasedSync();
-
-      final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
-      expect(captured.category, isNull);
-    });
-
-    test('inserts a DFX-enriched transaction when /v1/transaction has a matching id', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(
-            jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc')])),
-            200,
-          );
-        }
-        return http.Response(
-          jsonEncode([_txJson(id: 42, inputTxId: '0xabc')]),
-          200,
-        );
-      });
-
-      await build(client).apiBasedSync();
-
-      final captured =
-          verify(
-                () => txRepo.insertDfxTransaction(captureAny()),
-              ).captured.single
-              as DfxTransaction;
-      expect(captured.txId, '0xabc');
-      expect(captured.dfxId, 42);
-      verifyNever(() => txRepo.insertTransaction(any()));
-    });
+        final captured =
+            verify(
+                  () => txRepo.insertDfxTransaction(captureAny()),
+                ).captured.single
+                as DfxTransaction;
+        expect(captured.txId, '0xabc');
+        expect(captured.dfxId, 42);
+        verifyNever(() => txRepo.insertTransaction(any()));
+      },
+    );
 
     test('updates existing transactions instead of inserting', () async {
-      when(() => txRepo.existsTransaction('0xabc')).thenAnswer((_) async => true);
+      when(
+        () => txRepo.existsTransaction('0xabc'),
+      ).thenAnswer((_) async => true);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(
@@ -345,7 +362,9 @@ void main() {
       'does not rewrite a prize as a buy when account history repeats the hash',
       () async {
         sessionCache.setAuthToken('jwt-1');
-        when(() => txRepo.isReferralPayoutIgnoreCase('0xprize')).thenAnswer((_) async => true);
+        when(
+          () => txRepo.isReferralPayoutIgnoreCase('0xprize'),
+        ).thenAnswer((_) async => true);
         final client = MockClient((request) async {
           if (request.url.path.endsWith('/history')) {
             return http.Response(
@@ -369,7 +388,9 @@ void main() {
     );
 
     test('updates an existing DFX transaction when matched', () async {
-      when(() => txRepo.existsTransaction('0xabc')).thenAnswer((_) async => true);
+      when(
+        () => txRepo.existsTransaction('0xabc'),
+      ).thenAnswer((_) async => true);
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
           return http.Response(
@@ -389,126 +410,135 @@ void main() {
       verifyNever(() => txRepo.insertDfxTransaction(any()));
     });
 
-    test('matches outputTxId (not just inputTxId) when finding the DFX record', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
+    test(
+      'matches outputTxId (not just inputTxId) when finding the DFX record',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(_accountHistory([_historyEntry(txHash: '0xouttx')])),
+              200,
+            );
+          }
           return http.Response(
-            jsonEncode(_accountHistory([_historyEntry(txHash: '0xouttx')])),
+            jsonEncode([_txJson(id: 7, outputTxId: '0xouttx')]),
             200,
           );
-        }
-        return http.Response(
-          jsonEncode([_txJson(id: 7, outputTxId: '0xouttx')]),
-          200,
-        );
-      });
+        });
 
-      await build(client).apiBasedSync();
+        await build(client).apiBasedSync();
 
-      final captured =
-          verify(
-                () => txRepo.insertDfxTransaction(captureAny()),
-              ).captured.single
-              as DfxTransaction;
-      expect(captured.dfxId, 7);
-    });
+        final captured =
+            verify(
+                  () => txRepo.insertDfxTransaction(captureAny()),
+                ).captured.single
+                as DfxTransaction;
+        expect(captured.dfxId, 7);
+      },
+    );
 
-    test('ignores DFX rows without an id (null id) and falls back to plain insert', () async {
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(
-            jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc')])),
-            200,
-          );
-        }
-        return http.Response(
-          jsonEncode([
-            {
-              // No 'id' → null id → cubit code path that falls through to plain insert.
-              'type': 'Buy',
-              'state': 'Completed',
-              'inputTxId': '0xabc',
-            },
-          ]),
-          200,
-        );
-      });
-
-      await build(client).apiBasedSync();
-
-      verify(() => txRepo.insertTransaction(any())).called(1);
-      verifyNever(() => txRepo.insertDfxTransaction(any()));
-    });
-
-    test('a settled payout with no txHash gets a synthetic id-based txId', () async {
-      sessionCache.setAuthToken('jwt-1');
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(jsonEncode(_accountHistory([])), 200);
-        }
-        if (request.url.path.contains('/referral/payouts')) {
+    test(
+      'ignores DFX rows without an id (null id) and falls back to plain insert',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(_accountHistory([_historyEntry(txHash: '0xabc')])),
+              200,
+            );
+          }
           return http.Response(
             jsonEncode([
               {
-                'id': 9,
-                'amount': 20,
-                'chfValue': 246.5,
-                'created': '2026-08-24T10:00:00Z',
-                'kind': 'Invite',
-                'status': 'Complete',
+                // No 'id' → null id → cubit code path that falls through to plain insert.
+                'type': 'Buy',
+                'state': 'Completed',
+                'inputTxId': '0xabc',
               },
             ]),
             200,
           );
-        }
-        return http.Response('[]', 200);
-      });
+        });
 
-      await build(client).apiBasedSync();
+        await build(client).apiBasedSync();
 
-      final captured =
-          verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
-      expect(captured.txId, 'referral-payout-9');
-      expect(captured.type, TransactionTypes.referralPayout);
-    });
+        verify(() => txRepo.insertTransaction(any())).called(1);
+        verifyNever(() => txRepo.insertDfxTransaction(any()));
+      },
+    );
 
-    test('writes referral payouts with frozen CHF even when chain history is empty', () async {
-      sessionCache.setAuthToken('jwt-1');
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(jsonEncode(_accountHistory([])), 200);
-        }
-        if (request.url.path.contains('/referral/payouts')) {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 9,
-                'amount': 20,
-                'chfValue': 246.5,
-                'created': '2026-08-24T10:00:00Z',
-                'kind': 'Invite',
-                'status': 'Complete',
-                'txHash': '0xpayout',
-              },
-            ]),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
+    test(
+      'a settled payout with no txHash gets a synthetic id-based txId',
+      () async {
+        sessionCache.setAuthToken('jwt-1');
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode(_accountHistory([])), 200);
+          }
+          if (request.url.path.contains('/referral/payouts')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 9,
+                  'amount': 20,
+                  'chfValue': 246.5,
+                  'created': '2026-08-24T10:00:00Z',
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
 
-      await build(client).apiBasedSync();
+        await build(client).apiBasedSync();
 
-      final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
-      expect(captured.txId, '0xpayout');
-      expect(captured.type, TransactionTypes.referralPayout);
-      expect(captured.amount, BigInt.from(20));
-      expect(captured.data, '246.50');
-    });
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.txId, 'referral-payout-9');
+        expect(captured.type, TransactionTypes.referralPayout);
+      },
+    );
+
+    test(
+      'writes referral payouts with frozen CHF even when chain history is empty',
+      () async {
+        sessionCache.setAuthToken('jwt-1');
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode(_accountHistory([])), 200);
+          }
+          if (request.url.path.contains('/referral/payouts')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 9,
+                  'amount': 20,
+                  'chfValue': 246.5,
+                  'created': '2026-08-24T10:00:00Z',
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                  'txHash': '0xpayout',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
+
+        await build(client).apiBasedSync();
+
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.txId, '0xpayout');
+        expect(captured.type, TransactionTypes.referralPayout);
+        expect(captured.amount, BigInt.from(20));
+        expect(captured.data, '246.50');
+      },
+    );
 
     test('truncates a fractional REALU prize and never rounds up', () async {
       sessionCache.setAuthToken('jwt-1');
@@ -538,10 +568,7 @@ void main() {
       await build(client).apiBasedSync();
 
       final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
+          verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
       expect(captured.amount, BigInt.from(20));
       expect(captured.data, '246.50');
     });
@@ -576,92 +603,91 @@ void main() {
       await build(client).apiBasedSync();
 
       final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
+          verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
       expect(captured.txId, '0xwrap');
       expect(captured.type, TransactionTypes.referralPayout);
       expect(captured.data, '246.50');
     });
 
-    test('skips a pending payout missing amount/created without failing sync', () async {
-      sessionCache.setAuthToken('jwt-1');
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(jsonEncode(_accountHistory([])), 200);
-        }
-        if (request.url.path.contains('/referral/payouts')) {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 8,
-                'kind': 'Invite',
-                'status': 'Pending',
-              },
-              {
-                'id': 9,
-                'amount': 20,
-                'chfValue': 246.5,
-                'created': '2026-08-24T10:00:00Z',
-                'kind': 'Invite',
-                'status': 'Complete',
-                'txHash': '0xgood',
-              },
-            ]),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
+    test(
+      'skips a pending payout missing amount/created without failing sync',
+      () async {
+        sessionCache.setAuthToken('jwt-1');
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode(_accountHistory([])), 200);
+          }
+          if (request.url.path.contains('/referral/payouts')) {
+            return http.Response(
+              jsonEncode([
+                {'id': 8, 'kind': 'Invite', 'status': 'Pending'},
+                {
+                  'id': 9,
+                  'amount': 20,
+                  'chfValue': 246.5,
+                  'created': '2026-08-24T10:00:00Z',
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                  'txHash': '0xgood',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
 
-      await build(client).apiBasedSync();
-      final captured =
-          verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
-      expect(captured.txId, '0xgood');
-    });
+        await build(client).apiBasedSync();
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.txId, '0xgood');
+      },
+    );
 
-    test('propagates a referral-payout parse error after writing valid rows', () async {
-      sessionCache.setAuthToken('jwt-1');
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(jsonEncode(_accountHistory([])), 200);
-        }
-        if (request.url.path.contains('/referral/payouts')) {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 9,
-                'amount': 20,
-                'chfValue': 246.5,
-                'created': '2026-08-24T10:00:00Z',
-                'kind': 'Invite',
-                'status': 'Complete',
-                'txHash': '0xgood',
-              },
-              {
-                'id': 10,
-                'amount': 20,
-                'chfValue': 1,
-                'kind': 'Invite',
-                'status': 'Complete',
-              },
-            ]),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
+    test(
+      'propagates a referral-payout parse error after writing valid rows',
+      () async {
+        sessionCache.setAuthToken('jwt-1');
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode(_accountHistory([])), 200);
+          }
+          if (request.url.path.contains('/referral/payouts')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 9,
+                  'amount': 20,
+                  'chfValue': 246.5,
+                  'created': '2026-08-24T10:00:00Z',
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                  'txHash': '0xgood',
+                },
+                {
+                  'id': 10,
+                  'amount': 20,
+                  'chfValue': 1,
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
 
-      await expectLater(
-        build(client).apiBasedSync(),
-        throwsA(isA<FormatException>()),
-      );
-      final captured =
-          verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
-      expect(captured.txId, '0xgood');
-      expect(captured.type, TransactionTypes.referralPayout);
-    });
+        await expectLater(
+          build(client).apiBasedSync(),
+          throwsA(isA<FormatException>()),
+        );
+        final captured =
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.txId, '0xgood');
+        expect(captured.type, TransactionTypes.referralPayout);
+      },
+    );
 
     test('does not write pending referral payouts into history', () async {
       sessionCache.setAuthToken('jwt-1');
@@ -692,50 +718,56 @@ void main() {
       verifyNever(() => txRepo.insertTransaction(any()));
     });
 
-    test('updates an existing payout row when the hash casing differs', () async {
-      sessionCache.setAuthToken('jwt-1');
-      when(() => txRepo.existsTransaction('0xPayOut')).thenAnswer((_) async => false);
-      when(() => txRepo.existsTransaction('0xpayout')).thenAnswer((_) async => true);
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(jsonEncode(_accountHistory([])), 200);
-        }
-        if (request.url.path.contains('/referral/payouts')) {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 9,
-                'amount': 20,
-                'chfValue': 246.5,
-                'created': '2026-08-24T10:00:00Z',
-                'kind': 'Invite',
-                'status': 'Complete',
-                'txHash': '0xPayOut',
-              },
-            ]),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
+    test(
+      'updates an existing payout row when the hash casing differs',
+      () async {
+        sessionCache.setAuthToken('jwt-1');
+        when(
+          () => txRepo.existsTransaction('0xPayOut'),
+        ).thenAnswer((_) async => false);
+        when(
+          () => txRepo.existsTransaction('0xpayout'),
+        ).thenAnswer((_) async => true);
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode(_accountHistory([])), 200);
+          }
+          if (request.url.path.contains('/referral/payouts')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 9,
+                  'amount': 20,
+                  'chfValue': 246.5,
+                  'created': '2026-08-24T10:00:00Z',
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                  'txHash': '0xPayOut',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
 
-      await build(client).apiBasedSync();
+        await build(client).apiBasedSync();
 
-      final captured =
-          verify(
-                () => txRepo.updateTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
-      expect(captured.txId, '0xpayout');
-      expect(captured.type, TransactionTypes.referralPayout);
-      verifyNever(() => txRepo.insertTransaction(any()));
-    });
+        final captured =
+            verify(() => txRepo.updateTransaction(captureAny())).captured.single as Transaction;
+        expect(captured.txId, '0xpayout');
+        expect(captured.type, TransactionTypes.referralPayout);
+        verifyNever(() => txRepo.insertTransaction(any()));
+      },
+    );
 
     test(
       'converts a mixed-case on-chain transfer to a prize instead of inserting a second row',
       () async {
         sessionCache.setAuthToken('jwt-1');
-        when(() => txRepo.findTxIdIgnoreCase('0xpayout')).thenAnswer((_) async => '0xPayOut');
+        when(
+          () => txRepo.findTxIdIgnoreCase('0xpayout'),
+        ).thenAnswer((_) async => '0xPayOut');
         final client = MockClient((request) async {
           if (request.url.path.endsWith('/history')) {
             return http.Response(jsonEncode(_accountHistory([])), 200);
@@ -762,10 +794,7 @@ void main() {
         await build(client).apiBasedSync();
 
         final captured =
-            verify(
-                  () => txRepo.updateTransaction(captureAny()),
-                ).captured.single
-                as Transaction;
+            verify(() => txRepo.updateTransaction(captureAny())).captured.single as Transaction;
         expect(captured.txId, '0xPayOut');
         expect(captured.type, TransactionTypes.referralPayout);
         expect(captured.data, '246.50');
@@ -810,15 +839,10 @@ void main() {
 
         verify(() => txRepo.deleteTransaction('referral-payout-9')).called(1);
         verifyNever(
-          () => txRepo.deleteDfxTransactionDetailsIgnoreCase(
-            'referral-payout-9',
-          ),
+          () => txRepo.deleteDfxTransactionDetailsIgnoreCase('referral-payout-9'),
         );
         final captured =
-            verify(
-                  () => txRepo.insertTransaction(captureAny()),
-                ).captured.single
-                as Transaction;
+            verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
         expect(captured.txId, '0xabc');
         expect(captured.type, TransactionTypes.referralPayout);
       },
@@ -870,45 +894,47 @@ void main() {
       await build(client).apiBasedSync();
 
       final captured =
-          verify(
-                () => txRepo.insertTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
+          verify(() => txRepo.insertTransaction(captureAny())).captured.single as Transaction;
       expect(captured.txId, '0xabc');
       expect(captured.data, '246.50');
     });
 
-    test('does not write a settled payout with neither id nor tx hash', () async {
-      sessionCache.setAuthToken('jwt-1');
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(jsonEncode(_accountHistory([])), 200);
-        }
-        if (request.url.path.contains('/referral/payouts')) {
-          return http.Response(
-            jsonEncode([
-              {
-                'id': 0,
-                'amount': 20,
-                'chfValue': 246.5,
-                'created': '2026-08-24T10:00:00Z',
-                'kind': 'Invite',
-                'status': 'Complete',
-              },
-            ]),
-            200,
-          );
-        }
-        return http.Response('[]', 200);
-      });
+    test(
+      'does not write a settled payout with neither id nor tx hash',
+      () async {
+        sessionCache.setAuthToken('jwt-1');
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(jsonEncode(_accountHistory([])), 200);
+          }
+          if (request.url.path.contains('/referral/payouts')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  'id': 0,
+                  'amount': 20,
+                  'chfValue': 246.5,
+                  'created': '2026-08-24T10:00:00Z',
+                  'kind': 'Invite',
+                  'status': 'Complete',
+                },
+              ]),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
 
-      await build(client).apiBasedSync();
+        await build(client).apiBasedSync();
 
-      verifyNever(() => txRepo.insertTransaction(any()));
-    });
+        verifyNever(() => txRepo.insertTransaction(any()));
+      },
+    );
 
     test('keeps a stored pay quote when history has no payment', () async {
-      when(() => txRepo.existsTransaction('0xabc')).thenAnswer((_) async => true);
+      when(
+        () => txRepo.existsTransaction('0xabc'),
+      ).thenAnswer((_) async => true);
       when(
         () => txRepo.transactionDataIgnoreCase('0xabc'),
       ).thenAnswer((_) async => _storedQuote.encode());
@@ -925,15 +951,14 @@ void main() {
       await build(client).apiBasedSync();
 
       final captured =
-          verify(
-                () => txRepo.updateTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
+          verify(() => txRepo.updateTransaction(captureAny())).captured.single as Transaction;
       expect(captured.data, _storedQuote.encode());
     });
 
     test('keeps a stored pay quote on the DFX update path', () async {
-      when(() => txRepo.existsTransaction('0xabc')).thenAnswer((_) async => true);
+      when(
+        () => txRepo.existsTransaction('0xabc'),
+      ).thenAnswer((_) async => true);
       when(
         () => txRepo.transactionDataIgnoreCase('0xabc'),
       ).thenAnswer((_) async => _storedQuote.encode());
@@ -962,7 +987,9 @@ void main() {
     });
 
     test('drops a stored non-quote when history has no payment', () async {
-      when(() => txRepo.existsTransaction('0xabc')).thenAnswer((_) async => true);
+      when(
+        () => txRepo.existsTransaction('0xabc'),
+      ).thenAnswer((_) async => true);
       when(
         () => txRepo.transactionDataIgnoreCase('0xabc'),
       ).thenAnswer((_) async => '246.50');
@@ -979,10 +1006,7 @@ void main() {
       await build(client).apiBasedSync();
 
       final captured =
-          verify(
-                () => txRepo.updateTransaction(captureAny()),
-              ).captured.single
-              as Transaction;
+          verify(() => txRepo.updateTransaction(captureAny())).captured.single as Transaction;
       expect(captured.data, isNull);
     });
   });
@@ -1060,90 +1084,137 @@ void main() {
       await serviceFor([
         _historyEntry(id: idLarge, txHash: dupHash, value: '1459'),
         _historyEntry(id: idSmall, txHash: dupHash, value: '1459'),
-        _historyEntry(id: 'history-26327244-150-to', txHash: otherHash, value: '2189'),
+        _historyEntry(
+          id: 'history-26327244-150-to',
+          txHash: otherHash,
+          value: '2189',
+        ),
       ]).apiBasedSync();
 
       final rows = await repo.allTransactions;
       final dupRows = rowsFor(rows, dupHash);
       expect(dupRows, hasLength(2));
       expect(dupRows.map((row) => row.amount), everyElement(BigInt.from(1459)));
-      expect(dupRows.map((row) => row.txId).toSet(), {dupHash, '$dupHash#$idLarge'});
-      expect(dupRows.singleWhere((row) => row.txId == dupHash).eventId, idSmall);
-      expect(dupRows.singleWhere((row) => row.txId == '$dupHash#$idLarge').eventId, idLarge);
-      expect(rows.singleWhere((row) => row.txId == otherHash).amount, BigInt.from(2189));
-      expect(rows, hasLength(3));
-    });
-
-    test('existing hash row gains the other event and a second sync stays at two', () async {
-      await seed(txId: dupHash, amount: 1459);
-      expect((await repo.allTransactions).single.eventId, isNull);
-      await seed(
-        txId: otherHash,
-        amount: 2189,
-        timestamp: DateTime.utc(2026, 11, 2),
+      expect(dupRows.map((row) => row.txId).toSet(), {
+        dupHash,
+        '$dupHash#$idLarge',
+      });
+      expect(
+        dupRows.singleWhere((row) => row.txId == dupHash).eventId,
+        idSmall,
       );
-      final events = [
-        _historyEntry(id: idLarge, txHash: dupHash, value: '1459'),
-        _historyEntry(id: idSmall, txHash: dupHash, value: '1459'),
-        _historyEntry(id: 'history-26327244-150-to', txHash: otherHash, value: '2189'),
-      ];
-
-      await serviceFor(events).apiBasedSync();
-
-      var rows = await repo.allTransactions;
-      expect(rowsFor(rows, dupHash), hasLength(2));
-      expect(rowsFor(rows, dupHash).map((row) => row.txId).toSet(), {dupHash, '$dupHash#$idLarge'});
-      expect(rows.singleWhere((row) => row.txId == dupHash).eventId, idSmall);
-      expect(rowsFor(rows, otherHash), hasLength(1));
-      expect(rows, hasLength(3));
-
-      await serviceFor(events).apiBasedSync();
-
-      rows = await repo.allTransactions;
-      expect(rowsFor(rows, dupHash), hasLength(2));
-      expect(rowsFor(rows, dupHash).map((row) => row.amount), everyElement(BigInt.from(1459)));
-      expect(rowsFor(rows, otherHash), hasLength(1));
-      expect(rows.singleWhere((row) => row.onChainTxHash == otherHash).txId, otherHash);
+      expect(
+        dupRows.singleWhere((row) => row.txId == '$dupHash#$idLarge').eventId,
+        idLarge,
+      );
+      expect(
+        rows.singleWhere((row) => row.txId == otherHash).amount,
+        BigInt.from(2189),
+      );
       expect(rows, hasLength(3));
     });
 
-    test('a partial history page preserves both transfer amounts across syncs', () async {
-      final both = [
-        _historyEntry(id: idSmall, txHash: dupHash, value: '100'),
-        _historyEntry(id: idLarge, txHash: dupHash, value: '200'),
-      ];
+    test(
+      'existing hash row gains the other event and a second sync stays at two',
+      () async {
+        await seed(txId: dupHash, amount: 1459);
+        expect((await repo.allTransactions).single.eventId, isNull);
+        await seed(
+          txId: otherHash,
+          amount: 2189,
+          timestamp: DateTime.utc(2026, 11, 2),
+        );
+        final events = [
+          _historyEntry(id: idLarge, txHash: dupHash, value: '1459'),
+          _historyEntry(id: idSmall, txHash: dupHash, value: '1459'),
+          _historyEntry(
+            id: 'history-26327244-150-to',
+            txHash: otherHash,
+            value: '2189',
+          ),
+        ];
 
-      Future<void> expectTransfers() async {
+        await serviceFor(events).apiBasedSync();
+
+        var rows = await repo.allTransactions;
+        expect(rowsFor(rows, dupHash), hasLength(2));
+        expect(rowsFor(rows, dupHash).map((row) => row.txId).toSet(), {
+          dupHash,
+          '$dupHash#$idLarge',
+        });
+        expect(rows.singleWhere((row) => row.txId == dupHash).eventId, idSmall);
+        expect(rowsFor(rows, otherHash), hasLength(1));
+        expect(rows, hasLength(3));
+
+        await serviceFor(events).apiBasedSync();
+
+        rows = await repo.allTransactions;
+        expect(rowsFor(rows, dupHash), hasLength(2));
+        expect(
+          rowsFor(rows, dupHash).map((row) => row.amount),
+          everyElement(BigInt.from(1459)),
+        );
+        expect(rowsFor(rows, otherHash), hasLength(1));
+        expect(
+          rows.singleWhere((row) => row.onChainTxHash == otherHash).txId,
+          otherHash,
+        );
+        expect(rows, hasLength(3));
+      },
+    );
+
+    test(
+      'a partial history page preserves both transfer amounts across syncs',
+      () async {
+        final both = [
+          _historyEntry(id: idSmall, txHash: dupHash, value: '100'),
+          _historyEntry(id: idLarge, txHash: dupHash, value: '200'),
+        ];
+
+        Future<void> expectTransfers() async {
+          final rows = rowsFor(await repo.allTransactions, dupHash);
+          expect(rows, hasLength(2));
+          expect(
+            rows.singleWhere((row) => row.txId == dupHash).amount,
+            BigInt.from(100),
+          );
+          expect(
+            rows.singleWhere((row) => row.txId == '$dupHash#$idLarge').amount,
+            BigInt.from(200),
+          );
+        }
+
+        await serviceFor(both).apiBasedSync();
+        await expectTransfers();
+        await serviceFor([both.last]).apiBasedSync();
+        await expectTransfers();
+        await serviceFor(both).apiBasedSync();
+        await expectTransfers();
+      },
+    );
+
+    test(
+      'a separately stored event is reused when its hash casing differs',
+      () async {
+        await seed(txId: dupHash, amount: 100);
+        await seed(txId: '$dupHashStored#$idLarge', amount: 150);
+
+        await serviceFor([
+          _historyEntry(id: idLarge, txHash: dupHash, value: '200'),
+        ]).apiBasedSync();
+
         final rows = rowsFor(await repo.allTransactions, dupHash);
         expect(rows, hasLength(2));
-        expect(rows.singleWhere((row) => row.txId == dupHash).amount, BigInt.from(100));
-        expect(rows.singleWhere((row) => row.txId == '$dupHash#$idLarge').amount, BigInt.from(200));
-      }
-
-      await serviceFor(both).apiBasedSync();
-      await expectTransfers();
-      await serviceFor([both.last]).apiBasedSync();
-      await expectTransfers();
-      await serviceFor(both).apiBasedSync();
-      await expectTransfers();
-    });
-
-    test('a separately stored event is reused when its hash casing differs', () async {
-      await seed(txId: dupHash, amount: 100);
-      await seed(txId: '$dupHashStored#$idLarge', amount: 150);
-
-      await serviceFor([
-        _historyEntry(id: idLarge, txHash: dupHash, value: '200'),
-      ]).apiBasedSync();
-
-      final rows = rowsFor(await repo.allTransactions, dupHash);
-      expect(rows, hasLength(2));
-      expect(rows.singleWhere((row) => row.txId == dupHash).amount, BigInt.from(100));
-      expect(
-        rows.singleWhere((row) => row.txId == '$dupHashStored#$idLarge').amount,
-        BigInt.from(200),
-      );
-    });
+        expect(
+          rows.singleWhere((row) => row.txId == dupHash).amount,
+          BigInt.from(100),
+        );
+        expect(
+          rows.singleWhere((row) => row.txId == '$dupHashStored#$idLarge').amount,
+          BigInt.from(200),
+        );
+      },
+    );
 
     test('a stored mixed-case hash is reused and not inserted again', () async {
       await seed(txId: dupHashStored, amount: 1459);
@@ -1155,73 +1226,89 @@ void main() {
 
       final rows = await repo.allTransactions;
       expect(rows, hasLength(2));
-      expect(rows.map((row) => row.txId).toSet(), {dupHashStored, '$dupHash#$idLarge'});
+      expect(rows.map((row) => row.txId).toSet(), {
+        dupHashStored,
+        '$dupHash#$idLarge',
+      });
       expect(rows.where((row) => row.txId == dupHash), isEmpty);
       expect(rows.map((row) => row.amount), everyElement(BigInt.from(1459)));
     });
 
-    test('mixed-case DFX output hash gives the lowercase history event its DFX ID', () async {
-      await serviceFor(
-        [_historyEntry(id: idSmall, txHash: dupHash, value: '100')],
-        dfx: [_txJson(id: 42, outputTxId: dupHashStored)],
-      ).apiBasedSync();
+    test(
+      'mixed-case DFX output hash gives the lowercase history event its DFX ID',
+      () async {
+        await serviceFor(
+          [_historyEntry(id: idSmall, txHash: dupHash, value: '100')],
+          dfx: [_txJson(id: 42, outputTxId: dupHashStored)],
+        ).apiBasedSync();
 
-      final row = (await repo.allTransactions).single;
-      expect(row, isA<DfxTransaction>());
-      expect((row as DfxTransaction).dfxId, 42);
-    });
+        final row = (await repo.allTransactions).single;
+        expect(row, isA<DfxTransaction>());
+        expect((row as DfxTransaction).dfxId, 42);
+      },
+    );
 
-    test('dfx details attach only to the canonical event and the sync does not throw', () async {
-      const canonicalAmount = 100;
-      const otherAmount = 200;
-      await serviceFor(
-        [
-          _historyEntry(id: idSmall, txHash: dupHash, value: '$canonicalAmount'),
-          _historyEntry(id: idLarge, txHash: dupHash, value: '$otherAmount'),
-        ],
-        dfx: [
-          _txJson(id: 42, outputTxId: dupHash),
-        ],
-      ).apiBasedSync();
+    test(
+      'dfx details attach only to the canonical event and the sync does not throw',
+      () async {
+        const canonicalAmount = 100;
+        const otherAmount = 200;
+        await serviceFor(
+          [
+            _historyEntry(
+              id: idSmall,
+              txHash: dupHash,
+              value: '$canonicalAmount',
+            ),
+            _historyEntry(id: idLarge, txHash: dupHash, value: '$otherAmount'),
+          ],
+          dfx: [_txJson(id: 42, outputTxId: dupHash)],
+        ).apiBasedSync();
 
-      final rows = await repo.allTransactions;
-      expect(rows, hasLength(2));
-      final canonical = rows.singleWhere((row) => row.txId == dupHash);
-      expect(canonical.amount, BigInt.from(canonicalAmount));
-      expect(canonical, isA<DfxTransaction>());
-      expect((canonical as DfxTransaction).dfxId, 42);
-      expect(canonical.eventId, idSmall);
-      final extra = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
-      expect(extra.amount, BigInt.from(otherAmount));
-      expect(extra.eventId, idLarge);
-      expect(extra, isNot(isA<DfxTransaction>()));
+        final rows = await repo.allTransactions;
+        expect(rows, hasLength(2));
+        final canonical = rows.singleWhere((row) => row.txId == dupHash);
+        expect(canonical.amount, BigInt.from(canonicalAmount));
+        expect(canonical, isA<DfxTransaction>());
+        expect((canonical as DfxTransaction).dfxId, 42);
+        expect(canonical.eventId, idSmall);
+        final extra = rows.singleWhere(
+          (row) => row.txId == '$dupHash#$idLarge',
+        );
+        expect(extra.amount, BigInt.from(otherAmount));
+        expect(extra.eventId, idLarge);
+        expect(extra, isNot(isA<DfxTransaction>()));
 
-      final details = await db.allDfxTransactionDetails;
-      expect(details, hasLength(1));
-      expect(details.single.txId, dupHash);
-      expect(details.single.dfxId, 42);
-    });
+        final details = await db.allDfxTransactionDetails;
+        expect(details, hasLength(1));
+        expect(details.single.txId, dupHash);
+        expect(details.single.dfxId, 42);
+      },
+    );
 
-    test('an event without id still occupies the hash, and a second one overwrites it', () async {
-      await serviceFor([
-        _historyEntry(txHash: dupHash, value: '1459'),
-      ]).apiBasedSync();
+    test(
+      'an event without id still occupies the hash, and a second one overwrites it',
+      () async {
+        await serviceFor([
+          _historyEntry(txHash: dupHash, value: '1459'),
+        ]).apiBasedSync();
 
-      var rows = await repo.allTransactions;
-      expect(rows, hasLength(1));
-      expect(rows.single.txId, dupHash);
-      expect(rows.single.amount, BigInt.from(1459));
+        var rows = await repo.allTransactions;
+        expect(rows, hasLength(1));
+        expect(rows.single.txId, dupHash);
+        expect(rows.single.amount, BigInt.from(1459));
 
-      await serviceFor([
-        _historyEntry(txHash: dupHash, value: '1'),
-        _historyEntry(txHash: dupHash, value: '2'),
-      ]).apiBasedSync();
+        await serviceFor([
+          _historyEntry(txHash: dupHash, value: '1'),
+          _historyEntry(txHash: dupHash, value: '2'),
+        ]).apiBasedSync();
 
-      rows = await repo.allTransactions;
-      expect(rows, hasLength(1));
-      expect(rows.single.txId, dupHash);
-      expect(rows.single.amount, BigInt.from(2));
-    });
+        rows = await repo.allTransactions;
+        expect(rows, hasLength(1));
+        expect(rows.single.txId, dupHash);
+        expect(rows.single.amount, BigInt.from(2));
+      },
+    );
 
     test('a prize hash is skipped for every event of that hash', () async {
       await seed(
@@ -1258,7 +1345,9 @@ void main() {
           expect(rows.single.type, TransactionTypes.referralPayout);
           expect(rows.single.onChainTxHash.toLowerCase(), dupHash);
           expect(
-            rows.where((row) => row.txId.toLowerCase().startsWith(separatedPrefix)),
+            rows.where(
+              (row) => row.txId.toLowerCase().startsWith(separatedPrefix),
+            ),
             isEmpty,
           );
         }
@@ -1283,21 +1372,33 @@ void main() {
 
         final before = rowsFor(await repo.allTransactions, dupHash);
         expect(before, hasLength(2));
-        expect(before.map((row) => row.type), everyElement(TransactionTypes.tokenTransfer));
+        expect(
+          before.map((row) => row.type),
+          everyElement(TransactionTypes.tokenTransfer),
+        );
         final separated = before.singleWhere(
           (row) => row.txId.toLowerCase().startsWith(separatedPrefix),
         );
-        await db.insertDfxTransactionDetails(txId: separated.txId, dfxId: 77, rate: '1.25');
+        await db.insertDfxTransactionDetails(
+          txId: separated.txId,
+          dfxId: 77,
+          rate: '1.25',
+        );
         expect(await db.allDfxTransactionDetails, hasLength(1));
 
-        await serviceFor(events, payouts: [_settledPayout(txHash: dupHash)]).apiBasedSync();
+        await serviceFor(
+          events,
+          payouts: [_settledPayout(txHash: dupHash)],
+        ).apiBasedSync();
 
         final rows = await repo.allTransactions;
         expect(rows, hasLength(1));
         expect(rows.single.type, TransactionTypes.referralPayout);
         expect(rows.single.onChainTxHash.toLowerCase(), dupHash);
         expect(
-          rows.where((row) => row.txId.toLowerCase().startsWith(separatedPrefix)),
+          rows.where(
+            (row) => row.txId.toLowerCase().startsWith(separatedPrefix),
+          ),
           isEmpty,
         );
         expect(await db.allDfxTransactionDetails, isEmpty);
@@ -1321,77 +1422,124 @@ void main() {
           payouts: [_settledPayout(txHash: dupHash)],
         ).apiBasedSync();
 
-        final kept = (await repo.allTransactions).singleWhere((row) => row.txId == separatedTxId);
+        final kept = (await repo.allTransactions).singleWhere(
+          (row) => row.txId == separatedTxId,
+        );
         expect(kept.type, TransactionTypes.tokenTransfer);
       },
     );
 
-    test('a pay quote on the hash row moves to the only payment event of that hash', () async {
-      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
-      final events = [
-        _historyEntry(id: idSmall, txHash: dupHash, value: '5', category: 'sale'),
-        _historyEntry(id: idLarge, txHash: dupHash, value: '2', category: 'payment'),
-      ];
+    test(
+      'a pay quote on the hash row moves to the only payment event of that hash',
+      () async {
+        await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+        final events = [
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '5',
+            category: 'sale',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ];
 
-      await serviceFor(events).apiBasedSync();
+        await serviceFor(events).apiBasedSync();
 
-      var rows = await repo.allTransactions;
-      var sale = rows.singleWhere((row) => row.txId == dupHash);
-      var payment = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
-      expect(sale.category, TransferCategory.sale);
-      expect(PayQuoteDto.tryParse(sale.data), isNull);
-      expect(payment.category, TransferCategory.payment);
-      expect(payment.data, _storedQuote.encode());
+        var rows = await repo.allTransactions;
+        var sale = rows.singleWhere((row) => row.txId == dupHash);
+        var payment = rows.singleWhere(
+          (row) => row.txId == '$dupHash#$idLarge',
+        );
+        expect(sale.category, TransferCategory.sale);
+        expect(PayQuoteDto.tryParse(sale.data), isNull);
+        expect(payment.category, TransferCategory.payment);
+        expect(payment.data, _storedQuote.encode());
 
-      await serviceFor(events).apiBasedSync();
+        await serviceFor(events).apiBasedSync();
 
-      rows = await repo.allTransactions;
-      sale = rows.singleWhere((row) => row.txId == dupHash);
-      payment = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
-      expect(PayQuoteDto.tryParse(sale.data), isNull);
-      expect(payment.data, _storedQuote.encode());
-      expect(rowsFor(rows, dupHash), hasLength(2));
-    });
+        rows = await repo.allTransactions;
+        sale = rows.singleWhere((row) => row.txId == dupHash);
+        payment = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
+        expect(PayQuoteDto.tryParse(sale.data), isNull);
+        expect(payment.data, _storedQuote.encode());
+        expect(rowsFor(rows, dupHash), hasLength(2));
+      },
+    );
 
-    test('of two payments of one hash the quote follows the one with the quoted shares', () async {
-      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
-      final events = [
-        _historyEntry(id: idSmall, txHash: dupHash, value: '7', category: 'payment'),
-        _historyEntry(id: idLarge, txHash: dupHash, value: '2', category: 'payment'),
-      ];
+    test(
+      'of two payments of one hash the quote follows the one with the quoted shares',
+      () async {
+        await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+        final events = [
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '7',
+            category: 'payment',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ];
 
-      await serviceFor(events).apiBasedSync();
-      await serviceFor(events).apiBasedSync();
+        await serviceFor(events).apiBasedSync();
+        await serviceFor(events).apiBasedSync();
 
-      final rows = await repo.allTransactions;
-      final other = rows.singleWhere((row) => row.txId == dupHash);
-      final quoted = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
-      expect(other.amount, BigInt.from(7));
-      expect(PayQuoteDto.tryParse(other.data), isNull);
-      expect(quoted.amount, BigInt.from(2));
-      expect(quoted.data, _storedQuote.encode());
-    });
+        final rows = await repo.allTransactions;
+        final other = rows.singleWhere((row) => row.txId == dupHash);
+        final quoted = rows.singleWhere(
+          (row) => row.txId == '$dupHash#$idLarge',
+        );
+        expect(other.amount, BigInt.from(7));
+        expect(PayQuoteDto.tryParse(other.data), isNull);
+        expect(quoted.amount, BigInt.from(2));
+        expect(quoted.data, _storedQuote.encode());
+      },
+    );
 
-    test('the hash row keeps but does not show the quote while its payment is not unique', () async {
-      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
-      final events = [
-        _historyEntry(id: idSmall, txHash: dupHash, value: '7', category: 'payment'),
-        _historyEntry(id: idLarge, txHash: dupHash, value: '8', category: 'payment'),
-      ];
+    test(
+      'the hash row keeps but does not show the quote while its payment is not unique',
+      () async {
+        await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+        final events = [
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '7',
+            category: 'payment',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '8',
+            category: 'payment',
+          ),
+        ];
 
-      await serviceFor(events).apiBasedSync();
+        await serviceFor(events).apiBasedSync();
 
-      final rows = await repo.allTransactions;
-      final hashRow = rows.singleWhere((row) => row.txId == dupHash);
-      final apartRow = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
-      // Stored for a later sync that can name the owner, but a 7 REALU payment
-      // never shows the breakdown of a 2-share quote.
-      expect(hashRow.amount, BigInt.from(7));
-      expect(hashRow.data, _storedQuote.encode());
-      expect(displayedPayQuote(hashRow), isNull);
-      expect(PayQuoteDto.tryParse(apartRow.data), isNull);
-      expect(displayedPayQuote(apartRow), isNull);
-    });
+        final rows = await repo.allTransactions;
+        final hashRow = rows.singleWhere((row) => row.txId == dupHash);
+        final apartRow = rows.singleWhere(
+          (row) => row.txId == '$dupHash#$idLarge',
+        );
+        // Stored for a later sync that can name the owner, but a 7 REALU payment
+        // never shows the breakdown of a 2-share quote.
+        expect(hashRow.amount, BigInt.from(7));
+        expect(hashRow.data, _storedQuote.encode());
+        expect(displayedPayQuote(hashRow), isNull);
+        expect(PayQuoteDto.tryParse(apartRow.data), isNull);
+        expect(displayedPayQuote(apartRow), isNull);
+      },
+    );
 
     Transaction paidRow({required String txId, String? eventId}) => Transaction(
       height: 0,
@@ -1414,103 +1562,242 @@ void main() {
       addTearDown(() => getIt.unregister<TransactionRepository>());
     }
 
-    test('the payment flow stores a new row through the registered repository', () async {
-      registerRepository();
+    test(
+      'a payment the history does not list yet adds no row; the next sync takes its quote',
+      () async {
+        registerRepository();
 
-      await attachPayQuote(paidRow(txId: dupHash), _storedQuote);
+        await attachPayQuote(paidRow(txId: dupHashStored), _storedQuote);
 
-      var row = (await repo.allTransactions).single;
-      expect(row.data, _storedQuote.encode());
-      expect(displayedPayQuote(row)?.shares, 2);
+        // Like develop: the payment appears in the history and on the dashboard
+        // only once the history API lists it.
+        expect(await repo.allTransactions, isEmpty);
+        expect(await repo.pendingPayQuote(dupHash), _storedQuote.encode());
 
-      await serviceFor([
-        _historyEntry(id: idSmall, txHash: dupHash, value: '2', category: 'payment'),
-      ]).apiBasedSync();
-
-      row = (await repo.allTransactions).single;
-      expect(row.eventId, idSmall);
-      expect(row.data, _storedQuote.encode());
-      expect(displayedPayQuote(row)?.shares, 2);
-    });
-
-    test('the payment flow stores the quote on an existing synced row', () async {
-      registerRepository();
-      final events = [
-        _historyEntry(id: idSmall, txHash: dupHash, value: '2', category: 'payment'),
-      ];
-      await serviceFor(events).apiBasedSync();
-      final synced = (await repo.allTransactions).single;
-      expect(synced.data, isNot(_storedQuote.encode()));
-
-      await attachPayQuote(synced, _storedQuote);
-
-      var row = (await repo.allTransactions).single;
-      expect(row.txId, dupHash);
-      expect(row.eventId, idSmall);
-      expect(row.data, _storedQuote.encode());
-
-      await serviceFor(events).apiBasedSync();
-
-      row = (await repo.allTransactions).single;
-      expect(row.data, _storedQuote.encode());
-      expect(displayedPayQuote(row)?.shares, 2);
-    });
-
-    test('a quote stored by the payment while a sync runs is not overwritten', () async {
-      await seed(txId: dupHash, amount: 2);
-      late Future<Transaction> attach;
-      final racing = _RacingRepository(db, AssetRepository(db), dupHash, () {
-        return attach = attachPayQuote(
-          Transaction(
-            height: 0,
-            txId: dupHash,
-            chainId: realUnitAsset.chainId,
-            senderAddress: _wallet,
-            receiverAddress: _other,
-            amount: BigInt.from(2),
-            asset: realUnitAsset,
-            type: TransactionTypes.tokenTransfer,
-            category: TransferCategory.payment,
-            note: '',
-            data: null,
-            timestamp: DateTime.utc(2026, 11, 4, 8, 58, 11),
+        await serviceFor([
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
           ),
-          _storedQuote,
-          repository: repo,
-        );
-      });
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/history')) {
-          return http.Response(
-            jsonEncode(
-              _accountHistory([
-                _historyEntry(id: idSmall, txHash: dupHash, value: '2', category: 'payment'),
-              ]),
+        ]).apiBasedSync();
+
+        final row = (await repo.allTransactions).single;
+        expect(row.eventId, idSmall);
+        expect(row.data, _storedQuote.encode());
+        expect(displayedPayQuote(row)?.shares, 2);
+        expect(await repo.pendingPayQuote(dupHash), isNull);
+      },
+    );
+
+    test(
+      'a pending quote waits while the history lists its hash without a transfer',
+      () async {
+        await repo.writePendingPayQuote(dupHash, _storedQuote.encode());
+
+        await serviceFor([
+          {
+            ..._historyEntry(
+              id: idSmall,
+              txHash: dupHash,
+              value: '2',
+              category: 'payment',
             ),
-            200,
+            'transfer': null,
+          },
+        ]).apiBasedSync();
+
+        expect(await repo.allTransactions, isEmpty);
+        expect(await repo.pendingPayQuote(dupHash), _storedQuote.encode());
+      },
+    );
+
+    test(
+      'a pending quote of a shared hash follows the payment with the quoted shares',
+      () async {
+        await repo.writePendingPayQuote(dupHash, _storedQuote.encode());
+
+        await serviceFor([
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '7',
+            category: 'payment',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ]).apiBasedSync();
+
+        final rows = await repo.allTransactions;
+        expect(
+          PayQuoteDto.tryParse(
+            rows.singleWhere((row) => row.txId == dupHash).data,
+          ),
+          isNull,
+        );
+        expect(
+          rows.singleWhere((row) => row.txId == '$dupHash#$idLarge').data,
+          _storedQuote.encode(),
+        );
+        expect(await repo.pendingPayQuote(dupHash), isNull);
+      },
+    );
+
+    test(
+      'a pending quote whose payment is not unique stays on the hash row',
+      () async {
+        await repo.writePendingPayQuote(dupHash, _storedQuote.encode());
+
+        await serviceFor([
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '7',
+            category: 'payment',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '8',
+            category: 'payment',
+          ),
+        ]).apiBasedSync();
+
+        final rows = await repo.allTransactions;
+        final hashRow = rows.singleWhere((row) => row.txId == dupHash);
+        expect(hashRow.data, _storedQuote.encode());
+        expect(displayedPayQuote(hashRow), isNull);
+        expect(await repo.pendingPayQuote(dupHash), isNull);
+      },
+    );
+
+    test(
+      'an unreadable pending entry is dropped and never stored on a row',
+      () async {
+        await repo.writePendingPayQuote(dupHash, 'not a quote');
+
+        await serviceFor([
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ]).apiBasedSync();
+
+        expect((await repo.allTransactions).single.data, isNot('not a quote'));
+        expect(await repo.pendingPayQuote(dupHash), isNull);
+      },
+    );
+
+    test(
+      'the payment flow stores the quote on an existing synced row',
+      () async {
+        registerRepository();
+        final events = [
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ];
+        await serviceFor(events).apiBasedSync();
+        final synced = (await repo.allTransactions).single;
+        expect(synced.data, isNot(_storedQuote.encode()));
+
+        await attachPayQuote(synced, _storedQuote);
+
+        var row = (await repo.allTransactions).single;
+        expect(row.txId, dupHash);
+        expect(row.eventId, idSmall);
+        expect(row.data, _storedQuote.encode());
+
+        await serviceFor(events).apiBasedSync();
+
+        row = (await repo.allTransactions).single;
+        expect(row.data, _storedQuote.encode());
+        expect(displayedPayQuote(row)?.shares, 2);
+      },
+    );
+
+    test(
+      'a quote stored by the payment while a sync runs is not overwritten',
+      () async {
+        await seed(txId: dupHash, amount: 2);
+        late Future<Transaction> attach;
+        final racing = _RacingRepository(db, AssetRepository(db), dupHash, () {
+          return attach = attachPayQuote(
+            Transaction(
+              height: 0,
+              txId: dupHash,
+              chainId: realUnitAsset.chainId,
+              senderAddress: _wallet,
+              receiverAddress: _other,
+              amount: BigInt.from(2),
+              asset: realUnitAsset,
+              type: TransactionTypes.tokenTransfer,
+              category: TransferCategory.payment,
+              note: '',
+              data: null,
+              timestamp: DateTime.utc(2026, 11, 4, 8, 58, 11),
+            ),
+            _storedQuote,
+            repository: repo,
           );
-        }
-        return http.Response('[]', 200);
-      });
-      when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
+        });
+        final client = MockClient((request) async {
+          if (request.url.path.endsWith('/history')) {
+            return http.Response(
+              jsonEncode(
+                _accountHistory([
+                  _historyEntry(
+                    id: idSmall,
+                    txHash: dupHash,
+                    value: '2',
+                    category: 'payment',
+                  ),
+                ]),
+              ),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        });
+        when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
 
-      await TransactionHistoryService(appStore, walletService, racing).apiBasedSync();
-      await attach;
+        await TransactionHistoryService(
+          appStore,
+          walletService,
+          racing,
+        ).apiBasedSync();
+        await attach;
 
-      final row = (await repo.allTransactions).single;
-      expect(racing.staleReads, 1);
-      expect(row.data, _storedQuote.encode());
-      expect(displayedPayQuote(row), isNotNull);
-    });
+        final row = (await repo.allTransactions).single;
+        expect(racing.staleReads, 1);
+        expect(row.data, _storedQuote.encode());
+        expect(displayedPayQuote(row), isNotNull);
+      },
+    );
 
-    test('a quote on a hash whose event has no category yet is kept, not shown elsewhere', () async {
-      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+    test(
+      'a quote on a hash whose event has no category yet is kept, not shown elsewhere',
+      () async {
+        await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
 
-      await serviceFor([_historyEntry(id: idSmall, txHash: dupHash, value: '2')]).apiBasedSync();
+        await serviceFor([
+          _historyEntry(id: idSmall, txHash: dupHash, value: '2'),
+        ]).apiBasedSync();
 
-      final row = (await repo.allTransactions).single;
-      expect(row.category, isNull);
-      expect(row.data, _storedQuote.encode());
-    });
+        final row = (await repo.allTransactions).single;
+        expect(row.category, isNull);
+        expect(row.data, _storedQuote.encode());
+      },
+    );
   });
 }

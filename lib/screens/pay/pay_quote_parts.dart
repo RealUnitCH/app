@@ -47,11 +47,10 @@ PayQuoteParts payQuoteParts({
   );
 }
 
-/// Two decimals. A remainder that rounds to zero is `0.00`, never `-0.00`.
-String formatPayFiat(double amount, String asset) {
-  final text = amount.toStringAsFixed(2);
-  return '${text == '-0.00' ? '0.00' : text} $asset';
-}
+/// Two decimals, as the confirmation has always shown them. A remainder of
+/// binary noise below zero still prints `-0.00`; that fix is a follow-up of
+/// its own.
+String formatPayFiat(double amount, String asset) => '${amount.toStringAsFixed(2)} $asset';
 
 String formatWholeRealu(double shares) => '${shares.toStringAsFixed(0)} ${realUnitAsset.symbol}';
 

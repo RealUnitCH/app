@@ -539,39 +539,30 @@ void main() {
       expect(fetched.note, 'updated');
     });
 
-    test('updateDfxTransaction adds the DFX details to a plain stored row', () async {
-      // The pay confirmation stores the payment before the history lists it.
-      await repo.insertTransaction(
-        buildTokenTransfer(txId: 'tx-paid', height: 0, data: '{"kind":"payQuote"}'),
-      );
+    test('updateTransactionDataIgnoreCase writes only the data of the stored row', () async {
+      await repo.insertTransaction(buildTokenTransfer(txId: '0xAbC', height: 3));
 
-      await repo.updateDfxTransaction(
-        DfxTransaction(
-          dfxId: 7,
-          rate: 1.2,
-          inputTxId: 'tx-paid',
-          outputTxId: 'output-7',
-          height: 0,
-          txId: 'tx-paid',
-          chainId: 1,
-          senderAddress: sender,
-          receiverAddress: receiver,
-          amount: BigInt.from(3),
-          asset: tokenAssetMainnet,
-          type: TransactionTypes.tokenTransfer,
-          note: null,
-          data: '{"kind":"payQuote"}',
-          timestamp: DateTime.utc(2025, 1, 2),
-        ),
-      );
+      expect(await repo.updateTransactionDataIgnoreCase('0xabc', '{"kind":"payQuote"}'), isTrue);
+      expect(await repo.updateTransactionDataIgnoreCase('0xmissing', 'x'), isFalse);
 
-      final all = await repo.allTransactions;
-      expect(all, hasLength(1));
-      final fetched = all.single;
-      expect(fetched, isA<DfxTransaction>());
-      expect((fetched as DfxTransaction).dfxId, 7);
-      expect(fetched.outputTxId, 'output-7');
-      expect(fetched.data, '{"kind":"payQuote"}');
+      final row = (await repo.allTransactions).single;
+      expect(row.txId, '0xAbC');
+      expect(row.height, 3);
+      expect(row.data, '{"kind":"payQuote"}');
+      expect(await repo.allTransactions, hasLength(1));
+    });
+
+    test('a pending pay quote is kept per hash in any casing until it is deleted', () async {
+      expect(await repo.pendingPayQuote('0xAbC'), isNull);
+
+      await repo.writePendingPayQuote('0xAbC', 'quote-1');
+      expect(await repo.pendingPayQuote('0xabc'), 'quote-1');
+      await repo.writePendingPayQuote('0xabc', 'quote-2');
+      expect(await repo.pendingPayQuote('0xABC'), 'quote-2');
+      expect(await repo.allTransactions, isEmpty);
+
+      await repo.deletePendingPayQuote('0xABC');
+      expect(await repo.pendingPayQuote('0xAbC'), isNull);
     });
 
     test(

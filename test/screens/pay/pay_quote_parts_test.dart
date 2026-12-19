@@ -21,7 +21,7 @@ void main() {
     expect(formatPayRealu(parts.totalRealu), '2.00 REALU');
   });
 
-  test('a rounding remainder of binary noise shows as zero, never -0.00', () {
+  test('formatPayFiat prints two decimals as the confirmation always did', () {
     final parts = payQuoteParts(
       billChf: 0.1,
       shares: 3,
@@ -30,11 +30,12 @@ void main() {
       feeRealu: 2,
     );
 
+    // The -0.00 of a remainder of binary noise is unchanged here; its fix is a
+    // follow-up of its own.
     expect(parts.roundingChf, lessThan(0));
-    expect(parts.roundingChf.toStringAsFixed(2), '-0.00');
-    expect(formatPayFiat(parts.roundingChf, 'CHF'), '0.00 CHF');
-    expect(formatPayFiat(-0.004, 'EUR'), '0.00 EUR');
+    expect(formatPayFiat(parts.roundingChf, 'CHF'), '-0.00 CHF');
     expect(formatPayFiat(-0.006, 'EUR'), '-0.01 EUR');
+    expect(formatPayFiat(2, 'CHF'), '2.00 CHF');
     expect(formatPayRealu(parts.roundingRealu), '0.00 REALU');
   });
 

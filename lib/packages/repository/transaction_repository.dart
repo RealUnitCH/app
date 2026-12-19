@@ -8,6 +8,7 @@ import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/repository/asset_repository.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/storage/dfx_transaction_storage.dart';
+import 'package:realunit_wallet/packages/storage/key_value_cache.dart';
 import 'package:realunit_wallet/packages/storage/transaction_storage.dart';
 
 /// Serializes inserts of the same hash (any casing) in this isolate so two
@@ -45,6 +46,32 @@ class TransactionRepository {
         _payQuoteLocks.remove(key);
       }
     }
+  }
+
+  static String _pendingPayQuoteKey(String txHash) => 'pendingPayQuote:${txHash.toLowerCase()}';
+
+  /// Keeps the confirmation quote of a payment whose row the history has not
+  /// written yet, so the payment flow never writes a row of its own. The
+  /// history sync takes it over under [withPayQuoteLock] when it writes the
+  /// rows of [txHash].
+  Future<void> writePendingPayQuote(String txHash, String data) =>
+      _appDatabase.writeCacheEntry(_pendingPayQuoteKey(txHash), data);
+
+  /// The pending quote of [txHash] (any casing), or null.
+  Future<String?> pendingPayQuote(String txHash) async =>
+      (await _appDatabase.readCacheEntry(_pendingPayQuoteKey(txHash)))?.value;
+
+  Future<void> deletePendingPayQuote(String txHash) =>
+      _appDatabase.deleteCacheEntry(_pendingPayQuoteKey(txHash));
+
+  /// Writes only the booking text of the stored row [txId] (any casing) and
+  /// leaves every other column as the history wrote it. False when no row
+  /// matches.
+  Future<bool> updateTransactionDataIgnoreCase(String txId, String data) async {
+    final stored = await findTxIdIgnoreCase(txId);
+    if (stored == null) return false;
+    await _appDatabase.updateTransaction(stored, data: data);
+    return true;
   }
 
   Future<int> getLatestHeight() async =>
@@ -119,17 +146,6 @@ class TransactionRepository {
 
   Future<void> insertDfxTransaction(DfxTransaction transaction) async {
     await insertTransaction(transaction);
-    await _upsertDfxTransactionDetails(transaction);
-  }
-
-  /// A row the app stored before the history listed it has no DFX details
-  /// yet, so the details are inserted when they are missing.
-  Future<void> updateDfxTransaction(DfxTransaction transaction) async {
-    await updateTransaction(transaction);
-    await _upsertDfxTransactionDetails(transaction);
-  }
-
-  Future<void> _upsertDfxTransactionDetails(DfxTransaction transaction) async {
     final stored = await findTxIdIgnoreCase(transaction.txId) ?? transaction.txId;
     final existing = await _appDatabase.getDfxTransactionDetails(stored);
     if (existing != null) {
@@ -147,6 +163,22 @@ class TransactionRepository {
       return;
     }
     await _appDatabase.insertDfxTransactionDetails(
+      txId: stored,
+      dfxId: transaction.dfxId,
+      rate: transaction.rate.toString(),
+      inputTxId: transaction.inputTxId,
+      outputTxId: transaction.outputTxId,
+      inputAmount: transaction.inputAmount?.toString(),
+      inputAsset: transaction.inputAsset,
+      outputAmount: transaction.outputAmount?.toString(),
+      outputAsset: transaction.outputAsset,
+    );
+  }
+
+  Future<void> updateDfxTransaction(DfxTransaction transaction) async {
+    await updateTransaction(transaction);
+    final stored = await findTxIdIgnoreCase(transaction.txId) ?? transaction.txId;
+    await _appDatabase.updateDfxTransactionDetails(
       txId: stored,
       dfxId: transaction.dfxId,
       rate: transaction.rate.toString(),

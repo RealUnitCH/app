@@ -78,10 +78,15 @@ class TransactionHistoryService extends DFXAuthService {
     }
 
     // The app stores the confirmation quote on the row of the on-chain
-    // hash when the payment completes. Read it before any row of this
-    // hash is rewritten, so it can follow the payment event it belongs to.
-    final hashQuote = await _payQuoteData(group.first.txHash);
+    // hash when the payment completes, or keeps it pending while the history
+    // has not written that row yet. Read it before any row of this hash is
+    // rewritten, so it can follow the payment event it belongs to.
+    final hash = group.first.txHash;
+    final pending = await _transactionRepository.pendingPayQuote(hash);
+    final pendingQuote = PayQuoteDto.tryParse(pending) == null ? null : pending;
+    final hashQuote = await _payQuoteData(hash) ?? pendingQuote;
     final quoteOwner = hashQuote == null ? null : _payQuoteOwner(group, hashQuote);
+    var placedPending = false;
 
     for (final entry in group) {
       final transfer = entry.transfer;
@@ -111,6 +116,7 @@ class TransactionHistoryService extends DFXAuthService {
         hashQuote: hashQuote,
         quoteOwner: quoteOwner,
       );
+      if (pendingQuote != null && bookingData == pendingQuote) placedPending = true;
 
       if (matchingTransaction != null && matchingTransaction.id != null) {
         final dfxTransaction = DfxTransaction(
@@ -166,6 +172,13 @@ class TransactionHistoryService extends DFXAuthService {
         }
       }
     }
+
+    // A row of this hash now carries the pending quote (the payment it
+    // belongs to, or the hash row while that owner is not unique), so the
+    // pending entry is done. An unreadable entry is dropped as well.
+    if (pending != null && (pendingQuote == null || placedPending)) {
+      await _transactionRepository.deletePendingPayQuote(hash);
+    }
   }
 
   /// The stored confirmation quote of the row [txId], or null. A referral
@@ -214,6 +227,9 @@ class TransactionHistoryService extends DFXAuthService {
     if (identical(entry, quoteOwner)) return storeApart ? (own ?? hashQuote) : hashQuote;
     // The hash row hands its quote to the payment event that owns it.
     if (!storeApart && quoteOwner != null) return null;
+    // While the owner is not unique the hash row keeps the quote; a pending
+    // quote lands there the first time the history writes that row.
+    if (!storeApart && quoteOwner == null) return own ?? hashQuote;
     return own;
   }
 

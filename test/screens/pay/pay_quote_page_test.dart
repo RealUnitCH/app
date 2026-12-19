@@ -435,6 +435,64 @@ void main() {
       expect(opened!.returnToDashboard, isTrue);
     });
 
+    testWidgets('the ready view shows the expiry message once its countdown runs out', (
+      tester,
+    ) async {
+      var now = DateTime.utc(2026, 1, 1);
+      when(() => quoteCubit.state).thenReturn(
+        PayQuoteReady(
+          paymentLinkId: ready.paymentLinkId,
+          quoteId: ready.quoteId,
+          fiatAsset: ready.fiatAsset,
+          fiatAmount: ready.fiatAmount,
+          zchfAmount: ready.zchfAmount,
+          merchantName: ready.merchantName,
+          expiresAt: DateTime.utc(2026, 1, 1, 0, 0, 2),
+          swap: ready.swap,
+        ),
+      );
+      await withClock(Clock(() => now), () async {
+        await tester.pumpApp(buildSubject());
+      });
+      expect(find.text('00:02'), findsOne);
+      expect(find.text(S.current.payFailureQuoteExpired), findsNothing);
+
+      now = DateTime.utc(2026, 1, 1, 0, 0, 3);
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(S.current.payFailureQuoteExpired), findsOne);
+      expect(find.text(S.current.payConfirmButton), findsNothing);
+    });
+
+    for (final result in <Object?>[true, null]) {
+      testWidgets('the quote page leaves when the process step pops $result', (tester) async {
+        when(() => quoteCubit.state).thenReturn(ready);
+        await tester.pumpApp(const Scaffold(body: Text('before-quote')));
+        final root = tester.state<NavigatorState>(find.byType(Navigator).first);
+        unawaited(root.push(MaterialPageRoute<void>(builder: (_) => buildSubject())));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(PayQuoteView), findsOne);
+
+        await tester.tap(find.text(S.current.payConfirmButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(PayProcessView), findsOne);
+
+        // `true` (the swap ran) and `null` (back) both leave this quote, so
+        // REALU cannot be sold twice on it.
+        Navigator.of(tester.element(find.byType(PayProcessView))).pop(result);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
+        expect(find.byType(PayProcessView), findsNothing);
+        expect(find.byType(PayQuoteView), findsNothing);
+        expect(find.text('before-quote'), findsOne);
+      });
+    }
+
     testWidgets('expired state shows the re-scan message', (tester) async {
       when(() => quoteCubit.state).thenReturn(const PayQuoteExpired());
       await tester.pumpApp(buildSubject());
