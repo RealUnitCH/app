@@ -35,6 +35,7 @@ const Set<AppFeature> _activatedFeatures = {AppFeature.walletConnect};
 /// The SettingsRepository getter of each feature, or null when the feature
 /// has none.
 String? _settingsGetter(AppFeature feature) => switch (feature) {
+  AppFeature.cancelBuyQuote => null,
   AppFeature.networkOptions => 'networkOptionsEnabled',
   AppFeature.pay => 'walletFeaturePay',
   AppFeature.promoCode => 'walletFeaturePromoCode',

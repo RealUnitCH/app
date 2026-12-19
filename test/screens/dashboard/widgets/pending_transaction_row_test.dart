@@ -82,5 +82,49 @@ void main() {
       expect(processingSecondLine, isNotNull);
       expect(waitingSecondLine, isNot(processingSecondLine));
     });
+
+    testWidgets('shows a whole amount without and a fractional one with two decimals',
+        (tester) async {
+      await tester.pumpApp(Scaffold(
+        body: Column(
+          children: [
+            PendingTransactionRow(
+              transaction: _tx(
+                type: TransactionType.buy,
+                state: TransactionState.waitingForPayment,
+                inputAmount: 5000,
+                inputAsset: 'CHF',
+              ),
+            ),
+            PendingTransactionRow(
+              transaction: _tx(
+                type: TransactionType.buy,
+                state: TransactionState.waitingForPayment,
+                inputAmount: 1234.5,
+                inputAsset: 'CHF',
+              ),
+            ),
+          ],
+        ),
+      ));
+
+      expect(find.text('5000 CHF'), findsOneWidget);
+      expect(find.text('1234.50 CHF'), findsOneWidget);
+    });
+
+    testWidgets('a given onTap replaces the default tap', (tester) async {
+      var taps = 0;
+      await tester.pumpApp(Scaffold(
+        body: PendingTransactionRow(
+          transaction: _tx(type: TransactionType.buy, state: TransactionState.processing),
+          onTap: () => taps++,
+        ),
+      ));
+
+      await tester.tap(find.byType(PendingTransactionRow));
+      await tester.pump();
+
+      expect(taps, 1);
+    });
   });
 }
