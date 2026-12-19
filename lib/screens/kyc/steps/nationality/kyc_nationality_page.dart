@@ -51,7 +51,9 @@ class _KycNationalityViewState extends State<KycNationalityView> {
           if (state is KycNationalityFailure) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Text(
+                  state.refused ? S.of(context).startupFailureActionFailed : state.message,
+                ),
                 backgroundColor: RealUnitColors.status.red600,
               ),
             );

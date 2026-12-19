@@ -149,6 +149,82 @@ void main() {
       expect(cubit.state.loading, isFalse);
     });
 
+    test('onFiatChanged clears the shares of an earlier amount when a later conversion fails', () async {
+      when(() => service.getBuyShares('300', any())).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 209,
+          pricePerShare: 1.43,
+          availableShares: 100000,
+        ),
+      );
+      when(() => service.getBuyShares('1.000,000', any())).thenAnswer(
+        (_) async => throw Exception('Shares request failed: amountInput is not valid'),
+      );
+
+      final cubit = BuyConverterCubit(service);
+      await cubit.onFiatChanged('300');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.sharesText, '209');
+
+      await cubit.onFiatChanged('1.000,000');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(cubit.state.fiatText, '1.000,000');
+      expect(cubit.state.sharesText, '');
+      expect(cubit.state.payableText, '');
+      expect(cubit.state.loading, isFalse);
+    });
+
+    test('onSharesChanged clears the amount of earlier shares when a later conversion fails', () async {
+      when(() => service.getBuyPrice('5', any())).thenAnswer(
+        (_) async => BrokerbotBuyPriceDto(
+          totalCost: 7.15,
+          pricePerShare: 1.43,
+          availableShares: 100,
+        ),
+      );
+      when(() => service.getBuyPrice('50', any())).thenAnswer(
+        (_) async => throw Exception('throttle'),
+      );
+
+      final cubit = BuyConverterCubit(service);
+      await cubit.onSharesChanged('5');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.fiatText, '7.15');
+
+      await cubit.onSharesChanged('50');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(cubit.state.sharesText, '50');
+      expect(cubit.state.fiatText, '');
+      expect(cubit.state.payableText, '');
+      expect(cubit.state.loading, isFalse);
+    });
+
+    test('onCurrencyChanged clears the shares of the old currency when the conversion fails', () async {
+      when(() => service.getBuyShares(any(), Currency.chf)).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 209,
+          pricePerShare: 1.43,
+          availableShares: 100000,
+        ),
+      );
+      when(() => service.getBuyShares(any(), Currency.eur)).thenAnswer(
+        (_) async => throw Exception('throttle'),
+      );
+
+      final cubit = BuyConverterCubit(service, currency: Currency.chf);
+      await cubit.onFiatChanged('300');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.sharesText, '209');
+
+      await cubit.onCurrencyChanged(Currency.eur);
+
+      expect(cubit.state.currency, Currency.eur);
+      expect(cubit.state.sharesText, '');
+      expect(cubit.state.loading, isFalse);
+    });
+
     test(
       'onSharesChanged debounces, then writes the converted fiat with matching fractional digits',
       () async {

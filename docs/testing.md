@@ -60,11 +60,16 @@ class _MockDfxKycService extends Mock implements DfxKycService {}
 class _MockRealUnitRegistrationService extends Mock implements RealUnitRegistrationService {}
 
 blocTest<KycCubit, KycState>(
-  'emits KycCompleted when level >= required and gates have passed',
+  'emits KycCompleted when API reports processStatus=Completed',
   setUp: () {
-    when(() => kycService.getKycStatus())
-        .thenAnswer((_) async => _kycStatus(level: KycLevel.level30));
+    when(() => kycService.getKycStatus()).thenAnswer(
+      (_) async => _kycStatus(
+        level: KycLevel.level50,
+        processStatus: KycProcessStatus.completed,
+      ),
+    );
     when(() => kycService.getUser()).thenAnswer((_) async => _user());
+    when(() => legalService.getLegalInfo()).thenAnswer((_) async => _legalInfo());
     // The cubit re-fetches the server-side registration info after the
     // disclaimer gate and dispatches on its `state` field. Seed
     // `AlreadyRegistered` to fall through to the `processStatus` dispatch
@@ -77,10 +82,7 @@ blocTest<KycCubit, KycState>(
     );
   },
   build: buildCubit,
-  act: (cubit) async {
-    cubit.markLegalDisclaimerAccepted();
-    await cubit.checkKyc();
-  },
+  act: (cubit) => cubit.checkKyc(),
   expect: () => [const KycLoading(), const KycCompleted()],
 );
 ```
@@ -477,7 +479,7 @@ flutter test --coverage
 
 The workflow runs five CI jobs:
 
-- **`Analyze`** — `flutter pub get`, localization generation, release-info generation, `build_runner`, then `flutter analyze`, on Ubuntu. This is the light job an A38 author report measures. It does not run tests. Draft pull requests run it, same as the other jobs in this workflow.
+- **`Analyze`** — `flutter pub get`, localization generation, release-info generation, `build_runner`, then `flutter analyze`, then the single test file `test/packages/config/features/feature_config_test.dart` (Staging equals Production in every feature switch), on Ubuntu. This is the light job an A38 author report measures. It runs no other test. Draft pull requests run it, same as the other jobs in this workflow.
 - **`Analyze & Test`** — the block above, plus a `lcov --extract` step that narrows `coverage/lcov.info` to the activated surface (`lib/packages/**`, `lib/screens/**/cubit(s)/**`, `lib/screens/**/bloc/**`), followed by `lcov --remove '*.g.dart'` to strip generator output (Drift schema mirror) before summarising. The filtered tracefile (`coverage-lcov`) and a one-line summary (`coverage-summary`) are uploaded as artifacts.
 - **`Coverage Floor Gate`** — downloads `coverage-summary` and fails the build when scoped line/function coverage drops below the integers committed to `.coverage-floor-lines` and `.coverage-floor-functions`. Required status check on `develop` + `main` (ruleset `PRs` / id `11317379`) alongside `Analyze & Test` and `Visual Regression` — a coverage regression blocks the merge. Ratchet protocol is documented in `README.md`. The same job also runs `scripts/check-coverage-visibility.sh`, which fails the build when an in-scope file produced no coverage at all: a file that no test loads is absent from `lcov.info` and therefore invisible to the scoped %, so the floor number alone cannot catch it. Files with genuinely no coverable lines (interfaces/ports, barrels) are ratcheted in `.coverage-visibility-allowlist`.
 - **`Visual Regression`** — validates committed golden baselines on the pinned GitHub-hosted `macos-15` image and uploads render diffs on failure.
