@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -65,6 +67,36 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
     },
   );
+
+  testWidgets('a load failure after the converter is gone changes nothing', (tester) async {
+    final buyable = Completer<List<Currency>>();
+    when(() => fiatRepo.getBuyable()).thenAnswer((_) => buyable.future);
+
+    await tester.pumpApp(host());
+    await tester.pumpApp(const Scaffold(body: SizedBox()));
+    buyable.completeError(Exception('API down'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the failure SnackBar is dropped when the converter leaves before it shows', (
+    tester,
+  ) async {
+    final buyable = Completer<List<Currency>>();
+    when(() => fiatRepo.getBuyable()).thenAnswer((_) => buyable.future);
+
+    await tester.pumpApp(host());
+    buyable.completeError(Exception('API down'));
+    // The failure is handled while the converter is still there; the frame
+    // that removes it runs the deferred SnackBar callback afterwards.
+    await tester.pumpApp(const Scaffold(body: SizedBox()));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SnackBar), findsNothing);
+  });
 
   testWidgets(
     'on success the picker is enabled (no SnackBar, no disabled key)',

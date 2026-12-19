@@ -374,6 +374,26 @@ void main() {
         expect(reloaded.walletFeatureReferral, isTrue);
       });
 
+      test('a latched central flag drops the user switch without writing it', () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+
+        repo.walletFeaturePay = true;
+        repo.walletFeatureSend = true;
+        repo.walletFeaturePromoCode = true;
+        repo.walletFeatureReferral = true;
+        await Future<void>.delayed(Duration.zero);
+
+        repo.setWalletFeaturePayFromUser(false);
+        repo.setWalletFeatureSendFromUser(false);
+        repo.setWalletFeaturePromoCodeFromUser(false);
+        repo.setWalletFeatureReferralFromUser(false);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(prefs.getKeys().where((key) => key.contains('Insider')), isEmpty);
+      });
+
       test('a central true overrides a stored insider off', () async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();

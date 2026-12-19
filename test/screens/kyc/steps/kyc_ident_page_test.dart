@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,6 +11,7 @@ import 'package:realunit_wallet/screens/kyc/steps/ident/cubits/kyc_ident/kyc_ide
 import 'package:realunit_wallet/screens/kyc/steps/ident/kyc_ident_page.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/styles/language.dart';
+import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
 import '../../../helper/golden_mocks.dart';
 import '../../../helper/pump_app.dart';
@@ -59,6 +62,32 @@ void main() {
 
       expect(find.byType(Image), findsOne);
       expect(find.byType(FilledButton), findsOne);
+    });
+
+    testWidgets('next is disabled after a final rejection', (tester) async {
+      when(() => kycIdentCubit.state).thenReturn(
+        const KycIdentFailure(status: FailureStatus.finallyRejected),
+      );
+
+      await tester.pumpApp(buildSubject(KycIdentView(accessToken: accessToken)));
+
+      expect(
+        tester.widget<AppFilledButton>(find.byType(AppFilledButton)).onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('next stays enabled after a failure that can be retried', (tester) async {
+      when(() => kycIdentCubit.state).thenReturn(
+        const KycIdentFailure(status: FailureStatus.temporarilyDeclined),
+      );
+
+      await tester.pumpApp(buildSubject(KycIdentView(accessToken: accessToken)));
+
+      expect(
+        tester.widget<AppFilledButton>(find.byType(AppFilledButton)).onPressed,
+        isNotNull,
+      );
     });
 
     testWidgets('next starts the ident with the token in the app language', (tester) async {
@@ -135,6 +164,26 @@ void main() {
         find.descendant(of: find.byType(SnackBar), matching: find.text('Sumsub SDK unavailable')),
         findsOne,
       );
+    });
+
+    testWidgets('throws a StateError if the ident errored without a message', (tester) async {
+      whenListen(
+        kycIdentCubit,
+        Stream.fromIterable([
+          const KycIdentFailure(status: FailureStatus.error),
+        ]),
+        initialState: const KycIdentInitial(),
+      );
+
+      // The listener runs in the zone the page subscribed in; catch its error there.
+      final errors = <Object>[];
+      await runZonedGuarded(() async {
+        await tester.pumpApp(buildSubject(KycIdentView(accessToken: accessToken)));
+        await tester.pump();
+      }, (error, _) => errors.add(error));
+
+      expect(errors, [isA<StateError>()]);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('shows the generic failure in a Snackbar if the ident failed otherwise', (tester) async {

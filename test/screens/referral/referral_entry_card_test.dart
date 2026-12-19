@@ -349,6 +349,72 @@ void main() {
     expect(calls, afterPush);
   });
 
+  testWidgets('a route change while another route is on top does not reload the gate', (
+    tester,
+  ) async {
+    var calls = 0;
+    when(() => service.getSummary()).thenAnswer((_) async {
+      calls++;
+      throw const ApiException(
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Cannot GET /v1/realunit/referral/summary',
+      );
+    });
+
+    final router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => Scaffold(
+            body: BlocProvider<SettingsBloc>.value(
+              value: settingsBloc,
+              child: const ReferralEntryCard(unavailablePollInterval: Duration.zero),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/s',
+          builder: (_, _) => const Scaffold(body: Text('settings')),
+        ),
+        GoRoute(
+          path: '/t',
+          builder: (_, _) => const Scaffold(body: Text('third')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: realUnitTheme,
+        locale: const Locale('de'),
+        localizationsDelegates: const [
+          S.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: S.delegate.supportedLocales,
+        routerConfig: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(router.push('/s'));
+    await tester.pumpAndSettle();
+    expect(find.text('settings'), findsOneWidget);
+    final covered = calls;
+    expect(covered, greaterThanOrEqualTo(1));
+
+    // A route change while the card's route is covered reloads nothing.
+    unawaited(router.push('/t'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('third'), findsOneWidget);
+    expect(calls, covered);
+  });
+
   testWidgets('does not poll while the app is paused', (tester) async {
     var calls = 0;
     when(() => service.getSummary()).thenAnswer((_) async {

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
@@ -81,6 +82,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(SendProcessView), findsOneWidget);
+    });
+
+    testWidgets('a second confirm in the same frame pushes no second process page', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        const SendConfirmPage(recipient: '0xRecipient', amount: 5),
+      );
+
+      // The handler of the first build, called twice before the rebuild that
+      // disables the button (a second activation through accessibility).
+      final confirm = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text(S.current.sendConfirmButton),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      confirm.onPressed!();
+      confirm.onPressed!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(SendProcessView, skipOffstage: false), findsOneWidget);
     });
   });
 }
