@@ -7,10 +7,11 @@ const _wallet = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 Transaction _tx({
   String sender = '0x0000000000000000000000000000000000000001',
   String receiver = '0x0000000000000000000000000000000000000002',
+  String txId = '0xabc',
 }) =>
     Transaction(
       height: 1,
-      txId: '0xabc',
+      txId: txId,
       chainId: realUnitAsset.chainId,
       senderAddress: sender,
       receiverAddress: receiver,
@@ -24,6 +25,13 @@ Transaction _tx({
 
 void main() {
   group('$Transaction', () {
+    test('separateTxId preserves the on-chain transaction hash', () {
+      final txId = Transaction.separateTxId('0xabc', 'history-1-2-to');
+
+      expect(txId, '0xabc#history-1-2-to');
+      expect(_tx(txId: txId).onChainTxHash, '0xabc');
+    });
+
     test('isOutbound is true when sender matches the wallet (EIP-55 normalised)', () {
       // Pass a lowercase wallet; the helper EIP-55-normalises both sides.
       final tx = _tx(sender: _wallet.toLowerCase());
@@ -71,6 +79,25 @@ void main() {
       expect(tx.isOutbound(_wallet), isFalse);
     });
 
+    test('onChainTxHash is the text before the first #', () {
+      String hashOf(String txId) => Transaction(
+        height: 1,
+        txId: txId,
+        chainId: realUnitAsset.chainId,
+        senderAddress: '0x0000000000000000000000000000000000000001',
+        receiverAddress: '0x0000000000000000000000000000000000000002',
+        amount: BigInt.one,
+        asset: realUnitAsset,
+        type: TransactionTypes.tokenTransfer,
+        note: '',
+        data: null,
+        timestamp: DateTime.utc(2026, 1, 1),
+      ).onChainTxHash;
+
+      expect(hashOf('0xabc#history-1-2-to'), '0xabc');
+      expect(hashOf('0xabc'), '0xabc');
+    });
+
     test('isOutbound normalises hex-digit case via EIP-55 on both sides', () {
       // EIP-55 keeps the literal `0x` prefix but mixes hex-digit case
       // deterministically. The helper round-trips through fromHex/hexEip55
@@ -96,6 +123,20 @@ void main() {
       expect(TransactionTypes.genericContractCall.index, 1);
       expect(TransactionTypes.tokenTransfer.index, 2);
       expect(TransactionTypes.referralPayout.index, 3);
+    });
+  });
+
+  group('$TransferCategory', () {
+    test('fromValue maps every API value, including payment', () {
+      for (final category in TransferCategory.values) {
+        expect(TransferCategory.fromValue(category.value), category);
+      }
+      expect(TransferCategory.fromValue('payment'), TransferCategory.payment);
+    });
+
+    test('fromValue leaves an unknown or missing value null', () {
+      expect(TransferCategory.fromValue('somethingNew'), isNull);
+      expect(TransferCategory.fromValue(null), isNull);
     });
   });
 }

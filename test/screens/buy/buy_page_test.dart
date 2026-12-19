@@ -687,5 +687,29 @@ void main() {
         ),
       ).called(1);
     });
+
+    testWidgets('drops the quote and asks for none when the amount field was cleared', (
+      tester,
+    ) async {
+      whenListen(
+        converterCubit,
+        Stream.fromIterable([
+          const BuyConverterState(fiatText: '', loading: true),
+          const BuyConverterState(fiatText: '', loading: false),
+        ]),
+        initialState: const BuyConverterState(fiatText: '300', sharesText: '217'),
+      );
+
+      await tester.pumpApp(buildSubject(const BuyView()));
+      await tester.pumpAndSettle();
+
+      verify(() => buyPaymentInfoCubit.clear()).called(greaterThan(0));
+      verifyNever(
+        () => buyPaymentInfoCubit.getPaymentInfo(
+          amount: any(named: 'amount'),
+          currency: any(named: 'currency'),
+        ),
+      );
+    });
   });
 }

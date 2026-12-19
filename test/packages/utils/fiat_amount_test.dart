@@ -30,8 +30,13 @@ void main() {
     });
 
     test('throws on structurally invalid input instead of guessing', () {
-      expect(() => chargedFiatAmount('1.300,75'), throwsFormatException);
+      expect(() => chargedFiatAmount('1.000,000'), throwsFormatException);
       expect(() => chargedFiatAmount('3,5,7'), throwsFormatException);
+    });
+
+    test('quotes thousands groups with a decimal of the other separator', () {
+      expect(chargedFiatAmount('1.300,75'), 1300.75);
+      expect(chargedFiatAmount('1,300.75'), 1300.75);
     });
 
     test('reads a thousands group as thousands, not as a 3-decimal fraction', () {
@@ -52,8 +57,38 @@ void main() {
       expect(tryParseFiatAmount('300,75'), 300.75);
     });
 
-    test('returns null on mixed decimal+grouping input', () {
-      expect(tryParseFiatAmount('1.300,75'), isNull);
+    test('reads thousands groups plus a decimal of the other separator', () {
+      expect(tryParseFiatAmount('1.300,75'), 1300.75);
+      expect(tryParseFiatAmount('1,300.75'), 1300.75);
+      expect(tryParseFiatAmount('1.000,5'), 1000.5);
+      expect(tryParseFiatAmount('1,000.5'), 1000.5);
+      expect(tryParseFiatAmount('1.000.000,50'), 1000000.5);
+      expect(tryParseFiatAmount('1,000,000.50'), 1000000.5);
+      expect(tryParseFiatAmount('105.000,05'), 105000.05);
+    });
+
+    test('rejects mixed input that is not thousands groups then a decimal', () {
+      expect(tryParseFiatAmount('1.000.50'), isNull);
+      expect(tryParseFiatAmount('1,000,50'), isNull);
+      expect(tryParseFiatAmount('1,000.000'), isNull);
+      expect(tryParseFiatAmount('1.00,50'), isNull);
+      expect(tryParseFiatAmount('0.105,50'), isNull);
+      expect(tryParseFiatAmount('1.000,505'), isNull);
+    });
+
+    test('reads a trailing separator as a decimal still being typed', () {
+      expect(tryParseFiatAmount('1.'), 1);
+      expect(tryParseFiatAmount('105,'), 105);
+      expect(tryParseFiatAmount('1.000,'), 1000);
+      expect(tryParseFiatAmount('1,000.'), 1000);
+      expect(tryParseFiatAmount("1'000."), 1000);
+    });
+
+    test('rejects a trailing separator after a decimal part or alone', () {
+      expect(tryParseFiatAmount('1.50.'), isNull);
+      expect(tryParseFiatAmount('1,5,'), isNull);
+      expect(tryParseFiatAmount('.'), isNull);
+      expect(tryParseFiatAmount('1..'), isNull);
     });
 
     test('treats separator + 3 digits as a thousands group', () {

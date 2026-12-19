@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -13,6 +14,7 @@ import 'package:realunit_wallet/screens/pin/widgets/forgot_pin_bottom_sheet.dart
 import 'package:realunit_wallet/screens/pin/widgets/pin_indicator.dart';
 import 'package:realunit_wallet/screens/pin/widgets/verifying_indicator.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/startup/wallet_wipe.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 import 'package:realunit_wallet/widgets/number_pad.dart';
@@ -53,6 +55,7 @@ class VerifyPinPage extends StatelessWidget {
       getIt<SecureStorage>(),
       getIt<BiometricService>(),
       enableLockout: enableLockout,
+      seedKeys: getIt<SeedKeyService>(),
     ),
     child: VerifyPinView(
       description: description,
@@ -297,6 +300,9 @@ class _ForgotPinButton extends StatelessWidget {
           );
           if (isReset == true) {
             await Future<void>.delayed(const Duration(milliseconds: 300));
+            if (context.mounted) {
+              await getIt<WalletWipeService>().wipe();
+            }
             if (context.mounted) {
               await context.read<PinAuthCubit>().reset();
               if (context.mounted) {

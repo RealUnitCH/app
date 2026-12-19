@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
@@ -366,6 +367,30 @@ void main() {
       expect(resumeCaptureFor('/kyc'), '/kyc');
       expect(resumeCaptureFor('/kyc?context=buy'), '/kyc?context=buy');
       expect(resumeCaptureFor(''), '');
+    });
+
+    // Backgrounded while the automatic entry's first check still ran, the
+    // marker survives the re-lock, so a failing check still closes quietly.
+    test('resumeCaptureFor keeps the post-onboarding marker before a step was shown', () {
+      debugResetOnboardingKycStepShown();
+      addTearDown(debugResetOnboardingKycStepShown);
+      expect(resumeCaptureFor('/kyc?entry=onboarding'), '/kyc?entry=onboarding');
+    });
+
+    // Once the automatic entry showed a step, a KYC route restored after a
+    // re-lock is one the user was already working in.
+    test('resumeCaptureFor drops the post-onboarding KYC marker after a step was shown', () {
+      markOnboardingKycStepShown();
+      addTearDown(debugResetOnboardingKycStepShown);
+      expect(resumeCaptureFor('/kyc?entry=onboarding'), '/kyc');
+      expect(
+        resumeCaptureFor('/kyc?context=RealunitBuy&entry=onboarding'),
+        '/kyc?context=RealunitBuy',
+      );
+      expect(resumeCaptureFor('/kyc?context=RealunitBuy'), '/kyc?context=RealunitBuy');
+      // Only that marker on that route: another path or value keeps its query.
+      expect(resumeCaptureFor('/settings?entry=onboarding'), '/settings?entry=onboarding');
+      expect(resumeCaptureFor('/kyc?entry=other'), '/kyc?entry=other');
     });
 
     test('a query string does not turn a non-gate into a gate', () {

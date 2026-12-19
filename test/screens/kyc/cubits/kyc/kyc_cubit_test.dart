@@ -109,12 +109,16 @@ RealUnitRegistrationInfoDto _walletStatus(
   bool? emailConfirmed,
   bool? manualReview,
   String? rejectionMessage,
+  bool? nameUpdateRequired,
+  String? shareRegisterName,
 }) => RealUnitRegistrationInfoDto(
   state: state,
   realUnitUserDataDto: userData,
   emailConfirmed: emailConfirmed,
   manualReview: manualReview,
   rejectionMessage: rejectionMessage,
+  nameUpdateRequired: nameUpdateRequired,
+  shareRegisterName: shareRegisterName,
 );
 
 // Single-agreement legal info. `allAccepted:false` leaves the one agreement
@@ -740,8 +744,7 @@ void main() {
           (_) async => _walletStatus(
             RealUnitRegistrationState.alreadyRegistered,
             manualReview: true,
-            rejectionMessage:
-                'Please enter your full name (first and last name).',
+            rejectionMessage: 'Please enter your full name (first and last name).',
           ),
         );
       },
@@ -750,8 +753,7 @@ void main() {
       expect: () => [
         const KycLoading(),
         const KycManualReview(
-          rejectionMessage:
-              'Please enter your full name (first and last name).',
+          rejectionMessage: 'Please enter your full name (first and last name).',
         ),
       ],
     );
@@ -782,6 +784,270 @@ void main() {
       expect: () => [
         const KycLoading(),
         const KycManualReview(),
+      ],
+    );
+
+    // Share-register name gate. Only `shareRegisterNameSigningRequired` opens
+    // the sign step: AlreadyRegistered + nameUpdateRequired=true + no manual
+    // review. A missing name or user record still opens it. `false`, `null`,
+    // and an absent field do not. Manual review is above the gate and wins.
+    blocTest<KycCubit, KycState>(
+      'emits KycSuccess(updateShareRegisterName) when AlreadyRegistered and nameUpdateRequired=true',
+      setUp: () {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            userData: _fixtureUserData,
+            nameUpdateRequired: true,
+            shareRegisterName: 'Ada Lovelace',
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycSuccess(
+          currentStep: KycStep.updateShareRegisterName,
+          realUnitUserData: _fixtureUserData,
+          shareRegisterName: 'Ada Lovelace',
+        ),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'emits the signing step when manualReview=false and nameUpdateRequired=true',
+      setUp: () {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            userData: _fixtureUserData,
+            manualReview: false,
+            nameUpdateRequired: true,
+            shareRegisterName: 'Ada Lovelace',
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycSuccess(
+          currentStep: KycStep.updateShareRegisterName,
+          realUnitUserData: _fixtureUserData,
+          shareRegisterName: 'Ada Lovelace',
+        ),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'manualReview=true takes precedence over nameUpdateRequired=true',
+      setUp: () {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            userData: _fixtureUserData,
+            manualReview: true,
+            nameUpdateRequired: true,
+            shareRegisterName: 'Ada Lovelace',
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycManualReview(),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'emits KycSignatureUnsupportedFailure when debug wallet needs the share-register name signed',
+      setUp: () {
+        when(() => wallet.walletType).thenReturn(WalletType.debug);
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            userData: _fixtureUserData,
+            nameUpdateRequired: true,
+            shareRegisterName: 'Ada Lovelace',
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycSignatureUnsupportedFailure(),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'emits KycSuccess(updateShareRegisterName) when nameUpdateRequired=true and the payload is missing',
+      setUp: () {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            nameUpdateRequired: true,
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycSuccess(
+          currentStep: KycStep.updateShareRegisterName,
+          realUnitUserData: null,
+          shareRegisterName: null,
+        ),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'emits KycSuccess(updateShareRegisterName) when nameUpdateRequired=true and the name is empty (normalised to null)',
+      setUp: () {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            userData: _fixtureUserData,
+            nameUpdateRequired: true,
+            shareRegisterName: '',
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycSuccess(
+          currentStep: KycStep.updateShareRegisterName,
+          realUnitUserData: _fixtureUserData,
+          shareRegisterName: null,
+        ),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'emits KycSignatureUnsupportedFailure when a debug wallet has nameUpdateRequired=true and no payload',
+      setUp: () {
+        when(() => wallet.walletType).thenReturn(WalletType.debug);
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            nameUpdateRequired: true,
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycSignatureUnsupportedFailure(),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'manualReview=true takes precedence over nameUpdateRequired=true for a debug wallet',
+      setUp: () {
+        when(() => wallet.walletType).thenReturn(WalletType.debug);
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            manualReview: true,
+            nameUpdateRequired: true,
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycManualReview(),
+      ],
+    );
+
+    blocTest<KycCubit, KycState>(
+      'does NOT open the share-register name gate when nameUpdateRequired=false',
+      setUp: () {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level50,
+            processStatus: KycProcessStatus.completed,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+        when(() => registrationService.getRegistrationInfo()).thenAnswer(
+          (_) async => _walletStatus(
+            RealUnitRegistrationState.alreadyRegistered,
+            userData: _fixtureUserData,
+            nameUpdateRequired: false,
+            shareRegisterName: 'Ada Lovelace',
+            emailConfirmed: true,
+          ),
+        );
+      },
+      build: buildCubit,
+      act: (cubit) => cubit.checkKyc(),
+      expect: () => [
+        const KycLoading(),
+        const KycCompleted(),
       ],
     );
 
@@ -1444,6 +1710,370 @@ void main() {
         });
       },
     );
+
+    // A slow refresh from the merge-processing waiting screen must NOT route the
+    // user to the error screen when no newer process status arrived before the
+    // watchdog fired. Contrast with the watchdog test above (non-merge state ->
+    // KycFailure), which still holds.
+    test(
+      'stays on KycMergeProcessing instead of KycFailure when a refresh exceeds the timeout',
+      () {
+        fakeAsync((async) {
+          // Phase 1: backend reports MergeProcessing -> cubit reaches the waiting state.
+          when(() => kycService.getKycStatus()).thenAnswer(
+            (_) async => _kycStatus(
+              level: KycLevel.level20,
+              processStatus: KycProcessStatus.mergeProcessing,
+            ),
+          );
+          when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+
+          // Phase 2: refresh while the backend hangs past the 30s watchdog.
+          when(() => kycService.getKycStatus()).thenAnswer((_) => Completer<KycLevelDto>().future);
+          unawaited(cubit.checkKyc());
+          async.elapse(const Duration(seconds: 31));
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      },
+    );
+
+    // The refresh may already have received the status again before a later
+    // request hangs. While that status is still MergeProcessing, the watchdog
+    // keeps the waiting state; only a newer non-merge status (next test)
+    // turns the timeout into KycFailure.
+    test(
+      'stays on KycMergeProcessing when a refresh receives MergeProcessing again and a later request exceeds the timeout',
+      () {
+        fakeAsync((async) {
+          when(() => kycService.getKycStatus()).thenAnswer(
+            (_) async => _kycStatus(
+              level: KycLevel.level20,
+              processStatus: KycProcessStatus.mergeProcessing,
+            ),
+          );
+          when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+
+          when(() => legalService.getLegalInfo()).thenAnswer(
+            (_) => Completer<RealUnitLegalInfoDto>().future,
+          );
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 31));
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      },
+    );
+
+    // `Future.timeout` does not cancel the hanging request. When it fails
+    // after the watchdog restored the waiting state (connection reset, a
+    // proxy page that is not JSON), the user must stay on the waiting screen;
+    // a late answer of the API still routes from what the API reports.
+    group('after the watchdog restored KycMergeProcessing', () {
+      late Completer<KycLevelDto> pending;
+
+      void reachWaitingStateAndTimeOut(FakeAsync async, KycCubit cubit) {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level20,
+            processStatus: KycProcessStatus.mergeProcessing,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+        unawaited(cubit.checkKyc());
+        async.flushMicrotasks();
+
+        pending = Completer<KycLevelDto>();
+        when(() => kycService.getKycStatus()).thenAnswer((_) => pending.future);
+        unawaited(cubit.checkKyc());
+        async.elapse(const Duration(seconds: 31));
+      }
+
+      test('routes a late TFA_REQUIRED of the hanging request to 2FA', () {
+        fakeAsync((async) {
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          reachWaitingStateAndTimeOut(async, cubit);
+          pending.completeError(
+            const ApiException(statusCode: 403, code: 'TFA_REQUIRED', message: '2FA required'),
+          );
+          async.flushMicrotasks();
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycSuccess(currentStep: KycStep.twoFa),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      });
+
+      // A late HTTP error is an `ApiException` and takes another catch branch
+      // than a non-API error (connection reset, a proxy page that is not
+      // JSON), so every late-error case runs with both kinds.
+      const lateErrors = <(String, Object)>[
+        ('a non-API error', FormatException('Unexpected character')),
+        (
+          'an API error',
+          ApiException(statusCode: 500, code: 'SERVER_ERROR', message: 'refresh failed'),
+        ),
+      ];
+
+      for (final (kind, error) in lateErrors) {
+        test('stays on KycMergeProcessing when the hanging request fails late with $kind', () {
+          fakeAsync((async) {
+            final cubit = buildCubit();
+            final states = <KycState>[];
+            final sub = cubit.stream.listen(states.add);
+
+            reachWaitingStateAndTimeOut(async, cubit);
+            pending.completeError(error);
+            async.flushMicrotasks();
+
+            expect(states, [
+              const KycLoading(),
+              const KycMergeProcessing(),
+              const KycLoading(),
+              const KycMergeProcessing(),
+            ]);
+
+            sub.cancel();
+            cubit.close();
+          });
+        });
+
+        test(
+          'emits KycFailure when a later request fails with $kind after a late non-merge status',
+          () {
+            fakeAsync((async) {
+              final cubit = buildCubit();
+              final states = <KycState>[];
+              final sub = cubit.stream.listen(states.add);
+
+              reachWaitingStateAndTimeOut(async, cubit);
+              when(() => legalService.getLegalInfo()).thenAnswer((_) async => throw error);
+              pending.complete(
+                _kycStatus(
+                  level: KycLevel.level50,
+                  processStatus: KycProcessStatus.completed,
+                ),
+              );
+              async.flushMicrotasks();
+
+              expect(states, [
+                const KycLoading(),
+                const KycMergeProcessing(),
+                const KycLoading(),
+                const KycMergeProcessing(),
+                KycFailure(ApiException.userFacingMessage(error)),
+              ]);
+
+              sub.cancel();
+              cubit.close();
+            });
+          },
+        );
+
+        test(
+          'emits KycFailure when the late run moved on to KycLoading and then fails with $kind',
+          () {
+            fakeAsync((async) {
+              final cubit = buildCubit();
+              final states = <KycState>[];
+              final sub = cubit.stream.listen(states.add);
+
+              reachWaitingStateAndTimeOut(async, cubit);
+              // A late level below 10 with an e-mail re-registers the e-mail and
+              // re-runs the check, which shows KycLoading again before it fails.
+              // The status is still MergeProcessing, so only the moved-on state
+              // lets the error through.
+              when(() => registrationService.registerEmail(any())).thenAnswer(
+                (_) async => RegistrationEmailStatus.emailRegistered,
+              );
+              when(() => kycService.getKycStatus()).thenAnswer((_) async => throw error);
+              pending.complete(
+                _kycStatus(
+                  level: KycLevel.level0,
+                  processStatus: KycProcessStatus.mergeProcessing,
+                ),
+              );
+              async.flushMicrotasks();
+
+              expect(states, [
+                const KycLoading(),
+                const KycMergeProcessing(),
+                const KycLoading(),
+                const KycMergeProcessing(),
+                const KycLoading(),
+                KycFailure(ApiException.userFacingMessage(error)),
+              ]);
+
+              sub.cancel();
+              cubit.close();
+            });
+          },
+        );
+      }
+
+      test('routes from a late API answer of the hanging request', () {
+        fakeAsync((async) {
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          reachWaitingStateAndTimeOut(async, cubit);
+          pending.complete(
+            _kycStatus(
+              level: KycLevel.level50,
+              processStatus: KycProcessStatus.completed,
+            ),
+          );
+          async.flushMicrotasks();
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycCompleted(),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      });
+    });
+
+    test(
+      'does not restore KycMergeProcessing when a refresh receives a non-merge status before timing out',
+      () {
+        fakeAsync((async) {
+          when(() => kycService.getKycStatus()).thenAnswer(
+            (_) async => _kycStatus(
+              level: KycLevel.level20,
+              processStatus: KycProcessStatus.mergeProcessing,
+            ),
+          );
+          when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+          final cubit = buildCubit();
+          final states = <KycState>[];
+          final sub = cubit.stream.listen(states.add);
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+
+          when(() => kycService.getKycStatus()).thenAnswer(
+            (_) async => _kycStatus(
+              level: KycLevel.level50,
+              processStatus: KycProcessStatus.completed,
+            ),
+          );
+          when(() => legalService.getLegalInfo()).thenAnswer(
+            (_) => Completer<RealUnitLegalInfoDto>().future,
+          );
+
+          unawaited(cubit.checkKyc());
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 31));
+
+          expect(states, [
+            const KycLoading(),
+            const KycMergeProcessing(),
+            const KycLoading(),
+            const KycFailure('KYC backend did not respond in time'),
+          ]);
+
+          sub.cancel();
+          cubit.close();
+        });
+      },
+    );
+
+    test('emits KycFailure promptly when an API call fails while its sibling hangs', () {
+      fakeAsync((async) {
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(
+            level: KycLevel.level20,
+            processStatus: KycProcessStatus.mergeProcessing,
+          ),
+        );
+        when(() => kycService.getUser()).thenAnswer((_) async => _user());
+
+        final cubit = buildCubit();
+        final states = <KycState>[];
+        final sub = cubit.stream.listen(states.add);
+
+        unawaited(cubit.checkKyc());
+        async.flushMicrotasks();
+
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) => Completer<KycLevelDto>().future,
+        );
+        when(() => kycService.getUser()).thenAnswer(
+          (_) async => throw const ApiException(
+            statusCode: 500,
+            code: 'SERVER_ERROR',
+            message: 'refresh failed',
+          ),
+        );
+
+        unawaited(cubit.checkKyc());
+        async.flushMicrotasks();
+
+        expect(states, [
+          const KycLoading(),
+          const KycMergeProcessing(),
+          const KycLoading(),
+          const KycFailure('refresh failed'),
+        ]);
+
+        async.elapse(const Duration(seconds: 31));
+        expect(states.last, const KycFailure('refresh failed'));
+
+        sub.cancel();
+        cubit.close();
+      });
+    });
   });
 
   group('$KycCubit context forwarding', () {

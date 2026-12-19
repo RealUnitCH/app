@@ -1,3 +1,5 @@
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/zchf_transfers_dto.dart';
+
 class Eip7702Domain {
   final String name;
   final String version;
@@ -95,7 +97,13 @@ class Eip7702Data {
   final Eip7702Message message;
   final String tokenAddress;
   final String amountWei;
-  final String depositAddress;
+
+  /// Absent on a sell quote the API marks invalid. The signers never read it.
+  final String? depositAddress;
+
+  /// The only ZCHF transfers the delegation allows. Absent when the API did
+  /// not bind them; the app then refuses to sign.
+  final ZchfTransfersDto? transfers;
 
   const Eip7702Data({
     required this.relayerAddress,
@@ -107,10 +115,12 @@ class Eip7702Data {
     required this.message,
     required this.tokenAddress,
     required this.amountWei,
-    required this.depositAddress,
+    this.depositAddress,
+    this.transfers,
   });
 
   factory Eip7702Data.fromJson(Map<String, dynamic> json) {
+    final transfers = json['transfers'] as Map<String, dynamic>?;
     return Eip7702Data(
       relayerAddress: json['relayerAddress'] as String,
       delegationManagerAddress: json['delegationManagerAddress'] as String,
@@ -121,7 +131,8 @@ class Eip7702Data {
       message: Eip7702Message.fromJson(json['message'] as Map<String, dynamic>),
       tokenAddress: json['tokenAddress'] as String,
       amountWei: json['amountWei'] as String,
-      depositAddress: json['depositAddress'] as String,
+      depositAddress: json['depositAddress'] as String?,
+      transfers: transfers == null ? null : ZchfTransfersDto.fromJson(transfers),
     );
   }
 }

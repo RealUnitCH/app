@@ -19,3 +19,15 @@ class SellConfirmFailure extends SellConfirmState {
   @override
   List<Object?> get props => [error];
 }
+
+/// The delegation is outside the expected EIP-712 domain or not a root
+/// delegation; nothing was signed.
+class SellConfirmEnvelopeRejected extends SellConfirmFailure {
+  SellConfirmEnvelopeRejected(super.error);
+}
+
+/// The ZCHF transfers of the delegation do not match the quote; nothing was
+/// signed. Shown like a refused caveat list.
+class SellConfirmTransfersRejected extends SellConfirmFailure {
+  SellConfirmTransfersRejected(super.error);
+}

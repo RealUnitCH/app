@@ -8,6 +8,7 @@ final class VerifySeedState extends Equatable {
     this.isVerifying = false,
     this.isVerified = false,
     this.commitFailed = false,
+    this.walletAlreadySetUp = false,
     this.committedWallet,
   });
 
@@ -29,6 +30,10 @@ final class VerifySeedState extends Equatable {
   /// that is neither success nor a visible error.
   final bool commitFailed;
 
+  /// A wallet was already stored on the device (an earlier setup was
+  /// interrupted). The page lets `HomeBloc` take that wallet over.
+  final bool walletAlreadySetUp;
+
   /// The wallet returned by `commitGeneratedWallet` — the persisted row
   /// with its real id. Only ever set together with [isVerified] `== true`;
   /// `null` until then. Passed to `LoadWalletEvent` so `HomeBloc` flips
@@ -44,6 +49,7 @@ final class VerifySeedState extends Equatable {
     bool? isVerifying,
     bool? isVerified,
     bool? commitFailed,
+    bool? walletAlreadySetUp,
     SoftwareWallet? committedWallet,
   }) => VerifySeedState(
     wordIndices: wordIndices ?? this.wordIndices,
@@ -52,6 +58,7 @@ final class VerifySeedState extends Equatable {
     isVerifying: isVerifying ?? this.isVerifying,
     isVerified: isVerified ?? this.isVerified,
     commitFailed: commitFailed ?? this.commitFailed,
+    walletAlreadySetUp: walletAlreadySetUp ?? this.walletAlreadySetUp,
     committedWallet: committedWallet ?? this.committedWallet,
   );
 
@@ -63,6 +70,7 @@ final class VerifySeedState extends Equatable {
     isVerifying,
     isVerified,
     commitFailed,
+    walletAlreadySetUp,
     committedWallet,
   ];
 }

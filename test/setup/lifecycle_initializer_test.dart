@@ -23,6 +23,8 @@ class _MockPinAuthCubit extends Mock implements PinAuthCubit {}
 class _MockWalletService extends Mock implements WalletService {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   setUpAll(() {
     registerFallbackValue(const RefreshWalletFeaturesEvent());
   });
@@ -50,7 +52,7 @@ void main() {
     getIt.registerSingleton<WalletService>(walletService);
     getIt.registerSingleton<SettingsBloc>(settingsBloc);
 
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(() => walletService.forceLockCurrentWallet()).thenReturn(null);
     when(() => clientPolicyCubit.refresh()).thenAnswer((_) => Future.value());
     when(() => settingsBloc.add(any())).thenReturn(null);
     when(() => appStore.isWalletLoaded).thenReturn(false);
@@ -65,28 +67,55 @@ void main() {
   );
 
   testWidgets(
-    'AppLifecycleState.hidden drops the mnemonic via WalletService.lockCurrentWallet',
+    'AppLifecycleState.hidden drops the mnemonic via WalletService.forceLockCurrentWallet',
     (tester) async {
       await pumpLifecycle(tester);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
 
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.forceLockCurrentWallet()).called(1);
+      verifyNever(() => walletService.lockCurrentWallet(any()));
       verifyNever(() => settingsBloc.add(any()));
     },
   );
 
-  // The architecture decision "no try/catch / catchError around the
-  // unawaited lockCurrentWallet" is locked in by the source itself — see
-  // the inline comment in `_onHidden`. We tried encoding it as a test, but
-  // every variant (`thenThrow`, `thenAnswer((_) async => throw …)`,
-  // `Future.error(...)`) routed the failure through the testWidgets
-  // framework's synchronous catch rather than the Zone uncaught-error sink
-  // that `tester.takeException()` reads from — the routing depends on
-  // Flutter's AppLifecycleListener dispatch (changes between 3.41 and 3.44).
-  // A brittle false-positive on CI is worse than relying on code review +
-  // the source comment to catch a future regression at the call site.
+  testWidgets(
+    'the background lock drops the mnemonic before the PIN gate is armed',
+    (tester) async {
+      await pumpLifecycle(tester);
+
+      // The binding's state carries across tests; step through inactive so
+      // the move to hidden is a real transition.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+
+      verifyInOrder([
+        () => walletService.forceLockCurrentWallet(),
+        () => pinAuthCubit.onAppHidden(any()),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'the PIN gate is armed even when the mnemonic drop throws',
+    (tester) async {
+      when(() => walletService.forceLockCurrentWallet()).thenThrow(StateError('lock failed'));
+      await pumpLifecycle(tester);
+
+      try {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      } on StateError {
+        // The lock failure itself still surfaces; only the gate matters here.
+      }
+      await tester.pump();
+      tester.takeException();
+
+      verify(() => pinAuthCubit.onAppHidden(any())).called(1);
+    },
+  );
 
   testWidgets(
     'AppLifecycleState.paused arms the lock (covers a skipped/coalesced hidden)',
@@ -98,7 +127,7 @@ void main() {
 
       // paused must now drop the mnemonic and arm the PIN gate too, so a
       // platform that never emits `hidden` still locks.
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.forceLockCurrentWallet()).called(1);
       verify(() => pinAuthCubit.onAppHidden(any())).called(1);
       // and it still cancels the balance sync it always did.
       verify(() => balanceService.cancelSync()).called(1);
@@ -114,7 +143,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
 
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.forceLockCurrentWallet()).called(1);
       verify(() => pinAuthCubit.onAppHidden(any())).called(1);
     },
   );
@@ -128,7 +157,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
 
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.forceLockCurrentWallet()).called(1);
       verify(() => pinAuthCubit.onAppHidden(any())).called(1);
     },
   );
@@ -141,7 +170,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
 
-      verifyNever(() => walletService.lockCurrentWallet());
+      verifyNever(() => walletService.forceLockCurrentWallet());
       verifyNever(() => pinAuthCubit.onAppHidden(any()));
     },
   );
@@ -186,7 +215,7 @@ void main() {
       // First background episode locks once.
       driveTo(AppLifecycleState.hidden);
       await tester.pump();
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.forceLockCurrentWallet()).called(1);
 
       // Resume clears the arm guard and must not itself lock.
       driveTo(AppLifecycleState.resumed);
@@ -197,7 +226,7 @@ void main() {
       // reset the guard; without the reset the handler would be a no-op.
       driveTo(AppLifecycleState.hidden);
       await tester.pump();
-      verify(() => walletService.lockCurrentWallet()).called(1);
+      verify(() => walletService.forceLockCurrentWallet()).called(1);
     },
   );
 

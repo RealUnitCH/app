@@ -7,6 +7,7 @@ import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_legal_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
+import 'package:realunit_wallet/screens/kyc/kyc_leave_on_initial_failure.dart';
 import 'package:realunit_wallet/screens/kyc/steps/2fa/kyc_2fa_page.dart';
 import 'package:realunit_wallet/screens/kyc/steps/confirm_email/kyc_confirm_email_page.dart';
 import 'package:realunit_wallet/screens/kyc/steps/email/kyc_email_page.dart';
@@ -17,6 +18,7 @@ import 'package:realunit_wallet/screens/kyc/steps/nationality/kyc_nationality_pa
 import 'package:realunit_wallet/screens/kyc/steps/personal_data/kyc_personal_data_page.dart';
 import 'package:realunit_wallet/screens/kyc/steps/registration/kyc_registration_page.dart';
 import 'package:realunit_wallet/screens/kyc/steps/signature_unsupported/kyc_signature_unsupported_page.dart';
+import 'package:realunit_wallet/screens/kyc/steps/update_share_register_name/kyc_update_share_register_name_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_account_merge_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_completed_page.dart';
 import 'package:realunit_wallet/screens/kyc/subpages/kyc_failure_page.dart';
@@ -31,7 +33,16 @@ import 'package:realunit_wallet/setup/di.dart';
 class KycPageManager extends StatelessWidget {
   final String? kycContext;
 
-  const KycPageManager({super.key, this.kycContext});
+  /// Set for the entry the app opens by itself after a new wallet's
+  /// onboarding (`kycOnboardingRouteQuery`): a failing first KYC check closes
+  /// the route back to the dashboard instead of showing [KycFailurePage].
+  final bool leaveOnInitialFailure;
+
+  const KycPageManager({
+    super.key,
+    this.kycContext,
+    this.leaveOnInitialFailure = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +57,9 @@ class KycPageManager extends StatelessWidget {
         unawaited(cubit.checkKyc(context: kycContext));
         return cubit;
       },
-      child: const KycViewManager(),
+      child: leaveOnInitialFailure
+          ? const KycLeaveOnInitialFailure(child: KycViewManager())
+          : const KycViewManager(),
     );
   }
 }
@@ -68,7 +81,12 @@ class KycViewManager extends StatelessWidget {
           KycManualReviewPage(rejectionMessage: rejectionMessage),
         KycPending(:final pendingStep) => KycPendingPage(pendingStep: pendingStep),
         KycCompleted() => const KycCompletedPage(),
-        KycSuccess(:final currentStep, :final urlOrToken, :final realUnitUserData) =>
+        KycSuccess(
+          :final currentStep,
+          :final urlOrToken,
+          :final realUnitUserData,
+          :final shareRegisterName,
+        ) =>
           switch (currentStep) {
             KycStep.email => const KycEmailPage(),
             KycStep.confirmEmail => const KycConfirmEmailPage(),
@@ -85,6 +103,10 @@ class KycViewManager extends StatelessWidget {
               initialUserData: realUnitUserData,
             ),
             KycStep.linkWallet => KycLinkWalletPage(userData: realUnitUserData),
+            KycStep.updateShareRegisterName => KycUpdateShareRegisterNamePage(
+              userData: realUnitUserData,
+              shareRegisterName: shareRegisterName,
+            ),
             KycStep.nationality => KycNationalityPage(url: urlOrToken ?? ''),
             KycStep.twoFa => const Kyc2FaPage(),
             KycStep.ident => KycIdentPage(accessToken: urlOrToken ?? ''),

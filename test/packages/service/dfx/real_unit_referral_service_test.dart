@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
@@ -30,6 +30,8 @@ class _MockCacheRepository extends Mock implements CacheRepository {}
 class _MockWalletService extends Mock implements WalletService {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -51,8 +53,10 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => wallet.currentAccount).thenReturn(account);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitReferralService build(http.Client client) {
@@ -372,18 +376,18 @@ void main() {
       expect(result.inviterName, 'Björn');
     });
 
-    test('keeps a slash in the code as one path segment', () async {
-      List<String>? segments;
+    test('rejects a code with a slash without calling the network', () async {
+      var calls = 0;
       final client = MockClient((request) async {
-        segments = request.url.pathSegments;
+        calls++;
         return http.Response(
           jsonEncode({'kind': 'invite', 'inviterName': 'Björn'}),
           200,
         );
       });
 
-      await build(client).lookupCode('AB/12');
-      expect(segments, ['v1', 'realunit', 'referral', 'code', 'AB/12']);
+      await expectLater(build(client).lookupCode('AB/12'), throwsA(isA<ApiException>()));
+      expect(calls, 0);
     });
 
     test('percent-decodes the lookup path segment', () async {
@@ -396,8 +400,8 @@ void main() {
         );
       });
 
-      await build(client).lookupCode('AB%2F12');
-      expect(segments, ['v1', 'realunit', 'referral', 'code', 'AB/12']);
+      await build(client).lookupCode('AB%2D12');
+      expect(segments, ['v1', 'realunit', 'referral', 'code', 'AB-12']);
     });
 
     test('extracts the code from an invite URL before lookup', () async {
@@ -489,9 +493,9 @@ void main() {
         );
       });
 
-      final result = await build(client).bind(code: 'XY');
+      final result = await build(client).bind(code: 'XY12');
 
-      expect(body, {'code': 'XY'});
+      expect(body, {'code': 'XY12'});
       expect(result.isPromo, isTrue);
       expect(result.minBuyRealu, 200);
       expect(result.redemptionCap, 50);
@@ -550,8 +554,8 @@ void main() {
         );
       });
 
-      await build(client).bind(code: 'AB%2F12');
-      expect(body, {'code': 'AB/12'});
+      await build(client).bind(code: 'AB%2D12');
+      expect(body, {'code': 'AB-12'});
     });
 
     test('extracts the code from an invite URL before bind', () async {
@@ -578,7 +582,7 @@ void main() {
         Object? caught;
         build(client)
             .bind(
-              code: 'XY',
+              code: 'XY12',
               timeout: const Duration(milliseconds: 20),
             )
             .then<void>(
@@ -601,7 +605,7 @@ void main() {
         ),
       );
 
-      expect(() => build(client).bind(code: 'XY'), throwsA(isA<ApiException>()));
+      expect(() => build(client).bind(code: 'XY12'), throwsA(isA<ApiException>()));
     });
   });
 

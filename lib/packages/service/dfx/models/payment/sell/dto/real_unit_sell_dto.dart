@@ -24,6 +24,8 @@ class RealUnitSellDto {
       if (targetAmount != null) 'targetAmount': targetAmount,
       'iban': iban,
       'currency': currency.code,
+      // The app signs only a delegation whose ZCHF transfers are bound to the quote.
+      'boundTransfers': true,
     };
   }
 }

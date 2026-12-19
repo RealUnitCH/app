@@ -77,6 +77,8 @@ Map<String, dynamic> _buyPaymentInfoJson({
 }
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late ApiConfig apiConfig;
   late _MockWalletService walletService;
   late RealUnitBuyPaymentInfoService service;
@@ -86,8 +88,10 @@ void main() {
     walletService = _MockWalletService();
     when(() => apiConfig.apiHost).thenReturn('dev.api.dfx.swiss');
     when(() => apiConfig.networkMode).thenReturn(NetworkMode.testnet);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   AppStore buildAppStore(Future<http.Response> Function(http.Request) handler) {

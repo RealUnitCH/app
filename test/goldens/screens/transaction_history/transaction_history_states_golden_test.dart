@@ -33,10 +33,10 @@ import '../../../helper/helper.dart';
 // multi-receipt spinner, the receipt-failure SnackBar and the date picker.
 //
 // Determinism note — dates: `TransactionHistoryRow` formats via
-// `DateFormat('MMM dd, yyyy | H:mm').format(transaction.timestamp.toLocal())`
-// (`transaction_history_row.dart:112`). The fixed UTC instants are rendered in
+// `transactionDateLabel` (`dd.MM.yyyy | H:mm` of `timestamp.toLocal()`, in
+// `lib/widgets/transaction_date_label.dart`). The fixed UTC instants are rendered in
 // the runner's local time, so these baselines are timezone-dependent — they are
-// generated and validated on the same Europe/Zurich self-hosted runner (like
+// generated and validated on the same CI image with `TZ=Europe/Zurich` (like
 // the chat-bubble goldens). `TransactionHistoryView` itself reads `clock.now()`
 // for the date-picker bounds (`transaction_history_page.dart:36`), so its
 // builders are pinned with `withClock`, matching the base file.
@@ -172,6 +172,26 @@ void main() {
       builder: () {
         when(() => filterCubit.state).thenReturn(
           TransactionHistoryFilterState(all: transactions, filtered: transactions),
+        );
+        return withClock(pinnedClock, () => wrapForGolden(buildSubject()));
+      },
+    );
+
+    goldenTest(
+      'two purchases in one transaction',
+      fileName: 'transaction_history_page_shared_transaction',
+      constraints: phoneConstraints,
+      builder: () {
+        final purchases = <Transaction>[
+          buy('0xtx4', 40, DateTime.utc(2026, 5, 20, 10, 30)),
+          buy(
+            Transaction.separateTxId('0xtx4', 'history-1-2-to'),
+            60,
+            DateTime.utc(2026, 5, 20, 10, 30),
+          ),
+        ];
+        when(() => filterCubit.state).thenReturn(
+          TransactionHistoryFilterState(all: purchases, filtered: purchases),
         );
         return withClock(pinnedClock, () => wrapForGolden(buildSubject()));
       },

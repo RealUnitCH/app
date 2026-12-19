@@ -17,12 +17,14 @@ const kReferralPayoutSenderAddress =
     '0x0000000000000000000000000000000000000000';
 
 /// Business classification of a REALU transfer, resolved by the API (decision authority):
-/// the Brokerbot as counterparty marks a share purchase or sale, everything else is a plain
-/// token movement. Unknown or missing values stay null, so the UI falls back to the
-/// direction-based labels used before the category existed.
+/// the Brokerbot as counterparty marks a share purchase or sale, a sale the DFX pay relay
+/// made for an OpenCryptoPay bill is a payment, everything else is a plain token movement.
+/// Unknown or missing values stay null, so the UI falls back to the direction-based labels
+/// used before the category existed.
 enum TransferCategory {
   purchase('purchase'),
   sale('sale'),
+  payment('payment'),
   transferIn('transferIn'),
   transferOut('transferOut');
 
@@ -40,8 +42,11 @@ enum TransferCategory {
 
 /// Transaction with on-chain metadata
 class Transaction {
+  static const String _txIdSeparator = '#';
+
   final int height;
   final String txId;
+  final String? eventId;
   final int chainId;
   final String senderAddress;
   final String receiverAddress;
@@ -56,6 +61,7 @@ class Transaction {
   const Transaction({
     required this.height,
     required this.txId,
+    this.eventId,
     required this.chainId,
     required this.senderAddress,
     required this.receiverAddress,
@@ -67,6 +73,14 @@ class Transaction {
     required this.data,
     required this.timestamp,
   });
+
+  static String separateTxId(String txHash, String eventId) => '$txHash$_txIdSeparator$eventId';
+
+  String get onChainTxHash {
+    final separator = txId.indexOf(_txIdSeparator);
+    if (separator < 0) return txId;
+    return txId.substring(0, separator);
+  }
 
   bool isOutbound(String walletAddress) {
     if (type == TransactionTypes.referralPayout) return false;

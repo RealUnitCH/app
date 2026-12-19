@@ -24,6 +24,8 @@
 // live under `test/integration/` and run as part of `flutter test`.
 
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,8 +66,7 @@ const _swapPath = '/v1/realunit/swap';
 const _payConfirmPath = '/v1/realunit/pay/99/confirm';
 const _payStatusPath = '/v1/realunit/pay/pl_realunit_ocp_1eur/status';
 
-const _testPrivateKeyHex =
-    'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701b5e12680e612';
+const _testPrivateKeyHex = 'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701b5e12680e612';
 final _softwareKey = EthPrivateKey.fromHex(_testPrivateKeyHex);
 
 Map<String, dynamic> _delegationJson() => {
@@ -86,8 +87,7 @@ Map<String, dynamic> _delegationJson() => {
   'message': {
     'delegate': '0x1111111111111111111111111111111111111111',
     'delegator': _softwareKey.address.hexEip55.toLowerCase(),
-    'authority':
-        '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+    'authority': '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
     'caveats': <dynamic>[],
     'salt': 1,
   },
@@ -96,13 +96,70 @@ Map<String, dynamic> _delegationJson() => {
   'depositAddress': '',
 };
 
+Map<String, dynamic> _delegationJsonForOneShare() {
+  final json = _delegationJson();
+  final message = Map<String, dynamic>.from(json['message'] as Map);
+  message['caveats'] = <dynamic>[
+    <String, dynamic>{
+      'enforcer': '0xE1302607a3251AF54c3a6e69318d6aa07F5eB46c',
+      'terms': _oneShareSellWrapper(),
+    },
+    <String, dynamic>{
+      'enforcer': '0x1046bb45C8d673d4ea75321280DB34899413c069',
+      'terms': _timestampTerms(DateTime.now().toUtc()),
+    },
+  ];
+  json['message'] = message;
+  // The transfers of the `boundPayWrapperAmount1` vector: the 0.95 ZCHF bill and the 0.10 ZCHF rest.
+  json['transfers'] = {
+    'payout': {
+      'recipient': '0x3333333333333333333333333333333333333333',
+      'amountWei': '950000000000000000',
+    },
+    'fee': {
+      'recipient': '0x1111111111111111111111111111111111111111',
+      'amountWei': '100000000000000000',
+    },
+    'proceedsWei': '1050000000000000000',
+  };
+  return json;
+}
+
+String _oneShareSellWrapper() {
+  final decoded =
+      jsonDecode(
+            File(
+              'test/packages/service/dfx/delegation_caveat_vectors.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  return decoded['boundPayWrapperAmount1'] as String;
+}
+
+String _timestampTerms(DateTime now) {
+  final validUntil = now.millisecondsSinceEpoch ~/ 1000 + 1800;
+  final bytes = Uint8List(32);
+  var value = validUntil;
+  for (var i = 31; i >= 16; i--) {
+    bytes[i] = value & 0xff;
+    value >>= 8;
+  }
+  return _hex(bytes);
+}
+
+String _hex(Uint8List bytes) {
+  final buffer = StringBuffer('0x');
+  for (final byte in bytes) {
+    buffer.write(byte.toRadixString(16).padLeft(2, '0'));
+  }
+  return buffer.toString();
+}
+
 Map<String, dynamic> _lnurlpJson() => {
   'requestedAmount': {'asset': 'EUR', 'amount': 1},
   'quote': {
     'id': 'plq_1eur',
-    'expiration': DateTime.now()
-        .add(const Duration(minutes: 5))
-        .toIso8601String(),
+    'expiration': DateTime.now().add(const Duration(minutes: 5)).toIso8601String(),
   },
   'transferAmounts': [
     {
@@ -139,6 +196,8 @@ Map<String, dynamic> _swapInfoJson({
 };
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockWalletAccount account;
@@ -168,8 +227,8 @@ void main() {
     when(() => account.primaryAddress).thenReturn(creds);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
-    ).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   // Build a real [RealUnitPayService] backed by [client]. The cubits talk to
@@ -214,6 +273,7 @@ void main() {
           expect(state.zchfAmount, 0.95);
           expect(state.swap.amount, 1);
           expect(state.swap.estimatedAmount, 1.05);
+          expect(state.swap.billZchf, 0.95);
           expect(state.swap.id, 99);
           expect(state.swap.ethereumTransactionFeeChf, 0.05);
           expect(state.swap.ethereumTransactionFeeRealu, 0.01234567);
@@ -221,6 +281,7 @@ void main() {
           expect(swapBody, isNotNull);
           expect(swapBody!['targetAmount'], 0.95);
           expect(swapBody!.containsKey('amount'), isFalse);
+          expect(swapBody!['boundTransfers'], isTrue);
 
           await cubit.close();
         },
@@ -278,10 +339,7 @@ void main() {
 
         await cubit.start();
 
-        expect(
-          (cubit.state as PayProcessFailure).reason,
-          PayProcessFailureReason.payUnavailable,
-        );
+        expect(cubit.state, isA<PayProcessNotOffered>());
         expect(cubit.swapCompleted, isFalse);
         await cubit.close();
       });
@@ -328,7 +386,8 @@ void main() {
                 ethBalance: 0,
                 requiredGasEth: 0.01,
                 isValid: true,
-                eip7702: Eip7702Data.fromJson(_delegationJson()),
+                eip7702: Eip7702Data.fromJson(_delegationJsonForOneShare()),
+                billZchf: 0.95,
               ),
             );
             cubit.start();

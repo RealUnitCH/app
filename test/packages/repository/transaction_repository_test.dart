@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/models/asset.dart';
@@ -38,6 +40,7 @@ void main() {
   Transaction buildTokenTransfer({
     required String txId,
     required int height,
+    String? eventId,
     DateTime? timestamp,
     int chainId = 1,
     BigInt? amount,
@@ -51,6 +54,7 @@ void main() {
     return Transaction(
       height: height,
       txId: txId,
+      eventId: eventId,
       chainId: chainId,
       senderAddress: senderOverride ?? sender,
       receiverAddress: receiverOverride ?? receiver,
@@ -188,6 +192,31 @@ void main() {
       final all = await repo.allTransactions;
       expect(all, hasLength(1));
       expect(all.single.txId.toLowerCase(), '0xabc');
+    });
+
+    test('a parallel insert of a stored hash waits until the running update finished', () async {
+      final gatedRepo = _GatedUpdateRepository(db, assetRepository);
+      await gatedRepo.insertTransaction(buildTokenTransfer(txId: '0xAbC', height: 1));
+
+      final first = gatedRepo.insertTransaction(
+        buildTokenTransfer(txId: '0xabc', height: 1, data: 'first'),
+      );
+      await gatedRepo.firstUpdateStarted.future;
+      final second = gatedRepo.insertTransaction(
+        buildTokenTransfer(txId: '0xABC', height: 1, data: 'second'),
+      );
+      await pumpEventQueue();
+
+      expect(gatedRepo.startedUpdates, ['first']);
+
+      gatedRepo.releaseFirstUpdate.complete();
+      await Future.wait([first, second]);
+
+      expect(gatedRepo.startedUpdates, ['first', 'second']);
+      final all = await gatedRepo.allTransactions;
+      expect(all, hasLength(1));
+      expect(all.single.txId, '0xAbC');
+      expect(all.single.data, 'second');
     });
 
     test('updateTransaction mutates the row identified by txId', () async {
@@ -680,6 +709,39 @@ void main() {
       await settled;
     });
 
+    test('watchTransactions keeps the event ID of plain and DFX rows', () async {
+      await repo.insertTransaction(
+        buildTokenTransfer(txId: 'tx-plain', height: 1, eventId: 'history-1-0-to'),
+      );
+      await repo.insertDfxTransaction(
+        DfxTransaction(
+          dfxId: 7,
+          height: 2,
+          txId: 'tx-dfx',
+          eventId: 'history-2-0-to',
+          chainId: 1,
+          senderAddress: sender,
+          receiverAddress: receiver,
+          amount: BigInt.from(0x100),
+          asset: tokenAssetMainnet,
+          type: TransactionTypes.tokenTransfer,
+          note: null,
+          data: null,
+          timestamp: DateTime.utc(2025, 1, 1),
+        ),
+      );
+
+      final rows = await repo.watchTransactions().first;
+      expect(rows, hasLength(2));
+      final plain = rows.singleWhere((row) => row.txId == 'tx-plain');
+      final dfx = rows.singleWhere((row) => row.txId == 'tx-dfx');
+      expect(plain, isA<Transaction>());
+      expect(plain, isNot(isA<DfxTransaction>()));
+      expect(plain.eventId, 'history-1-0-to');
+      expect(dfx, isA<DfxTransaction>());
+      expect(dfx.eventId, 'history-2-0-to');
+    });
+
     test(
       'watchTransactions transformer resolves transfer rows to the chain native asset',
       () async {
@@ -812,4 +874,25 @@ void main() {
       expect(first.map((t) => t.txId), ['tx-2', 'tx-1']);
     });
   });
+}
+
+/// Holds the first update open until the test releases it, and records the
+/// order in which updates start, so a test can see whether a parallel insert
+/// of the same hash waits for the running update.
+class _GatedUpdateRepository extends TransactionRepository {
+  _GatedUpdateRepository(super.appDatabase, super.assetRepository);
+
+  final firstUpdateStarted = Completer<void>();
+  final releaseFirstUpdate = Completer<void>();
+  final startedUpdates = <String?>[];
+
+  @override
+  Future<int> updateTransaction(Transaction transaction) async {
+    startedUpdates.add(transaction.data);
+    if (!firstUpdateStarted.isCompleted) {
+      firstUpdateStarted.complete();
+      await releaseFirstUpdate.future;
+    }
+    return super.updateTransaction(transaction);
+  }
 }

@@ -49,6 +49,11 @@ class _RestoreWalletViewState extends State<RestoreWalletView> {
           }
         },
       ),
+      BlocListener<RestoreWalletCubit, RestoreWalletState>(
+        listenWhen: (previous, current) =>
+            !previous.walletAlreadySetUp && current.walletAlreadySetUp,
+        listener: (context, state) => context.read<HomeBloc>().add(const CheckWalletExistsEvent()),
+      ),
       BlocListener<ValidateSeedCubit, ValidateSeedState>(
         listener: (context, seedState) {
           if (seedState == ValidateSeedState.valid) {

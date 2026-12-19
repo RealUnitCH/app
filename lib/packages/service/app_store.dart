@@ -1,3 +1,4 @@
+import 'package:http/http.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
@@ -6,11 +7,12 @@ import 'package:realunit_wallet/packages/wallet/wallet.dart';
 class AppStore {
   final ApiConfig Function() getApiConfig;
   final SessionCache sessionCache;
-  final RealUnitApiClient httpClient = RealUnitApiClient();
+  final RealUnitApiClient httpClient;
 
   AWallet? _wallet;
 
-  AppStore(this.getApiConfig, this.sessionCache);
+  AppStore(this.getApiConfig, this.sessionCache, [Client? httpInner])
+    : httpClient = RealUnitApiClient(httpInner, () => getApiConfig().apiHost);
 
   set wallet(AWallet wallet_) => _wallet = wallet_;
 
@@ -24,8 +26,9 @@ class AppStore {
   /// setter (`LoadCurrentWalletEvent` for an existing wallet,
   /// `LoadWalletEvent` for a freshly created/restored one), plus the entire
   /// onboarding flow until that happens. Lets services
-  /// (`WalletService.lockCurrentWallet`) early-return defensively from
-  /// app-lifecycle hooks that fire before any wallet exists.
+  /// (`WalletService.forceLockCurrentWallet` from the background lock,
+  /// `WalletService.lockCurrentWallet`, `WalletService.deleteCurrentWallet`)
+  /// skip the wallet when none has been loaded yet.
   ///
   /// Named distinctly from `WalletService.hasWallet()` — that one checks
   /// persisted state (`SettingsRepository.currentWalletId`), this one checks

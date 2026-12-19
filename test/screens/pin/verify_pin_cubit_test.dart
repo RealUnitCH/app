@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_auth_outcome.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
@@ -12,6 +14,8 @@ import 'package:realunit_wallet/screens/pin/constants/pin_constants.dart';
 class _MockSecureStorage extends Mock implements SecureStorage {}
 
 class _MockBiometricService extends Mock implements BiometricService {}
+
+class _MockSeedKeyService extends Mock implements SeedKeyService {}
 
 void main() {
   late _MockSecureStorage secureStorage;
@@ -32,7 +36,7 @@ void main() {
     // Biometrics off by default; each biometric test opts in explicitly.
     when(() => biometricService.isEnabled()).thenAnswer((_) async => false);
     when(() => biometricService.isAvailable()).thenAnswer((_) async => false);
-    when(() => biometricService.authenticate())
+    when(() => biometricService.unlock())
         .thenAnswer((_) async => BiometricAuthOutcome.failed);
   });
 
@@ -134,6 +138,76 @@ void main() {
 
         expect(cubit.state, isA<VerifyPinSuccess>());
         verify(() => secureStorage.resetPinLockout()).called(1);
+      });
+
+      test('correct pin releases the seed key before VerifyPinSuccess', () async {
+        when(() => secureStorage.verifyPin(any()))
+            .thenAnswer((_) async => PinVerificationResult.correct);
+        final seedKeys = _MockSeedKeyService();
+        final released = Completer<void>();
+        when(() => seedKeys.unlockWithPin(any())).thenAnswer((_) => released.future);
+        final cubit = VerifyPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+
+        addPin(cubit, '123456');
+        await pumpEventQueue();
+        expect(cubit.state, isNot(isA<VerifyPinSuccess>()), reason: 'waits for the key');
+        verify(() => seedKeys.unlockWithPin('123456')).called(1);
+
+        released.complete();
+        await cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
+      });
+
+      test('correct pin still unlocks when the device key is unusable for now', () async {
+        when(() => secureStorage.verifyPin(any()))
+            .thenAnswer((_) async => PinVerificationResult.correct);
+        final seedKeys = _MockSeedKeyService();
+        when(() => seedKeys.unlockWithPin(any())).thenThrow(
+          const SeedKeyHardwareException(SeedKeyHardwareFailure.unavailable),
+        );
+        final cubit = VerifyPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+        final success = cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
+
+        addPin(cubit, '123456');
+        await success.timeout(const Duration(seconds: 30));
+      });
+
+      test(
+        'correct pin whose seed key cannot be opened on this device steers to recovery',
+        () async {
+          when(() => secureStorage.verifyPin(any()))
+              .thenAnswer((_) async => PinVerificationResult.correct);
+          final seedKeys = _MockSeedKeyService();
+          when(() => seedKeys.unlockWithPin(any()))
+              .thenThrow(const SeedKeyUnavailableException('test'));
+          final cubit = VerifyPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+          final states = <VerifyPinState>[];
+          final sub = cubit.stream.listen(states.add);
+          final unverifiable = cubit.stream.firstWhere((s) => s is VerifyPinUnverifiable);
+
+          addPin(cubit, '123456');
+          await unverifiable.timeout(const Duration(seconds: 30));
+          await pumpEventQueue();
+          await sub.cancel();
+
+          expect(cubit.state, isA<VerifyPinUnverifiable>());
+          expect(states.whereType<VerifyPinSuccess>(), isEmpty);
+          // The pad is blocked like for any unverifiable PIN; no attempt counted.
+          cubit.addDigit(1);
+          expect(cubit.state.pin, isEmpty);
+          verifyNever(() => secureStorage.setPinFailedAttempts(any()));
+        },
+      );
+
+      test('a wrong pin does not touch the seed key', () async {
+        when(() => secureStorage.verifyPin(any()))
+            .thenAnswer((_) async => PinVerificationResult.wrong);
+        final seedKeys = _MockSeedKeyService();
+        final cubit = VerifyPinCubit(secureStorage, biometricService, seedKeys: seedKeys);
+        final failed = cubit.stream.firstWhere((s) => s is VerifyPinFailure);
+
+        addPin(cubit, '123456');
+        await failed.timeout(const Duration(seconds: 30));
+        verifyNever(() => seedKeys.unlockWithPin(any()));
       });
 
       test(
@@ -304,7 +378,7 @@ void main() {
       blocTest<VerifyPinCubit, VerifyPinState>(
         're-prompts biometrics when they are available after the lock clears',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.failed),
         seed: () => VerifyPinTemporarilyLocked(
           failedAttempts: 5,
@@ -313,7 +387,7 @@ void main() {
         ),
         act: (cubit) => cubit.onLockExpired(),
         verify: (_) {
-          verify(() => biometricService.authenticate()).called(1);
+          verify(() => biometricService.unlock()).called(1);
         },
       );
 
@@ -327,21 +401,21 @@ void main() {
         ),
         act: (cubit) => cubit.onLockExpired(),
         verify: (_) {
-          verifyNever(() => biometricService.authenticate());
+          verifyNever(() => biometricService.unlock());
         },
       );
 
       blocTest<VerifyPinCubit, VerifyPinState>(
         'is a no-op once already unlocked (does not clobber success or re-prompt)',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.success),
         // A late timer tick after a biometric unlock during the lockout window.
         seed: () => const VerifyPinSuccess(biometricStatus: BiometricStatus.available),
         act: (cubit) => cubit.onLockExpired(),
         expect: () => <VerifyPinState>[],
         verify: (_) {
-          verifyNever(() => biometricService.authenticate());
+          verifyNever(() => biometricService.unlock());
         },
       );
     });
@@ -354,7 +428,7 @@ void main() {
         await cubit.checkBiometricAvailability();
 
         expect(cubit.state.biometricStatus, BiometricStatus.disabled);
-        verifyNever(() => biometricService.authenticate());
+        verifyNever(() => biometricService.unlock());
       });
 
       test('marks biometrics unavailable when enabled but the OS cannot present them', () async {
@@ -365,13 +439,13 @@ void main() {
         await cubit.checkBiometricAvailability();
 
         expect(cubit.state.biometricStatus, BiometricStatus.unavailable);
-        verifyNever(() => biometricService.authenticate());
+        verifyNever(() => biometricService.unlock());
       });
 
       test('auto-prompts and unlocks when enabled and available', () async {
         when(() => biometricService.isEnabled()).thenAnswer((_) async => true);
         when(() => biometricService.isAvailable()).thenAnswer((_) async => true);
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.success);
         final cubit = build();
         final success = cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
@@ -380,7 +454,7 @@ void main() {
         await success.timeout(const Duration(seconds: 1));
 
         expect(cubit.state, isA<VerifyPinSuccess>());
-        verify(() => biometricService.authenticate()).called(1);
+        verify(() => biometricService.unlock()).called(1);
         verify(() => secureStorage.resetPinLockout()).called(1);
       });
 
@@ -390,7 +464,7 @@ void main() {
         when(() => secureStorage.getPinFailedAttempts()).thenAnswer((_) async => 5);
         when(() => biometricService.isEnabled()).thenAnswer((_) async => true);
         when(() => biometricService.isAvailable()).thenAnswer((_) async => true);
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.failed);
         final cubit = build();
         final locked = cubit.stream.firstWhere((s) => s is VerifyPinTemporarilyLocked);
@@ -399,7 +473,7 @@ void main() {
         await locked.timeout(const Duration(seconds: 1));
 
         // The lock is shown, yet biometrics were still offered — the escape hatch.
-        verify(() => biometricService.authenticate()).called(1);
+        verify(() => biometricService.unlock()).called(1);
       });
 
       test('biometric success during a temporary lockout resets it and unlocks', () async {
@@ -408,7 +482,7 @@ void main() {
         when(() => secureStorage.getPinFailedAttempts()).thenAnswer((_) async => 5);
         when(() => biometricService.isEnabled()).thenAnswer((_) async => true);
         when(() => biometricService.isAvailable()).thenAnswer((_) async => true);
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.success);
         final cubit = build();
         final success = cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
@@ -425,7 +499,7 @@ void main() {
             .thenAnswer((_) async => permanentLockoutThreshold);
         when(() => biometricService.isEnabled()).thenAnswer((_) async => true);
         when(() => biometricService.isAvailable()).thenAnswer((_) async => true);
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.failed);
         final cubit = build();
         final locked = cubit.stream.firstWhere((s) => s is VerifyPinLocked);
@@ -433,7 +507,7 @@ void main() {
         await cubit.checkBiometricAvailability();
         await locked.timeout(const Duration(seconds: 1));
 
-        verify(() => biometricService.authenticate()).called(1);
+        verify(() => biometricService.unlock()).called(1);
       });
 
       test('clears an expired lockout before resolving biometrics', () async {
@@ -497,7 +571,7 @@ void main() {
       });
 
       test('a second promptBiometric fires after a failed outcome', () async {
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.failed);
         final cubit = build();
 
@@ -506,7 +580,7 @@ void main() {
 
         // The prompt guard must release after each attempt or the retry button
         // goes dead.
-        verify(() => biometricService.authenticate()).called(2);
+        verify(() => biometricService.unlock()).called(2);
       });
     });
 
@@ -514,7 +588,7 @@ void main() {
       test('a biometric unlock wins over a pending pin check without a failed attempt', () async {
         final pinGate = Completer<PinVerificationResult>();
         when(() => secureStorage.verifyPin(any())).thenAnswer((_) => pinGate.future);
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.success);
         final cubit = build();
 
@@ -535,7 +609,7 @@ void main() {
         final pinGate = Completer<PinVerificationResult>();
         final authGate = Completer<BiometricAuthOutcome>();
         when(() => secureStorage.verifyPin(any())).thenAnswer((_) => pinGate.future);
-        when(() => biometricService.authenticate()).thenAnswer((_) => authGate.future);
+        when(() => biometricService.unlock()).thenAnswer((_) => authGate.future);
         final cubit = build();
 
         final prompt = cubit.promptBiometric(); // authenticate pending
@@ -565,7 +639,7 @@ void main() {
           final authGate = Completer<BiometricAuthOutcome>();
           when(() => secureStorage.verifyPin(any())).thenAnswer((_) => verifyGate.future);
           when(() => secureStorage.getPinFailedAttempts()).thenAnswer((_) => attemptsGate.future);
-          when(() => biometricService.authenticate()).thenAnswer((_) => authGate.future);
+          when(() => biometricService.unlock()).thenAnswer((_) => authGate.future);
           final cubit = build();
           final success = cubit.stream.firstWhere((s) => s is VerifyPinSuccess);
 
@@ -601,7 +675,7 @@ void main() {
 
     group('promptBiometric outcome mapping', () {
       test('success resets the lockout and emits VerifyPinSuccess', () async {
-        when(() => biometricService.authenticate())
+        when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.success);
         final cubit = build();
 
@@ -618,7 +692,7 @@ void main() {
           // unlock: the scan already succeeded. The best-effort reset swallows
           // the throw so callers (all fire-and-forget) never see an unhandled
           // async error and the wallet still opens.
-          when(() => biometricService.authenticate())
+          when(() => biometricService.unlock())
               .thenAnswer((_) async => BiometricAuthOutcome.success);
           when(() => secureStorage.resetPinLockout())
               .thenThrow(Exception('keychain unavailable'));
@@ -644,7 +718,7 @@ void main() {
             BiometricAuthOutcome.temporarilyLocked,
           ];
           var call = 0;
-          when(() => biometricService.authenticate())
+          when(() => biometricService.unlock())
               .thenAnswer((_) async => outcomes[call++]);
         },
         build: build,
@@ -655,14 +729,14 @@ void main() {
         // Exactly one state, and nothing after it.
         expect: () => const [VerifyPinSuccess()],
         verify: (_) {
-          verify(() => biometricService.authenticate()).called(2);
+          verify(() => biometricService.unlock()).called(2);
         },
       );
 
       blocTest<VerifyPinCubit, VerifyPinState>(
         'failed leaves the status untouched and emits nothing',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.failed),
         seed: () => const VerifyPinState(biometricStatus: BiometricStatus.available),
         act: (cubit) => cubit.promptBiometric(),
@@ -678,7 +752,7 @@ void main() {
 
       for (final entry in mapping.entries) {
         test('${entry.key.name} sets biometricStatus.${entry.value.name}', () async {
-          when(() => biometricService.authenticate()).thenAnswer((_) async => entry.key);
+          when(() => biometricService.unlock()).thenAnswer((_) async => entry.key);
           final cubit = build();
 
           await cubit.promptBiometric();
@@ -689,7 +763,7 @@ void main() {
 
       test('concurrent promptBiometric calls fire the OS prompt only once', () async {
         final gate = Completer<BiometricAuthOutcome>();
-        when(() => biometricService.authenticate()).thenAnswer((_) => gate.future);
+        when(() => biometricService.unlock()).thenAnswer((_) => gate.future);
         final cubit = build();
 
         final first = cubit.promptBiometric();
@@ -697,7 +771,7 @@ void main() {
         gate.complete(BiometricAuthOutcome.failed);
         await Future.wait([first, second]);
 
-        verify(() => biometricService.authenticate()).called(1);
+        verify(() => biometricService.unlock()).called(1);
       });
     });
 
@@ -705,7 +779,7 @@ void main() {
       blocTest<VerifyPinCubit, VerifyPinState>(
         'temporary lockout is preserved (pad stays disabled, hint added)',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.temporarilyLocked),
         seed: () => VerifyPinTemporarilyLocked(
           failedAttempts: 5,
@@ -723,7 +797,7 @@ void main() {
       blocTest<VerifyPinCubit, VerifyPinState>(
         'permanent lockout is preserved',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.notEnrolled),
         seed: () => const VerifyPinLocked(
           failedAttempts: 9,
@@ -739,7 +813,7 @@ void main() {
       blocTest<VerifyPinCubit, VerifyPinState>(
         'unverifiable is preserved (pad stays disabled)',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.unavailable),
         seed: () => const VerifyPinUnverifiable(
           biometricStatus: BiometricStatus.available,
@@ -754,7 +828,7 @@ void main() {
       blocTest<VerifyPinCubit, VerifyPinState>(
         'failure is preserved',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.temporarilyLocked),
         seed: () => const VerifyPinFailure(
           failedAttempts: 1,
@@ -770,7 +844,7 @@ void main() {
       blocTest<VerifyPinCubit, VerifyPinState>(
         'a late non-success outcome after success is dropped entirely (no re-emit)',
         build: build,
-        setUp: () => when(() => biometricService.authenticate())
+        setUp: () => when(() => biometricService.unlock())
             .thenAnswer((_) async => BiometricAuthOutcome.temporarilyLocked),
         seed: () => const VerifyPinSuccess(biometricStatus: BiometricStatus.available),
         act: (cubit) => cubit.promptBiometric(),

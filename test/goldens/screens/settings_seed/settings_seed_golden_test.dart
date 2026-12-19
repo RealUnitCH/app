@@ -16,6 +16,8 @@ class _MockSettingsSeedCubit extends MockCubit<SettingsSeedState> implements Set
 class _MockWalletService extends Mock implements WalletService {}
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   const seed =
       'cheese trigger cannon mention judge hire snack sustain annual predict illness celery';
 
@@ -29,8 +31,10 @@ void main() {
     when(() => settingsSeedCubit.state).thenReturn(const SettingsSeedState(seed));
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.seed).thenReturn(seed);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   setUpAll(() {

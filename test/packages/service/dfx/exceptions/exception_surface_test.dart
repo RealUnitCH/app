@@ -1,16 +1,25 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realunit_wallet/packages/security/seed_key_hardware_port.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
+import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_unsupported_step_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/buy_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/pay_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/sell_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/transfer_exceptions.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_date_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/registration_rejected_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/kyc_level.dart';
+import 'package:realunit_wallet/packages/service/dfx/sell_quote_amount.dart';
+import 'package:realunit_wallet/packages/service/dfx/sell_unsigned_tx_check.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/signing_cancelled_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/setup/startup/startup_exceptions.dart';
 
 // Guard against a recurring failure mode: an Exception subclass without a
@@ -26,9 +35,11 @@ void main() {
       const BitboxNotConnectedException(),
       const BitboxAddressUnavailableException(),
       const SigningCancelledException(),
+      const WalletAlreadyExistsException(),
       const ApiException(code: 'TEST', message: 'test'),
       const UpgradeRequiredException(minSupportedVersion: '1.3.0'),
       const RegistrationRejectedException(code: 'TEST', message: 'test'),
+      const RegistrationDateUnavailableException(message: 'test'),
       const RegistrationRequiredException(code: 'TEST', message: 'test'),
       const KycLevelRequiredException(
         code: 'TEST',
@@ -37,7 +48,16 @@ void main() {
         currentLevel: 0,
       ),
       const SeedDecryptionException('test'),
+      const SeedKeyLockedException(),
+      const SeedKeyUnavailableException('test'),
+      const SeedKeyHardwareException(SeedKeyHardwareFailure.crypto),
+      const SeedKeyHardwareException(SeedKeyHardwareFailure.cancelled, 'test'),
       const AlreadyConfirmedException(code: 'TEST', message: 'test'),
+      const SellDelegationMissingException(),
+      const SellShareCountMismatchException(),
+      const SellUnsignedTxMismatchException('test'),
+      const DelegationEnvelopeMismatchException('test'),
+      const BoundZchfTransfersMismatchException('test'),
       const InvalidPaymentLinkException('test'),
       const PayConfirmNotSubmittedException('test'),
       const PaySignatureUnsupportedException(),
@@ -53,6 +73,7 @@ void main() {
         txHash: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       ),
       const KycUnsupportedStepException(KycStepName.statutes),
+      const KycSessionRefused(),
       const DatabaseKeyMissingException(walletConfigured: false),
       const DatabaseKeyUnreadableException(protectedDataAvailable: null),
     ];

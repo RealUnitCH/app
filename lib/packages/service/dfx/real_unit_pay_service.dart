@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:realunit_wallet/packages/config/api_config.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
+import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/pay_exceptions.dart';
@@ -17,10 +19,10 @@ import 'package:realunit_wallet/packages/service/dfx/models/payment/pay/dto/real
 import 'package:realunit_wallet/packages/service/dfx/models/payment/pay/swap_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/broadcast_transaction_request_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/broadcast_transaction_response_dto.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/delegation_caveat_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_confirm_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
-import 'package:realunit_wallet/packages/wallet/eip712_signer.dart';
-import 'package:realunit_wallet/packages/wallet/eip7702_signer.dart';
+import 'package:realunit_wallet/packages/wallet/delegation_signer.dart';
 
 /// Backend client for the Open CryptoPay pay flow (DFXswiss/api #3819, all under
 /// `/v1/realunit/...`). Subclasses [DFXAuthService] for the JWT handshake +
@@ -42,7 +44,13 @@ class RealUnitPayService extends DFXAuthService {
 
   static const _httpTimeout = Duration(seconds: 20);
 
-  RealUnitPayService(super.appStore, super.walletService);
+  final DelegationSigner _signer;
+
+  RealUnitPayService(
+    super.appStore,
+    super.walletService, {
+    DelegationSigner signer = const DelegationSigner(),
+  }) : _signer = signer;
 
   /// Public OCP payment-link read (no auth). Returns the requested fiat amount,
   /// the active quote (id + expiration) and the per-method transfer amounts.
@@ -76,7 +84,7 @@ class RealUnitPayService extends DFXAuthService {
     final responseDto = RealUnitSwapPaymentInfoDto.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
     );
-    return SwapPaymentInfo.fromDto(responseDto);
+    return SwapPaymentInfo.fromDto(responseDto, billZchf: dto.targetAmount);
   }
 
   Future<RealUnitSwapUnsignedTransactionDto> createSwapUnsignedTransaction(
@@ -166,16 +174,16 @@ class RealUnitPayService extends DFXAuthService {
         'Payment quote is missing the sell delegation',
       );
     }
-    await walletService.ensureCurrentWalletUnlocked();
+    final unlockHold = await walletService.ensureCurrentWalletUnlocked();
     final Eip7702ConfirmDto signed;
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
-      _validateEip7702Data(data, credentials.address.hexEip55, swap.amount);
-      final delegationSignature = await Eip712Signer.signDelegation(
+      _validateEip7702Data(swap, data, credentials.address.hexEip55);
+      final delegationSignature = await _signer.signDelegation(
         credentials: credentials,
         eip7702Data: data,
       );
-      final authorizationSignature = Eip7702Signer.signAuthorization(
+      final authorizationSignature = _signer.signAuthorization(
         credentials: credentials,
         eip7702Data: data,
       );
@@ -195,13 +203,14 @@ class RealUnitPayService extends DFXAuthService {
           s: '0x${authorizationSignature.s.toRadixString(16).padLeft(64, '0')}',
           yParity: authorizationSignature.yParity,
         ),
+        transfers: data.transfers,
       );
     } on PayConfirmNotSubmittedException {
       rethrow;
     } catch (e) {
       throw PayConfirmNotSubmittedException(e.toString());
     } finally {
-      await walletService.lockCurrentWallet();
+      await walletService.lockCurrentWallet(unlockHold);
     }
 
     final uri = buildUri(host, _payConfirmPath(swap.id));
@@ -255,10 +264,11 @@ class RealUnitPayService extends DFXAuthService {
   }
 
   void _validateEip7702Data(
+    SwapPaymentInfo swap,
     Eip7702Data data,
     String walletAddress,
-    double shares,
   ) {
+    final shares = swap.amount;
     final asset = appStore.apiConfig.asset;
     if (data.delegatorAddress.toLowerCase() != _metaMaskDelegatorAddress) {
       throw const PayConfirmNotSubmittedException(
@@ -306,6 +316,30 @@ class RealUnitPayService extends DFXAuthService {
       throw PayConfirmNotSubmittedException(
         'EIP-7702 amount mismatch: expected $expectedWei, got ${data.amountWei}',
       );
+    }
+    try {
+      checkDelegationEnvelope(
+        domainName: data.domain.name,
+        domainVersion: data.domain.version,
+        authority: data.message.authority,
+      );
+      checkPayZchfTransfers(
+        transfers: data.transfers,
+        relayerAddress: data.relayerAddress,
+        billZchf: swap.billZchf,
+        proceedsZchf: swap.estimatedAmount,
+      );
+      checkDelegationCaveats(
+        caveats: DelegationCaveatDto.listFrom(data.message.caveats),
+        kind: DelegationCaveatKind.brokerbotSell,
+        tokenAddress: data.tokenAddress,
+        amountWei: expectedWei,
+        transfers: data.transfers,
+        salt: data.message.salt,
+        testnet: appStore.apiConfig.networkMode.isTestnet,
+      );
+    } on Exception catch (e) {
+      throw PayConfirmNotSubmittedException(e.toString());
     }
   }
 

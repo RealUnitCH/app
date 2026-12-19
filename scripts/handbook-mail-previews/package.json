@@ -1,0 +1,8 @@
+{
+  "name": "realunit-handbook-mail-previews",
+  "private": true,
+  "description": "Pinned runtime dependency of the mail-preview generator used by the handbook build.",
+  "dependencies": {
+    "handlebars": "4.7.10"
+  }
+}

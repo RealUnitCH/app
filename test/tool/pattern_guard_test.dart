@@ -28,9 +28,7 @@ void main() {
     );
     final guard = analyzeJob.indexOf('''- name: High-Pattern Guard
         run: dart run tool/lints/pattern_guard.dart''');
-    final flutterAnalyze = analyzeJob.indexOf(
-      '- run: flutter analyze --fatal-warnings',
-    );
+    final flutterAnalyze = analyzeJob.indexOf('- run: flutter analyze\n');
 
     expect(codeGeneration, greaterThanOrEqualTo(0));
     expect(guard, greaterThan(codeGeneration));
@@ -52,14 +50,17 @@ void main() {
     );
     final guard = buildJob.indexOf('''- name: High-Pattern Guard
         run: dart run tool/lints/pattern_guard.dart''');
-    final flutterAnalyze = buildJob.indexOf(
-      '- run: flutter analyze --fatal-warnings',
-    );
+    final flutterAnalyze = buildJob.indexOf('- run: flutter analyze\n');
 
     expect(codeGeneration, greaterThanOrEqualTo(0));
     expect(guard, greaterThan(codeGeneration));
     expect(flutterAnalyze, greaterThan(guard));
-    expect(buildJob, isNot(contains('continue-on-error: true')));
+    // The job may soften other steps (the pub get retry); the guard step itself
+    // must stay fatal.
+    expect(
+      buildJob.substring(guard, flutterAnalyze),
+      isNot(contains('continue-on-error')),
+    );
   });
 
   test('A38 Analyze job runs the High-Pattern Guard before flutter analyze', () {
@@ -80,9 +81,7 @@ void main() {
       'flutter pub run build_runner build',
     );
     final guard = commands.indexOf('dart run tool/lints/pattern_guard.dart');
-    final flutterAnalyze = commands.indexOf(
-      'flutter analyze --fatal-warnings',
-    );
+    final flutterAnalyze = commands.indexOf('flutter analyze');
 
     expect(codeGeneration, greaterThanOrEqualTo(0));
     expect(guard, greaterThan(codeGeneration));

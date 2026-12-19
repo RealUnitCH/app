@@ -4,12 +4,16 @@ import 'package:flutter/scheduler.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/setup/routing/effective_location.dart';
+import 'package:realunit_wallet/setup/routing/gate_locations.dart';
+import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
 import 'package:realunit_wallet/setup/routing/referral_bind.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/onboarding_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
+import 'package:realunit_wallet/setup/routing/share_register_name_prompt.dart';
 
 export 'package:realunit_wallet/setup/routing/effective_location.dart';
+export 'package:realunit_wallet/setup/routing/gate_locations.dart';
 
 /// The outcome of the boot/lock navigation decision (see
 /// [resolveBootNavigation]) driven by `main.dart`'s `_navigate`. The decision
@@ -50,34 +54,26 @@ final class BootNavStay extends BootNavAction {
   const BootNavStay();
 }
 
-/// Locations that are boot/lock gates: `_navigate` re-derives them from state
-/// and must never treat one as an in-flight route to restore. What *is*
-/// restorable is governed by the [restorableLocations] allowlist below — not
-/// by "anything that is not a gate".
-const Set<String> gateLocations = {
-  '/home',
-  '/welcome',
-  '/createWallet',
-  '/restoreWallet',
-  '/verifySeed',
-  '/onboardingComplete',
-  '/pinGate',
-  '/setupPin',
-  '/verifyPin',
-  '/bitboxAddressRecovery',
-  '/debugAuth',
-  '/updateRequired',
-};
-
-/// Whether [loc] resolves to one of the [gateLocations] gates. Compares the
-/// path only, so a query string cannot defeat the check.
-bool isGateLocation(String loc) => gateLocations.contains(Uri.parse(loc).path);
-
 /// Maps the location the app was backgrounded on to what the resume capture
 /// should store: gate locations map to null so a nested re-lock — backgrounded
 /// again while the PIN gate is showing — keeps the earlier in-flight capture
 /// instead of clobbering it with the gate.
-String? resumeCaptureFor(String location) => isGateLocation(location) ? null : location;
+///
+/// The post-onboarding KYC marker (`entry=onboarding`, see
+/// `kycOnboardingRouteQuery`) is dropped from the capture once that entry has
+/// shown the user a real step ([onboardingKycStepShown]): the user was then
+/// working in the flow, so a failing check after the restore shows the failure
+/// page like every other entry. Backgrounded while the first check still ran,
+/// the marker stays, and a failing check after the unlock still closes quietly.
+String? resumeCaptureFor(String location) {
+  if (isGateLocation(location)) return null;
+  final uri = Uri.parse(location);
+  final isOnboardingKyc =
+      uri.path == '/kyc' && uri.queryParameters[kycEntryQueryKey] == kycEntryOnboarding;
+  if (!isOnboardingKyc || !onboardingKycStepShown()) return location;
+  final query = Map.of(uri.queryParameters)..remove(kycEntryQueryKey);
+  return Uri(path: uri.path, queryParameters: query.isEmpty ? null : query).toString();
+}
 
 /// Non-gate locations safe to restore after a resume / re-lock: they rebuild
 /// from a bare path (no required `extra`) and sit behind no secondary PIN gate.
@@ -202,6 +198,46 @@ void clearPendingPaymentDeeplink() {
 /// Returns the current stashed payload without clearing it (read-only).
 String? peekPendingPaymentDeeplink() => _pendingPaymentDeeplink;
 
+enum PendingWalletConnectAction { pair, scan }
+
+({PendingWalletConnectAction action, String? uri})? _pendingWalletConnect;
+
+void stashPendingWalletConnectPairing(String uri) {
+  _pendingWalletConnect = (action: PendingWalletConnectAction.pair, uri: uri);
+}
+
+void stashPendingWalletConnectScan() {
+  _pendingWalletConnect = (action: PendingWalletConnectAction.scan, uri: null);
+}
+
+({PendingWalletConnectAction action, String? uri})? takePendingWalletConnect() {
+  final pending = _pendingWalletConnect;
+  _pendingWalletConnect = null;
+  return pending;
+}
+
+/// Clears any stashed WalletConnect action without returning it.
+void clearPendingWalletConnect() {
+  _pendingWalletConnect = null;
+}
+
+/// Returns the current stashed WalletConnect action without clearing it.
+({PendingWalletConnectAction action, String? uri})? peekPendingWalletConnect() =>
+    _pendingWalletConnect;
+
+void _replayPendingWalletConnect(GoRouter router) {
+  final pending = takePendingWalletConnect();
+  if (pending == null) return;
+  switch (pending.action) {
+    case PendingWalletConnectAction.pair:
+      unawaited(
+        router.pushNamed(AppRoutes.walletConnectSession, extra: pending.uri),
+      );
+    case PendingWalletConnectAction.scan:
+      unawaited(router.pushNamed(AppRoutes.walletConnectScan));
+  }
+}
+
 /// Executes a [resolveBootNavigation] decision against [router]. Split out from
 /// `main.dart`'s `_navigate` so the routing side effects can be driven against a
 /// real [GoRouter] in a widget test (the decision itself is covered by the pure
@@ -225,6 +261,7 @@ void applyBootNavAction(
       // /updateRequired. Do not take/replay the payload here.
       if (routeName == AppRoutes.updateRequired) {
         clearPendingPaymentDeeplink();
+        clearPendingWalletConnect();
         router.goNamed(routeName);
         return;
       }
@@ -236,10 +273,40 @@ void applyBootNavAction(
       if (routeName == AppRoutes.dashboard) {
         onClearResume();
         final payload = takePendingPaymentDeeplink();
+        if (takeKycAfterOnboarding()) {
+          // First landing after a newly created wallet finished onboarding
+          // (seed verified, PIN set): open the KYC flow on top of the
+          // dashboard, entered the way Buy/Sell enter it, so the API-driven
+          // KycCubit picks the step and every exit pops back to the
+          // dashboard. A stashed payment deeplink stays the user's latest
+          // intent and goes on top. No dashboard-landing referral bind or
+          // name prompt here: the bind is deferred while /kyc is in the
+          // stack and runs when the KYC route leaves it
+          // (BindReferralOnKycExit); the name prompt only opens /kyc itself.
+          router.goNamed(routeName);
+          unawaited(
+            router.pushNamed(
+              AppRoutes.kyc,
+              queryParameters: kycOnboardingRouteQuery(),
+            ),
+          );
+          if (payload != null) {
+            unawaited(router.pushNamed(AppRoutes.pay, extra: payload));
+          }
+          _replayPendingWalletConnect(router);
+          return;
+        }
         if (payload != null) {
           router.goNamed(routeName);
           unawaited(router.pushNamed(AppRoutes.pay, extra: payload));
-          unawaited(bindPendingReferralCode(router));
+          _replayPendingWalletConnect(router);
+          // The bind future waits for an attached referral dialog to close.
+          // Delaying the name prompt until then is intentional: neither popup
+          // can be placed above the other.
+          unawaited(() async {
+            await bindPendingReferralCode(router);
+            await promptShareRegisterNameUpdate(router);
+          }());
           return;
         }
       }
@@ -250,7 +317,13 @@ void applyBootNavAction(
       // the pending-payment stash here.
       router.goNamed(routeName);
       if (routeName == AppRoutes.dashboard) {
-        unawaited(bindPendingReferralCode(router));
+        _replayPendingWalletConnect(router);
+        // See the payload branch above: an attached referral dialog is awaited
+        // before the KYC name prompt is considered.
+        unawaited(() async {
+          await bindPendingReferralCode(router);
+          await promptShareRegisterNameUpdate(router);
+        }());
       }
       return;
     case BootNavRestore(:final location):
@@ -263,8 +336,10 @@ void applyBootNavAction(
       // capture so a later emission can't re-restore. Then, if a payment
       // deeplink was stashed while locked, replay it as an imperative /pay
       // push on top of the restored location (same post-unlock terminal
-      // consumption as the dashboard branch).
+      // consumption as the dashboard branch). The post-onboarding KYC marker
+      // belongs to the first terminal landing only; a restore drops it.
       onClearResume();
+      clearKycAfterOnboarding();
       final restorePath = Uri.parse(location).path;
       if (restorePath == '/dashboard') {
         router.go(location);
@@ -276,15 +351,23 @@ void applyBootNavAction(
       if (payload != null) {
         unawaited(router.pushNamed(AppRoutes.pay, extra: payload));
       }
+      _replayPendingWalletConnect(router);
       // Bind after this frame so the restored location is current. Do not
       // wait for the pushed route to pop — staying on /settings would
       // otherwise never bind. Restored KYC (even with /pay on top) stays
       // unbound; `_isKycLocation` walks the whole match list.
-      final restoreIsKyc =
-          restorePath == '/kyc' || restorePath.startsWith('/kyc/');
+      final restoreIsKyc = restorePath == '/kyc' || restorePath.startsWith('/kyc/');
       if (!restoreIsKyc) {
         SchedulerBinding.instance.addPostFrameCallback((_) {
-          unawaited(bindPendingReferralCode(router));
+          if (restorePath == '/dashboard') {
+            // Preserve the same popup ordering as a fresh dashboard landing.
+            unawaited(() async {
+              await bindPendingReferralCode(router);
+              await promptShareRegisterNameUpdate(router);
+            }());
+          } else {
+            unawaited(bindPendingReferralCode(router));
+          }
         });
       }
       return;
@@ -292,18 +375,22 @@ void applyBootNavAction(
       // Already on a valid non-gate route — discard any stale resume capture.
       // Hard-allowed locations must not replay /pay on top of receive / seed /
       // pinGate / updateRequired; drop the stash instead. Elsewhere this is a
-      // post-unlock terminal landing and replays like today.
+      // post-unlock terminal landing and replays like today. Like a restore,
+      // a stay drops an unused post-onboarding KYC marker.
       onClearResume();
+      clearKycAfterOnboarding();
       final path = Uri.parse(
         effectiveLocation(router.routerDelegate.currentConfiguration),
       ).path;
       if (hardAllowedLocations.contains(path)) {
         clearPendingPaymentDeeplink();
+        clearPendingWalletConnect();
       } else {
         final payload = takePendingPaymentDeeplink();
         if (payload != null) {
           unawaited(router.pushNamed(AppRoutes.pay, extra: payload));
         }
+        _replayPendingWalletConnect(router);
       }
       unawaited(bindPendingReferralCode(router));
       return;

@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/io/documents_directory_port.dart';
 import 'package:realunit_wallet/packages/io/path_provider_adapter.dart';
+import 'package:realunit_wallet/packages/io/pdf_document.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pdf_service.dart';
 import 'package:realunit_wallet/styles/currency.dart';
@@ -25,6 +26,7 @@ class TransactionHistoryMultiReceiptCubit extends Cubit<TransactionHistoryMultiR
 
   Future<void> generateReceipt(
     List<String> ids, {
+    List<String> eventIds = const [],
     Currency currency = Currency.chf,
     required Language language,
   }) async {
@@ -33,6 +35,7 @@ class TransactionHistoryMultiReceiptCubit extends Cubit<TransactionHistoryMultiR
 
       final response = await _pdfService.getTransactionsReceipt(
         ids,
+        eventIds: eventIds,
         currency: currency,
         language: language,
       );
@@ -49,8 +52,7 @@ class TransactionHistoryMultiReceiptCubit extends Cubit<TransactionHistoryMultiR
 
   Future<File> _createFileFromBytes(String data) async {
     final bytes = base64Decode(data);
-    final tempDir = await _directory.getTemporaryDirectory();
-    final file = File('${tempDir.path}/receipt.pdf');
+    final file = await newPdfDocumentFile(_directory, 'receipt.pdf');
     await file.writeAsBytes(bytes, flush: true);
     return file;
   }

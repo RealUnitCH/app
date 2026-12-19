@@ -318,6 +318,19 @@ void main() {
         ).called(1);
       });
 
+      testWidgets('lets HomeBloc take over a wallet that is already stored', (tester) async {
+        whenListen(
+          restoreWalletCubit,
+          Stream.fromIterable([const RestoreWalletState(walletAlreadySetUp: true)]),
+          initialState: const RestoreWalletState(),
+        );
+
+        await tester.pumpApp(buildSubject(const RestoreWalletView()));
+        await tester.pump();
+
+        verify(() => homeBloc.add(const CheckWalletExistsEvent())).called(1);
+      });
+
       testWidgets('sends $HomeEvent when $RestoreWalletState has wallet restored', (tester) async {
         final wallet = MockWallet();
 
@@ -331,7 +344,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 2));
 
+        // A restored wallet is not new: the dashboard landing must not open
+        // the KYC flow by itself.
         verify(() => homeBloc.add(LoadWalletEvent(wallet))).called(1);
+        verifyNever(() => homeBloc.add(LoadWalletEvent(wallet, isNewWallet: true)));
       });
     });
   });

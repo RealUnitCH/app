@@ -7,6 +7,7 @@ import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pay/pay_scan_page.dart';
+import 'package:realunit_wallet/screens/pay/widgets/pay_flow_diagram.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
@@ -50,7 +51,13 @@ class PayInfoPage extends StatelessWidget {
               spacing: 12,
               children: [
                 Text(
-                  S.of(context).payInfoBody,
+                  S.of(context).payInfoBodyIntro,
+                  textAlign: .center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const PayFlowDiagram(),
+                Text(
+                  S.of(context).payInfoBodyDetails(S.of(context).transactionSaleAndPayment),
                   textAlign: .center,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
