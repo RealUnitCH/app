@@ -35,8 +35,8 @@ import 'package:realunit_wallet/widgets/tab_selector.dart';
 class DashboardPage extends StatefulWidget {
   /// Mounts the wallet switcher of a BitBox beside the software wallet. The
   /// router never sets it: the switcher stays hidden in every build until a
-  /// later change reads `AppFeature.hardwareWallet` through `isFeatureEnabled`
-  /// once every build passes `FEATURE_ENV` (CONTRIBUTING.md, *Deviations*).
+  /// later change reads the switch `AppFeature.hardwareWallet` once every
+  /// build passes its feature environment (CONTRIBUTING.md, *Deviations*).
   /// Only tests of the hidden switcher set it today.
   final bool hardwareWalletEntries;
 

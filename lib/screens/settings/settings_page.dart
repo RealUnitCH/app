@@ -44,10 +44,10 @@ class SettingsPage extends StatelessWidget {
 
   /// Mounts the rows of the BitBox beside the software wallet
   /// ('Hardware-Wallet', 'Guthaben verschieben'). The router never sets it:
-  /// the entries stay hidden in every build until a later change reads
-  /// `AppFeature.hardwareWallet` through `isFeatureEnabled` once every build
-  /// passes `FEATURE_ENV` (CONTRIBUTING.md, *Deviations*). Only tests of the
-  /// hidden rows set it today.
+  /// the entries stay hidden in every build until a later change reads the
+  /// switch `AppFeature.hardwareWallet` once every build passes its feature
+  /// environment (CONTRIBUTING.md, *Deviations*). Only tests of the hidden
+  /// rows set it today.
   final bool hardwareWalletEntries;
 
   const SettingsPage({
