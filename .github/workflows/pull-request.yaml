@@ -42,13 +42,23 @@ concurrency:
 permissions:
   contents: read
 
+# The number of shards of each matrix below. A matrix cannot read `env`, so
+# each count is written twice: here and as the length of the matrix list. The
+# collectors check that exactly this many shard lists arrived, so the two
+# numbers drifting apart fails the required check instead of passing silently.
+env:
+  UNIT_SHARDS: 4
+  GOLDEN_SHARDS: 2
+
 jobs:
-  # Time budget: a pull request runs green in at most 10 minutes from start,
-  # and no job may run longer than 12 minutes, so a hanging job fails early.
+  # Time budget: the target is a pull request green within 10 minutes from
+  # start, and no job may run longer than 12 minutes, so a hanging job fails
+  # early. A macOS runner that GitHub assigns late is outside that budget
+  # (see `docs/testing.md`, CI).
   # The job graph that keeps it there:
   #   analyze ───────────────┐
   #   unit-tests ×4 (ubuntu) ─┴─►  build (Analyze & Test)  ─►  coverage-floor
-  #   golden-shards ×3 (macos-15)  ─►  golden-tests (Visual Regression)
+  #   golden-shards ×2 (macos-15)  ─►  golden-tests (Visual Regression)
   #   bitbox-audit                     (ubuntu, parallel, informational)
   # Unit and widget tests need no render determinism and run on ubuntu; only
   # the pixel goldens need the pinned macOS image. `scripts/ci-test-shard.sh`
@@ -72,7 +82,6 @@ jobs:
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
-      - run: bash scripts/run-handbook-flows.sh --matcher-self-test
       - run: flutter analyze
       # Staging equals Production in every feature switch (CONTRIBUTING.md,
       # *Staging equals Production*); this light job runs that test on its own.
@@ -94,7 +103,17 @@ jobs:
           flutter-version: "3.41.6"
           channel: "stable"
           cache: true
-      - run: flutter pub get
+      # A download that stalls (after a failed pub cache restore, for example)
+      # once held this step until the job limit cancelled it. It gets 3
+      # minutes and one retry instead of the whole job budget.
+      - id: pub-get
+        timeout-minutes: 3
+        continue-on-error: true
+        run: flutter pub get
+      - name: Retry flutter pub get
+        if: steps.pub-get.outcome == 'failure'
+        timeout-minutes: 3
+        run: flutter pub get
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
@@ -157,6 +176,14 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v6
+      # Pure bash, no Flutter: it ran in this job before the tests moved into
+      # shards, and stays here so the A38 job `Analyze` keeps its steps.
+      - run: bash scripts/run-handbook-flows.sh --matcher-self-test
+      # Proves the inventory script itself: the unit and golden sets are
+      # disjoint and hold every test file, every shard count deals each file
+      # out once, and `verify` refuses lists that lose, repeat or add a file.
+      - name: Self-test the shard inventory
+        run: bash scripts/ci-test-shard.sh self-test
       - name: Download the shard file lists
         uses: actions/download-artifact@v7
         with:
@@ -165,15 +192,9 @@ jobs:
       - name: Check that the shards ran every test file exactly once
         run: |
           set -euo pipefail
-          bash scripts/ci-test-shard.sh unit --all > all-files.txt
-          cat shard-files/*/shard-files.txt | LC_ALL=C sort > ran-files.txt
-          if [ -n "$(uniq -d ran-files.txt)" ]; then
-            echo "::error::test files ran in more than one shard:"; uniq -d ran-files.txt; exit 1
-          fi
-          if ! diff -u all-files.txt ran-files.txt; then
-            echo "::error::the shards did not run exactly the unit test files of the repository"; exit 1
-          fi
-          echo "$(wc -l < ran-files.txt) unit test files in $(ls shard-files | wc -l) shards"
+          lists=()
+          while IFS= read -r f; do lists+=("$f"); done < <(find shard-files -name shard-files.txt | LC_ALL=C sort)
+          bash scripts/ci-test-shard.sh verify unit "$UNIT_SHARDS" "${lists[@]}"
       - name: Download shard coverage
         uses: actions/download-artifact@v7
         with:
@@ -182,16 +203,16 @@ jobs:
       - name: Merge shard coverage
         run: |
           set -euo pipefail
-          sudo apt-get update -qq >/dev/null
-          sudo apt-get install -y -qq lcov >/dev/null
-          count="$(find coverage/shards -name lcov.info | wc -l)"
-          shards="$(ls shard-files | wc -l)"
-          if [ "$count" != "$shards" ]; then
-            echo "::error::expected $shards shard tracefiles, found $count"
+          traces=()
+          while IFS= read -r f; do traces+=("$f"); done < <(find coverage/shards -name lcov.info | LC_ALL=C sort)
+          if [ "${#traces[@]}" != "$UNIT_SHARDS" ]; then
+            echo "::error::expected $UNIT_SHARDS shard tracefiles, found ${#traces[@]}"
             exit 1
           fi
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq lcov >/dev/null
           args=()
-          for f in coverage/shards/*/lcov.info; do args+=(--add-tracefile "$f"); done
+          for f in "${traces[@]}"; do args+=(--add-tracefile "$f"); done
           lcov "${args[@]}" --output-file coverage/lcov.info
 
       # Narrow the coverage report to the README-defined activated surface:
@@ -333,9 +354,19 @@ jobs:
   coverage-floor:
     name: Coverage Floor Gate
     needs: build
+    # Runs in every case, like the collectors: a required check that is
+    # skipped because `build` failed or the run was cancelled would count as
+    # passed, so this job fails itself unless `build` passed.
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Require Analyze & Test to pass
+        run: |
+          if [ "${{ needs.build.result }}" != "success" ]; then
+            echo "::error::Analyze & Test ended with '${{ needs.build.result }}'"
+            exit 1
+          fi
       - uses: actions/checkout@v6
 
       - name: Download coverage summary
@@ -414,8 +445,10 @@ jobs:
   #    determinism needed.
   #  * `golden-shards` cover pixel-exact rendering — they run on the same
   #    pinned image and time zone as `golden-regenerate.yaml`, so baselines
-  #    and validation use identical Skia/font-rendering state. Every file
-  #    under `test/goldens/` runs in exactly one shard.
+  #    and validation use identical Skia/font-rendering state. Every
+  #    `*_golden_test.dart` under `test/goldens/` runs in exactly one shard;
+  #    the plain tests next to them need no pinned image and run in the
+  #    unit-test shards.
   #
   # This repository uses no self-hosted runners: pull request code, including
   # code from forks, only ever runs on fresh GitHub-hosted machines.
@@ -435,7 +468,15 @@ jobs:
       fail-fast: false
       matrix:
         # The shard count is the length of this list (`strategy.job-total`).
-        shard: [1, 2, 3]
+        # Two, not more: hosted macOS arm64 runners are scarce. With three
+        # shards, GitHub left one to three of them unassigned in 5 of the 14
+        # runs of the pull request that introduced the shards (3-14 December
+        # 2026: "The job was not acquired by Runner of type hosted even after
+        # multiple attempts"), and every unassigned shard fails `Visual
+        # Regression`. Two shards ask for as many macOS runners
+        # per run as the single golden job and the macOS `Analyze & Test` job
+        # did before the unit tests moved to ubuntu.
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -494,6 +535,8 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v6
+      - name: Self-test the shard inventory
+        run: bash scripts/ci-test-shard.sh self-test
       - name: Download the shard file lists
         uses: actions/download-artifact@v7
         with:
@@ -502,15 +545,9 @@ jobs:
       - name: Check that the shards ran every golden test file exactly once
         run: |
           set -euo pipefail
-          bash scripts/ci-test-shard.sh golden --all > all-files.txt
-          cat shard-files/*/shard-files.txt | LC_ALL=C sort > ran-files.txt
-          if [ -n "$(uniq -d ran-files.txt)" ]; then
-            echo "::error::golden test files ran in more than one shard:"; uniq -d ran-files.txt; exit 1
-          fi
-          if ! diff -u all-files.txt ran-files.txt; then
-            echo "::error::the shards did not run exactly the golden test files of the repository"; exit 1
-          fi
-          echo "$(wc -l < ran-files.txt) golden test files in $(ls shard-files | wc -l) shards"
+          lists=()
+          while IFS= read -r f; do lists+=("$f"); done < <(find shard-files -name shard-files.txt | LC_ALL=C sort)
+          bash scripts/ci-test-shard.sh verify golden "$GOLDEN_SHARDS" "${lists[@]}"
 
   # Runs the bitbox-audit CLI from DFXswiss/bitbox-testkit to surface which
   # of the documented BitBox firmware quirks are statically detected in this

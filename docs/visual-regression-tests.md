@@ -16,7 +16,7 @@ on `staging`, `develop` and `main`).
 | Font | Open Sans, eingecheckt unter `assets/fonts/` (SIL OFL 1.1) |
 | Render host | GitHub-hosted runner image `macos-15` (pinned), time zone `TZ=Europe/Zurich` |
 | Theme | `realUnitTheme` (light) aus `lib/styles/themes.dart` |
-| CI job | `golden-shards` (three parallel shards; `scripts/ci-test-shard.sh golden`) and their collector `golden-tests` (`Visual Regression`) in `.github/workflows/pull-request.yaml` |
+| CI job | `golden-shards` (two parallel shards; `scripts/ci-test-shard.sh golden`) and their collector `golden-tests` (`Visual Regression`) in `.github/workflows/pull-request.yaml` |
 
 Baselines werden ausschliesslich auf dem gepinnten Image `macos-15` generiert und validiert. Lokales
 `flutter test test/goldens/` schlägt erwartet mit Pixel-Drift fehl

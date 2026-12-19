@@ -52,7 +52,7 @@ jobs:
     # the runner's local time, and GitHub runners default to UTC.
     env:
       TZ: Europe/Zurich
-    # The whole golden workload of the three `golden-shards` in one job plus
+    # The whole golden workload of the two `golden-shards` in one job plus
     # a commit+push. It is a manual maintenance run, not pull request CI, so
     # it keeps the longer limit.
     timeout-minutes: 30
