@@ -41,6 +41,15 @@ issue pinned-issuer 'Pinning Test Issuer' pinned-root ca.ext 3
 issue pinned-leaf localhost pinned-issuer leaf.ext 2
 root other-root 'Pinning Test Other Root'
 issue other-leaf localhost other-root leaf.ext 2
+# The pinned root's key and name, issued by the other root: the shape of the
+# live API chain, which carries its pinned root cross-signed by an older root.
+openssl req -new -key "$dir/pinned-root.key" -out "$dir/pinned-root-cross.csr" \
+  -subj '/CN=Pinning Test Root' 2>/dev/null
+openssl x509 -req -in "$dir/pinned-root-cross.csr" -CA "$dir/other-root.pem" -CAkey "$dir/other-root.key" \
+  -CAcreateserial -out "$dir/pinned-root-cross.pem" -days 3 -extfile "$dir/ca.ext" 2>/dev/null
+# Same name as the pinned root, another key.
+root forged-root 'Pinning Test Root'
+issue forged-leaf localhost forged-root leaf.ext 2
 
 # Every key is a PEM; the JSON value is base64 so the define survives the
 # native build settings unchanged.
@@ -54,8 +63,12 @@ pki = {
     'pinnedIssuer': read('pinned-issuer.pem'),
     'pinnedChain': read('pinned-leaf.pem') + read('pinned-issuer.pem'),
     'pinnedKey': read('pinned-leaf.key'),
+    'otherRoot': read('other-root.pem'),
     'otherChain': read('other-leaf.pem'),
     'otherKey': read('other-leaf.key'),
+    'crossChain': read('pinned-leaf.pem') + read('pinned-issuer.pem') + read('pinned-root-cross.pem'),
+    'forgedChain': read('forged-leaf.pem') + read('forged-root.pem'),
+    'forgedKey': read('forged-leaf.key'),
 }
 encoded = base64.b64encode(json.dumps(pki).encode()).decode()
 pathlib.Path(sys.argv[2]).write_text(json.dumps({'PINNING_TEST_PKI': encoded}))

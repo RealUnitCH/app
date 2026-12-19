@@ -11,7 +11,11 @@ checks that every host `ApiConfig` calls is in the pinned set.
 - Client: [`lib/packages/service/dfx/pinning/pinned_api_client.dart`](../lib/packages/service/dfx/pinning/pinned_api_client.dart),
   used by `RealUnitApiClient` for every request without an injected client.
 - Tests: [`test/packages/service/dfx/pinning/pinned_api_client_test.dart`](../test/packages/service/dfx/pinning/pinned_api_client_test.dart)
-  (local TLS server with throwaway certificates; the test needs `openssl` on the path).
+  (local TLS server with throwaway certificates; the test needs `openssl` on the path):
+  accepted chains (pinned root, pinned issuing CA, backup root, cross-signed
+  root), refused chains (another CA, a root with the pinned name but another
+  key, an incomplete chain), plain http, the trailing-dot host form and the
+  redirects.
 - On-device test: [`integration_test/pinned_api_client_platform_test.dart`](../integration_test/pinned_api_client_platform_test.dart),
   run by `pinning-platform-tests.yaml`. Pull requests that touch the pinning
   run it on an Android emulator. The iOS simulator run takes longer than a pull
@@ -36,9 +40,34 @@ checks that every host `ApiConfig` calls is in the pinned set.
   exactly what they show today for a failed TLS handshake; the refused host is
   only written to the developer log. There is no fallback to the platform
   trust store.
+- Redirects never leave the pinning. A pinned host's redirect is returned to
+  the caller, not followed. For every other host the unpinned client does not
+  follow redirects itself: `PinnedApiClient` follows GET and HEAD redirects
+  one hop at a time (up to the request's `maxRedirects`), and a hop to a
+  pinned host goes through the pinned client, so it needs https and a pinned
+  chain like any direct request. Credentials (`Authorization`, `Cookie`) are
+  not carried to another origin. Other methods get the redirect response, as
+  before.
 - Mainnet and testnet hosts use the same pin set.
 - The certificates are passed as PEM. `SecurityContext.setTrustedCertificatesBytes`
   takes PEM (or PKCS12) on Android and iOS; raw DER is refused.
+
+## Trust boundary
+
+Pinned: every request of `AppStore.httpClient` (`RealUnitApiClient` without an
+injected client) to a host in `pinnedApiHosts`. Not pinned, on purpose, because
+they are not DFX API hosts and their operators choose and rotate their
+certificate authorities without telling us:
+
+- the OpenCryptoPay place list and photos (`api.opencryptopay.io`), which go
+  through `AppStore.httpClient` to the unpinned client;
+- the OpenFreeMap map style and tiles, loaded by the native map view;
+- the WalletConnect relay and Verify (`WalletConnectHttpClient` and the relay
+  socket of WalletKit);
+- the crash-reporting service;
+- the legal documents (`api.realunit.app`), read with `http.get` in
+  `router_config.dart`, outside `AppStore.httpClient`;
+- pages opened in the browser or the in-app web view.
 
 ## Dependency on the edge provider
 
@@ -110,7 +139,25 @@ done
 ```
 
 The issuer of the last certificate in the chain must be one of the roots in
-the table.
+the table, or the chain must contain one of them.
+
+On 2026-12-19 all three hosts served a Let's Encrypt ECDSA chain: leaf, `YE1`
+or `YE2`, `Root YE` cross-signed by `ISRG Root X2`, and `ISRG Root X2`
+cross-signed by `ISRG Root X1`. The chain contains `Root YE`
+(`sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=`) and `ISRG Root X2`
+(`diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=`), both pinned, and its last
+issuer `ISRG Root X1` is pinned as well. The tests cover this shape: a chain
+that carries the pinned root cross-signed by another root is accepted through
+either root, on the host VM and on the devices.
+
+## Expiry
+
+A pinned root that has expired no longer verifies, so a chain that leads only
+to it is refused like a chain of another authority. The pin set holds several
+roots per authority with different expiry dates (see the table), and the
+current chain reaches three pinned roots. Remove or replace a root before it
+expires, in a release that ships before the date, as the rotation below
+describes.
 
 ## Rotation
 

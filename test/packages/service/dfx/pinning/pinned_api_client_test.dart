@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
@@ -39,7 +40,32 @@ class _TestPki {
     await pki._issue('pinned-leaf', 'localhost', 'pinned-issuer', 'leaf.ext');
     await pki._root('other-root', 'Pinning Test Other Root');
     await pki._issue('other-leaf', 'localhost', 'other-root', 'leaf.ext');
+    // The pinned root's key and name, issued by the other root: the shape of
+    // the live API chain, which carries its pinned root cross-signed by an
+    // older root.
+    await pki._crossSign('pinned-root-cross', 'pinned-root', 'Pinning Test Root', 'other-root');
+    // Same name as the pinned root, different key.
+    await pki._root('forged-root', 'Pinning Test Root');
+    await pki._issue('forged-leaf', 'localhost', 'forged-root', 'leaf.ext');
     return pki;
+  }
+
+  Future<void> _crossSign(String name, String keyOf, String cn, String issuer) async {
+    await _openssl([
+      'req',
+      '-new',
+      '-key',
+      path('$keyOf.key'),
+      '-out',
+      path('$name.csr'),
+      '-subj',
+      '/CN=$cn',
+    ]);
+    await _openssl([
+      'x509', '-req', '-in', path('$name.csr'), //
+      '-CA', path('$issuer.pem'), '-CAkey', path('$issuer.key'), '-CAcreateserial', //
+      '-out', path('$name.pem'), '-days', '2', '-extfile', path('ca.ext'),
+    ]);
   }
 
   Future<void> _root(String name, String cn) => _openssl([
@@ -72,8 +98,14 @@ class _TestPki {
   PinnedCertificateAuthority authority(String name) =>
       PinnedCertificateAuthority(name: name, spkiSha256: '', pem: pem('$name.pem'));
 
-  /// Serves `ok` (or a redirect for `/redirect`) with [leaf] and its chain.
-  Future<HttpServer> serve(String leaf, List<String> chain, void Function() onRequest) async {
+  /// Serves `ok` (or a redirect to [redirectTo] for `/redirect`) with [leaf]
+  /// and its chain.
+  Future<HttpServer> serve(
+    String leaf,
+    List<String> chain,
+    void Function() onRequest, {
+    String redirectTo = 'http://localhost:1/',
+  }) async {
     final context = SecurityContext()
       ..useCertificateChainBytes(utf8.encode([leaf, ...chain].map((n) => pem('$n.pem')).join()))
       ..usePrivateKeyBytes(utf8.encode(pem('$leaf.key')));
@@ -83,7 +115,7 @@ class _TestPki {
       if (request.uri.path == '/redirect') {
         request.response
           ..statusCode = HttpStatus.found
-          ..headers.set(HttpHeaders.locationHeader, 'http://localhost:1/');
+          ..headers.set(HttpHeaders.locationHeader, redirectTo);
       } else {
         request.response.write('ok');
       }
@@ -201,6 +233,39 @@ void main() {
       expect(result.response!.body, 'ok');
     });
 
+    test('accepts a chain that carries the pinned root cross-signed by another root', () async {
+      final result = await fetch(
+        leaf: 'pinned-leaf',
+        chain: ['pinned-issuer', 'pinned-root-cross'],
+        pinned: ['pinned-root'],
+      );
+
+      expect(result.error, isNull);
+      expect(result.response!.body, 'ok');
+    });
+
+    test('accepts a cross-signed chain through the pinned cross-signing root', () async {
+      final result = await fetch(
+        leaf: 'pinned-leaf',
+        chain: ['pinned-issuer', 'pinned-root-cross'],
+        pinned: ['other-root'],
+      );
+
+      expect(result.error, isNull);
+      expect(result.response!.body, 'ok');
+    });
+
+    test('refuses a root with the pinned name but another key', () async {
+      final result = await fetch(
+        leaf: 'forged-leaf',
+        chain: ['forged-root'],
+        pinned: ['pinned-root'],
+      );
+
+      expect(result.error, isA<HandshakeException>());
+      expect(result.served, 0);
+    });
+
     test('refuses a chain of another CA before any request is served', () async {
       final result = await fetch(leaf: 'other-leaf', chain: [], pinned: ['pinned-root']);
 
@@ -313,6 +378,130 @@ void main() {
         throwsA(isA<HandshakeException>()),
       );
       expect(served, 0);
+    });
+
+    test('a redirect from another host to a pinned host is pinned', () async {
+      // The other host and the redirect target both serve a chain of the
+      // other root, which the unpinned client trusts. If the unpinned client
+      // followed the redirect itself, it would reach the pinned host with that
+      // trust; the hop must go through the pinned client instead.
+      var servedPinned = 0;
+      var servedOther = 0;
+      final pinnedServer = await pki.serve('other-leaf', [], () => servedPinned++);
+      final otherServer = await pki.serve(
+        'other-leaf',
+        [],
+        () => servedOther++,
+        redirectTo: 'https://localhost:${pinnedServer.port}/',
+      );
+      final client = PinnedApiClient(
+        pinnedHosts: {'localhost'},
+        context: pinnedSecurityContext([pki.authority('pinned-root')]),
+        unpinned: IOClient(
+          HttpClient(context: pinnedSecurityContext([pki.authority('other-root')])),
+        ),
+      );
+      addTearDown(() async {
+        client.close();
+        await pinnedServer.close(force: true);
+        await otherServer.close(force: true);
+      });
+
+      await expectLater(
+        client.get(Uri.parse('https://127.0.0.1:${otherServer.port}/redirect')),
+        throwsA(isA<HandshakeException>()),
+      );
+      expect(servedOther, 1);
+      expect(servedPinned, 0);
+    });
+
+    test('a redirect from another host to plain http on a pinned host is refused', () async {
+      var calls = 0;
+      final client = PinnedApiClient(
+        unpinned: MockClient((_) async {
+          calls++;
+          return http.Response(
+            '',
+            HttpStatus.found,
+            headers: {'location': 'http://api.dfx.swiss/v1/auth'},
+          );
+        }),
+      );
+
+      await expectLater(
+        client.get(Uri.parse('https://example.org/')),
+        throwsA(isA<HandshakeException>()),
+      );
+      expect(calls, 1);
+    });
+
+    test('follows redirects between other hosts hop by hop', () async {
+      final seen = <http.BaseRequest>[];
+      final client = PinnedApiClient(
+        unpinned: MockClient((request) async {
+          seen.add(request);
+          return switch (request.url.path) {
+            '/a' => http.Response('', HttpStatus.found, headers: {'location': '/b'}),
+            '/b' => http.Response(
+              '',
+              HttpStatus.seeOther,
+              headers: {'location': 'https://example.net/c'},
+            ),
+            _ => http.Response('done', 200),
+          };
+        }),
+      );
+
+      final response = await client.get(
+        Uri.parse('https://example.org/a'),
+        headers: {'Authorization': 'Bearer secret', 'X-Client': 'app'},
+      );
+
+      expect(response.body, 'done');
+      expect(seen.map((r) => r.url.toString()), [
+        'https://example.org/a',
+        'https://example.org/b',
+        'https://example.net/c',
+      ]);
+      expect(seen.every((r) => !r.followRedirects), isTrue);
+      expect(seen[1].headers['authorization'], 'Bearer secret');
+      expect(seen[2].headers['authorization'], isNull);
+      expect(seen[2].headers['x-client'], 'app');
+    });
+
+    test('stops after the redirect limit of the request', () async {
+      var calls = 0;
+      final client = PinnedApiClient(
+        unpinned: MockClient((_) async {
+          calls++;
+          return http.Response('', HttpStatus.found, headers: {'location': '/again'});
+        }),
+      );
+
+      await expectLater(
+        client.get(Uri.parse('https://example.org/')),
+        throwsA(isA<http.ClientException>()),
+      );
+      expect(calls, http.Request('GET', Uri()).maxRedirects + 1);
+    });
+
+    test('returns the redirect of a request that is not GET or HEAD', () async {
+      var calls = 0;
+      final client = PinnedApiClient(
+        unpinned: MockClient((_) async {
+          calls++;
+          return http.Response(
+            '',
+            HttpStatus.temporaryRedirect,
+            headers: {'location': 'https://api.dfx.swiss/'},
+          );
+        }),
+      );
+
+      final response = await client.post(Uri.parse('https://example.org/'), body: 'x');
+
+      expect(response.statusCode, HttpStatus.temporaryRedirect);
+      expect(calls, 1);
     });
 
     test('passes requests to other hosts to the unpinned client', () async {

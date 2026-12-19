@@ -26,7 +26,8 @@ SecurityContext pinnedSecurityContext([
 /// [HandshakeException] of the refused handshake, and a request without https
 /// fails with a [HandshakeException] before anything is sent, so callers see
 /// the same error as for any other failed TLS handshake. Requests to every
-/// other host go through [unpinned] unchanged.
+/// other host go through [unpinned]; their redirects are followed here, one
+/// hop at a time, so a redirect to a pinned host is pinned as well.
 class PinnedApiClient extends BaseClient {
   final Set<String> pinnedHosts;
   final Client _pinned;
@@ -45,7 +46,7 @@ class PinnedApiClient extends BaseClient {
   @override
   Future<StreamedResponse> send(BaseRequest request) async {
     final host = normalizeHost(request.url.host);
-    if (!pinnedHosts.contains(host)) return _unpinned.send(request);
+    if (!pinnedHosts.contains(host)) return _sendUnpinned(request);
     if (request.url.scheme != 'https') {
       developer.log('Plain http to $host refused', name: 'PinnedApiClient');
       throw const HandshakeException('A pinned host requires https');
@@ -58,6 +59,68 @@ class PinnedApiClient extends BaseClient {
       developer.log('TLS check for $host refused: ${e.message}', name: 'PinnedApiClient');
       rethrow;
     }
+  }
+
+  /// Sends [request] through the unpinned client without letting that client
+  /// follow redirects: a redirect it followed itself would reach a pinned host
+  /// with the platform trust store. Redirects of GET and HEAD, the only ones
+  /// the platform client follows, are followed here instead, one hop at a
+  /// time, up to [BaseRequest.maxRedirects]. A hop to a pinned host goes
+  /// through [send] like any other request to it: pinned, https only, and its
+  /// own redirects are not followed.
+  Future<StreamedResponse> _sendUnpinned(BaseRequest request) async {
+    final follow = request.followRedirects && _isRedirectable(request.method);
+    request.followRedirects = false;
+    var response = await _unpinned.send(request);
+    if (!follow) return response;
+
+    var current = request;
+    for (var hops = 0; ; hops++) {
+      final location = response.headers['location'];
+      if (!_redirectStatuses.contains(response.statusCode) || location == null) {
+        return response;
+      }
+      await response.stream.drain<void>();
+      if (hops >= request.maxRedirects) {
+        throw ClientException('Redirect limit exceeded', current.url);
+      }
+      current = _redirected(current, current.url.resolve(location));
+      if (pinnedHosts.contains(normalizeHost(current.url.host))) return send(current);
+      response = await _unpinned.send(current);
+    }
+  }
+
+  static const _redirectStatuses = {
+    HttpStatus.movedPermanently,
+    HttpStatus.found,
+    HttpStatus.seeOther,
+    HttpStatus.temporaryRedirect,
+    HttpStatus.permanentRedirect,
+  };
+
+  static bool _isRedirectable(String method) {
+    final upper = method.toUpperCase();
+    return upper == 'GET' || upper == 'HEAD';
+  }
+
+  /// The next hop of a GET or HEAD redirect. Credentials are not carried to
+  /// another origin.
+  static Request _redirected(BaseRequest previous, Uri target) {
+    final next = Request(previous.method, target)
+      ..followRedirects = false
+      ..maxRedirects = previous.maxRedirects
+      ..persistentConnection = previous.persistentConnection;
+    final sameOrigin =
+        target.scheme == previous.url.scheme &&
+        target.host == previous.url.host &&
+        target.port == previous.url.port;
+    previous.headers.forEach((name, value) {
+      final lower = name.toLowerCase();
+      if (lower == 'host') return;
+      if (!sameOrigin && (lower == 'authorization' || lower == 'cookie')) return;
+      next.headers[name] = value;
+    });
+    return next;
   }
 
   /// Lower case without trailing dots, so `api.dfx.swiss.` (the fully
