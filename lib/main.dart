@@ -49,6 +49,11 @@ Future<void> _initialize() async {
   );
 }
 
+/// The router of [WalletApp]: the app router ([routerConfig]) unless a widget
+/// test passes its own.
+@visibleForTesting
+GoRouter walletAppRouter(GoRouter? testRouter) => testRouter ?? routerConfig;
+
 class WalletApp extends StatefulWidget {
   const WalletApp({super.key, @visibleForTesting this.router});
 
@@ -62,7 +67,7 @@ class WalletApp extends StatefulWidget {
 class _WalletAppState extends State<WalletApp> {
   late final AccountSync _accountSync = getIt<AccountSync>();
 
-  GoRouter get _router => widget.router ?? routerConfig;
+  GoRouter get _router => walletAppRouter(widget.router);
 
   @override
   void initState() {

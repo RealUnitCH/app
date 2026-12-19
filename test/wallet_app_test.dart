@@ -15,6 +15,7 @@ import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/update_required/bloc/client_policy_cubit.dart';
 import 'package:realunit_wallet/setup/account_sync.dart';
+import 'package:realunit_wallet/setup/routing/router_config.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 
 class _MockHomeBloc extends MockBloc<HomeEvent, HomeState> implements HomeBloc {}
@@ -117,6 +118,28 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  group('walletAppRouter', () {
+    test('without a test router it is the app router', () {
+      expect(identical(walletAppRouter(null), routerConfig), isTrue);
+    });
+
+    test('a test router replaces the app router', () {
+      final testRouter = GoRouter(
+        routes: [GoRoute(path: '/', builder: (_, _) => stubPage('x'))],
+      );
+      addTearDown(testRouter.dispose);
+      expect(identical(walletAppRouter(testRouter), testRouter), isTrue);
+    });
+  });
+
+  testWidgets('WalletApp hands the router to MaterialApp.router', (tester) async {
+    await pumpApp(tester);
+    expect(
+      identical(tester.widget<MaterialApp>(find.byType(MaterialApp)).routerConfig, router),
+      isTrue,
+    );
+  });
 
   testWidgets('opening, switching and closing the wallet reach AccountSync', (tester) async {
     await pumpApp(tester);
