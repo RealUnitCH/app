@@ -67,10 +67,9 @@ class SettingsPage extends StatelessWidget {
                           walletService: getIt<WalletService>(),
                         ),
                         builder: (context, snapshot) {
-                          if (snapshot.hasError) {
-                            throw snapshot.error!;
-                          }
-                          final flags = snapshot.data;
+                          // Without readable flags both hardware wallet rows
+                          // stay hidden; the other settings stay usable.
+                          final flags = snapshot.hasError ? null : snapshot.data;
                           return SettingsSections(
                         settings: [
                           SettingOption(

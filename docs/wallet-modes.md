@@ -21,6 +21,38 @@ enum WalletType { software, bitbox, debug }
 | `bitbox` | yes (on the hardware device) | requires confirmation on the connected unlocked BitBox | full app — register, link wallet, trade |
 | `debug` | no (address only, plus a stored signature attestation) | **cannot sign** — `DebugWalletAccount.signMessage` throws `UnsupportedError` | read-only browsing of a known address, plus any flow that the API accepts without a fresh signature (`AlreadyRegistered` only when no approved name still has to be signed) |
 
+## A BitBox beside the software wallet
+
+A software wallet may keep one BitBox beside it (feature switch
+`AppFeature.hardwareWallet`, set per environment in
+`lib/packages/config/features/`). The device stores at most one software row
+and one BitBox row; `WalletService.addBitboxWallet` is the only path that
+stores the second row, and it refuses unless the current wallet is a software
+wallet and no BitBox is stored. A debug wallet never gets a second wallet.
+
+- **One current wallet.** `SettingsRepository.currentWalletId` names the
+  wallet every flow uses. `walletType`, and with it every signing gate above,
+  is always the type of the current wallet. The dashboard switcher and the
+  move-balance flow change it only through `WalletService.switchCurrentWallet`,
+  which locks the software wallet's mnemonic in memory and clears the session
+  cache (auth token and stored sign-in signature), so the next API call signs
+  in as the new address. A sign-in answer that arrives after a switch is
+  dropped, never stored for the other wallet. Dashboard blocs are rebuilt per
+  address, so balances and history never show the other wallet's data.
+- **Moving shares.** Software to BitBox uses the software wallet's transfer
+  (the EIP-7702 delegation it signs in the background). BitBox to software
+  signs the unsigned transaction the API builds on the BitBox. Before the
+  device gets it, the app checks that the transaction is exactly a REALU
+  `transfer` of the shown amount to the software wallet's address on the
+  current chain and sends no ETH (`isExpectedHardwareTransferTx`), and the
+  confirmation shows the destination address to compare with the device.
+- **Deleting.** Deleting the current wallet while the other one is stored
+  deletes only that row and makes the other one current; the mnemonic key
+  stays while a software row remains and goes with the last software row. The
+  PIN stays. Forgot PIN, and deleting the last wallet, delete every row, every
+  copy of the mnemonic key and the PIN, and reset WalletConnect as described
+  in CONTRIBUTING.md.
+
 ## Features that require signing
 
 The RealUnit registration flow signs an EIP-712 envelope so the backend can

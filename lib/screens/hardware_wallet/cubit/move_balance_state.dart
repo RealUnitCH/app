@@ -37,6 +37,10 @@ class MoveBalanceInitial extends MoveBalanceState {
 
 class MoveBalanceQuoteReady extends MoveBalanceState {
   final MoveBalanceDirection direction;
+
+  /// The address the shares go to, shown so the user can compare it with
+  /// the address the BitBox displays before confirming there.
+  final String recipient;
   final int amount;
   final int networkFeeRealu;
   final bool ethPaysGas;
@@ -45,6 +49,7 @@ class MoveBalanceQuoteReady extends MoveBalanceState {
 
   const MoveBalanceQuoteReady({
     required this.direction,
+    required this.recipient,
     required this.amount,
     required this.networkFeeRealu,
     required this.ethPaysGas,
@@ -55,6 +60,7 @@ class MoveBalanceQuoteReady extends MoveBalanceState {
   @override
   List<Object?> get props => [
     direction,
+    recipient,
     amount,
     networkFeeRealu,
     ethPaysGas,

@@ -269,6 +269,7 @@ void main() {
           stubMoveState(
             const MoveBalanceQuoteReady(
               direction: MoveBalanceDirection.softwareToBitbox,
+              recipient: '0x3F9e8D7c6B5a4F3e2D1c0B9a8F7e6D5c4B3a2F1E',
               amount: 9,
               networkFeeRealu: 1,
               ethPaysGas: false,

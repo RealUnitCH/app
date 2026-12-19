@@ -130,6 +130,7 @@ void main() {
       builder: () => wrapView(
         const MoveBalanceQuoteReady(
           direction: MoveBalanceDirection.softwareToBitbox,
+          recipient: '0x3F9e8D7c6B5a4F3e2D1c0B9a8F7e6D5c4B3a2F1E',
           amount: 9,
           networkFeeRealu: 1,
           ethPaysGas: false,
@@ -145,9 +146,10 @@ void main() {
       constraints: phoneConstraints,
       builder: () => wrapView(
         const MoveBalanceQuoteReady(
-          direction: MoveBalanceDirection.softwareToBitbox,
-          amount: 9,
-          networkFeeRealu: 1,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+          recipient: '0x8B5f1a2A0E7d3C4b9A6f5E2d1C0b9A8f7E6d5C4B',
+          amount: 4,
+          networkFeeRealu: 0,
           ethPaysGas: true,
           softwareBalance: 10,
           bitboxBalance: 4,

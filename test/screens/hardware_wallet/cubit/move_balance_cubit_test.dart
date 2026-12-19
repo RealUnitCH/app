@@ -28,6 +28,7 @@ import 'package:realunit_wallet/screens/hardware_wallet/cubit/move_balance_cubit
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 
 import '../../../helper/fake_bitbox_credentials.dart';
+import '../../../helper/hardware_transfer_tx.dart';
 
 class _MockWalletService extends Mock implements WalletService {}
 
@@ -100,6 +101,18 @@ Map<String, dynamic> _eip7702Json() => {
   'amountWei': '9',
   'recipient': _bitboxAddr,
 };
+
+/// The unsigned transfer of [amount] shares from the BitBox to the software
+/// wallet that the API answers on mainnet.
+String _transferTx(int amount, {String recipient = _softwareAddr}) {
+  final asset = const ApiConfig(networkMode: NetworkMode.mainnet).asset;
+  return encodeHardwareTransferTx(
+    chainId: asset.chainId,
+    token: asset.address,
+    recipient: recipient,
+    amount: amount,
+  );
+}
 
 RealUnitTransferPaymentInfoDto _softwareQuote({
   int amount = 9,
@@ -279,6 +292,7 @@ void main() {
       await cubit.prepareSoftwareToBitbox();
       final state = cubit.state as MoveBalanceQuoteReady;
       expect(state.direction, MoveBalanceDirection.softwareToBitbox);
+      expect(state.recipient, _bitboxAddr);
       expect(state.amount, 9);
       expect(state.networkFeeRealu, 1);
       expect(state.ethPaysGas, isFalse);
@@ -630,8 +644,8 @@ void main() {
   group('BitBox to software', () {
     test('prepares the full whole-share balance', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -649,8 +663,8 @@ void main() {
 
     test('a quote for a different amount is quoteMismatch and is not kept', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(4),
           toAddress: _softwareAddr,
           amount: 4,
         ),
@@ -667,10 +681,52 @@ void main() {
       await cubit.close();
     });
 
+    test('a transaction to another recipient is quoteMismatch and is never signed', () async {
+      // The answer's fields name the software wallet, the transaction itself
+      // pays someone else: the device must not get it.
+      when(() => hardware.prepareTransfer(any())).thenAnswer(
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5, recipient: _bitboxAddr),
+          toAddress: _softwareAddr,
+          amount: 5,
+        ),
+      );
+      final cubit = build();
+      await cubit.load();
+      await cubit.prepareBitboxToSoftware();
+      expect(
+        cubit.state,
+        const MoveBalanceFailure('', reason: MoveBalanceFailureReason.quoteMismatch),
+      );
+      await cubit.confirm();
+      verifyNever(() => hardware.broadcastTransfer(any()));
+      await cubit.close();
+    });
+
+    test('a transaction of another amount is quoteMismatch and is never signed', () async {
+      when(() => hardware.prepareTransfer(any())).thenAnswer(
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(50),
+          toAddress: _softwareAddr,
+          amount: 5,
+        ),
+      );
+      final cubit = build();
+      await cubit.load();
+      await cubit.prepareBitboxToSoftware();
+      expect(
+        cubit.state,
+        const MoveBalanceFailure('', reason: MoveBalanceFailureReason.quoteMismatch),
+      );
+      await cubit.confirm();
+      verifyNever(() => hardware.broadcastTransfer(any()));
+      await cubit.close();
+    });
+
     test('a quote for a different recipient is quoteMismatch', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _bitboxAddr,
           amount: 5,
         ),
@@ -688,7 +744,7 @@ void main() {
     test('a checksummed recipient still accepts the quote', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
         (_) async => RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '02aabb',
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr.toUpperCase(),
           amount: 5,
         ),
@@ -696,7 +752,12 @@ void main() {
       final cubit = build();
       await cubit.load();
       await cubit.prepareBitboxToSoftware();
-      expect(cubit.state, isA<MoveBalanceQuoteReady>());
+      expect(
+        cubit.state,
+        isA<MoveBalanceQuoteReady>()
+            .having((s) => s.recipient, 'recipient', _softwareAddr)
+            .having((s) => s.amount, 'amount', 5),
+      );
       await cubit.close();
     });
 
@@ -708,8 +769,8 @@ void main() {
       expect(cubit.state, const MoveBalanceDisconnected());
       creds.behavior = FakeBitboxBehavior.success;
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -799,8 +860,8 @@ void main() {
 
     test('signs with isEIP1559 and broadcasts the API transaction', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -815,15 +876,15 @@ void main() {
       final signed =
           verify(() => hardware.broadcastTransfer(captureAny())).captured.single
               as BroadcastTransactionRequestDto;
-      expect(signed.unsignedTx, '0x02aabb');
+      expect(signed.unsignedTx, _transferTx(5));
       expect(creds.signCallCount, 1);
       await cubit.close();
     });
 
     test('disconnected during confirm emits disconnected; retryAfterConnection confirms', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -876,8 +937,8 @@ void main() {
 
     test('broadcast API error is retryable against the same signed tx', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -958,8 +1019,8 @@ void main() {
         return _softwareQuote(amount: dto.amount, fee: 0);
       });
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1003,7 +1064,7 @@ void main() {
       when(() => hardware.prepareTransfer(any())).thenAnswer((invocation) async {
         final dto = invocation.positionalArguments.single as RealUnitHardwareTransferRequestDto;
         return RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+          unsignedTx: _transferTx(dto.amount),
           toAddress: _softwareAddr,
           amount: dto.amount,
         );
@@ -1035,7 +1096,7 @@ void main() {
       when(() => hardware.prepareTransfer(any())).thenAnswer((invocation) async {
         final dto = invocation.positionalArguments.single as RealUnitHardwareTransferRequestDto;
         return RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+          unsignedTx: _transferTx(dto.amount),
           toAddress: _softwareAddr,
           amount: dto.amount,
         );
@@ -1092,8 +1153,8 @@ void main() {
     test('a software prepare during a BitBox confirm does not switch wallets', () async {
       final gate = Completer<String>();
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1161,8 +1222,8 @@ void main() {
 
     test('retryPrepareBitboxToSoftware prepares the BitBox quote', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1205,8 +1266,8 @@ void main() {
 
     test('a drop during the sign ceremony emits disconnected', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1223,8 +1284,8 @@ void main() {
 
     test('RegistrationRequired on broadcast opens registration', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1242,8 +1303,8 @@ void main() {
 
     test('continueAfterRegistration after broadcast drops the pending move', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1271,8 +1332,8 @@ void main() {
 
     test('a transport error on broadcast stays retryable', () async {
       when(() => hardware.prepareTransfer(any())).thenAnswer(
-        (_) async => const RealUnitHardwareTransferPaymentInfoDto(
-          unsignedTx: '0x02aabb',
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
           toAddress: _softwareAddr,
           amount: 5,
         ),
@@ -1372,6 +1433,7 @@ void main() {
       expect(
         const MoveBalanceQuoteReady(
           direction: MoveBalanceDirection.softwareToBitbox,
+          recipient: _bitboxAddr,
           amount: 1,
           networkFeeRealu: 1,
           ethPaysGas: false,
@@ -1380,6 +1442,7 @@ void main() {
         ).props,
         [
           MoveBalanceDirection.softwareToBitbox,
+          _bitboxAddr,
           1,
           1,
           false,

@@ -12,6 +12,7 @@ import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_u
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/buy_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/transfer_exceptions.dart';
+import 'package:realunit_wallet/packages/service/dfx/hardware_transfer_tx_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/broadcast_transaction_request_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/transfer/dto/real_unit_hardware_transfer_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/transfer/dto/real_unit_transfer_dto.dart';
@@ -146,7 +147,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       }
       final target = _softwareBalance - probe.networkFeeRealu;
       if (target == 1) {
-        _acceptSoftwareQuote(probe);
+        _acceptSoftwareQuote(probe, _addressOf(bitbox));
         return;
       }
       final quote = await _transferService.prepareTransfer(
@@ -163,7 +164,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         _emitLocalFailure(MoveBalanceFailureReason.feeExceedsBalance);
         return;
       }
-      _acceptSoftwareQuote(quote);
+      _acceptSoftwareQuote(quote, _addressOf(bitbox));
     } on RegistrationRequiredException catch (e) {
       _emitUnlessClosed(MoveBalanceRegistrationRequired(e.message));
     } on ApiException catch (e) {
@@ -223,8 +224,19 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       if (isClosed) {
         return;
       }
+      // The BitBox signs the transaction itself, not the answer's toAddress
+      // and amount: a transaction to another recipient, of another amount or
+      // on another contract never reaches the device.
+      final asset = _appStore.apiConfig.asset;
       if (quote.amount != _bitboxBalance ||
-          quote.toAddress.toLowerCase() != _addressOf(software).toLowerCase()) {
+          quote.toAddress.toLowerCase() != _addressOf(software).toLowerCase() ||
+          !isExpectedHardwareTransferTx(
+            quote.unsignedTx,
+            chainId: asset.chainId,
+            tokenAddress: asset.address,
+            recipient: _addressOf(software),
+            amount: _bitboxBalance,
+          )) {
         _emitLocalFailure(MoveBalanceFailureReason.quoteMismatch);
         return;
       }
@@ -236,6 +248,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       emit(
         MoveBalanceQuoteReady(
           direction: MoveBalanceDirection.bitboxToSoftware,
+          recipient: _addressOf(software),
           amount: quote.amount,
           networkFeeRealu: 0,
           ethPaysGas: true,
@@ -502,7 +515,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     );
   }
 
-  void _acceptSoftwareQuote(RealUnitTransferPaymentInfoDto quote) {
+  void _acceptSoftwareQuote(RealUnitTransferPaymentInfoDto quote, String recipient) {
     if (isClosed) {
       return;
     }
@@ -514,6 +527,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     emit(
       MoveBalanceQuoteReady(
         direction: MoveBalanceDirection.softwareToBitbox,
+        recipient: recipient,
         amount: quote.amount,
         networkFeeRealu: quote.networkFeeRealu,
         ethPaysGas: false,

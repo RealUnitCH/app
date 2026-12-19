@@ -149,6 +149,7 @@ class _MoveBalanceBody extends StatelessWidget {
           ),
         ],
         if (current is MoveBalanceQuoteReady) ...[
+          Text('${s.address}: ${current.recipient}'),
           Text('${s.moveBalanceAmount}: ${current.amount} REALU'),
           if (current.ethPaysGas)
             Text(s.moveBalanceEthPaysGas)

@@ -60,9 +60,9 @@ class _DashboardPageState extends State<DashboardPage> {
     return FutureBuilder<List<AWallet>>(
       future: _wallets,
       builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          throw snapshot.error!;
-        }
+        // The list only decides whether the wallet switcher shows. A list
+        // that cannot be read leaves the plain title and never takes the
+        // dashboard down.
         final List<AWallet> wallets;
         if (snapshot.connectionState == ConnectionState.done && snapshot.hasData) {
           wallets = snapshot.data!;
