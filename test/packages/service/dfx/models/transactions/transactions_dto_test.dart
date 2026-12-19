@@ -60,6 +60,7 @@ void main() {
       final dto = TransactionDto.fromJson({
         'id': 42,
         'uid': 'quote-uid-42',
+        'orderUid': 'order-uid-42',
         'type': 'Buy',
         'state': 'Processing',
         'rate': 1.05,
@@ -76,6 +77,7 @@ void main() {
 
       expect(dto.id, 42);
       expect(dto.uid, 'quote-uid-42');
+      expect(dto.orderUid, 'order-uid-42');
       expect(dto.type, TransactionType.buy);
       expect(dto.state, TransactionState.processing);
       expect(dto.rate, 1.05);
@@ -92,6 +94,7 @@ void main() {
       final dto = TransactionDto.fromJson({
         'id': null,
         'uid': null,
+        'orderUid': null,
         'type': null,
         'state': null,
         'rate': null,
@@ -108,6 +111,7 @@ void main() {
 
       expect(dto.id, isNull);
       expect(dto.uid, isNull);
+      expect(dto.orderUid, isNull);
       expect(dto.type, isNull);
       expect(dto.state, isNull);
       expect(dto.rate, isNull);
@@ -129,14 +133,22 @@ void main() {
     });
 
     group('quoteReference', () {
-      test('is the uid when the quote has one', () {
-        expect(const TransactionDto(id: 5, uid: 'quote-5').quoteReference, 'quote-5');
-        expect(const TransactionDto(uid: 'quote-5').quoteReference, 'quote-5');
+      test('is the orderUid when the row has one', () {
+        expect(
+          const TransactionDto(id: 5, uid: 'tx-5', orderUid: 'order-5').quoteReference,
+          'order-5',
+        );
+        expect(const TransactionDto(orderUid: 'order-5').quoteReference, 'order-5');
       });
 
-      test('falls back to the id without a uid or with an empty one', () {
-        expect(const TransactionDto(id: 5).quoteReference, '5');
-        expect(const TransactionDto(id: 5, uid: '').quoteReference, '5');
+      test('falls back to the uid without an orderUid or with an empty one', () {
+        expect(const TransactionDto(id: 5, uid: 'quote-5').quoteReference, 'quote-5');
+        expect(const TransactionDto(uid: 'quote-5', orderUid: '').quoteReference, 'quote-5');
+      });
+
+      test('never falls back to the numeric transaction id', () {
+        expect(const TransactionDto(id: 5).quoteReference, isNull);
+        expect(const TransactionDto(id: 5, uid: '', orderUid: '').quoteReference, isNull);
       });
 
       test('is null with neither', () {

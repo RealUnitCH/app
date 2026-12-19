@@ -100,8 +100,8 @@ class PendingTransactionDetailPage extends StatelessWidget {
 
   /// The id to cancel this quote with, or `null` when the page offers no
   /// cancellation: only a buy that still waits for the bank payment is a quote
-  /// the customer can withdraw. The quote is named by its `uid`; the `id` is
-  /// the fallback for an answer that carries none.
+  /// the customer can withdraw. The quote is named by
+  /// `TransactionDto.quoteReference`.
   String? _cancelQuoteId() {
     final transaction = args.transaction;
     if (transaction.type != TransactionType.buy ||

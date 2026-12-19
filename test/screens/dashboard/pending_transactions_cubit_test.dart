@@ -8,7 +8,7 @@ import 'package:realunit_wallet/screens/dashboard/bloc/pending_transactions_cubi
 
 class _MockTransactionHistoryService extends Mock implements TransactionHistoryService {}
 
-const _byId = TransactionDto(id: 1, type: TransactionType.buy);
+const _byOrder = TransactionDto(id: 1, orderUid: 'order-1', type: TransactionType.buy);
 const _byUid = TransactionDto(uid: 'quote-uid', type: TransactionType.buy);
 const _other = TransactionDto(id: 2, type: TransactionType.sell);
 
@@ -36,9 +36,9 @@ void main() {
     });
 
     test('emits the fetched pending list on construction', () async {
-      final cubit = await loaded([_byId, _other]);
+      final cubit = await loaded([_byOrder, _other]);
 
-      expect(cubit.state, [_byId, _other]);
+      expect(cubit.state, [_byOrder, _other]);
     });
 
     test('stays empty when the first load throws', () async {
@@ -52,13 +52,13 @@ void main() {
     });
 
     test('a failed reload keeps the rows already shown', () async {
-      final cubit = await loaded([_byId, _other]);
+      final cubit = await loaded([_byOrder, _other]);
       when(() => service.fetchPendingTransactions())
           .thenAnswer((_) async => throw Exception('network'));
 
       await cubit.applyDetailReturn(null);
 
-      expect(cubit.state, [_byId, _other]);
+      expect(cubit.state, [_byOrder, _other]);
     });
 
     test('a quote with id and uid is recognised by its uid, not by its id', () async {
@@ -75,21 +75,21 @@ void main() {
     });
 
     test('applyDetailReturn(null) only reloads', () async {
-      final cubit = await loaded([_byId, _other]);
-      when(() => service.fetchPendingTransactions()).thenAnswer((_) async => [_byId]);
+      final cubit = await loaded([_byOrder, _other]);
+      when(() => service.fetchPendingTransactions()).thenAnswer((_) async => [_byOrder]);
 
       await cubit.applyDetailReturn(null);
 
-      expect(cubit.state, [_byId]);
+      expect(cubit.state, [_byOrder]);
       verify(() => service.fetchPendingTransactions()).called(2);
     });
 
-    test('applyDetailReturn drops the cancelled quote by id before the reload answers', () async {
-      final cubit = await loaded([_byId, _other]);
+    test('applyDetailReturn drops the cancelled quote by its order before the reload answers', () async {
+      final cubit = await loaded([_byOrder, _other]);
       final answer = Completer<List<TransactionDto>>();
       when(() => service.fetchPendingTransactions()).thenAnswer((_) => answer.future);
 
-      final done = cubit.applyDetailReturn('1');
+      final done = cubit.applyDetailReturn('order-1');
       expect(cubit.state, [_other]);
 
       answer.complete([_other]);
@@ -108,11 +108,11 @@ void main() {
     });
 
     test('a cancelled quote stays gone when the reload fails', () async {
-      final cubit = await loaded([_byId, _other]);
+      final cubit = await loaded([_byOrder, _other]);
       when(() => service.fetchPendingTransactions())
           .thenAnswer((_) async => throw Exception('network'));
 
-      await cubit.applyDetailReturn('1');
+      await cubit.applyDetailReturn('order-1');
 
       expect(cubit.state, [_other]);
     });
@@ -123,22 +123,22 @@ void main() {
       final cubit = PendingTransactionsCubit(service);
 
       when(() => service.fetchPendingTransactions()).thenAnswer((_) async => [_other]);
-      await cubit.applyDetailReturn('1');
+      await cubit.applyDetailReturn('order-1');
       expect(cubit.state, [_other]);
 
-      slowFirst.complete([_byId, _other]);
+      slowFirst.complete([_byOrder, _other]);
       await Future<void>.delayed(Duration.zero);
 
       expect(cubit.state, [_other]);
     });
 
     test('applyDetailReturn after close does nothing', () async {
-      final cubit = await loaded([_byId]);
+      final cubit = await loaded([_byOrder]);
       await cubit.close();
 
-      await cubit.applyDetailReturn('1');
+      await cubit.applyDetailReturn('order-1');
 
-      expect(cubit.state, [_byId]);
+      expect(cubit.state, [_byOrder]);
       verify(() => service.fetchPendingTransactions()).called(1);
     });
 
@@ -148,7 +148,7 @@ void main() {
       final cubit = PendingTransactionsCubit(service);
 
       await cubit.close();
-      answer.complete([_byId]);
+      answer.complete([_byOrder]);
       await Future<void>.delayed(Duration.zero);
 
       expect(cubit.state, isEmpty);

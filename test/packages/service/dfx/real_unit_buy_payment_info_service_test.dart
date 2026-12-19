@@ -505,6 +505,77 @@ void main() {
         );
       });
 
+      for (final status in [201, 204]) {
+        test('treats $status as a success', () async {
+          final appStore = buildAppStore((_) async => http.Response('', status));
+          service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+          await expectLater(service.deactivateQuote('quote-uid'), completes);
+        });
+      }
+
+      test('a JSON refusal without a message carries no placeholder text', () async {
+        // ApiException.fromJson would fill in "Unknown error"; the page must
+        // show its own localized sentence instead.
+        final appStore = buildAppStore(
+          (_) async => http.Response('{"statusCode": 409, "error": "Conflict"}', 409),
+        );
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+        await expectLater(
+          service.deactivateQuote('quote-uid'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 409)
+                .having((e) => e.message, 'message', isEmpty),
+          ),
+        );
+      });
+
+      test('a JSON refusal with an empty message list carries no text', () async {
+        final appStore = buildAppStore(
+          (_) async => http.Response('{"statusCode": 400, "message": []}', 400),
+        );
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+        await expectLater(
+          service.deactivateQuote('quote-uid'),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message', isEmpty)),
+        );
+      });
+
+      test('a non-object JSON error body carries no text', () async {
+        final appStore = buildAppStore((_) async => http.Response('[]', 500));
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+        await expectLater(
+          service.deactivateQuote('quote-uid'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 500)
+                .having((e) => e.message, 'message', isEmpty),
+          ),
+        );
+      });
+
+      test('a typed refusal keeps its own exception type', () async {
+        final appStore = buildAppStore(
+          (_) async => http.Response(
+            '{"statusCode": 403, "code": "KYC_LEVEL_REQUIRED", "message": "KYC required",'
+            ' "requiredLevel": 30, "currentLevel": 10}',
+            403,
+          ),
+        );
+        service = RealUnitBuyPaymentInfoService(appStore, walletService);
+
+        await expectLater(
+          service.deactivateQuote('quote-uid'),
+          throwsA(
+            isA<KycLevelRequiredException>().having((e) => e.message, 'message', 'KYC required'),
+          ),
+        );
+      });
+
       test('fails after 20 s instead of hanging forever', () {
         // Without a limit a stalled request kept the cancel button spinning
         // and the page locked, because the page cannot be left while it runs.

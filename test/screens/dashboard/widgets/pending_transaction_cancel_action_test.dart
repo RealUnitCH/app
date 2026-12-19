@@ -21,6 +21,7 @@ class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
 
 const _waitingBuy = TransactionDto(
   id: 7,
+  orderUid: 'order-7',
   type: TransactionType.buy,
   inputAmount: 5000,
   inputAsset: 'CHF',
@@ -145,7 +146,7 @@ void main() {
       verifyNever(() => cubit.deactivate(any()));
     });
 
-    testWidgets('confirming in the sheet cancels the quote by its id', (tester) async {
+    testWidgets('confirming in the sheet cancels the quote by its order', (tester) async {
       await pumpDetail(tester);
       await tester.tap(find.text('Angebot stornieren'));
       await tester.pumpAndSettle();
@@ -158,10 +159,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      verify(() => cubit.deactivate('7')).called(1);
+      verify(() => cubit.deactivate('order-7')).called(1);
     });
 
-    testWidgets('a quote without an id is cancelled by its uid', (tester) async {
+    testWidgets('a quote without an orderUid is cancelled by its uid', (tester) async {
       await pumpDetail(
         tester,
         transaction: const TransactionDto(
@@ -201,7 +202,7 @@ void main() {
       expect(popped, isFalse);
     });
 
-    testWidgets('success closes the page and hands the quote id back', (tester) async {
+    testWidgets('success closes the page and hands the quote reference back', (tester) async {
       await pumpDetail(tester);
 
       await emitState(tester, const PendingTransactionDetailSuccess());
@@ -209,7 +210,7 @@ void main() {
 
       expect(find.byType(PendingTransactionDetailPage), findsNothing);
       expect(popped, isTrue);
-      expect(popResult, '7');
+      expect(popResult, 'order-7');
     });
 
     testWidgets('a refusal shows the API message and keeps the page open', (tester) async {

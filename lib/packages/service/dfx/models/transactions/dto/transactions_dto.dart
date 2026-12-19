@@ -50,6 +50,7 @@ enum TransactionState {
 class TransactionDto {
   final int? id;
   final String? uid;
+  final String? orderUid;
   final TransactionType? type;
   final TransactionState? state;
   final double? rate;
@@ -66,6 +67,7 @@ class TransactionDto {
   const TransactionDto({
     this.id,
     this.uid,
+    this.orderUid,
     this.type,
     this.state,
     this.rate,
@@ -84,6 +86,7 @@ class TransactionDto {
     return TransactionDto(
       id: json['id'] as int?,
       uid: json['uid'] as String?,
+      orderUid: json['orderUid'] as String?,
       type: TransactionType.fromString(json['type'] as String?),
       state: TransactionState.fromString(json['state'] as String?),
       rate: (json['rate'] as num?)?.toDouble(),
@@ -101,12 +104,16 @@ class TransactionDto {
 
   bool get isPending => state?.isPending ?? false;
 
-  /// The identifier a pending buy quote is cancelled with: its `uid`, or its
-  /// `id` when the API sent no `uid`. `null` when it has neither.
+  /// The identifier a pending buy quote is cancelled with: the `orderUid` of
+  /// the order (the quote) behind the row, or the row's `uid` when the API
+  /// sent no `orderUid`. `null` when it has neither. The numeric `id` names
+  /// the transaction, never the quote, so it is no fallback.
   String? get quoteReference {
+    final orderUid = this.orderUid;
+    if (orderUid != null && orderUid.isNotEmpty) return orderUid;
     final uid = this.uid;
     if (uid != null && uid.isNotEmpty) return uid;
-    return id?.toString();
+    return null;
   }
 
   bool belongsToWallet(String walletAddress) {

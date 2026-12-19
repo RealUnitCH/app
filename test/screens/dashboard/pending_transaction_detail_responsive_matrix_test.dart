@@ -43,6 +43,7 @@ Future<void> _pumpScreen(WidgetTester tester, MatrixCell cell, Widget child) asy
 void main() {
   final buyWaiting = TransactionDto(
     id: 1,
+    orderUid: 'order-1',
     type: TransactionType.buy,
     state: TransactionState.waitingForPayment,
     inputAmount: 5000,

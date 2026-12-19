@@ -158,11 +158,13 @@ void main() {
         );
       }
 
-      testWidgets('is offered for a buy that waits for the payment, by id', (tester) async {
+      testWidgets('is offered for a buy that waits for the payment, by its order', (tester) async {
         await pump(
           tester,
           const TransactionDto(
             id: 7,
+            uid: 'tx-uid',
+            orderUid: 'order-uid',
             type: TransactionType.buy,
             state: TransactionState.waitingForPayment,
           ),
@@ -175,11 +177,24 @@ void main() {
                 find.byType(PendingTransactionCancelAction),
               )
               .quoteId,
-          '7',
+          'order-uid',
         );
       });
 
-      testWidgets('uses the uid when the quote has no id', (tester) async {
+      testWidgets('is not offered with only the numeric transaction id', (tester) async {
+        await pump(
+          tester,
+          const TransactionDto(
+            id: 7,
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        );
+
+        expect(find.text('Angebot stornieren'), findsNothing);
+      });
+
+      testWidgets('uses the uid when the quote has no orderUid', (tester) async {
         await pump(
           tester,
           const TransactionDto(
@@ -199,7 +214,7 @@ void main() {
         );
       });
 
-      testWidgets('prefers the uid when the quote has both', (tester) async {
+      testWidgets('uses the uid, not the id, when the quote has both', (tester) async {
         await pump(
           tester,
           const TransactionDto(
