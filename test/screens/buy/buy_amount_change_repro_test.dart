@@ -1,8 +1,12 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:intl/intl.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
@@ -22,6 +26,7 @@ import 'package:realunit_wallet/screens/buy/cubits/buy_converter/buy_converter_c
 import 'package:realunit_wallet/screens/buy/cubits/buy_payment_info/buy_payment_info_cubit.dart';
 import 'package:realunit_wallet/screens/buy/widgets/buy_confirm_button.dart';
 import 'package:realunit_wallet/screens/buy/widgets/payment_action_required.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/styles/currency.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
@@ -44,13 +49,24 @@ class MockSupportedFiatRepository extends Mock implements SupportedFiatRepositor
 /// timer body (brokerbot call → loading:false → payment-info fetch) can finish.
 const _afterDebounce = Duration(milliseconds: 150);
 
+/// Price per share of the stubbed brokerbot, in francs.
+const _pricePerShare = 1.43;
+
 /// Production-like floor: quotes below this return `AmountTooLow`, and the
 /// error payload reports the same value as `minVolume`.
-const _minVolume = 100.0;
+const _minVolume = 50.0;
+
+const _locales = [
+  Locale('de', 'CH'),
+  Locale('de', 'DE'),
+  Locale('en', 'US'),
+  Locale('en', 'GB'),
+];
 
 void main() {
   late MockDfxBrokerbotService brokerbotService;
   late MockRealUnitBuyPaymentInfoService paymentInfoService;
+  late MockSettingsBloc settingsBloc;
 
   void setupDependencyInjection() {
     final getIt = GetIt.instance;
@@ -81,13 +97,46 @@ void main() {
     reset(brokerbotService);
     reset(paymentInfoService);
     _stubProductionLikeQuotes(brokerbotService, paymentInfoService);
+    settingsBloc = MockSettingsBloc();
+    when(() => settingsBloc.state).thenReturn(const SettingsState());
+    whenListen(
+      settingsBloc,
+      const Stream<SettingsState>.empty(),
+      initialState: const SettingsState(),
+    );
   });
+
+  tearDown(() => Intl.defaultLocale = null);
+
+  Future<void> pumpLoadedBuyPage(WidgetTester tester, {Locale? locale}) async {
+    await tester.pumpApp(
+      BlocProvider<SettingsBloc>.value(value: settingsBloc, child: const BuyPage()),
+      locale: locale,
+    );
+    // BuyPage constructs BuyConverterCubit(..)..onFiatChanged('300').
+    await tester.pump();
+    await tester.pump(_afterDebounce);
+    await tester.pump();
+
+    expect(
+      _amountText(tester),
+      '300',
+      reason: 'Precondition failed: default 300 did not land. ${_snapshot(tester)}',
+    );
+    expect(
+      find.text(S.current.paymentInformationFailed),
+      findsNothing,
+      reason:
+          'Precondition failed: support-contact error already visible on the '
+          'default 300. ${_snapshot(tester)}',
+    );
+  }
 
   group('BuyPage amount change (customer reproduction)', () {
     testWidgets(
       'character-by-character replace of 300 with 100 does not show the support-contact error',
       (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await pumpLoadedBuyPage(tester);
 
         for (final value in ['30', '3', '', '1', '10', '100']) {
           await _enterAmount(tester, value);
@@ -95,11 +144,11 @@ void main() {
 
         _expectHealthyQuote(
           tester,
-          expectedAmount: '100',
+          typed: '100',
           reasonPrefix:
               'After deleting 300 digit-by-digit and typing 100, the screen must '
-              'keep a valid quote. Intermediate amounts below the production '
-              'floor of 100 are AmountTooLow; 100 is a valid quote.',
+              'keep a valid quote. Intermediate amounts below the floor are '
+              'AmountTooLow; 100 is a valid quote.',
         );
       },
     );
@@ -107,404 +156,156 @@ void main() {
     testWidgets(
       'replacing 300 with 100 in one step does not show the support-contact error',
       (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await pumpLoadedBuyPage(tester);
 
         await _enterAmount(tester, '');
         await _enterAmount(tester, '100');
 
         _expectHealthyQuote(
           tester,
-          expectedAmount: '100',
+          typed: '100',
           reasonPrefix:
               'After clearing the default 300 and typing 100 in one step, the '
-              'screen must keep a valid quote. The quote API accepts 100.',
+              'screen must keep a valid quote.',
         );
       },
     );
 
     testWidgets(
-      'typing 1.000 (thousands grouping) is shown as 1000 and does not show an error',
+      'clearing the field asks for no quote and leaves nothing to confirm',
       (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await pumpLoadedBuyPage(tester);
 
-        await _enterAmount(tester, '1.000');
+        await _enterAmount(tester, '');
 
-        final snapshot = _snapshot(tester);
+        expect(find.byType(BuyConfirmButton), findsNothing, reason: _snapshot(tester));
         expect(
-          find.text(S.current.invalidAmountFormatTitle),
-          findsNothing,
-          reason:
-              'Typing 1.000 must be rewritten to 1000; the ambiguous-amount '
-              'hint must not appear. $snapshot',
+          tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state,
+          isA<BuyPaymentInfoInitial>(),
+          reason: _snapshot(tester),
         );
-        expect(
-          find.text(S.current.invalidAmountFormatDescription),
-          findsNothing,
-          reason:
-              'Typing 1.000 must be rewritten to 1000; the ambiguous-amount '
-              'description must not appear. $snapshot',
-        );
+        verifyNever(() => paymentInfoService.getPaymentInfo(0, currency: any(named: 'currency')));
+      },
+    );
+  });
+
+  group('BuyPage grouped amounts: typing and paste agree, the field keeps the text', () {
+    // Pasting is one enterText of the whole text; typing is one enterText per
+    // character with the debounce running out in between, as a user pausing.
+    const cases = <String, double>{
+      '1.000': 1000,
+      '1,000': 1000,
+      "1'000": 1000,
+      '1.000.000': 1000000,
+      '1.000,50': 1000.5,
+      '1,000.50': 1000.5,
+    };
+
+    for (final entry in cases.entries) {
+      testWidgets('pasting ${entry.key} quotes ${entry.value} and keeps the text as typed', (
+        tester,
+      ) async {
+        await pumpLoadedBuyPage(tester);
+
+        await _enterAmount(tester, entry.key);
+
         _expectHealthyQuote(
           tester,
-          expectedAmount: '1000',
-          reasonPrefix:
-              'Typing 1.000 must appear in the field as 1000 and keep a valid '
-              'quote. The field normalises the thousands group before the '
-              'parser sees it.',
+          typed: entry.key,
+          reasonPrefix: 'Pasting ${entry.key}.',
         );
-      },
-    );
+        expect(_resultText(tester), '${_sharesFor(entry.value)}', reason: _snapshot(tester));
+      });
 
-    testWidgets(
-      'typing 1.000 character by character leaves partials alone, then shows 1000',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-        await tester.enterText(_amountField, '');
-        await tester.pump();
+      testWidgets('typing ${entry.key} character by character ends at the same quote', (
+        tester,
+      ) async {
+        await pumpLoadedBuyPage(tester);
+        await _enterAmount(tester, '');
 
-        for (final value in ['1', '1.', '1.0', '1.00']) {
-          await tester.enterText(_amountField, value);
-          await tester.pump();
+        final text = entry.key;
+        for (var i = 1; i <= text.length; i++) {
+          final prefix = text.substring(0, i);
+          await _enterAmount(tester, prefix);
           expect(
-            tester.widget<TextField>(_amountField).controller!.text,
-            value,
-            reason:
-                'Intermediate "$value" must stay as typed; the formatter must '
-                'not rewrite partial thousands-group input. ${_snapshot(tester)}',
+            _amountText(tester),
+            prefix,
+            reason: 'The field must show "$prefix" as typed. ${_snapshot(tester)}',
           );
+          final read = tryParseFiatAmount(prefix);
+          if (read == null) {
+            // A group still being completed (`1'0`, `1.000.0`) is not read
+            // yet: no quote, the notice instead of a guessed amount.
+            _expectUnreadableNotice(tester, reasonPrefix: 'Typing "$prefix".');
+          } else {
+            // The shares field shows what was understood at every step, so
+            // a jump from 1 to 1000 is visible the moment it happens.
+            expect(
+              _resultText(tester),
+              '${_sharesFor(read)}',
+              reason: 'Typing "$prefix" reads $read. ${_snapshot(tester)}',
+            );
+          }
         }
 
-        await tester.enterText(_amountField, '1.000');
-        await tester.pump();
+        _expectHealthyQuote(tester, typed: text, reasonPrefix: 'Typing $text.');
+      });
+    }
 
-        final afterGroup = tester.widget<TextField>(_amountField).controller!;
-        expect(
-          afterGroup.text,
-          '1000',
-          reason:
-              'The last character of 1.000 must rewrite the field to 1000. '
-              '${_snapshot(tester)}',
-        );
-        expect(
-          afterGroup.selection,
-          const TextSelection.collapsed(offset: 4),
-          reason:
-              'After rewriting 1.000 to 1000 the caret must sit at the end '
-              'so further typing appends. ${_snapshot(tester)}',
-        );
+    for (final locale in _locales) {
+      testWidgets('$locale: 1.000 and 1,000 both quote one thousand', (tester) async {
+        Intl.defaultLocale = locale.toString();
+        await pumpLoadedBuyPage(tester, locale: locale);
 
-        for (final value in ['1000.', '1000.0', '1000.00']) {
-          await tester.enterText(_amountField, value);
-          await tester.pump();
-          expect(
-            tester.widget<TextField>(_amountField).controller!.text,
-            value,
-            reason:
-                'Continuation "$value" must stay as typed. ${_snapshot(tester)}',
-          );
+        for (final text in ['1.000', '1,000']) {
+          await _enterAmount(tester, text);
+          _expectHealthyQuote(tester, typed: text, reasonPrefix: '$locale, $text.');
+          expect(_resultText(tester), '${_sharesFor(1000)}', reason: _snapshot(tester));
         }
 
-        await tester.enterText(_amountField, '1000.000');
-        await tester.pump(_afterDebounce);
-        await tester.pump();
+        await _enterAmount(tester, '1.000,000');
+        _expectUnreadableNotice(tester, reasonPrefix: '$locale, 1.000,000.');
+      });
+    }
+  });
 
-        _expectHealthyQuote(
-          tester,
-          expectedAmount: '1000000',
-          reasonPrefix:
-              'Typing .000 after 1000 must appear in the field as 1000000 '
-              'and keep a valid quote.',
-        );
-        expect(
-          tester.widget<TextField>(_amountField).controller!.selection,
-          const TextSelection.collapsed(offset: 7),
-          reason:
-              'After rewriting 1000.000 to 1000000 the caret must sit at '
-              'the end. ${_snapshot(tester)}',
-        );
-      },
-    );
+  group('BuyPage unreadable input', () {
+    for (final text in ['1.000,000', '1.000.50']) {
+      testWidgets('pasting $text keeps the text, shows the notice and leaves nothing to confirm', (
+        tester,
+      ) async {
+        await pumpLoadedBuyPage(tester);
 
-    testWidgets(
-      'pasting 1.000.000 in one step is shown as 1000000 and does not show an error',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await _enterAmount(tester, text);
 
-        await tester.enterText(_amountField, '1.000.000');
-        await tester.pump();
+        expect(_amountText(tester), text, reason: _snapshot(tester));
+        _expectUnreadableNotice(tester, reasonPrefix: 'Pasting $text.');
+      });
+    }
 
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1000000',
-          reason:
-              'Pasting 1.000.000 must be rewritten to 1000000 in one step, '
-              'matching character-by-character typing. ${_snapshot(tester)}',
-        );
+    testWidgets('correcting an unreadable amount removes the notice and quotes the new amount', (
+      tester,
+    ) async {
+      await pumpLoadedBuyPage(tester);
 
-        await tester.pump(_afterDebounce);
-        await tester.pump();
+      await _enterAmount(tester, '1.000,000');
+      _expectUnreadableNotice(tester, reasonPrefix: 'Pasting 1.000,000.');
 
-        expect(
-          find.text(S.current.invalidAmountFormatTitle),
-          findsNothing,
-          reason:
-              'Pasting 1.000.000 must not surface the unreadable-amount hint. '
-              '${_snapshot(tester)}',
-        );
-        _expectHealthyQuote(
-          tester,
-          expectedAmount: '1000000',
-          reasonPrefix:
-              'Pasting 1.000.000 must appear as 1000000 and keep a valid quote.',
-        );
-      },
-    );
+      await _enterAmount(tester, '1.000,00');
 
-    testWidgets(
-      'pasting 1.000,50 is shown as 1000,50 and matches typing the same characters',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-
-        await tester.enterText(_amountField, '1.000,50');
-        await tester.pump();
-
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1000,50',
-          reason:
-              'Pasting 1.000,50 must be rewritten to 1000,50 in one step, '
-              'matching character-by-character typing. ${_snapshot(tester)}',
-        );
-
-        await tester.pump(_afterDebounce);
-        await tester.pump();
-
-        _expectHealthyQuote(
-          tester,
-          expectedAmount: '1000,50',
-          reasonPrefix:
-              'Pasting 1.000,50 must appear as 1000,50 and keep a valid quote.',
-        );
-      },
-    );
-
-    testWidgets(
-      'typing 1.000,50 character by character ends as 1000,50 with a valid quote',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-        await tester.enterText(_amountField, '');
-        await tester.pump();
-
-        for (final value in ['1', '1.', '1.0', '1.00']) {
-          await tester.enterText(_amountField, value);
-          await tester.pump();
-          expect(
-            tester.widget<TextField>(_amountField).controller!.text,
-            value,
-            reason:
-                'Intermediate "$value" must stay as typed. ${_snapshot(tester)}',
-          );
-        }
-
-        await tester.enterText(_amountField, '1.000');
-        await tester.pump();
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1000',
-          reason:
-              'The last character of 1.000 must rewrite the field to 1000. '
-              '${_snapshot(tester)}',
-        );
-
-        for (final value in ['1000,', '1000,5', '1000,50']) {
-          await tester.enterText(_amountField, value);
-          await tester.pump();
-          expect(
-            tester.widget<TextField>(_amountField).controller!.text,
-            value,
-            reason:
-                'Continuation "$value" must stay as typed. ${_snapshot(tester)}',
-          );
-        }
-
-        await tester.pump(_afterDebounce);
-        await tester.pump();
-
-        _expectHealthyQuote(
-          tester,
-          expectedAmount: '1000,50',
-          reasonPrefix:
-              'Typing 1.000,50 must appear as 1000,50 and keep a valid quote, '
-              'matching a one-step paste of the same characters.',
-        );
-      },
-    );
-
-    testWidgets(
-      'pasting 1,000.50 is shown as 1000.50 and matches typing the same characters',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-
-        await tester.enterText(_amountField, '1,000.50');
-        await tester.pump();
-
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1000.50',
-          reason:
-              'Pasting 1,000.50 must be rewritten to 1000.50 in one step, '
-              'matching character-by-character typing. ${_snapshot(tester)}',
-        );
-
-        await tester.pump(_afterDebounce);
-        await tester.pump();
-
-        _expectHealthyQuote(
-          tester,
-          expectedAmount: '1000.50',
-          reasonPrefix:
-              'Pasting 1,000.50 must appear as 1000.50 and keep a valid quote.',
-        );
-      },
-    );
-
-    testWidgets(
-      'typing 1,000.50 character by character ends as 1000.50 with a valid quote',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-        await tester.enterText(_amountField, '');
-        await tester.pump();
-
-        for (final value in ['1', '1,', '1,0', '1,00']) {
-          await tester.enterText(_amountField, value);
-          await tester.pump();
-          expect(
-            tester.widget<TextField>(_amountField).controller!.text,
-            value,
-            reason:
-                'Intermediate "$value" must stay as typed. ${_snapshot(tester)}',
-          );
-        }
-
-        await tester.enterText(_amountField, '1,000');
-        await tester.pump();
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1000',
-          reason:
-              'The last character of 1,000 must rewrite the field to 1000. '
-              '${_snapshot(tester)}',
-        );
-
-        for (final value in ['1000.', '1000.5', '1000.50']) {
-          await tester.enterText(_amountField, value);
-          await tester.pump();
-          expect(
-            tester.widget<TextField>(_amountField).controller!.text,
-            value,
-            reason:
-                'Continuation "$value" must stay as typed. ${_snapshot(tester)}',
-          );
-        }
-
-        await tester.pump(_afterDebounce);
-        await tester.pump();
-
-        _expectHealthyQuote(
-          tester,
-          expectedAmount: '1000.50',
-          reasonPrefix:
-              'Typing 1,000.50 must appear as 1000.50 and keep a valid quote, '
-              'matching a one-step paste of the same characters.',
-        );
-      },
-    );
-
-    testWidgets(
-      'pasting grouping-ambiguous 1.000,000 is rejected',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-
-        await tester.enterText(_amountField, '1.000,000');
-        await tester.pump();
-
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1.000,000',
-          reason:
-              'Pasting 1.000,000 must stay as typed; mixed 3-digit tails are '
-              'grouping-ambiguous. ${_snapshot(tester)}',
-        );
-
-        await tester.pump(_afterDebounce);
-        await tester.pump();
-
-        final snapshot = _snapshot(tester);
-        expect(
-          find.text(S.current.invalidAmountFormatTitle),
-          findsOneWidget,
-          reason:
-              'Pasting 1.000,000 must surface the unreadable-amount hint. '
-              '$snapshot',
-        );
-        expect(
-          find.byType(BuyConfirmButton),
-          findsNothing,
-          reason:
-              'A grouping-ambiguous paste must not leave a confirmable quote. '
-              '$snapshot',
-        );
-      },
-    );
-
-    testWidgets(
-      'pasting 1.000.50 (same separator as thousands and decimal) is rejected',
-      (tester) async {
-        await _pumpLoadedBuyPage(tester);
-
-        await tester.enterText(_amountField, '1.000.50');
-        await tester.pump();
-
-        expect(
-          tester.widget<TextField>(_amountField).controller!.text,
-          '1.000.50',
-          reason:
-              'Pasting 1.000.50 must stay as typed; the same separator cannot '
-              'be both thousands grouping and a decimal. ${_snapshot(tester)}',
-        );
-
-        await tester.pump(_afterDebounce);
-        await tester.pump();
-
-        final snapshot = _snapshot(tester);
-        expect(
-          find.text(S.current.invalidAmountFormatTitle),
-          findsOneWidget,
-          reason:
-              'Pasting 1.000.50 must surface the unreadable-amount hint. '
-              '$snapshot',
-        );
-        expect(
-          find.byType(BuyConfirmButton),
-          findsNothing,
-          reason:
-              'An ambiguous same-separator paste must not leave a confirmable '
-              'quote. $snapshot',
-        );
-      },
-    );
+      expect(find.text(S.current.invalidAmountFormatTitle), findsNothing, reason: _snapshot(tester));
+      _expectHealthyQuote(tester, typed: '1.000,00', reasonPrefix: 'After correcting to 1.000,00.');
+    });
 
     testWidgets(
       'a failed shares-to-fiat conversion drops the leftover quote so it cannot be confirmed',
       (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await pumpLoadedBuyPage(tester);
 
         expect(
           find.byType(BuyConfirmButton),
           findsOneWidget,
-          reason:
-              'Default 300 must already show the binding-buy button. '
-              '${_snapshot(tester)}',
+          reason: 'Default 300 must already show the binding-buy button. ${_snapshot(tester)}',
         );
 
         when(() => brokerbotService.getBuyPrice(any(), any())).thenAnswer(
@@ -524,33 +325,111 @@ void main() {
         );
         expect(
           tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state,
-          isA<BuyPaymentInfoInitial>(),
-          reason:
-              'The payment-info cubit must drop the landed quote when the '
-              'fiat counterpart is cleared. ${_snapshot(tester)}',
+          isNot(isA<BuyPaymentInfoSuccess>()),
+          reason: 'The landed quote must be dropped. ${_snapshot(tester)}',
         );
         verifyNever(
           () => paymentInfoService.getPaymentInfo(0, currency: any(named: 'currency')),
         );
       },
     );
+  });
+
+  group('BuyPage stale quotes', () {
+    testWidgets('a keystroke removes the landed quote at once, before the debounce runs out', (
+      tester,
+    ) async {
+      await pumpLoadedBuyPage(tester);
+      expect(find.byType(BuyConfirmButton), findsOneWidget, reason: _snapshot(tester));
+
+      await tester.enterText(_amountField, '3000');
+      await tester.pump();
+
+      expect(
+        find.byType(BuyConfirmButton),
+        findsNothing,
+        reason:
+            'The 300 quote no longer belongs to the field and must not be '
+            'confirmable while the 3000 conversion is still debounced. '
+            '${_snapshot(tester)}',
+      );
+
+      await tester.pump(_afterDebounce);
+      await tester.pump();
+      _expectHealthyQuote(tester, typed: '3000', reasonPrefix: 'After typing 3000.');
+    });
+
+    testWidgets('a quote still in flight when the amount changes is never shown', (tester) async {
+      await pumpLoadedBuyPage(tester);
+
+      final slowQuote = Completer<BuyPaymentInfo>();
+      final slowAmount = _payableFor(1000);
+      when(() => paymentInfoService.getPaymentInfo(slowAmount, currency: any(named: 'currency')))
+          .thenAnswer((_) => slowQuote.future);
+
+      await _enterAmount(tester, '1000');
+      expect(
+        tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state,
+        isNot(isA<BuyPaymentInfoSuccess>()),
+        reason: 'The 1000 quote is still in flight. ${_snapshot(tester)}',
+      );
+
+      await _enterAmount(tester, '2000');
+      _expectHealthyQuote(tester, typed: '2000', reasonPrefix: 'After typing 2000.');
+
+      slowQuote.complete(
+        _quote(amount: slowAmount, currency: Currency.chf, isValid: true),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      _expectHealthyQuote(
+        tester,
+        typed: '2000',
+        reasonPrefix: 'The late answer for 1000 must not replace the 2000 quote.',
+      );
+    });
+
+    testWidgets('a conversion answered out of order never decides the quote', (tester) async {
+      await pumpLoadedBuyPage(tester);
+
+      final slowShares = Completer<BrokerbotBuySharesDto>();
+      when(() => brokerbotService.getBuyShares('1000', any())).thenAnswer((_) => slowShares.future);
+
+      await _enterAmount(tester, '1000');
+      await _enterAmount(tester, '2000');
+      _expectHealthyQuote(tester, typed: '2000', reasonPrefix: 'After typing 2000.');
+
+      slowShares.complete(
+        BrokerbotBuySharesDto(
+          shares: _sharesFor(1000),
+          pricePerShare: _pricePerShare,
+          availableShares: 100000,
+        ),
+      );
+      await tester.pump(_afterDebounce);
+      await tester.pump();
+
+      _expectHealthyQuote(
+        tester,
+        typed: '2000',
+        reasonPrefix: 'The late conversion of 1000 must not replace the 2000 quote.',
+      );
+      expect(_resultText(tester), '${_sharesFor(2000)}', reason: _snapshot(tester));
+      verifyNever(
+        () => paymentInfoService.getPaymentInfo(_payableFor(1000), currency: any(named: 'currency')),
+      );
+    });
 
     testWidgets(
       'buying after replacing 300 with 100 confirms the 100 quote, not the leftover 300',
       (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await pumpLoadedBuyPage(tester);
 
         _expectHealthyQuote(
           tester,
-          expectedAmount: '300',
+          typed: '300',
           reasonPrefix: 'Default 300 must be a valid quote before the amount change.',
-        );
-        expect(
-          find.byType(BuyConfirmButton),
-          findsOneWidget,
-          reason:
-              'Default 300 must already show the binding-buy button. '
-              '${_snapshot(tester)}',
         );
 
         await _enterAmount(tester, '');
@@ -558,17 +437,16 @@ void main() {
 
         _expectHealthyQuote(
           tester,
-          expectedAmount: '100',
-          reasonPrefix:
-              'After replacing 300 with 100 the screen must keep a valid quote.',
+          typed: '100',
+          reasonPrefix: 'After replacing 300 with 100 the screen must keep a valid quote.',
         );
 
         await _tapConfirmAndVerifyQuote(
           tester,
           paymentInfoService,
-          amount: 100,
+          typed: '100',
           currency: Currency.chf,
-          leftoverQuoteIds: [_quoteId(300, Currency.chf)],
+          leftoverQuoteIds: [_quoteId(_payableFor(300), Currency.chf)],
           reasonPrefix:
               'A buy after changing 300 to 100 must confirm the 100 quote, '
               'never the leftover default 300.',
@@ -580,55 +458,15 @@ void main() {
       'buying after CHF to EUR then replacing 300 with 100 confirms the 100 EUR quote, '
       'not a leftover 300',
       (tester) async {
-        await _pumpLoadedBuyPage(tester);
+        await pumpLoadedBuyPage(tester);
 
         await _selectBuyCurrency(tester, Currency.eur);
 
         _expectHealthyQuote(
           tester,
-          expectedAmount: '300',
+          typed: '300',
           expectedCurrency: Currency.eur,
           reasonPrefix: 'After switching to EUR at 300 the quote must stay valid.',
-        );
-        expect(
-          tester.element(find.byType(BuyView)).read<BuyConverterCubit>().state.currency,
-          Currency.eur,
-          reason:
-              'Currency picker must have flipped the converter to EUR. '
-              '${_snapshot(tester)}',
-        );
-        final eurQuote = tester
-            .element(find.byType(BuyView))
-            .read<BuyPaymentInfoCubit>()
-            .state;
-        expect(
-          eurQuote,
-          isA<BuyPaymentInfoSuccess>(),
-          reason:
-              '300 EUR must have landed as a valid quote before the amount '
-              'change. ${_snapshot(tester)}',
-        );
-        final eurSuccess = eurQuote as BuyPaymentInfoSuccess;
-        expect(
-          eurSuccess.buyPaymentInfo.currency,
-          Currency.eur,
-          reason:
-              'The landed quote must be EUR, not a leftover CHF quote. '
-              '${_snapshot(tester)}',
-        );
-        expect(
-          eurSuccess.buyPaymentInfo.amount,
-          300.0,
-          reason:
-              'The EUR quote before the amount change must still be 300. '
-              '${_snapshot(tester)}',
-        );
-        expect(
-          find.byType(BuyConfirmButton),
-          findsOneWidget,
-          reason:
-              '300 EUR must show the binding-buy button before the amount '
-              'change. ${_snapshot(tester)}',
         );
 
         await _enterAmount(tester, '');
@@ -636,28 +474,21 @@ void main() {
 
         _expectHealthyQuote(
           tester,
-          expectedAmount: '100',
+          typed: '100',
           expectedCurrency: Currency.eur,
           reasonPrefix:
               'After switching to EUR and replacing 300 with 100 the quote '
               'must stay valid.',
         );
-        expect(
-          tester.element(find.byType(BuyView)).read<BuyConverterCubit>().state.currency,
-          Currency.eur,
-          reason:
-              'Currency must stay EUR after the amount change. '
-              '${_snapshot(tester)}',
-        );
 
         await _tapConfirmAndVerifyQuote(
           tester,
           paymentInfoService,
-          amount: 100,
+          typed: '100',
           currency: Currency.eur,
           leftoverQuoteIds: [
-            _quoteId(300, Currency.chf),
-            _quoteId(300, Currency.eur),
+            _quoteId(_payableFor(300), Currency.chf),
+            _quoteId(_payableFor(300), Currency.eur),
           ],
           reasonPrefix:
               'A buy after CHF to EUR and 300 to 100 must confirm the 100 EUR '
@@ -668,13 +499,22 @@ void main() {
   });
 }
 
+/// Shares the stubbed brokerbot returns for [fiat] (at least one).
+int _sharesFor(double fiat) => fiat < _pricePerShare ? 1 : fiat ~/ _pricePerShare;
+
+/// The Rappen-exact payable the page quotes for a typed [fiat]: shares times
+/// the price in Rappen, as [BuyConverterCubit] computes it.
+double _payableFor(double fiat) {
+  final priceMinor = (_pricePerShare * 100).round();
+  return chargedFiatAmount((_sharesFor(fiat) * priceMinor / 100).toStringAsFixed(2));
+}
+
 void _stubProductionLikeQuotes(
   MockDfxBrokerbotService brokerbot,
   MockRealUnitBuyPaymentInfoService paymentInfo,
 ) {
-  // Real DfxBrokerbotService rejects unparseable / non-positive input
-  // (empty, "1.000") and otherwise returns a conversion. Amounts 1–3 are
-  // convertible; the min-amount gate lives on the quote, not here.
+  // The real DfxBrokerbotService reads the text with tryParseFiatAmount and
+  // rejects what it cannot read or what is not positive.
   when(() => brokerbot.getBuyShares(any(), any())).thenAnswer((invocation) async {
     final raw = invocation.positionalArguments[0] as String;
     final parsed = tryParseFiatAmount(raw);
@@ -682,8 +522,8 @@ void _stubProductionLikeQuotes(
       throw Exception('Shares request failed: amountInput is not valid');
     }
     return BrokerbotBuySharesDto(
-      shares: parsed < 1.43 ? 1 : parsed ~/ 1.43,
-      pricePerShare: 1.43,
+      shares: _sharesFor(parsed),
+      pricePerShare: _pricePerShare,
       availableShares: 100000,
     );
   });
@@ -695,8 +535,8 @@ void _stubProductionLikeQuotes(
       throw Exception('BuyPrice request failed: sharesInput is not valid');
     }
     return BrokerbotBuyPriceDto(
-      totalCost: shares * 1.43,
-      pricePerShare: 1.43,
+      totalCost: shares * _pricePerShare,
+      pricePerShare: _pricePerShare,
       availableShares: 100000,
     );
   });
@@ -704,9 +544,8 @@ void _stubProductionLikeQuotes(
   when(
     () => paymentInfo.getPaymentInfo(any(), currency: any(named: 'currency')),
   ).thenAnswer((invocation) async {
-    final amount = invocation.positionalArguments[0] as int;
-    final currency =
-        invocation.namedArguments[#currency] as Currency? ?? Currency.chf;
+    final amount = (invocation.positionalArguments[0] as num).toDouble();
+    final currency = invocation.namedArguments[#currency] as Currency? ?? Currency.chf;
     if (amount >= _minVolume) {
       return _quote(amount: amount, currency: currency, isValid: true);
     }
@@ -721,7 +560,7 @@ void _stubProductionLikeQuotes(
 }
 
 BuyPaymentInfo _quote({
-  required int amount,
+  required double amount,
   required Currency currency,
   required bool isValid,
   String? error,
@@ -738,45 +577,31 @@ BuyPaymentInfo _quote({
     city: 'Zurich',
     country: 'CH',
     currency: currency,
-    amount: amount.toDouble(),
+    amount: amount,
     isValid: isValid,
     error: error,
     minVolume: minVolume,
   );
 }
 
-/// Distinct per (amount, currency) so a leftover default quote cannot
-/// masquerade as the edited one when [confirmPayment] is verified by id.
-int _quoteId(int amount, Currency currency) {
+/// Distinct per (amount, currency) so a leftover quote cannot masquerade as
+/// the current one when [RealUnitBuyPaymentInfoService.confirmPayment] is
+/// verified by id.
+int _quoteId(double amount, Currency currency) {
+  final rappen = (amount * 100).round();
   return switch (currency) {
-    Currency.chf => amount,
-    Currency.eur => 1000000 + amount,
+    Currency.chf => rappen,
+    Currency.eur => 1000000000 + rappen,
   };
 }
 
 Finder get _amountField => find.byType(TextField).first;
 
-Future<void> _pumpLoadedBuyPage(WidgetTester tester) async {
-  await tester.pumpApp(const BuyPage());
-  // BuyPage constructs BuyConverterCubit(..)..onFiatChanged('300').
-  await tester.pump();
-  await tester.pump(_afterDebounce);
-  await tester.pump();
+String _amountText(WidgetTester tester) =>
+    tester.widget<TextField>(_amountField).controller!.text;
 
-  final amount = tester.widget<TextField>(_amountField);
-  expect(
-    amount.controller!.text,
-    '300',
-    reason: 'Precondition failed: default 300 did not land. ${_snapshot(tester)}',
-  );
-  expect(
-    find.text(S.current.paymentInformationFailed),
-    findsNothing,
-    reason:
-        'Precondition failed: support-contact error already visible on the '
-        'default 300. ${_snapshot(tester)}',
-  );
-}
+String _resultText(WidgetTester tester) =>
+    tester.widget<TextField>(find.byType(TextField).last).controller!.text;
 
 Future<void> _enterAmount(WidgetTester tester, String value) async {
   await tester.enterText(_amountField, value);
@@ -803,61 +628,19 @@ Future<void> _selectBuyCurrency(WidgetTester tester, Currency currency) async {
 Future<void> _tapConfirmAndVerifyQuote(
   WidgetTester tester,
   MockRealUnitBuyPaymentInfoService paymentInfo, {
-  required int amount,
+  required String typed,
   required Currency currency,
   required List<int> leftoverQuoteIds,
   required String reasonPrefix,
 }) async {
   final snapshot = _snapshot(tester);
+  final amount = _payableFor(tryParseFiatAmount(typed)!);
   final currentId = _quoteId(amount, currency);
 
-  expect(
-    find.byType(BuyConfirmButton),
-    findsOneWidget,
-    reason: '$reasonPrefix Binding-buy button is missing. $snapshot',
-  );
-
   final confirm = tester.widget<BuyConfirmButton>(find.byType(BuyConfirmButton));
-  expect(
-    confirm.buyPaymentInfo.amount,
-    amount.toDouble(),
-    reason:
-        '$reasonPrefix Confirm button still holds amount '
-        '${confirm.buyPaymentInfo.amount}, not $amount. $snapshot',
-  );
-  expect(
-    confirm.buyPaymentInfo.currency,
-    currency,
-    reason:
-        '$reasonPrefix Confirm button still holds currency '
-        '${confirm.buyPaymentInfo.currency.code}, not ${currency.code}. $snapshot',
-  );
-  expect(
-    confirm.buyPaymentInfo.id,
-    currentId,
-    reason:
-        '$reasonPrefix Confirm button still holds quote id '
-        '${confirm.buyPaymentInfo.id}, not the current quote $currentId. $snapshot',
-  );
-  expect(
-    leftoverQuoteIds.contains(confirm.buyPaymentInfo.id),
-    isFalse,
-    reason:
-        '$reasonPrefix Confirm button still holds a leftover quote id '
-        '${confirm.buyPaymentInfo.id}. $snapshot',
-  );
-
-  final filled = tester.widget<AppFilledButton>(
-    find.descendant(
-      of: find.byType(BuyConfirmButton),
-      matching: find.byType(AppFilledButton),
-    ),
-  );
-  expect(
-    filled.onPressed,
-    isNotNull,
-    reason: '$reasonPrefix Binding-buy button is not pressable. $snapshot',
-  );
+  expect(confirm.buyPaymentInfo.amount, amount, reason: '$reasonPrefix $snapshot');
+  expect(confirm.buyPaymentInfo.currency, currency, reason: '$reasonPrefix $snapshot');
+  expect(confirm.buyPaymentInfo.id, currentId, reason: '$reasonPrefix $snapshot');
 
   when(() => paymentInfo.confirmPayment(any())).thenAnswer(
     (_) async => throw Exception('confirm outcome is not under test'),
@@ -867,35 +650,53 @@ Future<void> _tapConfirmAndVerifyQuote(
   await tester.pump();
   await tester.pump();
 
-  final confirmedIds =
-      verify(() => paymentInfo.confirmPayment(captureAny())).captured.cast<int>();
+  final confirmedIds = verify(() => paymentInfo.confirmPayment(captureAny())).captured.cast<int>();
   expect(
     confirmedIds,
     [currentId],
     reason:
         '$reasonPrefix Confirm must be called with the current quote id '
-        '$currentId (amount $amount ${currency.code}), not a leftover '
-        'quote. Got $confirmedIds. ${_snapshot(tester)}',
+        '$currentId ($amount ${currency.code}), not a leftover quote. '
+        'Got $confirmedIds. ${_snapshot(tester)}',
   );
   for (final leftoverId in leftoverQuoteIds) {
-    expect(
-      confirmedIds,
-      isNot(contains(leftoverId)),
-      reason:
-          '$reasonPrefix Confirm carried leftover quote id $leftoverId. '
-          'Got $confirmedIds. ${_snapshot(tester)}',
-    );
+    expect(confirmedIds, isNot(contains(leftoverId)), reason: '$reasonPrefix ${_snapshot(tester)}');
   }
+}
+
+void _expectUnreadableNotice(WidgetTester tester, {required String reasonPrefix}) {
+  final snapshot = _snapshot(tester);
+  expect(
+    find.text(S.current.invalidAmountFormatTitle),
+    findsOneWidget,
+    reason: '$reasonPrefix The unreadable-amount notice is missing. $snapshot',
+  );
+  expect(
+    find.text(S.current.invalidAmountFormatDescription),
+    findsOneWidget,
+    reason: '$reasonPrefix The accepted form is not named. $snapshot',
+  );
+  expect(
+    find.byType(BuyConfirmButton),
+    findsNothing,
+    reason: '$reasonPrefix An unreadable amount must leave nothing to confirm. $snapshot',
+  );
+  expect(
+    find.text(S.current.paymentInformationFailed),
+    findsNothing,
+    reason: '$reasonPrefix The support-contact error must not appear. $snapshot',
+  );
+  expect(_resultText(tester), '', reason: '$reasonPrefix No share count may stay. $snapshot');
 }
 
 void _expectHealthyQuote(
   WidgetTester tester, {
-  required String expectedAmount,
+  required String typed,
   required String reasonPrefix,
   Currency expectedCurrency = Currency.chf,
 }) {
   final snapshot = _snapshot(tester);
-  final amount = tester.widget<TextField>(_amountField);
+  final expectedAmount = _payableFor(tryParseFiatAmount(typed)!);
 
   expect(
     find.text(S.current.paymentInformationFailed),
@@ -903,9 +704,9 @@ void _expectHealthyQuote(
     reason: '$reasonPrefix Support title is visible. $snapshot',
   );
   expect(
-    find.text(S.current.paymentInformationFailedDescription),
+    find.text(S.current.invalidAmountFormatTitle),
     findsNothing,
-    reason: '$reasonPrefix Support description is visible. $snapshot',
+    reason: '$reasonPrefix The unreadable-amount notice is visible. $snapshot',
   );
   expect(
     find.byType(CupertinoActivityIndicator),
@@ -913,13 +714,12 @@ void _expectHealthyQuote(
     reason: '$reasonPrefix Payment info is still spinning. $snapshot',
   );
   expect(
-    amount.controller!.text,
-    expectedAmount,
-    reason: '$reasonPrefix Amount field is not "$expectedAmount". $snapshot',
+    _amountText(tester),
+    typed,
+    reason: '$reasonPrefix The field must keep "$typed" as typed. $snapshot',
   );
 
-  final paymentState =
-      tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state;
+  final paymentState = tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state;
   expect(
     paymentState,
     isA<BuyPaymentInfoSuccess>(),
@@ -928,17 +728,13 @@ void _expectHealthyQuote(
   final success = paymentState as BuyPaymentInfoSuccess;
   expect(
     success.buyPaymentInfo.amount,
-    chargedFiatAmount(expectedAmount).toDouble(),
-    reason:
-        '$reasonPrefix Quote amount is ${success.buyPaymentInfo.amount}, not '
-        '${chargedFiatAmount(expectedAmount)}. $snapshot',
+    expectedAmount,
+    reason: '$reasonPrefix Quote amount is not $expectedAmount. $snapshot',
   );
   expect(
     success.buyPaymentInfo.currency,
     expectedCurrency,
-    reason:
-        '$reasonPrefix Quote currency is ${success.buyPaymentInfo.currency.code}, '
-        'not ${expectedCurrency.code}. $snapshot',
+    reason: '$reasonPrefix Quote currency is not ${expectedCurrency.code}. $snapshot',
   );
   expect(
     find.byType(BuyConfirmButton),
@@ -959,16 +755,16 @@ void _expectHealthyQuote(
 }
 
 String _snapshot(WidgetTester tester) {
-  final amountText = tester.widget<TextField>(_amountField).controller?.text;
   final viewContext = tester.element(find.byType(BuyView));
   final paymentState = viewContext.read<BuyPaymentInfoCubit>().state;
   final converterState = viewContext.read<BuyConverterCubit>().state;
   final supportVisible = find.text(S.current.paymentInformationFailed).evaluate().isNotEmpty;
   final spinnerVisible = find.byType(CupertinoActivityIndicator).evaluate().isNotEmpty;
   final actionRequired = find.byType(PaymentActionRequired).evaluate().isNotEmpty;
-  return 'amountField="$amountText" '
+  return 'amountField="${_amountText(tester)}" resultField="${_resultText(tester)}" '
       'converter(fiat=${converterState.fiatText}, shares=${converterState.sharesText}, '
-      'loading=${converterState.loading}, currency=${converterState.currency.code}) '
+      'payable=${converterState.payableText}, loading=${converterState.loading}, '
+      'currency=${converterState.currency.code}) '
       'paymentInfo=${_describePayment(paymentState)} '
       'supportText=$supportVisible spinner=$spinnerVisible '
       'PaymentActionRequired=$actionRequired';

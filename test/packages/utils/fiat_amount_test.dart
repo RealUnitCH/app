@@ -1,5 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:realunit_wallet/packages/utils/fiat_amount.dart';
+import 'package:realunit_wallet/packages/utils/group_swiss_digits.dart';
 
 void main() {
   group('chargedFiatAmount', () {
@@ -126,5 +129,79 @@ void main() {
       expect(tryParseFiatAmount("1'23"), isNull);
       expect(tryParseFiatAmount('1.000,000'), isNull);
     });
+  });
+
+  group('grouped amounts across locales, paste and typing', () {
+    // The filter of both amount fields: a paste reaches the parser as the
+    // field holds it, without the characters the field refuses.
+    final fieldFilter = FilteringTextInputFormatter.allow(RegExp("[0-9.,']"));
+    String throughField(String pasted) => fieldFilter
+        .formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: pasted))
+        .text;
+
+    const locales = ['de_CH', 'de_DE', 'en_US', 'en_GB'];
+    const values = [0.5, 1.0, 12.3, 999.99, 1000.0, 1000.5, 12345.67, 1000000.0, 1234567.89];
+
+    tearDown(() => Intl.defaultLocale = null);
+
+    for (final locale in locales) {
+      test('$locale: 1.000 and 1,000 both read as one thousand, never as one', () {
+        Intl.defaultLocale = locale;
+        expect(tryParseFiatAmount('1.000'), 1000);
+        expect(tryParseFiatAmount('1,000'), 1000);
+        expect(tryParseFiatAmount("1'000"), 1000);
+        expect(tryParseFiatAmount('1.000,50'), 1000.5);
+        expect(tryParseFiatAmount('1,000.50'), 1000.5);
+        expect(tryParseFiatAmount('1.5'), 1.5);
+        expect(tryParseFiatAmount('1,5'), 1.5);
+        expect(tryParseFiatAmount('1.000,000'), isNull);
+        expect(tryParseFiatAmount('1.000.50'), isNull);
+      });
+
+      test('$locale: an amount the locale formats with two decimals pastes back unchanged', () {
+        final format = NumberFormat('#,##0.00', locale);
+        for (final value in values) {
+          final shown = format.format(value);
+          expect(tryParseFiatAmount(throughField(shown)), value, reason: '$locale shows "$shown"');
+        }
+      });
+
+      test('$locale: a whole amount the locale formats with grouping pastes back unchanged', () {
+        final format = NumberFormat('#,##0', locale);
+        for (final value in [1, 999, 1000, 25000, 1000000]) {
+          final shown = format.format(value);
+          expect(tryParseFiatAmount(throughField(shown)), value, reason: '$locale shows "$shown"');
+        }
+      });
+    }
+
+    test("the app's own amount format pastes back unchanged", () {
+      for (final value in values) {
+        final shown = groupSwissDigits(value.toStringAsFixed(2));
+        expect(tryParseFiatAmount(throughField(shown)), value, reason: 'app shows "$shown"');
+      }
+    });
+
+    // Each step is what the parser reads after one more character. Typing
+    // ends where a paste of the same text ends, and the thousand appears
+    // only with the third digit of the group, as the field shows it.
+    const typed = <String, List<double?>>{
+      '1.000': [1, 1, 1, 1, 1000],
+      '1,000': [1, 1, 1, 1, 1000],
+      "1'000": [1, null, null, null, 1000],
+      '1.000,50': [1, 1, 1, 1, 1000, 1000, 1000.5, 1000.5],
+      '1,000.50': [1, 1, 1, 1, 1000, 1000, 1000.5, 1000.5],
+      '1.000.000': [1, 1, 1, 1, 1000, 1000, null, null, 1000000],
+      '300,75': [3, 30, 300, 300, 300.7, 300.75],
+      '1.000,000': [1, 1, 1, 1, 1000, 1000, 1000, 1000, null],
+    };
+    for (final entry in typed.entries) {
+      test('typing ${entry.key} one character at a time ends where a paste ends', () {
+        final text = entry.key;
+        final steps = [for (var i = 1; i <= text.length; i++) tryParseFiatAmount(text.substring(0, i))];
+        expect(steps, entry.value);
+        expect(steps.last, tryParseFiatAmount(text));
+      });
+    }
   });
 }
