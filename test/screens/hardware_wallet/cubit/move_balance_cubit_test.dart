@@ -1462,5 +1462,16 @@ void main() {
       );
       expect(const MoveBalanceNeedEth('need').props, ['need']);
     });
+
+    test('confirming states compare by direction', () {
+      expect(
+        const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware).props,
+        [MoveBalanceDirection.bitboxToSoftware],
+      );
+      expect(
+        const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox),
+        isNot(const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware)),
+      );
+    });
   });
 }
