@@ -95,9 +95,7 @@ class _TransactionDetailViewState extends State<TransactionDetailView> {
       builder: (context, state) {
         final transaction = widget.args.transaction;
         final fieldRows = _fieldRows(context);
-        final payQuote = transaction.category == TransferCategory.payment
-            ? PayQuoteDto.tryParse(transaction.data)
-            : null;
+        final payQuote = displayedPayQuote(transaction);
         final centerPaymentHeader = transaction.category == TransferCategory.payment;
         final content = Padding(
           padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 0.0),

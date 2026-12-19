@@ -84,13 +84,14 @@ Transaction _paymentWithQuote({
   double? feeChf = 0.05,
   double? feeRealu = 0.05 / 1.2,
   bool withEur = false,
+  int amount = 3,
 }) => Transaction(
   height: 0,
   txId: 'tx-payment-detail',
   chainId: realUnitAsset.chainId,
   senderAddress: '0x1111111111111111111111111111111111111111',
   receiverAddress: '0x3333333333333333333333333333333333333333',
-  amount: BigInt.from(3),
+  amount: BigInt.from(amount),
   asset: realUnitAsset,
   type: TransactionTypes.tokenTransfer,
   category: TransferCategory.payment,
@@ -459,6 +460,21 @@ void main() {
     expect(find.text('0.05 CHF'), findsOneWidget);
     expect(find.text('3.60 CHF'), findsOneWidget);
     expect(find.textContaining('EUR'), findsNothing);
+  });
+
+  testWidgets('a payment whose amount is not the quoted shares shows no breakdown', (
+    tester,
+  ) async {
+    // A shared hash can leave the 3-share quote of another payment on this
+    // 7 REALU row.
+    await pumpDetail(tester, _paymentWithQuote(amount: 7));
+
+    expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+    expect(find.text('- 7 REALU'), findsOneWidget);
+    expect(find.text('Geforderter Betrag'), findsNothing);
+    expect(find.text('Café Zürich'), findsNothing);
+    expect(find.text('3.60 CHF'), findsNothing);
+    expect(find.text('Zahlungsbeleg'), findsOneWidget);
   });
 
   testWidgets('a quote without a fee shows no fee row', (tester) async {

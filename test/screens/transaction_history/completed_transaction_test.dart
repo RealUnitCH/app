@@ -287,10 +287,14 @@ void main() {
     setUpAll(() {
       registerFallbackValue(_FakeTransaction());
       registerFallbackValue(_FakeDfxTransaction());
+      registerFallbackValue(() async {});
     });
 
     setUp(() {
       repository = _MockRepository();
+      when(() => repository.withPayQuoteLock(any(), any())).thenAnswer(
+        (inv) => (inv.positionalArguments[1] as Future<void> Function())(),
+      );
       when(() => repository.insertTransaction(any())).thenAnswer((_) async => 1);
       when(() => repository.insertDfxTransaction(any())).thenAnswer((_) async {});
     });
@@ -453,6 +457,63 @@ void main() {
 
       expect(booked, same(tx));
       verifyNever(() => repository.insertTransaction(any()));
+    });
+
+    test('stores the quote under the lock of the on-chain hash', () async {
+      final tx = buildFallbackTransaction(
+        asset: realUnitAsset,
+        walletAddress: _wallet,
+        txHash: '0xPay',
+        amount: BigInt.from(2),
+        receiverAddress: _receiver,
+        category: TransferCategory.payment,
+        timestamp: _now,
+      );
+
+      await attachPayQuote(tx, quote, repository: repository);
+
+      verify(() => repository.withPayQuoteLock('0xPay', any())).called(1);
+    });
+  });
+
+  group('displayedPayQuote', () {
+    const quote = PayQuoteDto(
+      merchantName: null,
+      billChf: 2,
+      shares: 2,
+      proceedsChf: 2.4,
+      feeChf: 0.05,
+      feeRealu: 0.04,
+    );
+
+    Transaction row({int amount = 2, TransferCategory? category = TransferCategory.payment, String? data}) =>
+        Transaction(
+          height: 0,
+          txId: '0xpay',
+          chainId: realUnitAsset.chainId,
+          senderAddress: _wallet,
+          receiverAddress: _receiver,
+          amount: BigInt.from(amount),
+          asset: realUnitAsset,
+          type: TransactionTypes.tokenTransfer,
+          category: category,
+          note: '',
+          data: data ?? quote.encode(),
+          timestamp: _now,
+        );
+
+    test('shows the quote of a payment whose amount is the quoted shares', () {
+      expect(displayedPayQuote(row())?.shares, 2);
+    });
+
+    test('hides a quote on a payment of another amount', () {
+      expect(displayedPayQuote(row(amount: 7)), isNull);
+    });
+
+    test('hides a quote on a row that is no payment and ignores a non-quote', () {
+      expect(displayedPayQuote(row(category: TransferCategory.sale)), isNull);
+      expect(displayedPayQuote(row(category: null)), isNull);
+      expect(displayedPayQuote(row(data: '246.50')), isNull);
     });
   });
 }

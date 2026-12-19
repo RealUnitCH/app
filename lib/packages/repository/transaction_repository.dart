@@ -14,11 +14,38 @@ import 'package:realunit_wallet/packages/storage/transaction_storage.dart';
 /// parallel syncs cannot insert `0xAbC` and `0xabc` as two UNIQUE rows.
 final Map<String, Future<void>> _insertTxLocks = {};
 
+/// One holder per on-chain hash (any casing) in this isolate; see
+/// [TransactionRepository.withPayQuoteLock].
+final Map<String, Future<void>> _payQuoteLocks = {};
+
 class TransactionRepository {
   final AppDatabase _appDatabase;
   final AssetRepository _assetRepository;
 
   const TransactionRepository(this._appDatabase, this._assetRepository);
+
+  /// Runs [action] alone among the callers for the same on-chain [txHash]. The
+  /// history sync reads and rewrites the rows of a hash and the payment flow
+  /// stores its quote on that hash; each holds this lock for its whole
+  /// read-and-write, so neither overwrites what the other just wrote.
+  Future<void> withPayQuoteLock(String txHash, Future<void> Function() action) async {
+    final key = txHash.toLowerCase();
+    while (true) {
+      final pending = _payQuoteLocks[key];
+      if (pending == null) break;
+      await pending;
+    }
+    final done = Completer<void>();
+    _payQuoteLocks[key] = done.future;
+    try {
+      await action();
+    } finally {
+      done.complete();
+      if (identical(_payQuoteLocks[key], done.future)) {
+        _payQuoteLocks.remove(key);
+      }
+    }
+  }
 
   Future<int> getLatestHeight() async =>
       (await _appDatabase.getLatestTransactions(limit: 1)).firstOrNull?.height ?? 0;

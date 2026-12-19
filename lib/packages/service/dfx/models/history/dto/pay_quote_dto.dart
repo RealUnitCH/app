@@ -33,6 +33,11 @@ class PayQuoteDto {
 
   bool get hasFee => feeChf != null || feeRealu != null;
 
+  /// True when an on-chain [amount] of an asset with [decimals] is exactly the
+  /// quoted shares.
+  bool matchesAmount(BigInt amount, int decimals) =>
+      amount / BigInt.from(10).pow(decimals) == shares;
+
   bool get hasEur => billEur != null && feeEur != null && roundingEur != null && totalEur != null;
 
   String encode() {

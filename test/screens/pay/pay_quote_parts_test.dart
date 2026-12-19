@@ -37,4 +37,8 @@ void main() {
     expect(formatPayFiat(-0.006, 'EUR'), '-0.01 EUR');
     expect(formatPayRealu(parts.roundingRealu), '0.00 REALU');
   });
+
+  test('formatPayRealu pads one decimal to two', () {
+    expect(formatPayRealu(1.5), '1.50 REALU');
+  });
 }

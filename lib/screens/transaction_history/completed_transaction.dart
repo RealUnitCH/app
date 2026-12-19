@@ -105,13 +105,26 @@ Future<Transaction> attachPayQuote(
   if (usableTxHash(booked.txId) == null) return booked;
   try {
     final repo = repository ?? getIt<TransactionRepository>();
-    if (booked is DfxTransaction) {
-      await repo.insertDfxTransaction(booked);
-    } else {
-      await repo.insertTransaction(booked);
-    }
+    await repo.withPayQuoteLock(booked.onChainTxHash, () async {
+      if (booked is DfxTransaction) {
+        await repo.insertDfxTransaction(booked);
+      } else {
+        await repo.insertTransaction(booked);
+      }
+    });
   } catch (_) {}
   return booked;
+}
+
+/// The stored quote of a payment row when it is the quote of this payment. A
+/// shared hash can leave a quote on the row of another payment of that hash
+/// while its owner is not known; that row does not show it.
+PayQuoteDto? displayedPayQuote(Transaction transaction) {
+  if (transaction.category != TransferCategory.payment) return null;
+  final quote = PayQuoteDto.tryParse(transaction.data);
+  if (quote == null) return null;
+  if (!quote.matchesAmount(transaction.amount, transaction.asset.decimals)) return null;
+  return quote;
 }
 
 class CompletedTransactionRequest {
