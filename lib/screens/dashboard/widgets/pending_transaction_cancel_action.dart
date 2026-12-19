@@ -10,9 +10,9 @@ import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 ///
 /// Asks for confirmation in [CancelQuoteConfirmSheet], then lets
 /// [PendingTransactionDetailCubit] call the API. On success the page pops with
-/// [quoteId], so the dashboard drops that row; on failure a snackbar shows the
-/// API's message, or the generic sentence when the API sent none. The page
-/// cannot be left while the call is running.
+/// [quoteId], so the dashboard drops that row; on failure a snackbar shows one
+/// localized sentence per [CancelQuoteFailureReason], never the API's own
+/// text. The page cannot be left while the call is running.
 class PendingTransactionCancelAction extends StatelessWidget {
   const PendingTransactionCancelAction({super.key, required this.quoteId});
 
@@ -27,15 +27,15 @@ class PendingTransactionCancelAction extends StatelessWidget {
           context.pop(quoteId);
         }
         if (state is PendingTransactionDetailFailure) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                state.message.isEmpty
-                    ? S.of(context).pendingTransactionDeactivateFailed
-                    : state.message,
-              ),
-            ),
-          );
+          final s = S.of(context);
+          final text = switch (state.reason) {
+            CancelQuoteFailureReason.alreadyPaid => s.pendingTransactionDeactivateAlreadyPaid,
+            CancelQuoteFailureReason.alreadyCancelled => s.pendingTransactionDeactivateAlreadyCancelled,
+            CancelQuoteFailureReason.notEligible => s.pendingTransactionDeactivateNotEligible,
+            CancelQuoteFailureReason.notFound => s.pendingTransactionDeactivateNotFound,
+            CancelQuoteFailureReason.unknown => s.pendingTransactionDeactivateFailed,
+          };
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
         }
       },
       builder: (context, state) {

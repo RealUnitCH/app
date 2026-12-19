@@ -16,7 +16,7 @@ class PendingTransactionDetailCubit extends Cubit<PendingTransactionDetailState>
 
   /// Asks the API to cancel the buy quote [idOrUid]. The API decides whether
   /// the quote can still be cancelled; a refusal ends in
-  /// [PendingTransactionDetailFailure] with the API's own message.
+  /// [PendingTransactionDetailFailure] with the reason the API gave.
   Future<void> deactivate(String idOrUid) async {
     if (state is PendingTransactionDetailLoading) return;
 
@@ -28,11 +28,21 @@ class PendingTransactionDetailCubit extends Cubit<PendingTransactionDetailState>
     } catch (e) {
       developer.log(e.toString(), name: '$PendingTransactionDetailCubit');
       if (isClosed) return;
-      emit(
-        PendingTransactionDetailFailure(
-          message: e is ApiException ? ApiException.userFacingMessage(e) : '',
-        ),
-      );
+      emit(PendingTransactionDetailFailure(reason: failureReasonOf(e)));
     }
+  }
+
+  /// The reason of a failed `PUT /v1/realunit/buy/:id/deactivate`, from the
+  /// API's status code. Its two 409 answers differ only in their text:
+  /// `Transaction request is already completed` and `... already deactivated`.
+  static CancelQuoteFailureReason failureReasonOf(Object error) {
+    if (error is! ApiException) return CancelQuoteFailureReason.unknown;
+    return switch (error.statusCode) {
+      409 when error.message.toLowerCase().contains('completed') => CancelQuoteFailureReason.alreadyPaid,
+      409 => CancelQuoteFailureReason.alreadyCancelled,
+      400 => CancelQuoteFailureReason.notEligible,
+      403 || 404 => CancelQuoteFailureReason.notFound,
+      _ => CancelQuoteFailureReason.unknown,
+    };
   }
 }

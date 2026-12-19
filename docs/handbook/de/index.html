@@ -4270,7 +4270,71 @@
                 />
               </div>
               <div class="desc">
-                Scheitert die Stornierung, ohne dass der Zahlungsdienst eine Begründung schickt, oder antwortet er nicht innerhalb von 20 Sekunden, erscheint am unteren Rand die Meldung <b>Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.</b> Die Seite bleibt offen, und der Button <b>Angebot stornieren</b> ist wieder verfügbar. Lehnt der Zahlungsdienst die Stornierung ab, steht an derselben Stelle seine eigene Begründung.
+                Scheitert die Stornierung aus einem anderen Grund als den vier folgenden, etwa ohne Verbindung oder ohne Antwort des Zahlungsdienstes innerhalb von 20 Sekunden, erscheint am unteren Rand die Meldung <b>Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.</b> Die Seite bleibt offen, und der Button <b>Angebot stornieren</b> ist wieder verfügbar.
+              </div>
+            </div>
+            <div class="test" id="499-pending-transaction-detail-cancel-already-paid">
+              <div class="head">
+                <a class="name permalink" href="#499-pending-transaction-detail-cancel-already-paid">499-pending-transaction-detail-cancel-already-paid</a>
+                <button class="copy-link" type="button" data-target="499-pending-transaction-detail-cancel-already-paid" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_paid.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/499-pending-transaction-detail-cancel-already-paid.png"
+                  alt="Meldung, wenn das Angebot bereits bezahlt ist"
+                />
+              </div>
+              <div class="desc">
+                Ist die Zahlung schon eingegangen, bevor die Stornierung ankommt, lehnt der Zahlungsdienst sie ab, und am unteren Rand erscheint <b>Dieses Angebot ist bereits bezahlt und kann nicht mehr storniert werden.</b> Die Seite bleibt offen. Zurück auf dem Dashboard lädt die Liste <b>Ausstehende Transaktionen</b> neu und zeigt den Kauf mit seinem neuen Status.
+              </div>
+            </div>
+            <div class="test" id="500-pending-transaction-detail-cancel-already-cancelled">
+              <div class="head">
+                <a class="name permalink" href="#500-pending-transaction-detail-cancel-already-cancelled">500-pending-transaction-detail-cancel-already-cancelled</a>
+                <button class="copy-link" type="button" data-target="500-pending-transaction-detail-cancel-already-cancelled" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_cancelled.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/500-pending-transaction-detail-cancel-already-cancelled.png"
+                  alt="Meldung, wenn das Angebot bereits storniert ist"
+                />
+              </div>
+              <div class="desc">
+                Wurde das Angebot schon storniert, zum Beispiel durch einen früheren Versuch, dessen Antwort nicht mehr ankam, erscheint am unteren Rand <b>Dieses Angebot wurde bereits storniert.</b> Zurück auf dem Dashboard lädt die Liste <b>Ausstehende Transaktionen</b> neu, und das Angebot steht nicht mehr darin.
+              </div>
+            </div>
+            <div class="test" id="501-pending-transaction-detail-cancel-not-eligible">
+              <div class="head">
+                <a class="name permalink" href="#501-pending-transaction-detail-cancel-not-eligible">501-pending-transaction-detail-cancel-not-eligible</a>
+                <button class="copy-link" type="button" data-target="501-pending-transaction-detail-cancel-not-eligible" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_eligible.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/501-pending-transaction-detail-cancel-not-eligible.png"
+                  alt="Meldung, wenn das Angebot in der App nicht storniert werden kann"
+                />
+              </div>
+              <div class="desc">
+                Ist das Angebot kein Kauf von REALU per Banküberweisung, lehnt der Zahlungsdienst die Stornierung ab, und am unteren Rand erscheint <b>Dieses Angebot kann in der App nicht storniert werden.</b> Die Seite bleibt offen.
+              </div>
+            </div>
+            <div class="test" id="502-pending-transaction-detail-cancel-not-found">
+              <div class="head">
+                <a class="name permalink" href="#502-pending-transaction-detail-cancel-not-found">502-pending-transaction-detail-cancel-not-found</a>
+                <button class="copy-link" type="button" data-target="502-pending-transaction-detail-cancel-not-found" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_found.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/502-pending-transaction-detail-cancel-not-found.png"
+                  alt="Meldung, wenn das Angebot nicht gefunden wird"
+                />
+              </div>
+              <div class="desc">
+                Findet der Zahlungsdienst das Angebot für dieses Konto nicht, erscheint am unteren Rand <b>Dieses Angebot wurde nicht gefunden.</b> Die Seite bleibt offen.
               </div>
             </div>
             <div class="test" id="93-dashboard-recent-transactions">

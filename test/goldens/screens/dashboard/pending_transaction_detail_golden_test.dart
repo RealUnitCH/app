@@ -169,30 +169,62 @@ void main() {
     },
   );
 
-  // This test does not commit a PNG; the regenerate workflow writes it.
-  goldenTest(
-    'pending buy transaction detail when the quote could not be cancelled',
-    fileName: 'pending_transaction_detail_cancel_failed',
-    constraints: phoneConstraints,
-    pumpBeforeTest: (tester) async {
-      await tester.pump(); // deliver the whenListen emission to the listener
-      await tester.pumpAndSettle(); // run the SnackBar entrance to completion
-      expect(
-        find.text(
-          'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
-        ),
-        findsOneWidget,
-      );
-    },
-    builder: () {
-      whenListen(
-        detailCubit,
-        Stream<PendingTransactionDetailState>.value(
-          const PendingTransactionDetailFailure(message: ''),
-        ),
-        initialState: const PendingTransactionDetailInitial(),
-      );
-      return wrapForGolden(waitingForPaymentPage());
-    },
-  );
+  // One baseline per failure sentence. `unknown` is the fallback for every
+  // answer without a known refusal (network, timeout, other status).
+  const failures = <(CancelQuoteFailureReason, String, String, String)>[
+    (
+      CancelQuoteFailureReason.unknown,
+      'pending buy transaction detail when the quote could not be cancelled',
+      'pending_transaction_detail_cancel_failed',
+      'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
+    ),
+    (
+      CancelQuoteFailureReason.alreadyPaid,
+      'pending buy transaction detail when the quote is already paid',
+      'pending_transaction_detail_cancel_already_paid',
+      'Dieses Angebot ist bereits bezahlt und kann nicht mehr storniert werden.',
+    ),
+    (
+      CancelQuoteFailureReason.alreadyCancelled,
+      'pending buy transaction detail when the quote is already cancelled',
+      'pending_transaction_detail_cancel_already_cancelled',
+      'Dieses Angebot wurde bereits storniert.',
+    ),
+    (
+      CancelQuoteFailureReason.notEligible,
+      'pending buy transaction detail when the quote cannot be cancelled in the app',
+      'pending_transaction_detail_cancel_not_eligible',
+      'Dieses Angebot kann in der App nicht storniert werden.',
+    ),
+    (
+      CancelQuoteFailureReason.notFound,
+      'pending buy transaction detail when the quote is not found',
+      'pending_transaction_detail_cancel_not_found',
+      'Dieses Angebot wurde nicht gefunden.',
+    ),
+  ];
+
+  for (final (reason, description, fileName, sentence) in failures) {
+    // This test does not commit a PNG; the regenerate workflow writes it.
+    goldenTest(
+      description,
+      fileName: fileName,
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump(); // deliver the whenListen emission to the listener
+        await tester.pumpAndSettle(); // run the SnackBar entrance to completion
+        expect(find.text(sentence), findsOneWidget);
+      },
+      builder: () {
+        whenListen(
+          detailCubit,
+          Stream<PendingTransactionDetailState>.value(
+            PendingTransactionDetailFailure(reason: reason),
+          ),
+          initialState: const PendingTransactionDetailInitial(),
+        );
+        return wrapForGolden(waitingForPaymentPage());
+      },
+    );
+  }
 }

@@ -213,31 +213,34 @@ void main() {
       expect(popResult, 'order-7');
     });
 
-    testWidgets('a refusal shows the API message and keeps the page open', (tester) async {
-      await pumpDetail(tester);
-
-      await emitState(
-        tester,
-        const PendingTransactionDetailFailure(message: 'Quote already paid'),
-      );
-
-      expect(find.text('Quote already paid'), findsOneWidget);
-      expect(find.byType(PendingTransactionDetailPage), findsOneWidget);
-      expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
-      expect(popped, isFalse);
-    });
-
-    testWidgets('a failure without API text shows the generic sentence', (tester) async {
-      await pumpDetail(tester);
-
-      await emitState(tester, const PendingTransactionDetailFailure(message: ''));
-
-      expect(
-        find.text(
+    const sentences = {
+      CancelQuoteFailureReason.alreadyPaid:
+          'Dieses Angebot ist bereits bezahlt und kann nicht mehr storniert werden.',
+      CancelQuoteFailureReason.alreadyCancelled: 'Dieses Angebot wurde bereits storniert.',
+      CancelQuoteFailureReason.notEligible: 'Dieses Angebot kann in der App nicht storniert werden.',
+      CancelQuoteFailureReason.notFound: 'Dieses Angebot wurde nicht gefunden.',
+      CancelQuoteFailureReason.unknown:
           'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
-        ),
-        findsOneWidget,
-      );
+    };
+
+    test('every failure reason has its own sentence', () {
+      expect(sentences.keys.toSet(), CancelQuoteFailureReason.values.toSet());
+      expect(sentences.values.toSet(), hasLength(CancelQuoteFailureReason.values.length));
     });
+
+    for (final MapEntry(key: reason, value: sentence) in sentences.entries) {
+      testWidgets('a failure ${reason.name} shows its sentence and keeps the page open', (
+        tester,
+      ) async {
+        await pumpDetail(tester);
+
+        await emitState(tester, PendingTransactionDetailFailure(reason: reason));
+
+        expect(find.text(sentence), findsOneWidget);
+        expect(find.byType(PendingTransactionDetailPage), findsOneWidget);
+        expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
+        expect(popped, isFalse);
+      });
+    }
   });
 }

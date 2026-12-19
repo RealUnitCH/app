@@ -36,57 +36,66 @@ void main() {
       verify: (_) => verify(() => service.deactivateQuote('42')).called(1),
     );
 
-    blocTest<PendingTransactionDetailCubit, PendingTransactionDetailState>(
-      'an API refusal emits Failure with the API message',
-      setUp: () => when(() => service.deactivateQuote(any())).thenThrow(
-        const ApiException(statusCode: 400, code: 'UNKNOWN', message: 'Quote already paid'),
+    // The refusals of PUT /v1/realunit/buy/:id/deactivate as the API sends
+    // them (RealUnitBuyService.deactivateOwnQuote), and the failures without
+    // an API answer.
+    final refusals = <String, (Object, CancelQuoteFailureReason)>{
+      '409 already completed': (
+        const ApiException(
+          statusCode: 409,
+          code: 'UNKNOWN',
+          message: 'Transaction request is already completed',
+        ),
+        CancelQuoteFailureReason.alreadyPaid,
       ),
-      build: () => PendingTransactionDetailCubit(service),
-      act: (cubit) => cubit.deactivate('42'),
-      expect: () => const [
-        PendingTransactionDetailLoading(),
-        PendingTransactionDetailFailure(message: 'Quote already paid'),
-      ],
-    );
-
-    blocTest<PendingTransactionDetailCubit, PendingTransactionDetailState>(
-      'an upgrade-required answer emits Failure without API text',
-      setUp: () => when(() => service.deactivateQuote(any())).thenThrow(
-        const UpgradeRequiredException(),
+      '409 already deactivated': (
+        const ApiException(
+          statusCode: 409,
+          code: 'UNKNOWN',
+          message: 'Transaction request is already deactivated',
+        ),
+        CancelQuoteFailureReason.alreadyCancelled,
       ),
-      build: () => PendingTransactionDetailCubit(service),
-      act: (cubit) => cubit.deactivate('42'),
-      expect: () => const [
-        PendingTransactionDetailLoading(),
-        PendingTransactionDetailFailure(message: ''),
-      ],
-    );
-
-    blocTest<PendingTransactionDetailCubit, PendingTransactionDetailState>(
-      'a failure without an API body emits Failure with an empty message',
-      setUp: () => when(() => service.deactivateQuote(any())).thenThrow(
-        Exception('connection reset'),
+      '409 without a message': (
+        const ApiException(statusCode: 409, code: 'UNKNOWN', message: ''),
+        CancelQuoteFailureReason.alreadyCancelled,
       ),
-      build: () => PendingTransactionDetailCubit(service),
-      act: (cubit) => cubit.deactivate('42'),
-      expect: () => const [
-        PendingTransactionDetailLoading(),
-        PendingTransactionDetailFailure(message: ''),
-      ],
-    );
-
-    blocTest<PendingTransactionDetailCubit, PendingTransactionDetailState>(
-      'a request that timed out emits Failure with an empty message',
-      setUp: () => when(() => service.deactivateQuote(any())).thenThrow(
+      '400 not a REALU bank-buy quote': (
+        const ApiException(statusCode: 400, code: 'UNKNOWN', message: 'Not a REALU bank-buy quote'),
+        CancelQuoteFailureReason.notEligible,
+      ),
+      '403 not your transaction request': (
+        const ApiException(statusCode: 403, code: 'UNKNOWN', message: 'Not your transaction request'),
+        CancelQuoteFailureReason.notFound,
+      ),
+      '404 transaction request not found': (
+        const ApiException(statusCode: 404, code: 'UNKNOWN', message: 'Transaction request not found'),
+        CancelQuoteFailureReason.notFound,
+      ),
+      '500 with an unknown message': (
+        const ApiException(statusCode: 500, code: 'UNKNOWN', message: 'Internal server error'),
+        CancelQuoteFailureReason.unknown,
+      ),
+      'upgrade required': (const UpgradeRequiredException(), CancelQuoteFailureReason.unknown),
+      'a transport error': (Exception('connection reset'), CancelQuoteFailureReason.unknown),
+      'a timeout': (
         TimeoutException('no answer', const Duration(seconds: 20)),
+        CancelQuoteFailureReason.unknown,
       ),
-      build: () => PendingTransactionDetailCubit(service),
-      act: (cubit) => cubit.deactivate('42'),
-      expect: () => const [
-        PendingTransactionDetailLoading(),
-        PendingTransactionDetailFailure(message: ''),
-      ],
-    );
+    };
+
+    for (final MapEntry(key: name, value: (error, reason)) in refusals.entries) {
+      blocTest<PendingTransactionDetailCubit, PendingTransactionDetailState>(
+        '$name emits Failure with reason ${reason.name}',
+        setUp: () => when(() => service.deactivateQuote(any())).thenThrow(error),
+        build: () => PendingTransactionDetailCubit(service),
+        act: (cubit) => cubit.deactivate('42'),
+        expect: () => [
+          const PendingTransactionDetailLoading(),
+          PendingTransactionDetailFailure(reason: reason),
+        ],
+      );
+    }
 
     test('a second deactivate while the first is running sends nothing', () async {
       final answer = Completer<void>();
@@ -107,7 +116,10 @@ void main() {
       when(() => service.deactivateQuote(any())).thenThrow(Exception('offline'));
       final cubit = PendingTransactionDetailCubit(service);
       await cubit.deactivate('42');
-      expect(cubit.state, const PendingTransactionDetailFailure(message: ''));
+      expect(
+        cubit.state,
+        const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.unknown),
+      );
 
       when(() => service.deactivateQuote(any())).thenAnswer((_) async {});
       await cubit.deactivate('42');
@@ -142,10 +154,10 @@ void main() {
       expect(cubit.state, const PendingTransactionDetailLoading());
     });
 
-    test('two failures with different messages are different states', () {
+    test('two failures with different reasons are different states', () {
       expect(
-        const PendingTransactionDetailFailure(message: 'a'),
-        isNot(const PendingTransactionDetailFailure(message: 'b')),
+        const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.alreadyPaid),
+        isNot(const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.alreadyCancelled)),
       );
     });
   });
