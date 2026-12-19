@@ -45,14 +45,14 @@ class BuyPage extends StatelessWidget {
           // A keystroke in either field makes the quote on screen belong to
           // an earlier value at once, not only when the debounced conversion
           // starts: drop it (and cancel a quote still in flight) so Confirm
-          // cannot bind it in between. Conversion results arrive with
-          // `loading` falling and are quoted by the view's listener.
+          // cannot bind it in between. A conversion result changes a field
+          // too; this listener belongs to an ancestor of the view, so it is
+          // subscribed first and its clear runs before the view's listener
+          // asks for the quote of that result.
           BlocListener<BuyConverterCubit, BuyConverterState>(
             listenWhen: (previous, current) =>
-                !previous.loading &&
-                !current.loading &&
-                (previous.fiatText != current.fiatText ||
-                    previous.sharesText != current.sharesText),
+                previous.fiatText != current.fiatText ||
+                previous.sharesText != current.sharesText,
             listener: (context, _) => context.read<BuyPaymentInfoCubit>().clear(),
           ),
         ],

@@ -359,6 +359,68 @@ void main() {
       _expectHealthyQuote(tester, typed: '3000', reasonPrefix: 'After typing 3000.');
     });
 
+    testWidgets('a keystroke in the shares field removes the landed quote before the debounce', (
+      tester,
+    ) async {
+      await pumpLoadedBuyPage(tester);
+      expect(find.byType(BuyConfirmButton), findsOneWidget, reason: _snapshot(tester));
+
+      await tester.enterText(find.byType(TextField).last, '500');
+      await tester.pump();
+
+      expect(
+        find.byType(BuyConfirmButton),
+        findsNothing,
+        reason:
+            'The 300 quote no longer belongs to 500 shares and must not be '
+            'confirmable while the conversion is still debounced. '
+            '${_snapshot(tester)}',
+      );
+      expect(
+        tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state,
+        isA<BuyPaymentInfoInitial>(),
+        reason: _snapshot(tester),
+      );
+    });
+
+    testWidgets(
+      'a quote that lands between the next keystroke and its debounce is never shown',
+      (tester) async {
+        await pumpLoadedBuyPage(tester);
+
+        final slowQuote = Completer<BuyPaymentInfo>();
+        final slowAmount = _payableFor(1000);
+        when(
+          () => paymentInfoService.getPaymentInfo(slowAmount, currency: any(named: 'currency')),
+        ).thenAnswer((_) => slowQuote.future);
+
+        // The 1000 conversion lands and its quote is requested.
+        await _enterAmount(tester, '1000');
+        verify(
+          () => paymentInfoService.getPaymentInfo(slowAmount, currency: any(named: 'currency')),
+        ).called(1);
+
+        // 2000 is typed; its conversion has not started yet.
+        await tester.enterText(_amountField, '2000');
+        await tester.pump();
+
+        slowQuote.complete(_quote(amount: slowAmount, currency: Currency.chf, isValid: true));
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          tester.element(find.byType(BuyView)).read<BuyPaymentInfoCubit>().state,
+          isNot(isA<BuyPaymentInfoSuccess>()),
+          reason: 'The 1000 quote belongs to an earlier amount. ${_snapshot(tester)}',
+        );
+        expect(find.byType(BuyConfirmButton), findsNothing, reason: _snapshot(tester));
+
+        await tester.pump(_afterDebounce);
+        await tester.pump();
+        _expectHealthyQuote(tester, typed: '2000', reasonPrefix: 'After the 2000 debounce.');
+      },
+    );
+
     testWidgets('a quote still in flight when the amount changes is never shown', (tester) async {
       await pumpLoadedBuyPage(tester);
 
