@@ -4,10 +4,13 @@ The app accepts a TLS connection to the DFX API hosts (`api.dfx.swiss` and the
 DEV API, under `dev-api.dfx.swiss` and the earlier name the app calls until the
 new one resolves, see CONTRIBUTING.md) only when the server chain leads to one
 of the pinned root certificate authorities. Every other host keeps the platform
-trust store. `test/packages/service/dfx/pinning/pinned_api_hosts_test.dart`
-checks that every host `ApiConfig` calls is in the pinned set.
+trust store. The pinned host set is built from `ApiConfig` (every host it
+calls) plus `dev-api.dfx.swiss`, so no other place names the earlier DEV host;
+`test/packages/service/dfx/pinning/pinned_api_hosts_test.dart` checks it.
 
-- Pins and hosts: [`lib/packages/service/dfx/pinning/api_certificate_pins.dart`](../lib/packages/service/dfx/pinning/api_certificate_pins.dart)
+- Pins: [`lib/packages/service/dfx/pinning/api_certificate_pins.dart`](../lib/packages/service/dfx/pinning/api_certificate_pins.dart)
+- Hosts: [`lib/packages/service/dfx/pinning/pinned_api_hosts.dart`](../lib/packages/service/dfx/pinning/pinned_api_hosts.dart)
+  (app only; the probe below pins its own loopback host)
 - Client: [`lib/packages/service/dfx/pinning/pinned_api_client.dart`](../lib/packages/service/dfx/pinning/pinned_api_client.dart),
   used by `RealUnitApiClient` for every request without an injected client.
 - Tests: [`test/packages/service/dfx/pinning/pinned_api_client_test.dart`](../test/packages/service/dfx/pinning/pinned_api_client_test.dart)
@@ -15,15 +18,19 @@ checks that every host `ApiConfig` calls is in the pinned set.
   accepted chains (pinned root, pinned issuing CA, backup root, cross-signed
   root), refused chains (another CA, a root with the pinned name but another
   key, an incomplete chain), plain http, the trailing-dot host form and the
-  redirects.
+  redirects (into a pinned host, hop by hop, redirect limit, non-GET, GET
+  with `followRedirects` false, HEAD, a 3xx without `Location`, the `Cookie`
+  and `Authorization` headers dropped on another host, scheme or port, and
+  the `Host` header not carried).
 - On-device test: [`integration_test/pinned_api_client_platform_test.dart`](../integration_test/pinned_api_client_platform_test.dart),
   run by `pinning-platform-tests.yaml`. Pull requests that touch the pinning
   run it on an Android emulator. The iOS simulator run takes longer than a pull
   request run may take, so it is started by hand
   (`gh workflow run pinning-platform-tests.yaml --ref <branch>`), for example
-  after a change of the pin set. Both runs use the probe app
-  [`tool/pinning_probe`](../tool/pinning_probe), which holds copies of the two
-  files above and of that test, so a run builds the probe and not the whole
+  after a change of the pin set or of the client; a pull request is not covered on iOS until a
+  person has started that run on its head. Both runs use the probe app
+  [`tool/pinning_probe`](../tool/pinning_probe), which holds copies of the pins,
+  of the client and of that test, so a run builds the probe and not the whole
   wallet. After a change to them run `bash tool/pinning_probe/sync.sh`; CI fails
   with `--check` while a copy differs. CI resolves the probe's `http` at the
   version of the app's `pubspec.lock` (`tool/pinning_probe/use-app-http.sh`).
@@ -148,7 +155,9 @@ cross-signed by `ISRG Root X1`. The chain contains `Root YE`
 (`diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=`), both pinned, and its last
 issuer `ISRG Root X1` is pinned as well. The tests cover this shape: a chain
 that carries the pinned root cross-signed by another root is accepted through
-either root, on the host VM and on the devices.
+either root. The host VM test and the Android emulator run of pull requests
+cover it; the iOS simulator covers it only once a person starts the manual iOS
+run (see above) on a head that contains these cases.
 
 ## Expiry
 

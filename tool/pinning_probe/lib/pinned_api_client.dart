@@ -28,13 +28,16 @@ SecurityContext pinnedSecurityContext([
 /// the same error as for any other failed TLS handshake. Requests to every
 /// other host go through [unpinned]; their redirects are followed here, one
 /// hop at a time, so a redirect to a pinned host is pinned as well.
+///
+/// [pinnedHosts] holds lower-case host names without a trailing dot; the app
+/// passes `pinnedApiHosts` (`pinned_api_hosts.dart`).
 class PinnedApiClient extends BaseClient {
   final Set<String> pinnedHosts;
   final Client _pinned;
   final Client _unpinned;
 
   PinnedApiClient({
-    this.pinnedHosts = pinnedApiHosts,
+    required this.pinnedHosts,
     SecurityContext? context,
     Client? unpinned,
   }) : _pinned = IOClient(

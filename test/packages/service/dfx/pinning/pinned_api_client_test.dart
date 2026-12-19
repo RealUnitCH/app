@@ -11,6 +11,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/api_certificate_pins.dart';
 import 'package:realunit_wallet/packages/service/dfx/pinning/pinned_api_client.dart';
+import 'package:realunit_wallet/packages/service/dfx/pinning/pinned_api_hosts.dart';
 
 /// Throwaway certificate authorities and server certificates for `localhost`,
 /// created with openssl in a temporary directory for this test run only.
@@ -331,6 +332,7 @@ void main() {
     test('refuses plain http to a pinned host without sending it', () async {
       var unpinnedCalls = 0;
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((_) async {
           unpinnedCalls++;
           return http.Response('', 200);
@@ -347,6 +349,7 @@ void main() {
     test('treats the trailing-dot form of a pinned host as pinned', () async {
       var unpinnedCalls = 0;
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((_) async {
           unpinnedCalls++;
           return http.Response('', 200);
@@ -418,6 +421,7 @@ void main() {
     test('a redirect from another host to plain http on a pinned host is refused', () async {
       var calls = 0;
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((_) async {
           calls++;
           return http.Response(
@@ -438,6 +442,7 @@ void main() {
     test('follows redirects between other hosts hop by hop', () async {
       final seen = <http.BaseRequest>[];
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((request) async {
           seen.add(request);
           return switch (request.url.path) {
@@ -472,6 +477,7 @@ void main() {
     test('stops after the redirect limit of the request', () async {
       var calls = 0;
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((_) async {
           calls++;
           return http.Response('', HttpStatus.found, headers: {'location': '/again'});
@@ -488,6 +494,7 @@ void main() {
     test('returns the redirect of a request that is not GET or HEAD', () async {
       var calls = 0;
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((_) async {
           calls++;
           return http.Response(
@@ -507,6 +514,7 @@ void main() {
     test('passes requests to other hosts to the unpinned client', () async {
       Uri? seen;
       final client = PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
         unpinned: MockClient((request) async {
           seen = request.url;
           return http.Response('other', 200);
@@ -517,6 +525,137 @@ void main() {
 
       expect(response.body, 'other');
       expect(seen, Uri.parse('https://example.org/x'));
+    });
+
+    group('redirects of other hosts', () {
+      /// A client whose unpinned side redirects `/start` to [location] and
+      /// answers every other path with `done`; [seen] collects every request.
+      PinnedApiClient redirecting(String location, List<http.BaseRequest> seen) => PinnedApiClient(
+        pinnedHosts: pinnedApiHosts,
+        unpinned: MockClient((request) async {
+          seen.add(request);
+          if (request.url.path == '/start') {
+            return http.Response('', HttpStatus.found, headers: {'location': location});
+          }
+          return http.Response('done', 200);
+        }),
+      );
+
+      const credentials = {
+        'Authorization': 'Bearer secret',
+        'Cookie': 'session=secret',
+        'X-Client': 'app',
+      };
+
+      test('carry the cookie and the authorization within the same origin', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('/next', seen);
+
+        await client.get(Uri.parse('https://example.org/start'), headers: credentials);
+
+        expect(seen.map((r) => r.url.toString()), [
+          'https://example.org/start',
+          'https://example.org/next',
+        ]);
+        expect(seen[1].headers['cookie'], 'session=secret');
+        expect(seen[1].headers['authorization'], 'Bearer secret');
+      });
+
+      test('drop the cookie and the authorization on another host', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('https://example.net/next', seen);
+
+        await client.get(Uri.parse('https://example.org/start'), headers: credentials);
+
+        expect(seen[1].url, Uri.parse('https://example.net/next'));
+        expect(seen[1].headers['cookie'], isNull);
+        expect(seen[1].headers['authorization'], isNull);
+        expect(seen[1].headers['x-client'], 'app');
+      });
+
+      test('drop the credentials on a downgrade from https to http on the same host', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('http://example.org/next', seen);
+
+        final response = await client.get(
+          Uri.parse('https://example.org/start'),
+          headers: credentials,
+        );
+
+        expect(response.body, 'done');
+        expect(seen[1].url, Uri.parse('http://example.org/next'));
+        expect(seen[1].headers['cookie'], isNull);
+        expect(seen[1].headers['authorization'], isNull);
+        expect(seen[1].headers['x-client'], 'app');
+      });
+
+      test('drop the credentials on another port of the same host', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('https://example.org:8443/next', seen);
+
+        await client.get(Uri.parse('https://example.org/start'), headers: credentials);
+
+        expect(seen[1].url, Uri.parse('https://example.org:8443/next'));
+        expect(seen[1].headers['cookie'], isNull);
+        expect(seen[1].headers['authorization'], isNull);
+        expect(seen[1].headers['x-client'], 'app');
+      });
+
+      test('do not carry the host header to the next hop', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('/next', seen);
+
+        await client.get(
+          Uri.parse('https://example.org/start'),
+          headers: {'Host': 'example.org', 'X-Client': 'app'},
+        );
+
+        expect(seen[0].headers['host'], 'example.org');
+        expect(seen[1].headers.containsKey('host'), isFalse);
+        expect(seen[1].headers['x-client'], 'app');
+      });
+
+      test('are not followed for a GET that asks not to follow them', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('https://example.net/next', seen);
+        final request = http.Request('GET', Uri.parse('https://example.org/start'))
+          ..followRedirects = false;
+
+        final response = await http.Response.fromStream(await client.send(request));
+
+        expect(response.statusCode, HttpStatus.found);
+        expect(response.headers['location'], 'https://example.net/next');
+        expect(seen, hasLength(1));
+        expect(seen.single.followRedirects, isFalse);
+      });
+
+      test('are followed for HEAD', () async {
+        final seen = <http.BaseRequest>[];
+        final client = redirecting('https://example.net/next', seen);
+
+        final response = await client.head(Uri.parse('https://example.org/start'));
+
+        expect(response.statusCode, 200);
+        expect(seen.map((r) => r.method), ['HEAD', 'HEAD']);
+        expect(seen[1].url, Uri.parse('https://example.net/next'));
+      });
+
+      test('return a redirect status without a location to the caller', () async {
+        var calls = 0;
+        final client = PinnedApiClient(
+          pinnedHosts: pinnedApiHosts,
+          unpinned: MockClient((_) async {
+            calls++;
+            return http.Response('moved', HttpStatus.found);
+          }),
+        );
+
+        final response = await client.get(Uri.parse('https://example.org/start'));
+
+        expect(response.statusCode, HttpStatus.found);
+        expect(response.body, 'moved');
+        expect(calls, 1);
+      });
     });
   });
 
