@@ -19,6 +19,19 @@ final class DeleteCurrentWalletEvent extends HomeEvent {
   const DeleteCurrentWalletEvent();
 }
 
+final class SwitchWalletEvent extends HomeEvent {
+  const SwitchWalletEvent(this.id, {this.completer});
+
+  final int id;
+
+  /// Completes once [id] is the open wallet, or with the error of a switch
+  /// that failed, so a caller can tell the user. Not part of [props].
+  final Completer<void>? completer;
+
+  @override
+  List<Object> get props => [id];
+}
+
 /// Removes the current wallet only when it is a BitBox wallet whose stored
 /// address cannot be used (`WalletService.currentWalletNeedsAddressRecovery`).
 /// Any other current wallet stays as it is.

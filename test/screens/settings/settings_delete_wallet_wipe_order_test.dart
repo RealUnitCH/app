@@ -9,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_summary_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
+import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
@@ -38,6 +39,7 @@ void main() {
   late MockSettingsBloc settingsBloc;
   late MockHomeBloc homeBloc;
   late _MockPinAuthCubit pinAuthCubit;
+  late MockWalletService walletService;
 
   setUpAll(() => registerFallbackValue(const DeleteCurrentWalletEvent()));
 
@@ -65,6 +67,11 @@ void main() {
     final wipeService = _MockWalletWipeService();
     when(() => wipeService.wipe()).thenAnswer((_) async => calls.add('wipe'));
     GetIt.instance.registerSingleton<WalletWipeService>(wipeService);
+
+    walletService = MockWalletService();
+    when(() => walletService.listWallets()).thenAnswer((_) async => []);
+    when(() => walletService.hasOtherWallet()).thenAnswer((_) async => false);
+    GetIt.instance.registerSingleton<WalletService>(walletService);
 
     final wallet = MockSoftwareWallet();
     when(() => wallet.walletType).thenReturn(WalletType.software);
@@ -134,6 +141,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(calls, ['wipe', 'resetPin']);
+    verify(() => homeBloc.add(const DeleteCurrentWalletEvent())).called(1);
+  });
+
+  testWidgets('with a BitBox beside the wallet only the current wallet goes, the PIN stays', (
+    tester,
+  ) async {
+    when(() => walletService.hasOtherWallet()).thenAnswer((_) async => true);
+    await pumpSettings(tester);
+    await openDeleteSheet(tester);
+
+    await tester.tap(_confirmCheckbox());
+    await tester.pump();
+    await tester.tap(find.text(S.current.reset));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(calls, isEmpty);
     verify(() => homeBloc.add(const DeleteCurrentWalletEvent())).called(1);
   });
 

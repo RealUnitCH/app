@@ -23,6 +23,7 @@ void main() {
   late Map<String, String> stored;
   late List<String> events;
   late bool walletPresent;
+  late int storedWallets;
   late _MockWalletService walletService;
   late SecureStorage secureStorage;
   late SettingsRepository settings;
@@ -60,12 +61,16 @@ void main() {
     secureStorage = SecureStorage.withStorage(storage);
 
     walletPresent = true;
+    storedWallets = 1;
     walletService = _MockWalletService();
     when(() => walletService.hasWallet()).thenAnswer((_) => walletPresent);
     when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {
       events.add('deleteWallet');
+      storedWallets--;
+      if (storedWallets > 0) return storedWallets;
       stored.remove(_mnemonicKey);
       walletPresent = false;
+      return null;
     });
     when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async {
       events.add('discardOrphanedSeedKeys');
@@ -99,6 +104,20 @@ void main() {
         events.indexOf('deleteWallet'),
         lessThan(events.indexOf('delete:$_pinCredentialKey')),
       );
+    });
+
+    test('deletes a BitBox kept beside the software wallet before the PIN', () async {
+      storedWallets = 2;
+
+      await service().wipe();
+
+      expect(walletPresent, isFalse);
+      expect(events.where((e) => e == 'deleteWallet'), hasLength(2));
+      expect(
+        events.lastIndexOf('deleteWallet'),
+        lessThan(events.indexOf('delete:$_pinCredentialKey')),
+      );
+      expect(await secureStorage.hasPinHash(), isFalse);
     });
 
     test('resets the accepted terms and the pending invite code', () async {
