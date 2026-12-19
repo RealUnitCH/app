@@ -51,4 +51,14 @@ void main() {
       );
     },
   );
+
+  // GET /v2/user reports capabilities.canPayWithRealUnit false: the pay route
+  // (also reached from a payment link) shows the API's refusal instead of the
+  // pay flow.
+  goldenTest(
+    'pay info when the API does not allow pay for the account',
+    fileName: 'pay_info_page_pay_not_allowed',
+    constraints: phoneConstraints,
+    builder: () => wrapForGolden(const PayNotAllowedPage()),
+  );
 }

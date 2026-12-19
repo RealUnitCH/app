@@ -27,7 +27,7 @@ import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_serv
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
-import 'package:realunit_wallet/setup/account_currency_sync.dart';
+import 'package:realunit_wallet/setup/account_sync.dart';
 import 'package:realunit_wallet/styles/currency.dart';
 
 class _MockDfxKycService extends Mock implements DfxKycService {}
@@ -222,12 +222,12 @@ void main() {
     );
 
     blocTest<KycCubit, KycState>(
-      'applies account currency from GET /v2/user when a wallet is open',
+      'applies the account defaults from GET /v2/user when a wallet is open',
       setUp: () {
         final settings = _MockSettingsBloc();
         GetIt.instance.registerSingleton<SettingsBloc>(settings);
         GetIt.instance.registerSingleton(
-          AccountCurrencySync(
+          AccountSync(
             settings: settings,
             kyc: kycService,
             currentWallet: () => wallet,
@@ -250,14 +250,26 @@ void main() {
         verify(
           () => GetIt.instance<SettingsBloc>().add(const ApplyAccountCurrencyEvent(Currency.chf)),
         ).called(1);
+        // No capability in the fixture: a legacy backend keeps pay available.
+        verify(
+          () => GetIt.instance<SettingsBloc>().add(const ApplyAccountPayAccessEvent(true)),
+        ).called(1);
       },
       tearDown: () async => GetIt.instance.reset(),
     );
 
     blocTest<KycCubit, KycState>(
-      'does not dispatch ApplyAccountCurrencyEvent when GET /v2/user has no currency',
+      'applies only the pay access when GET /v2/user has no currency',
       setUp: () {
-        GetIt.instance.registerSingleton<SettingsBloc>(_MockSettingsBloc());
+        final settings = _MockSettingsBloc();
+        GetIt.instance.registerSingleton<SettingsBloc>(settings);
+        GetIt.instance.registerSingleton(
+          AccountSync(
+            settings: settings,
+            kyc: kycService,
+            currentWallet: () => wallet,
+          ),
+        );
         when(() => kycService.getKycStatus()).thenAnswer(
           (_) async => _kycStatus(level: KycLevel.level0),
         );
@@ -270,18 +282,23 @@ void main() {
         const KycSuccess(currentStep: KycStep.email),
       ],
       verify: (_) {
-        verifyNever(() => GetIt.instance<SettingsBloc>().add(any()));
+        verifyNever(
+          () => GetIt.instance<SettingsBloc>().add(any(that: isA<ApplyAccountCurrencyEvent>())),
+        );
+        verify(
+          () => GetIt.instance<SettingsBloc>().add(const ApplyAccountPayAccessEvent(true)),
+        ).called(1);
       },
       tearDown: () async => GetIt.instance.reset(),
     );
 
     blocTest<KycCubit, KycState>(
-      'does not dispatch ApplyAccountCurrencyEvent when the wallet is closed',
+      'does not dispatch account defaults when the wallet is closed',
       setUp: () {
         final settings = _MockSettingsBloc();
         GetIt.instance.registerSingleton<SettingsBloc>(settings);
         GetIt.instance.registerSingleton(
-          AccountCurrencySync(
+          AccountSync(
             settings: settings,
             kyc: kycService,
             currentWallet: () => null,
@@ -306,12 +323,12 @@ void main() {
       tearDown: () async => GetIt.instance.reset(),
     );
 
-    test('does not dispatch ApplyAccountCurrencyEvent after a different wallet opens', () async {
+    test('does not dispatch account defaults after a different wallet opens', () async {
       final settings = _MockSettingsBloc();
       GetIt.instance.registerSingleton<SettingsBloc>(settings);
       AWallet? current = wallet;
       GetIt.instance.registerSingleton(
-        AccountCurrencySync(
+        AccountSync(
           settings: settings,
           kyc: kycService,
           currentWallet: () => current,
@@ -335,8 +352,46 @@ void main() {
       await GetIt.instance.reset();
     });
 
+    test(
+      'does not dispatch account defaults of the previous network after a network switch',
+      () async {
+        final settings = _MockSettingsBloc();
+        GetIt.instance.registerSingleton<SettingsBloc>(settings);
+        final sync = AccountSync(
+          settings: settings,
+          kyc: kycService,
+          currentWallet: () => wallet,
+        );
+        GetIt.instance.registerSingleton(sync);
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(level: KycLevel.level0),
+        );
+        final previousNetwork = Completer<UserDto>();
+        when(() => kycService.getUser()).thenAnswer((_) => previousNetwork.future);
+
+        final cubit = buildCubit();
+        final pending = cubit.checkKyc();
+
+        // The same wallet stays open; only the backend changes. The refetch of
+        // the new network never answers in this test.
+        when(() => kycService.getUser()).thenAnswer((_) => Completer<UserDto>().future);
+        sync.onNetworkChanged();
+        previousNetwork.complete(_user(mail: null, currency: Currency.chf));
+        await pending;
+
+        verifyNever(
+          () => settings.add(any(that: isA<ApplyAccountPayAccessEvent>())),
+        );
+        verifyNever(
+          () => settings.add(any(that: isA<ApplyAccountCurrencyEvent>())),
+        );
+        await cubit.close();
+        await GetIt.instance.reset();
+      },
+    );
+
     blocTest<KycCubit, KycState>(
-      'does not dispatch ApplyAccountCurrencyEvent when AccountCurrencySync is unregistered',
+      'does not dispatch account defaults when AccountSync is unregistered',
       setUp: () {
         GetIt.instance.registerSingleton<SettingsBloc>(_MockSettingsBloc());
         when(() => kycService.getKycStatus()).thenAnswer(
