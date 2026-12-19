@@ -160,6 +160,24 @@ void main() {
     );
 
     goldenTest(
+      'unreadable you-receive amount shows the accepted form',
+      fileName: 'sell_invalid_amount_format',
+      constraints: phoneConstraints,
+      whilePerforming: (tester) async {
+        await tester.enterText(find.byType(TextField).last, '1.000,000');
+        await tester.pump();
+        return null;
+      },
+      builder: () {
+        when(() => converterCubit.state).thenReturn(
+          const SellConverterState(fiatText: '1.000,000'),
+        );
+        when(() => converterCubit.onFiatChanged(any())).thenAnswer((_) async {});
+        return wrapForGolden(buildSubject());
+      },
+    );
+
+    goldenTest(
       'holding after Kauf — Max fills 85194',
       fileName: 'sell_holding_kauf',
       constraints: phoneConstraints,

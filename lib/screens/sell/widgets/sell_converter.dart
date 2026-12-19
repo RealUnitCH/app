@@ -8,6 +8,8 @@ import 'package:realunit_wallet/models/balance.dart';
 import 'package:realunit_wallet/packages/repository/supported_fiat_repository.dart';
 import 'package:realunit_wallet/packages/utils/asset_logo.dart';
 import 'package:realunit_wallet/packages/utils/default_assets.dart';
+import 'package:realunit_wallet/packages/utils/fiat_amount.dart';
+import 'package:realunit_wallet/screens/buy/widgets/payment_action_required.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_balance/sell_balance_cubit.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_converter/sell_converter_cubit.dart';
 import 'package:realunit_wallet/screens/sell/widgets/sell_max_amount_button.dart';
@@ -326,7 +328,28 @@ class _SellConverterState extends State<SellConverter> {
             ),
           ),
         ),
+        // An amount the parser cannot read converts to nothing and empties
+        // the share field; without this notice that looks like a silent
+        // reset. It names the accepted form, as the buy page does.
+        BlocBuilder<SellConverterCubit, SellConverterState>(
+          buildWhen: (previous, current) =>
+              _isUnreadable(previous.fiatText) != _isUnreadable(current.fiatText),
+          builder: (context, state) {
+            if (!_isUnreadable(state.fiatText)) return const SizedBox.shrink();
+            return Padding(
+              key: const Key('sell-invalid-amount-format'),
+              padding: const .only(top: 16.0),
+              child: PaymentActionRequired(
+                title: S.of(context).invalidAmountFormatTitle,
+                description: S.of(context).invalidAmountFormatDescription,
+              ),
+            );
+          },
+        ),
       ],
     );
   }
 }
+
+bool _isUnreadable(String fiatText) =>
+    fiatText.trim().isNotEmpty && tryParseFiatAmount(fiatText) == null;
