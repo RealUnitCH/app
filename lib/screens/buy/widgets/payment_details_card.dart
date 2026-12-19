@@ -193,62 +193,95 @@ class _PaymentDetailsRow extends StatelessWidget {
               ),
             ),
           LayoutBuilder(
-            builder: (context, constraints) => Row(
-              spacing: 12.0,
-              children: [
-                // The label keeps its natural width while it fits and wraps
-                // beyond 40 % of the row, so a long label at a large text scale
-                // cannot push the value and the copy button out of the row.
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.4),
-                  child: Text(
-                    description,
-                    style: const TextStyle(
-                      color: RealUnitColors.realUnitBlue,
-                      fontSize: 14,
-                      height: 18 / 14,
-                      letterSpacing: 0.0,
-                    ),
+            builder: (context, constraints) {
+              final label = Text(description, style: _labelStyle);
+              final valueText = Expanded(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    height: 18 / 14,
+                    letterSpacing: 0.0,
                   ),
                 ),
-                Expanded(
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                      height: 18 / 14,
-                      letterSpacing: 0.0,
-                    ),
+              );
+              final copyButton = IconButton(
+                tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                iconSize: 16,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                visualDensity: VisualDensity.standard,
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  minimumSize: const Size(44, 44),
+                ),
+                icon: const Icon(
+                  Icons.copy_outlined,
+                  color: RealUnitColors.realUnitBlue,
+                  size: 16,
+                ),
+                onPressed: () => Clipboard.setData(
+                  ClipboardData(
+                    text: copyValue ?? value,
                   ),
                 ),
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                  iconSize: 16,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                  visualDensity: VisualDensity.standard,
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(44, 44),
+              );
+
+              // The label sits beside the value at its natural width while
+              // that fits in half the row. A longer label (a large text scale
+              // or a long translation) moves above the value instead, so it
+              // never breaks inside a word and never pushes the value and the
+              // copy button out of the row.
+              if (_labelWidth(context) <= constraints.maxWidth * _maxSideBySideLabelShare) {
+                return Row(
+                  spacing: 12.0,
+                  children: [label, valueText, copyButton],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4.0,
+                children: [
+                  label,
+                  Row(
+                    spacing: 12.0,
+                    children: [valueText, copyButton],
                   ),
-                  icon: const Icon(
-                    Icons.copy_outlined,
-                    color: RealUnitColors.realUnitBlue,
-                    size: 16,
-                  ),
-                  onPressed: () => Clipboard.setData(
-                    ClipboardData(
-                      text: copyValue ?? value,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
+  }
+
+  static const _maxSideBySideLabelShare = 0.5;
+
+  static const _labelStyle = TextStyle(
+    color: RealUnitColors.realUnitBlue,
+    fontSize: 14,
+    height: 18 / 14,
+    letterSpacing: 0.0,
+  );
+
+  /// Width of [description] on one line, measured with the same resolved
+  /// style and text scale the label [Text] renders with.
+  double _labelWidth(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: description,
+        style: DefaultTextStyle.of(context).style.merge(_labelStyle),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 }
