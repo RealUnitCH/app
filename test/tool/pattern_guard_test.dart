@@ -131,6 +131,15 @@ void f(bool resident) {
       final hits = _rules('lib/x.dart', 'void f(String a) => a.substring(2);');
       expect(hits, isNot(contains('fixed_index_address_substring')));
     });
+
+    test('an end literal without an int value counts as 0 (the ?? 0 fallback)', () {
+      // 2^64 does not fit a Dart int, so the parser gives the literal no value.
+      final hits = _rules(
+        'lib/x.dart',
+        'void f(String a) => a.substring(0, 18446744073709551616);',
+      );
+      expect(hits, isNot(contains('fixed_index_address_substring')));
+    });
   });
 
   group('cross_flow_brokerbot_endpoint', () {
@@ -156,6 +165,122 @@ void f(bool resident) {
         "void f(s) => s.getSellPrice('1', c);",
       );
       expect(hits, isNot(contains('cross_flow_brokerbot_endpoint')));
+    });
+
+    test('fires when a sell file calls getBuyShares', () {
+      final hits = _rules(
+        'lib/screens/sell/cubits/sell_converter_cubit.dart',
+        "void f(s) => s.getBuyShares('1', c);",
+      );
+      expect(hits, contains('cross_flow_brokerbot_endpoint'));
+    });
+
+    test('fires when a buy file calls getSellShares', () {
+      final hits = _rules(
+        'lib/screens/buy/cubits/buy_converter_cubit.dart',
+        "void f(s) => s.getSellShares('1', c);",
+      );
+      expect(hits, contains('cross_flow_brokerbot_endpoint'));
+    });
+
+    test('a sell_ directory counts as a sell file', () {
+      const path = 'lib/screens/sell_bitbox/cubit/sell_bitbox_cubit.dart';
+      expect(
+        _rules(path, "void f(s) => s.getBuyPrice('1', c);"),
+        contains('cross_flow_brokerbot_endpoint'),
+      );
+      expect(
+        _rules(path, "void f(s) => s.getSellPrice('1', c);"),
+        isNot(contains('cross_flow_brokerbot_endpoint')),
+      );
+    });
+
+    test('a buy_ directory counts as a buy file', () {
+      const path = 'lib/screens/buy_x/cubit/buy_x_cubit.dart';
+      expect(
+        _rules(path, "void f(s) => s.getSellPrice('1', c);"),
+        contains('cross_flow_brokerbot_endpoint'),
+      );
+      expect(
+        _rules(path, "void f(s) => s.getBuyPrice('1', c);"),
+        isNot(contains('cross_flow_brokerbot_endpoint')),
+      );
+    });
+
+    test('a path with both /buy/ and /sell/ counts as a sell file only', () {
+      const path = 'lib/screens/buy/sell/widget.dart';
+      expect(
+        _rules(path, "void f(s) => s.getBuyPrice('1', c);"),
+        contains('cross_flow_brokerbot_endpoint'),
+      );
+      expect(
+        _rules(path, "void f(s) => s.getSellPrice('1', c);"),
+        isNot(contains('cross_flow_brokerbot_endpoint')),
+      );
+    });
+
+    test('silent outside the buy and sell flows', () {
+      final hits = _rules(
+        'lib/screens/dashboard/dashboard_page.dart',
+        "void f(s) { s.getBuyPrice('1', c); s.getSellShares('1', c); }",
+      );
+      expect(hits, isNot(contains('cross_flow_brokerbot_endpoint')));
+    });
+  });
+
+  group('run', () {
+    late Directory root;
+    late StringBuffer out;
+    late StringBuffer err;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('pattern_guard_test_');
+      out = StringBuffer();
+      err = StringBuffer();
+    });
+
+    tearDown(() => root.deleteSync(recursive: true));
+
+    void write(String path, String content) {
+      File('${root.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(content);
+    }
+
+    test('returns 0 for a clean lib/', () {
+      write('lib/clean.dart', 'void f(bool r) => register(swissTaxResidence: r);\n');
+
+      expect(run(root, out, err), 0);
+      expect(out.toString(), contains('pattern_guard: OK'));
+      expect(err.toString(), isEmpty);
+    });
+
+    test('returns 1 and names path, line and rule of a hit', () {
+      write('lib/clean.dart', 'void g() {}\n');
+      write('lib/screens/x/bad.dart', 'void f() {\n  register(swissTaxResidence: true);\n}\n');
+
+      expect(run(root, out, err), 1);
+      expect(
+        out.toString(),
+        contains('lib/screens/x/bad.dart:2 • hardcoded_swiss_tax_residence •'),
+      );
+      expect(out.toString(), isNot(contains('clean.dart')));
+      expect(err.toString(), contains('1 violation(s)'));
+    });
+
+    test('ignores a violation in lib/generated/ and in a .g.dart file', () {
+      write('lib/generated/i18n.dart', 'void f(String a) => a.substring(0, 42);\n');
+      write('lib/models/model.g.dart', 'void f(String a) => a.substring(0, 42);\n');
+      write('lib/models/notes.txt', 'a.substring(0, 42)\n');
+
+      expect(run(root, out, err), 0);
+      expect(out.toString(), contains('pattern_guard: OK'));
+    });
+
+    test('returns 2 without a lib/ directory', () {
+      expect(run(root, out, err), 2);
+      expect(err.toString(), contains('no lib/'));
+      expect(out.toString(), isEmpty);
     });
   });
 

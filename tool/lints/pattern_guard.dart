@@ -4,13 +4,15 @@
 // added today: its current release pins `analyzer: ^8`, while this repo
 // overrides `analyzer: ^10` for the strict-inference gate, so the two cannot
 // co-resolve. This guard reaches the same goal with the `analyzer` package the
-// repo already depends on — purely syntactic (`parseFile`, no element model),
+// repo already depends on — purely syntactic (`parseString`, no element model),
 // so it stays fast and version-tolerant.
 //
-// Run:   dart run tool/lints/pattern_guard.dart
-// CI:    the `High-Pattern Guard` step in the `Analyze` job in
-//        .github/workflows/pull-request.yaml fails the build on any
-//        non-allowlisted hit.
+// Run:   dart run tool/lints/pattern_guard.dart (exit 0: clean, 1: a finding,
+//        2: no lib/ below the working directory)
+// CI:    the `High-Pattern Guard` step in the `Analyze` and the `Analyze & Test`
+//        jobs of .github/workflows/pull-request.yaml, before `flutter analyze`,
+//        and the same command in the `analyze` job of .github/a38.json; each
+//        fails on any hit without a valid suppression.
 //
 // Suppressing a site (use sparingly): place this exact line comment on the
 // finding line or the line directly above it. Use the exact rule id, a literal
@@ -88,16 +90,32 @@ Map<int, Set<String>> _collectSuppressions(Token firstToken, LineInfo lineInfo) 
 }
 
 void main() {
-  final root = Directory('lib');
-  if (!root.existsSync()) {
-    stderr.writeln('pattern_guard: run from the repo root (no lib/ here)');
-    exit(2);
+  exit(run(Directory.current, stdout, stderr));
+}
+
+/// Scans `lib/` below [root] and returns the exit code: 0 without a finding,
+/// 1 with at least one finding (each written to [out] as `path:line • rule •
+/// message`, paths relative to [root]), 2 when [root] has no `lib/`.
+/// Exposed for the unit test in `test/tool/pattern_guard_test.dart`.
+int run(Directory root, StringSink out, StringSink err) {
+  final lib = Directory('${root.path}/lib');
+  if (!lib.existsSync()) {
+    err.writeln('pattern_guard: run from the repo root (no lib/ here)');
+    return 2;
+  }
+
+  final rootPrefix = '${lib.parent.path}/';
+  String relative(File f) {
+    final path = f.path.replaceAll(r'\', '/');
+    final prefix = rootPrefix.replaceAll(r'\', '/');
+    return path.startsWith(prefix) ? path.substring(prefix.length) : path;
   }
 
   final findings = <Finding>[];
-  final files = root
+  final files = lib
       .listSync(recursive: true)
       .whereType<File>()
+      .map((f) => (file: f, path: relative(f)))
       .where((f) => f.path.endsWith('.dart'))
       // Generated code is tool output, not developer code.
       .where((f) => !f.path.endsWith('.g.dart'))
@@ -105,13 +123,13 @@ void main() {
       .toList()
     ..sort((a, b) => a.path.compareTo(b.path));
 
-  for (final file in files) {
-    findings.addAll(scanDartSource(file.path, file.readAsStringSync()));
+  for (final f in files) {
+    findings.addAll(scanDartSource(f.path, f.file.readAsStringSync()));
   }
 
   if (findings.isEmpty) {
-    stdout.writeln('pattern_guard: OK — no high-pattern violations in lib/.');
-    return;
+    out.writeln('pattern_guard: OK — no high-pattern violations in lib/.');
+    return 0;
   }
 
   findings.sort((a, b) {
@@ -119,11 +137,11 @@ void main() {
     return p != 0 ? p : a.line.compareTo(b.line);
   });
   for (final f in findings) {
-    stdout.writeln('${f.path}:${f.line} • ${f.rule} • ${f.message}');
+    out.writeln('${f.path}:${f.line} • ${f.rule} • ${f.message}');
   }
-  stderr.writeln('\npattern_guard: ${findings.length} violation(s). '
+  err.writeln('\npattern_guard: ${findings.length} violation(s). '
       'Fix them, or add `// realunit-lint:ignore <rule-id> — <reason>`.');
-  exit(1);
+  return 1;
 }
 
 class _PatternVisitor extends RecursiveAstVisitor<void> {
