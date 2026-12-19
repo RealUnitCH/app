@@ -55,6 +55,7 @@ Transaction transactionWithData(Transaction source, String? data) {
       outputAsset: source.outputAsset,
       height: source.height,
       txId: source.txId,
+      eventId: source.eventId,
       chainId: source.chainId,
       senderAddress: source.senderAddress,
       receiverAddress: source.receiverAddress,
@@ -70,6 +71,7 @@ Transaction transactionWithData(Transaction source, String? data) {
   return Transaction(
     height: source.height,
     txId: source.txId,
+    eventId: source.eventId,
     chainId: source.chainId,
     senderAddress: source.senderAddress,
     receiverAddress: source.receiverAddress,

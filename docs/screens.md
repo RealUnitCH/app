@@ -29,9 +29,10 @@ Column meaning:
   and `debugAuth` (a `kDebugMode`-only dev tool). Each row lists **all** the
   slots whose Golden renders that widget — a screen usually has several (its
   default plus its state variants), so most cells now carry a range rather
-  than a single anchor. Shared-widget goldens rather than screens: slot
-  `268` is `PhoneNumberField` under `test/goldens/widgets/form/`, and slot
-  `393` is `ImageSourceSheet`. `WebViewPage` is slots `394` and `395` (the
+  than a single anchor. Shared-widget goldens rather than screens: slots
+  `268`, `479` and `480` are `PhoneNumberField` under
+  `test/goldens/widgets/form/`. Slot `393` is `ImageSourceSheet`.
+  `WebViewPage` is slots `394` and `395` (the
   chrome; the page body is the website and is not part of the picture).
   `PayScanPage` is `338`. `PayInfoPage` is `300` and `425`. `/pay` shows
   `PayInfoPage` until a software wallet has seen that intro, then
@@ -60,7 +61,7 @@ Column meaning:
 | Dashboard & trading | `DashboardPage` | `dashboard` | `/dashboard` | `35`, `89`, `90`, `91`, `92`, `93`, `94`, `269`, `289`, `291`, `292`, `308`, `309`, `310`, `311`, `312`, `313`, `314`, `315`, `316`, `317`, `318`, `319`, `320`, `321`, `322`, `340`, `341`, `342`, `387`, `388`, `396` |
 | Dashboard & trading | `TransactionHistoryPage` | `transactionHistory` | `/dashboard/transactionHistory` | `36`, `95`, `96`, `97`, `98`, `99`, `100`, `288`, `384`, `385`, `386` |
 | Dashboard & trading | `PendingTransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `397`, `398`, `421` |
-| Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422`, `495`, `496`, `497`, `498`, `499`, `500` |
+| Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422`, `496`, `497`, `498`, `499`, `500`, `501` |
 | Dashboard & trading | `BuyPage` | `buy` | `/buy` | `44`, `45`, `46`, `47`, `48`, `103`, `104`, `105`, `106`, `107`, `108`, `109`, `110`, `111`, `112`, `113`, `304`, `305`, `306`, `307` |
 | Dashboard & trading | `BuyPaymentDetailsPage` | `buyPaymentDetails` | `/buyPaymentDetails` | `53`, `114`, `115`, `116`, `117` |
 | Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362`, `427`, `428` |
@@ -147,13 +148,14 @@ Column meaning:
 | KYC | `KycManualReviewPage` | — | — | `208`, `323` |
 | KYC | `KycAccountMergePage` | — | — | `209` |
 | KYC | `KycMergeProcessingPage` | — | — | `210` |
-| Shared widgets | `PhoneNumberField` | — | — | `268` |
+| Shared widgets | `PhoneNumberField` | — | — | `268`, `479`, `480` |
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
 102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
-which are not screens.
+which are not screens; the three Golden baselines under
+`test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook
 documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget

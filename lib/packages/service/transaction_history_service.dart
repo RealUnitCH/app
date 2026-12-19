@@ -39,71 +39,113 @@ class TransactionHistoryService extends DFXAuthService {
     final transactions = results.elementAt(1) as List<TransactionDto>;
 
     if (accountHistory != null) {
+      final byHash = <String, List<HistoryEventDto>>{};
       for (final entry in accountHistory.history) {
-        final transfer = entry.transfer;
-        if (transfer == null) continue;
+        (byHash[entry.txHash.toLowerCase()] ??= <HistoryEventDto>[]).add(entry);
+      }
 
-        var txId = entry.txHash;
-        if (await _transactionRepository.isReferralPayoutIgnoreCase(txId)) {
-          continue;
-        }
-        final storedTxId = await _transactionRepository.findTxIdIgnoreCase(txId);
-        final exists = storedTxId != null;
-        if (storedTxId != null) txId = storedTxId;
-        final matchingTransaction = transactions.firstWhereOrNull(
-          (t) => t.inputTxId == txId || t.outputTxId == txId,
-        );
-        final bookingData = await _payQuoteData(exists: exists, txId: txId);
-
-        if (matchingTransaction != null && matchingTransaction.id != null) {
-          final dfxTransaction = DfxTransaction(
-            dfxId: matchingTransaction.id!,
-            rate: matchingTransaction.rate,
-            inputTxId: matchingTransaction.inputTxId,
-            outputTxId: matchingTransaction.outputTxId,
-            inputAmount: matchingTransaction.inputAmount,
-            inputAsset: matchingTransaction.inputAsset,
-            outputAmount: matchingTransaction.outputAmount,
-            outputAsset: matchingTransaction.outputAsset,
-            height: 0, // TODO
-            txId: txId,
-            chainId: appStore.apiConfig.asset.chainId,
-            senderAddress: transfer.from,
-            receiverAddress: transfer.to,
-            amount: BigInt.parse(transfer.value),
-            asset: appStore.apiConfig.asset,
-            type: TransactionTypes.tokenTransfer,
-            category: TransferCategory.fromValue(entry.category),
-            note: '',
-            data: bookingData,
-            timestamp: entry.timestamp,
+      for (final group in byHash.values) {
+        HistoryEventDto? canonical;
+        for (final entry in group) {
+          final id = entry.id;
+          if (entry.transfer == null || id == null) continue;
+          final existing = await _transactionRepository.findTxIdIgnoreCase(
+            Transaction.separateTxId(entry.txHash, id),
           );
-
-          if (exists) {
-            await _transactionRepository.updateDfxTransaction(dfxTransaction);
-          } else {
-            await _transactionRepository.insertDfxTransaction(dfxTransaction);
+          if (existing != null) continue;
+          final currentId = canonical?.id;
+          if (currentId == null || id.compareTo(currentId) < 0) {
+            canonical = entry;
           }
-        } else {
-          final transaction = Transaction(
-            height: 0, // TODO
+        }
+
+        // The app stores the confirmation quote on the row of the on-chain
+        // hash when the payment completes. Read it before any row of this
+        // hash is rewritten, so it can follow the payment event it belongs to.
+        final hashQuote = await _payQuoteData(group.first.txHash);
+        final quoteOwner = hashQuote == null ? null : _payQuoteOwner(group, hashQuote);
+
+        for (final entry in group) {
+          final transfer = entry.transfer;
+          if (transfer == null) continue;
+
+          if (await _transactionRepository.isReferralPayoutIgnoreCase(entry.txHash)) {
+            continue;
+          }
+
+          final storeApart = entry.id != null && !identical(entry, canonical);
+          var txId = storeApart ? Transaction.separateTxId(entry.txHash, entry.id!) : entry.txHash;
+          final storedTxId = await _transactionRepository.findTxIdIgnoreCase(txId);
+          final exists = storedTxId != null;
+          if (storedTxId != null) txId = storedTxId;
+          final matchingTransaction = storeApart
+              ? null
+              : transactions.firstWhereOrNull(
+                  (t) =>
+                      t.inputTxId?.toLowerCase() == entry.txHash.toLowerCase() ||
+                      t.outputTxId?.toLowerCase() == entry.txHash.toLowerCase(),
+                );
+          final bookingData = await _bookingData(
+            entry: entry,
+            exists: exists,
             txId: txId,
-            chainId: appStore.apiConfig.asset.chainId,
-            senderAddress: transfer.from,
-            receiverAddress: transfer.to,
-            amount: BigInt.parse(transfer.value),
-            asset: appStore.apiConfig.asset,
-            type: TransactionTypes.tokenTransfer,
-            category: TransferCategory.fromValue(entry.category),
-            note: '',
-            data: bookingData,
-            timestamp: entry.timestamp,
+            storeApart: storeApart,
+            hashQuote: hashQuote,
+            quoteOwner: quoteOwner,
           );
 
-          if (exists) {
-            await _transactionRepository.updateTransaction(transaction);
+          if (matchingTransaction != null && matchingTransaction.id != null) {
+            final dfxTransaction = DfxTransaction(
+              dfxId: matchingTransaction.id!,
+              rate: matchingTransaction.rate,
+              inputTxId: matchingTransaction.inputTxId,
+              outputTxId: matchingTransaction.outputTxId,
+              inputAmount: matchingTransaction.inputAmount,
+              inputAsset: matchingTransaction.inputAsset,
+              outputAmount: matchingTransaction.outputAmount,
+              outputAsset: matchingTransaction.outputAsset,
+              height: 0, // TODO
+              txId: txId,
+              eventId: entry.id,
+              chainId: appStore.apiConfig.asset.chainId,
+              senderAddress: transfer.from,
+              receiverAddress: transfer.to,
+              amount: BigInt.parse(transfer.value),
+              asset: appStore.apiConfig.asset,
+              type: TransactionTypes.tokenTransfer,
+              category: TransferCategory.fromValue(entry.category),
+              note: '',
+              data: bookingData,
+              timestamp: entry.timestamp,
+            );
+
+            if (exists) {
+              await _transactionRepository.updateDfxTransaction(dfxTransaction);
+            } else {
+              await _transactionRepository.insertDfxTransaction(dfxTransaction);
+            }
           } else {
-            await _transactionRepository.insertTransaction(transaction);
+            final transaction = Transaction(
+              height: 0, // TODO
+              txId: txId,
+              eventId: entry.id,
+              chainId: appStore.apiConfig.asset.chainId,
+              senderAddress: transfer.from,
+              receiverAddress: transfer.to,
+              amount: BigInt.parse(transfer.value),
+              asset: appStore.apiConfig.asset,
+              type: TransactionTypes.tokenTransfer,
+              category: TransferCategory.fromValue(entry.category),
+              note: '',
+              data: bookingData,
+              timestamp: entry.timestamp,
+            );
+
+            if (exists) {
+              await _transactionRepository.updateTransaction(transaction);
+            } else {
+              await _transactionRepository.insertTransaction(transaction);
+            }
           }
         }
       }
@@ -112,14 +154,53 @@ class TransactionHistoryService extends DFXAuthService {
     await _syncReferralPayouts();
   }
 
-  /// The history API does not send the confirmation quote. Keep a booking
-  /// this app already stored. A referral decimal and any other non-quote
-  /// stay out of this field.
-  Future<String?> _payQuoteData({required bool exists, required String txId}) async {
-    if (!exists) return null;
+  /// The stored confirmation quote of the row [txId], or null. A referral
+  /// decimal and any other non-quote stay out of this field.
+  Future<String?> _payQuoteData(String txId) async {
     final stored = await _transactionRepository.transactionDataIgnoreCase(txId);
     if (PayQuoteDto.tryParse(stored) == null) return null;
     return stored;
+  }
+
+  static bool _isPayment(HistoryEventDto entry) =>
+      entry.transfer != null && TransferCategory.fromValue(entry.category) == TransferCategory.payment;
+
+  /// The payment event of a shared hash that the quote stored on the hash row
+  /// belongs to: the only payment event, or the only one whose amount equals
+  /// the quoted shares. Null when that is not unique.
+  HistoryEventDto? _payQuoteOwner(List<HistoryEventDto> group, String hashQuote) {
+    final payments = group.where(_isPayment).toList();
+    if (payments.length == 1) return payments.single;
+    final quote = PayQuoteDto.tryParse(hashQuote);
+    if (quote == null) return null;
+    final decimals = appStore.apiConfig.asset.decimals;
+    final matching = payments.where((entry) {
+      final amount = BigInt.tryParse(entry.transfer!.value);
+      if (amount == null) return false;
+      return amount / BigInt.from(10).pow(decimals) == quote.shares;
+    }).toList();
+    return matching.length == 1 ? matching.single : null;
+  }
+
+  /// The history API does not send the confirmation quote, so the sync keeps
+  /// the one this app stored. Only a payment row carries it, and on a shared
+  /// hash only the payment event it belongs to: the quote never lands on a
+  /// second payment of the same hash. While the owner is not known, the hash
+  /// row keeps the quote; a row that is no payment never shows it.
+  Future<String?> _bookingData({
+    required HistoryEventDto entry,
+    required bool exists,
+    required String txId,
+    required bool storeApart,
+    required String? hashQuote,
+    required HistoryEventDto? quoteOwner,
+  }) async {
+    if (!_isPayment(entry)) return !storeApart && quoteOwner == null ? hashQuote : null;
+    final own = exists ? await _payQuoteData(txId) : null;
+    if (identical(entry, quoteOwner)) return storeApart ? (own ?? hashQuote) : hashQuote;
+    // The hash row hands its quote to the payment event that owns it.
+    if (!storeApart && quoteOwner != null) return null;
+    return own;
   }
 
   Future<void> _syncReferralPayouts() async {
@@ -193,6 +274,11 @@ class TransactionHistoryService extends DFXAuthService {
         await _transactionRepository.updateTransaction(transaction);
       } else {
         await _transactionRepository.insertTransaction(transaction);
+      }
+      if (hashKey != null) {
+        await _transactionRepository.deleteTransactionsWithTxIdPrefixIgnoreCase(
+          Transaction.separateTxId(hashKey, ''),
+        );
       }
     }
     if (parseError != null) {
