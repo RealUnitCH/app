@@ -36,6 +36,10 @@ class ConnectBitboxView extends StatelessWidget {
         height: maxHeight,
         width: .infinity,
         child: BlocListener<ConnectBitboxCubit, BitboxConnectionState>(
+          // Searching again after a wrong device is the user's own step, not
+          // a failed connection.
+          listenWhen: (previous, current) =>
+              !(previous is BitboxWrongDevice && current is BitboxNotConnected),
           listener: (context, state) async {
             if (state is BitboxFinishSetup) {
               onFinish(state.wallet);
@@ -137,6 +141,20 @@ class ConnectBitboxView extends StatelessWidget {
                     confirmLabel: S.of(context).retry,
                     child: Text(
                       S.of(context).connectBitboxNotInitialized,
+                      textAlign: .center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: RealUnitColors.neutral500,
+                      ),
+                    ),
+                  ),
+                  BitboxWrongDevice() => ConnectContent(
+                    title: S.of(context).connectBitboxWrongDeviceTitle,
+                    imagePath: 'assets/images/illustrations/bitbox_connect.svg',
+                    onConfirm: () => context.read<ConnectBitboxCubit>().searchAgain(),
+                    onCancel: onCancel ?? context.pop,
+                    confirmLabel: S.of(context).retry,
+                    child: Text(
+                      S.of(context).connectBitboxWrongDevice,
                       textAlign: .center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: RealUnitColors.neutral500,

@@ -1220,6 +1220,19 @@ void main() {
         verifyNever(() => appStore.wallet);
         verify(() => session.clear()).called(1);
       });
+
+      test('a row that cannot be read keeps the current wallet and the session', () async {
+        final session = _MockSessionCache();
+        when(() => session.clear()).thenAnswer((_) async {});
+        when(() => appStore.sessionCache).thenReturn(session);
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+        when(() => repo.getWalletInfo(3)).thenThrow(StateError('db'));
+
+        await expectLater(service.switchCurrentWallet(3), throwsStateError);
+
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+        verifyNever(() => session.clear());
+      });
     });
 
     group('discardOrphanedSeedKeys', () {

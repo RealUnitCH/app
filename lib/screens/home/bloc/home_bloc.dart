@@ -105,9 +105,20 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   Future<void> _onSwitchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) async {
     // Always reload, even when [openWallet] is already set — the caller is
     // switching to a different persisted row.
-    final wallet = await _walletService.switchCurrentWallet(event.id);
-    // A WalletConnect session belongs to the wallet the user leaves.
-    await _walletConnectService?.reset();
+    final AWallet wallet;
+    try {
+      wallet = await _walletService.switchCurrentWallet(event.id);
+    } catch (e, st) {
+      developer.log('Wallet switch failed', error: e, stackTrace: st);
+      event.completer?.completeError(e, st);
+      return;
+    }
+    try {
+      // A WalletConnect session belongs to the wallet the user leaves.
+      await _walletConnectService?.reset();
+    } catch (e, st) {
+      developer.log('WalletConnect reset after a wallet switch failed', error: e, stackTrace: st);
+    }
     _appStore.wallet = wallet;
     emit(
       state.copyWith(
@@ -116,6 +127,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         isLoadingWallet: false,
       ),
     );
+    event.completer?.complete();
     // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();

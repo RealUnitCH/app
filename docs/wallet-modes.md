@@ -23,9 +23,11 @@ enum WalletType { software, bitbox, debug }
 
 ## A BitBox beside the software wallet
 
-A software wallet may keep one BitBox beside it (feature switch
-`AppFeature.hardwareWallet`, set per environment in
-`lib/packages/config/features/`). The device stores at most one software row
+A software wallet may keep one BitBox beside it. The feature switch
+`AppFeature.hardwareWallet` is declared in the environment files under
+`lib/packages/config/features/`, but no code reads it yet: no build passes
+`FEATURE_ENV`, so the switch does not gate the feature (CONTRIBUTING.md,
+*Deviations of today's code from the model*). The device stores at most one software row
 and one BitBox row; `WalletService.addBitboxWallet` is the only path that
 stores the second row, and it refuses unless the current wallet is a software
 wallet and no BitBox is stored. A debug wallet never gets a second wallet.

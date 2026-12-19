@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,6 +36,18 @@ class _MockBitboxWallet extends Mock implements BitboxWallet {}
 class _MockWalletConnectService extends Mock implements WalletConnectService {}
 
 class _FakeWallet extends Fake implements AWallet {}
+
+class _RecordingObserver extends BlocObserver {
+  _RecordingObserver(this.errors);
+
+  final List<Object> errors;
+
+  @override
+  void onError(BlocBase<dynamic> bloc, Object error, StackTrace stackTrace) {
+    errors.add(error);
+    super.onError(bloc, error, stackTrace);
+  }
+}
 
 const _debugAddress = '0x0000000000000000000000000000000000000001';
 const _primary = '0x00000000000000000000000000000000deadbeef';
@@ -482,6 +497,90 @@ void main() {
         verifyNever(() => balanceService.updateBalance(any()));
         verify(() => balanceService.startSync(_primary)).called(greaterThanOrEqualTo(2));
         verify(() => transactionHistoryService.apiBasedSync()).called(greaterThanOrEqualTo(2));
+        await bloc.close();
+      });
+
+      test('completes the caller once the switched wallet is open', () async {
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await done.future;
+
+        expect(bloc.state.openWallet, same(second));
+        await bloc.close();
+      });
+
+      test('a failed switch keeps the open wallet and reports the error to the caller',
+          () async {
+        final first = DebugWallet(1, 'Software', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.getCurrentWallet()).thenAnswer((_) async => first);
+        when(() => walletService.switchCurrentWallet(2)).thenThrow(StateError('db'));
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        bloc.add(const LoadCurrentWalletEvent());
+        await bloc.stream.firstWhere((s) => s.openWallet == first);
+        clearInteractions(appStore);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+
+        await expectLater(done.future, throwsStateError);
+        expect(bloc.state.openWallet, same(first));
+        verifyNever(() => appStore.wallet = any(that: isA<AWallet>()));
+        await bloc.close();
+      });
+
+      test('a WalletConnect reset that fails does not undo the switch', () async {
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        final walletConnectService = _MockWalletConnectService();
+        when(() => walletConnectService.reset()).thenThrow(StateError('relay'));
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+
+        final bloc = HomeBloc(
+          walletService,
+          balanceService,
+          transactionHistoryService,
+          settingsService,
+          appStore,
+          bitboxService,
+          walletConnectService: walletConnectService,
+        );
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await done.future;
+
+        expect(bloc.state.openWallet, same(second));
+        verify(() => walletConnectService.reset()).called(1);
+        await bloc.close();
+      });
+
+      test('a failed switch without a caller is logged, not thrown', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenThrow(StateError('db'));
+        final errors = <Object>[];
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final previous = Bloc.observer;
+        Bloc.observer = _RecordingObserver(errors);
+        addTearDown(() => Bloc.observer = previous);
+
+        bloc.add(const SwitchWalletEvent(2));
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(errors, isEmpty);
         await bloc.close();
       });
     });

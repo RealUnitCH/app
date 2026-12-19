@@ -80,6 +80,7 @@ void main() {
       final event = invocation.positionalArguments.first;
       if (event is SwitchWalletEvent && event.id == bitboxWallet.id) {
         homeStates.add(HomeState(hasWallet: true, openWallet: bitboxWallet));
+        event.completer?.complete();
       }
     });
 

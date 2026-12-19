@@ -1201,14 +1201,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 523 Visual-Regression Goldens (523 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 525 Visual-Regression Goldens (525 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 523 App-Screenshots dieser Seite sind Goldens aus
+            Die 525 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1248,7 +1248,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 523 Slots aus <code>test/goldens/</code> →
+              und assembliert die 525 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -6215,6 +6215,22 @@
               </div>
               <div class="desc">
                 Der Sonderfall <b>BitBox noch nicht eingerichtet</b>: Das Gerät ist gekoppelt, hat aber noch keine Wallet. Der Text bittet, über die BitBox-App eine Wallet einzurichten oder wiederherzustellen. <b>Wiederholen</b> prüft den Gerätestatus erneut, <b>Abbrechen</b> verlässt den Vorgang.
+              </div>
+            </div>
+            <div class="test" id="520-connect-bitbox-page-wrong-device">
+              <div class="head">
+                <a class="name permalink" href="#520-connect-bitbox-page-wrong-device">520-connect-bitbox-page-wrong-device</a>
+                <button class="copy-link" type="button" data-target="520-connect-bitbox-page-wrong-device" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/hardware_connect_bitbox/goldens/macos/connect_bitbox_page_wrong_device.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/520-connect-bitbox-page-wrong-device.png"
+                  alt="Andere BitBox verbunden"
+                />
+              </div>
+              <div class="desc">
+                Beim erneuten Verbinden ist eine andere BitBox angeschlossen als die gekoppelte. Titel <b>Andere BitBox verbunden</b>, Text <b>Diese BitBox gehört nicht zur gekoppelten Wallet. Bitte verbinden Sie die BitBox, die Sie mit dieser App gekoppelt haben, und versuchen Sie es erneut.</b> Die App trennt das Gerät und sucht nicht von selbst weiter. <b>Wiederholen</b> startet die Suche erneut, <b>Abbrechen</b> verlässt den Vorgang.
               </div>
             </div>
             <div class="test" id="145-connect-bitbox-page-signature-failed">
@@ -15320,6 +15336,25 @@
               <div class="desc">
                 Nach dem Koppeln. Titel <b>BitBox gekoppelt</b>.
                 <b>Beide Wallets sind vorhanden. Die Software-Wallet bleibt die aktuelle.</b>
+              </div>
+            </div>
+            <div class="test" id="521-hardware-wallet-switch-failed">
+              <div class="head">
+                <a class="name permalink" href="#521-hardware-wallet-switch-failed">521-hardware-wallet-switch-failed</a>
+                <button class="copy-link" type="button" data-target="521-hardware-wallet-switch-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">hardware_wallet_switch_failed.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/521-hardware-wallet-switch-failed.png"
+                  alt="BitBox-Wallet konnte nicht geöffnet werden"
+                />
+              </div>
+              <div class="desc">
+                <b>BitBox-Adresse registrieren</b> wechselt zur BitBox und öffnet die Registrierung. Gelingt der
+                Wechsel nicht (die Wallet-Liste ist nicht lesbar, der Wechsel scheitert oder dauert zu lange),
+                erscheint die Snackbar <b>Die BitBox-Wallet konnte nicht geöffnet werden. Bitte versuchen Sie es
+                erneut.</b> Die Software-Wallet bleibt die aktuelle.
               </div>
             </div>
             <div class="test" id="500-move-balance-quote-fee">

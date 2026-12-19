@@ -567,6 +567,8 @@ MAPPING=(
   "517-move-balance-failure-retry-software=screens/hardware_wallet/goldens/macos/move_balance_failure_retry_software.png"
   "518-hardware-wallet-intro=screens/hardware_wallet/goldens/macos/hardware_wallet_intro_page.png"
   "519-hardware-wallet-paired=screens/hardware_wallet/goldens/macos/hardware_wallet_paired_page.png"
+  "520-connect-bitbox-page-wrong-device=screens/hardware_connect_bitbox/goldens/macos/connect_bitbox_page_wrong_device.png"
+  "521-hardware-wallet-switch-failed=screens/hardware_wallet/goldens/macos/hardware_wallet_switch_failed.png"
 )
 
 missing=()

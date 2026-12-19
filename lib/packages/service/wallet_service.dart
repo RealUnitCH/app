@@ -257,9 +257,12 @@ class WalletService {
   Future<AWallet> switchCurrentWallet(int id) async {
     // The mnemonic of the wallet the user leaves must not stay in memory.
     forceLockCurrentWallet();
+    // Read the row first: a row that cannot be read leaves the current
+    // wallet as it was instead of pointing it at a wallet nobody loaded.
+    final wallet = await getWalletById(id);
     await _appStore.sessionCache.clear();
     await setCurrentWallet(id);
-    return getWalletById(id);
+    return wallet;
   }
 
   /// The current wallet [id] when it is a BitBox wallet stored with [address];

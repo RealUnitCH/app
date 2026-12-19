@@ -116,6 +116,18 @@ void main() {
       },
     );
 
+    // BitboxWrongDevice: the connected BitBox is not the paired one. Dedicated
+    // title + search again (confirm) and cancel buttons, no re-scan loop.
+    goldenTest(
+      'wrong device — search again + cancel',
+      fileName: 'connect_bitbox_page_wrong_device',
+      constraints: phoneConstraints,
+      builder: () {
+        stubState(BitboxWrongDevice());
+        return wrapForGolden(buildSubject());
+      },
+    );
+
     // BitboxCapturingSignature: "confirm on device" title + spinner, no buttons
     // (view:138-154). Freeze the CupertinoActivityIndicator on its first frame.
     goldenTest(

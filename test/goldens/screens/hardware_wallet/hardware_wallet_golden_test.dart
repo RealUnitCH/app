@@ -5,9 +5,13 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
+import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/cubit/move_balance_cubit.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/hardware_wallet_buy_page.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/hardware_wallet_intro_page.dart';
@@ -56,6 +60,36 @@ void main() {
       fileName: 'hardware_wallet_paired_page',
       constraints: phoneConstraints,
       builder: () => wrapForGolden(const HardwareWalletPairedPage()),
+    );
+  });
+
+  group('$HardwareWalletPairedPage switch failure', () {
+    setUp(() async {
+      await GetIt.instance.reset();
+      final walletService = MockWalletService();
+      when(() => walletService.listWallets()).thenAnswer((_) async => throw StateError('db'));
+      GetIt.instance.registerSingleton<WalletService>(walletService);
+    });
+
+    tearDown(() async {
+      await GetIt.instance.reset();
+    });
+
+    goldenTest(
+      'the switch to the BitBox failed SnackBar',
+      fileName: 'hardware_wallet_switch_failed',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(AppFilledButton).first);
+        await tester.pumpAndSettle();
+      },
+      builder: () => wrapForGolden(
+        BlocProvider<HomeBloc>.value(
+          value: MockHomeBloc(),
+          child: const HardwareWalletPairedPage(),
+        ),
+      ),
     );
   });
 

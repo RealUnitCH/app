@@ -62,13 +62,9 @@ class _DashboardPageState extends State<DashboardPage> {
       builder: (context, snapshot) {
         // The list only decides whether the wallet switcher shows. A list
         // that cannot be read leaves the plain title and never takes the
-        // dashboard down.
-        final List<AWallet> wallets;
-        if (snapshot.connectionState == ConnectionState.done && snapshot.hasData) {
-          wallets = snapshot.data!;
-        } else {
-          wallets = const <AWallet>[];
-        }
+        // dashboard down. While a new list is read after a switch, the
+        // FutureBuilder keeps the previous list, so the switcher stays.
+        final wallets = dashboardWallets(snapshot);
         return MultiBlocProvider(
           key: ValueKey('$networkMode-$address'),
           providers: [
@@ -99,6 +95,11 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 }
+
+/// The wallets the dashboard title uses: the newest list read, also while
+/// the next one is still read, and none after a read failed.
+List<AWallet> dashboardWallets(AsyncSnapshot<List<AWallet>> snapshot) =>
+    snapshot.hasError ? const <AWallet>[] : snapshot.data ?? const <AWallet>[];
 
 bool showWalletSwitcher(List<AWallet> wallets) {
   var software = 0;

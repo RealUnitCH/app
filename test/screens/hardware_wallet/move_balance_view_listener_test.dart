@@ -1,0 +1,155 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
+import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
+import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/screens/hardware_connect_bitbox/connect_bitbox_page.dart';
+import 'package:realunit_wallet/screens/hardware_wallet/cubit/move_balance_cubit.dart';
+import 'package:realunit_wallet/screens/hardware_wallet/move_balance_page.dart';
+import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+
+import '../../helper/helper.dart';
+
+class _MockMoveBalanceCubit extends MockCubit<MoveBalanceState> implements MoveBalanceCubit {}
+
+class _MockBitboxService extends Mock implements BitboxService {}
+
+class _MockDfxKycService extends Mock implements DfxKycService {}
+
+void main() {
+  late _MockMoveBalanceCubit cubit;
+  late MockHomeBloc homeBloc;
+  late MockWalletService walletService;
+  late StreamController<MoveBalanceState> states;
+
+  setUpAll(() {
+    registerFallbackValue(const DeleteCurrentWalletEvent());
+  });
+
+  setUp(() async {
+    await GetIt.instance.reset();
+    walletService = MockWalletService();
+    final bitboxService = _MockBitboxService();
+    when(() => bitboxService.getAllUsbDevices()).thenAnswer((_) async => []);
+    when(() => bitboxService.startScan()).thenAnswer((_) async => true);
+    GetIt.instance.registerSingleton<WalletService>(walletService);
+    GetIt.instance.registerSingleton<BitboxService>(bitboxService);
+    GetIt.instance.registerSingleton<DfxKycService>(_MockDfxKycService());
+
+    homeBloc = MockHomeBloc();
+    whenListen(homeBloc, const Stream<HomeState>.empty(), initialState: const HomeState());
+
+    cubit = _MockMoveBalanceCubit();
+    states = StreamController<MoveBalanceState>.broadcast();
+    addTearDown(states.close);
+    const initial = MoveBalanceInitial(softwareBalance: 10, bitboxBalance: 4);
+    when(() => cubit.state).thenReturn(initial);
+    whenListen(cubit, states.stream, initialState: initial);
+    when(() => cubit.retryAfterConnection()).thenAnswer((_) async {});
+    when(() => cubit.continueAfterRegistration()).thenAnswer((_) async {});
+  });
+
+  tearDown(() async {
+    await GetIt.instance.reset();
+  });
+
+  Future<GoRouter> pumpView(WidgetTester tester) async {
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => BlocProvider<MoveBalanceCubit>.value(
+            value: cubit,
+            child: const MoveBalanceView(),
+          ),
+        ),
+        GoRoute(
+          path: '/kyc',
+          name: AppRoutes.kyc,
+          builder: (_, _) => const Scaffold(body: Text('route:kyc')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      BlocProvider<HomeBloc>.value(
+        value: homeBloc,
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return router;
+  }
+
+  Future<void> emit(WidgetTester tester, MoveBalanceState state) async {
+    when(() => cubit.state).thenReturn(state);
+    states.add(state);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  testWidgets('a dropped BitBox opens the reconnect sheet that reuses the paired row, '
+      'and a finished pairing retries', (tester) async {
+    final bitbox = MockBitboxWallet();
+    when(() => cubit.reattachBitbox()).thenAnswer((_) async => bitbox);
+    await pumpView(tester);
+
+    await emit(tester, const MoveBalanceDisconnected());
+
+    final page = tester.widget<ConnectBitboxPage>(find.byType(ConnectBitboxPage));
+    expect(await page.acquireWallet!(), same(bitbox));
+    verify(() => cubit.reattachBitbox()).called(1);
+    verifyNever(() => walletService.existingBitboxWallet());
+    verifyNever(() => cubit.retryAfterConnection());
+
+    page.onFinish(bitbox);
+    await tester.pumpAndSettle();
+
+    verify(() => cubit.retryAfterConnection()).called(1);
+    expect(find.byType(ConnectBitboxPage), findsNothing);
+  });
+
+  testWidgets('a reconnect sheet closed without pairing does not retry', (tester) async {
+    await pumpView(tester);
+
+    await emit(tester, const MoveBalanceDisconnected());
+    Navigator.of(tester.element(find.byType(ConnectBitboxPage))).pop();
+    await tester.pumpAndSettle();
+
+    verifyNever(() => cubit.retryAfterConnection());
+  });
+
+  testWidgets('a required registration opens KYC and continues after it', (tester) async {
+    final router = await pumpView(tester);
+
+    await emit(tester, const MoveBalanceRegistrationRequired('Register first'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('route:kyc'), findsOneWidget);
+    verifyNever(() => cubit.continueAfterRegistration());
+
+    router.pop();
+    await tester.pumpAndSettle();
+
+    verify(() => cubit.continueAfterRegistration()).called(1);
+  });
+}

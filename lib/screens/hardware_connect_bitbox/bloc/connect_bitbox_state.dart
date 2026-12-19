@@ -33,6 +33,11 @@ class BitboxNotInitialized extends BitboxFound {
   BitboxNotInitialized(super.device);
 }
 
+/// The connected BitBox is not the paired one (its address differs from the
+/// stored wallet). The device was detached; the search stays stopped until the
+/// user asks to search again, so the wrong device is not refused in a loop.
+class BitboxWrongDevice extends BitboxConnectionState {}
+
 class BitboxCapturingSignature extends BitboxConnectionState {
   final BitboxWallet wallet;
 
