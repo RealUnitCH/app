@@ -18,9 +18,17 @@
 # The CI shards upload the list of files they ran. `verify` takes those lists
 # and fails unless there is exactly one list per shard and their union is the
 # whole set, each file exactly once. The collector jobs run it, so a shard that
-# is missing or runs the wrong files fails the required check. `self-test`
-# proves the partition on the repository and runs `verify` against lists that
-# lose, repeat or add a file, which it must refuse.
+# is missing or runs the wrong files fails the required check.
+#
+# `self-test` exercises every refusal of this script. On the repository it
+# checks that the `unit` and `golden` filters do not overlap and together
+# match the plain `find test -name '*_test.dart'`, which catches an edit of one
+# filter that loses or duplicates files; it is a consistency check of the
+# three filters, not an independent proof. It then deals the repository out
+# for every shard count from 1 to 8 and verifies the result, and runs every
+# refusal (bad counts, unknown kind or command, lost, repeated or extra files,
+# missing or empty lists, an empty set, an overlapping or incomplete
+# partition) and requires each to fail with its own message.
 #
 # Runs under bash 3.2 (macOS runners): no `mapfile`, no associative arrays.
 # `CI_TEST_SHARD_ROOT` overrides the repository root (used by `self-test`).
@@ -91,34 +99,43 @@ verify() {
   rm -rf "$tmp"
 }
 
-# partition: unit and golden are disjoint and together every *_test.dart.
+# check_partition <unit> <golden> <every>: three sorted lists; the first two
+# do not overlap and together are exactly the third.
+check_partition() {
+  if [ -n "$(LC_ALL=C comm -12 "$1" "$2")" ]; then
+    echo "::error::test files in both the unit and the golden set:" >&2
+    LC_ALL=C comm -12 "$1" "$2" >&2
+    exit 1
+  fi
+  if ! cat "$1" "$2" | LC_ALL=C sort | diff -u "$3" - >&2; then
+    die "the unit and the golden set do not hold every test file"
+  fi
+  echo "$(wc -l < "$3" | tr -d ' ') test files: $(wc -l < "$1" | tr -d ' ') unit, $(wc -l < "$2" | tr -d ' ') golden"
+}
+
+# partition: the filters of the repository split every *_test.dart.
 partition() {
   local tmp
   tmp="$(mktemp -d)"
   all_files unit > "$tmp/unit"
   all_files golden > "$tmp/golden"
   all_files every > "$tmp/every"
-  if [ -n "$(LC_ALL=C comm -12 "$tmp/unit" "$tmp/golden")" ]; then
-    echo "::error::test files in both the unit and the golden set:" >&2
-    LC_ALL=C comm -12 "$tmp/unit" "$tmp/golden" >&2
-    rm -rf "$tmp"
-    exit 1
-  fi
-  if ! cat "$tmp/unit" "$tmp/golden" | LC_ALL=C sort | diff -u "$tmp/every" - >&2; then
-    rm -rf "$tmp"
-    die "the unit and the golden set do not hold every test file"
-  fi
-  echo "$(wc -l < "$tmp/every" | tr -d ' ') test files: $(wc -l < "$tmp/unit" | tr -d ' ') unit, $(wc -l < "$tmp/golden" | tr -d ' ') golden"
+  (check_partition "$tmp/unit" "$tmp/golden" "$tmp/every") || { rm -rf "$tmp"; exit 1; }
   rm -rf "$tmp"
 }
 
+# expect_fail <what> <message> <command>...: the command (or function, run in
+# a subshell) must fail and print <message>.
 expect_fail() {
-  local what="$1"
-  shift
-  if "$@" > /dev/null 2>&1; then
-    die "self-test: verify accepted $what"
+  local what="$1" message="$2" out
+  shift 2
+  if out="$( ("$@") 2>&1)"; then
+    die "self-test: accepted $what"
   fi
-  echo "ok: verify refuses $what"
+  case "$out" in
+    *"$message"*) echo "ok: refuses $what" ;;
+    *) die "self-test: $what failed without '$message': $out" ;;
+  esac
 }
 
 self_test() {
@@ -165,13 +182,47 @@ self_test() {
   cat "$tmp/s1" "$tmp/s2" > "$tmp/twice"
   { cat "$tmp/s2"; echo "test/a/extra_test.dart"; } > "$tmp/extra"
   : > "$tmp/empty"
-  expect_fail "a lost file" env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify unit 2 "$tmp/lost" "$tmp/s2"
-  expect_fail "a file in two shards" env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify unit 2 "$tmp/twice" "$tmp/s2"
-  expect_fail "a file outside the set" env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify unit 2 "$tmp/s1" "$tmp/extra"
-  expect_fail "a missing shard list" env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify unit 2 "$tmp/s1"
-  expect_fail "an empty shard list" env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify unit 2 "$tmp/s1" "$tmp/empty"
-  expect_fail "a golden file in the unit lists" env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify golden 1 "$tmp/s1"
-  expect_fail "an index above the total" env CI_TEST_SHARD_ROOT="$fake" bash "$self" unit 3 2
+  local run="env CI_TEST_SHARD_ROOT=$fake bash $self"
+  # $run is split on purpose: the temporary paths hold no spaces.
+  # shellcheck disable=SC2086
+  {
+    expect_fail "a lost file" "did not run exactly" $run verify unit 2 "$tmp/lost" "$tmp/s2"
+    expect_fail "a file in two shards" "ran in more than one shard" $run verify unit 2 "$tmp/twice" "$tmp/s2"
+    expect_fail "a file outside the set" "did not run exactly" $run verify unit 2 "$tmp/s1" "$tmp/extra"
+    expect_fail "a missing shard list" "expected 2 unit shard lists, found 1" $run verify unit 2 "$tmp/s1"
+    expect_fail "an empty shard list" "empty or missing shard list" $run verify unit 2 "$tmp/s1" "$tmp/empty"
+    expect_fail "a golden file in the unit lists" "did not run exactly" $run verify golden 1 "$tmp/s1"
+    expect_fail "an index above the total" "index 3 is above total 2" $run unit 3 2
+    expect_fail "index 0" "index must be a positive number, got '0'" $run unit 0 2
+    expect_fail "a non-numeric total" "total must be a positive number, got 'x'" $run unit 1 x
+    expect_fail "a total with a leading 0" "total must be a positive number, got '02'" $run unit 1 02
+    expect_fail "an empty index" "index (1-based) or --all" $run unit "" 2
+    expect_fail "verify with an empty total" "total must be a positive number, got ''" $run verify unit "" "$tmp/s1"
+    expect_fail "verify with total 0" "total must be a positive number, got '0'" $run verify unit 0 "$tmp/s1"
+    expect_fail "verify with total x" "total must be a positive number, got 'x'" $run verify unit x "$tmp/s1"
+    expect_fail "verify with fewer than 3 arguments" "usage: verify" $run verify unit
+    expect_fail "an unknown kind" "unknown kind: nope" $run verify nope 1 "$tmp/s1"
+    expect_fail "an unknown command" "unknown command: nope" $run nope 1 2
+  }
+  # An empty set: a tree whose test/goldens holds no golden test.
+  local bare="$tmp/bare"
+  mkdir -p "$bare/test/goldens"
+  touch "$bare/test/a_test.dart"
+  # shellcheck disable=SC2086
+  expect_fail "an empty golden set" "no golden test files found" \
+    env CI_TEST_SHARD_ROOT="$bare" bash "$self" verify golden 1 "$tmp/s1"
+
+  # 4. The partition check itself, on lists that overlap or leave a file out.
+  printf '%s\n' test/a_test.dart test/b_test.dart > "$tmp/p-every"
+  printf '%s\n' test/a_test.dart > "$tmp/p-unit"
+  printf '%s\n' test/b_test.dart > "$tmp/p-golden"
+  (check_partition "$tmp/p-unit" "$tmp/p-golden" "$tmp/p-every") > /dev/null \
+    || die "self-test: check_partition refused an exact split"
+  echo "ok: accepts an exact partition"
+  expect_fail "a file in both sets" "in both the unit and the golden set" \
+    check_partition "$tmp/p-every" "$tmp/p-golden" "$tmp/p-every"
+  expect_fail "a file in neither set" "do not hold every test file" \
+    check_partition "$tmp/p-unit" "$tmp/empty" "$tmp/p-every"
   rm -rf "$tmp"
   echo "self-test passed"
 }

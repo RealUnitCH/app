@@ -179,9 +179,11 @@ jobs:
       # Pure bash, no Flutter: it ran in this job before the tests moved into
       # shards, and stays here so the A38 job `Analyze` keeps its steps.
       - run: bash scripts/run-handbook-flows.sh --matcher-self-test
-      # Proves the inventory script itself: the unit and golden sets are
-      # disjoint and hold every test file, every shard count deals each file
-      # out once, and `verify` refuses lists that lose, repeat or add a file.
+      # Tests the inventory script itself: the unit and golden filters do not
+      # overlap and together match every `*_test.dart` (a consistency check
+      # of the filters, not an independent proof), every shard count from 1 to
+      # 8 deals each file out once, and every refusal of the script fails with
+      # its own message.
       - name: Self-test the shard inventory
         run: bash scripts/ci-test-shard.sh self-test
       - name: Download the shard file lists
