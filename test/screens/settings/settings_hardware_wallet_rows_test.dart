@@ -84,6 +84,29 @@ void main() {
     expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
   });
 
+  testWidgets('a BitBox wallet alone does not offer the hardware wallet row', (tester) async {
+    final bitbox = MockBitboxWallet();
+    when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+    when(() => homeBloc.state).thenReturn(HomeState(openWallet: bitbox));
+    when(() => walletService.listWallets()).thenAnswer((_) async => [bitbox]);
+
+    await pumpSettings(tester);
+
+    expect(titles(tester), isNot(contains(S.current.settingsHardwareWallet)));
+    expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
+  });
+
+  testWidgets('a debug wallet does not offer the hardware wallet row', (tester) async {
+    final debug = DebugWallet(1, 'Debug', '0x000000000000000000000000000000000000dEaD');
+    when(() => homeBloc.state).thenReturn(HomeState(openWallet: debug));
+    when(() => walletService.listWallets()).thenAnswer((_) async => [debug]);
+
+    await pumpSettings(tester);
+
+    expect(titles(tester), isNot(contains(S.current.settingsHardwareWallet)));
+    expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
+  });
+
   testWidgets('an unreadable wallet list hides both hardware wallet rows and keeps the page', (
     tester,
   ) async {

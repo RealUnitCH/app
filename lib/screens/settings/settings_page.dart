@@ -27,7 +27,12 @@ bool showSettingsNetworkRow({required bool networkOptionsEnabled}) =>
     networkOptionsEnabled;
 
 // Paired or not is a local BitBox limit. A stored balance does not hide this row.
-bool showHardwareWalletRow({required bool bitboxPaired}) => !bitboxPaired;
+// Only a current software wallet can keep a BitBox beside it
+// (`WalletService.addBitboxWallet`), so a BitBox or debug wallet never sees it.
+bool showHardwareWalletRow({
+  required bool softwareCurrent,
+  required bool bitboxPaired,
+}) => softwareCurrent && !bitboxPaired;
 
 bool showMoveBalanceRow({
   required bool hasSoftware,
@@ -70,6 +75,9 @@ class SettingsPage extends StatelessWidget {
                           // Without readable flags both hardware wallet rows
                           // stay hidden; the other settings stay usable.
                           final flags = snapshot.hasError ? null : snapshot.data;
+                          final softwareCurrent =
+                              context.watch<HomeBloc>().state.openWallet?.walletType ==
+                              WalletType.software;
                           return SettingsSections(
                         settings: [
                           SettingOption(
@@ -172,7 +180,10 @@ class SettingsPage extends StatelessWidget {
                             onTap: () => context.pushNamed(SettingsRoutes.walletAddress),
                           ),
                           if (flags != null &&
-                              showHardwareWalletRow(bitboxPaired: flags.bitboxPaired))
+                              showHardwareWalletRow(
+                                softwareCurrent: softwareCurrent,
+                                bitboxPaired: flags.bitboxPaired,
+                              ))
                             SettingOption(
                               title: S.of(context).settingsHardwareWallet,
                               leading: const Icon(

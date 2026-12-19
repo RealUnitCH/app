@@ -1121,6 +1121,31 @@ void main() {
         verifyNever(() => repo.getUnlockedWalletById(any()));
       });
 
+      test('a legacy software row without an address is listed without its seed', () async {
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [_info(id: 1, name: 'Main', type: WalletType.software)],
+        );
+        when(() => repo.getWalletInfo(1)).thenAnswer(
+          (_) async => _info(id: 1, name: 'Main', type: WalletType.software),
+        );
+        when(() => repo.getUnlockedWalletById(1)).thenAnswer(
+          (_) async => _info(id: 1, name: 'Main', seed: _testMnemonic, type: WalletType.software),
+        );
+        final derived = SoftwareWallet(
+          1,
+          'Main',
+          _testMnemonic,
+        ).currentAccount.primaryAddress.address.hexEip55;
+
+        final wallets = await service.listWallets();
+
+        expect(wallets, hasLength(1));
+        expect(wallets.single, isA<SoftwareViewWallet>());
+        expect(wallets.single.id, 1);
+        expect(wallets.single.currentAccount.primaryAddress.address.hexEip55, derived);
+        verify(() => repo.updateAddress(1, derived)).called(1);
+      });
+
       test('empty table returns an empty list', () async {
         when(() => repo.listWalletInfos()).thenAnswer((_) async => []);
 

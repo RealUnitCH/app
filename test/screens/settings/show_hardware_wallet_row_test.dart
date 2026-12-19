@@ -3,9 +3,14 @@ import 'package:realunit_wallet/screens/settings/settings_page.dart';
 
 void main() {
   group('showHardwareWalletRow', () {
-    test('true while no BitBox is paired, regardless of balance', () {
-      expect(showHardwareWalletRow(bitboxPaired: false), isTrue);
-      expect(showHardwareWalletRow(bitboxPaired: true), isFalse);
+    test('true while the current software wallet has no BitBox, regardless of balance', () {
+      expect(showHardwareWalletRow(softwareCurrent: true, bitboxPaired: false), isTrue);
+      expect(showHardwareWalletRow(softwareCurrent: true, bitboxPaired: true), isFalse);
+    });
+
+    test('false while the current wallet is not a software wallet', () {
+      expect(showHardwareWalletRow(softwareCurrent: false, bitboxPaired: false), isFalse);
+      expect(showHardwareWalletRow(softwareCurrent: false, bitboxPaired: true), isFalse);
     });
   });
 

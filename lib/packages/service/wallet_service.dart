@@ -230,13 +230,23 @@ class WalletService {
   }
 
   /// Every persisted row as an [AWallet], via the same switch as
-  /// [getWalletById] — software rows with an address become
-  /// [SoftwareViewWallet], never a decrypted seed.
+  /// [getWalletById]. A software row always becomes a [SoftwareViewWallet],
+  /// never a decrypted seed: a legacy row without an address gets its address
+  /// backfilled by [getWalletById], and only that address is kept.
   Future<List<AWallet>> listWallets() async {
     final infos = await _repository.listWalletInfos();
     final wallets = <AWallet>[];
     for (final info in infos) {
-      wallets.add(await getWalletById(info.id));
+      final wallet = await getWalletById(info.id);
+      wallets.add(
+        wallet is SoftwareWallet
+            ? SoftwareViewWallet(
+                wallet.id,
+                wallet.name,
+                wallet.currentAccount.primaryAddress.address.hexEip55,
+              )
+            : wallet,
+      );
     }
     return wallets;
   }
@@ -264,12 +274,6 @@ class WalletService {
     return BitboxWallet(info.id, info.name, info.address, _bitboxService);
   }
 
-  /// True when [address] parses as a canonical 20-byte Ethereum address.
-  ///
-  /// Uses the same web3dart parser that every wallet credential class relies on
-  /// so the validity boundary here matches exactly the one that would otherwise
-  /// throw deep in the dashboard build. An empty string fails fast through the
-  /// [FormatException]/[ArgumentError] catch — no need to special-case it.
   /// The EIP-55 form of a BitBox address that passed [_isValidEthAddress].
   /// Every BitBox address is stored in this one form, whatever casing the
   /// device reports, so stored addresses compare and display the same way.
@@ -278,6 +282,12 @@ class WalletService {
   static String _checksummed(String address) =>
       EthereumAddress.fromHex(address.toLowerCase()).hexEip55;
 
+  /// True when [address] parses as a canonical 20-byte Ethereum address.
+  ///
+  /// Uses the same web3dart parser that every wallet credential class relies on
+  /// so the validity boundary here matches exactly the one that would otherwise
+  /// throw deep in the dashboard build. An empty string fails fast through the
+  /// [FormatException]/[ArgumentError] catch — no need to special-case it.
   static bool _isValidEthAddress(String address) {
     try {
       EthereumAddress.fromHex(address);
