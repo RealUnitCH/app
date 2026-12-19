@@ -24,6 +24,8 @@ import 'package:realunit_wallet/styles/language.dart';
 import 'package:realunit_wallet/styles/themes.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/frozen_chf_label.dart';
+import 'package:realunit_wallet/widgets/payment_quote_breakdown.dart';
+import 'package:realunit_wallet/widgets/transaction_date_label.dart';
 
 class _MockReceiptCubit extends MockCubit<TransactionHistoryReceiptState>
     implements TransactionHistoryReceiptCubit {}
@@ -80,33 +82,30 @@ DfxTransaction _dfxTx({
   timestamp: DateTime.utc(2026, 8, 24, 10),
 );
 
-Transaction _paymentWithQuote({
-  double? feeChf = 0.05,
-  double? feeRealu = 0.05 / 1.2,
-  bool withEur = false,
-  int amount = 3,
-}) => Transaction(
+// A payment whose amount equals the quoted shares, so `displayedPayQuote`
+// returns the quote: the case the later wiring shows a breakdown for.
+Transaction _paymentWithQuote() => Transaction(
   height: 0,
   txId: 'tx-payment-detail',
   chainId: realUnitAsset.chainId,
   senderAddress: '0x1111111111111111111111111111111111111111',
   receiverAddress: '0x3333333333333333333333333333333333333333',
-  amount: BigInt.from(amount),
+  amount: BigInt.from(3),
   asset: realUnitAsset,
   type: TransactionTypes.tokenTransfer,
   category: TransferCategory.payment,
   note: '',
-  data: PayQuoteDto(
+  data: const PayQuoteDto(
     merchantName: 'Café Zürich',
     billChf: 2,
     shares: 3,
     proceedsChf: 3.6,
-    feeChf: feeChf,
-    feeRealu: feeRealu,
-    billEur: withEur ? 2.14 : null,
-    feeEur: withEur ? 0.0535 : null,
-    roundingEur: withEur ? 1.6050000000000002 : null,
-    totalEur: withEur ? 3.852 : null,
+    feeChf: 0.05,
+    feeRealu: 0.05 / 1.2,
+    billEur: 2.14,
+    feeEur: 0.0535,
+    roundingEur: 1.6050000000000002,
+    totalEur: 3.852,
   ).encode(),
   timestamp: DateTime.utc(2026, 5, 14, 11, 5),
 );
@@ -368,121 +367,55 @@ void main() {
     },
   );
 
-  testWidgets(
-    'payment with a pay quote breakdown shows the quote figures',
-    (tester) async {
-      await pumpDetail(tester, _paymentWithQuote());
+  // Until the feature configuration wiring mounts PaymentQuoteBreakdown behind
+  // a feature switch, a stored quote changes nothing on this page: no
+  // recipient, no quote rows, and the header stays left-aligned.
+  for (final hideAmounts in [false, true]) {
+    testWidgets(
+      'a payment with a stored quote shows no breakdown and the unchanged header '
+      '(hideAmounts: $hideAmounts)',
+      (tester) async {
+        final state = SettingsState(
+          language: Language.de,
+          currency: Currency.eur,
+          hideAmounts: hideAmounts,
+        );
+        when(() => settings.state).thenReturn(state);
+        whenListen(settings, const Stream<SettingsState>.empty(), initialState: state);
 
-      expect(find.text('Verkauf und Zahlung'), findsOneWidget);
-      expect(find.text('- 3 REALU'), findsOneWidget);
-      expect(find.text('Empfänger'), findsOneWidget);
-      expect(find.text('Café Zürich'), findsOneWidget);
-      expect(find.text('Sie verkaufen'), findsNothing);
-      expect(find.text('3 REALU'), findsNothing);
-      expect(find.text('Geforderter Betrag'), findsOneWidget);
-      expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
-      expect(find.text('Aufrundung auf ganze REALU'), findsOneWidget);
-      expect(find.text('Total'), findsOneWidget);
-      expect(find.text('RealUnit-Verkauf'), findsOneWidget);
-      expect(find.text('Zahlungsbeleg'), findsOneWidget);
-    },
-  );
+        await pumpDetail(tester, _paymentWithQuote());
 
-  testWidgets(
-    'payment quote figures are masked when amounts are hidden',
-    (tester) async {
-      const hidden = SettingsState(language: Language.de, hideAmounts: true);
-      when(() => settings.state).thenReturn(hidden);
-      whenListen(
-        settings,
-        const Stream<SettingsState>.empty(),
-        initialState: hidden,
-      );
+        expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+        expect(find.text(hideAmounts ? '- ***.**' : '- 3 REALU'), findsOneWidget);
+        expect(find.byType(PaymentQuoteBreakdown), findsNothing);
+        expect(find.text('Empfänger'), findsNothing);
+        expect(find.text('Café Zürich'), findsNothing);
+        expect(find.text('Geforderter Betrag'), findsNothing);
+        expect(find.text('Ethereum Transaction Fee'), findsNothing);
+        expect(find.text('Aufrundung auf ganze REALU'), findsNothing);
+        expect(find.text('Total'), findsNothing);
+        expect(find.textContaining('CHF'), findsNothing);
+        expect(find.textContaining('EUR'), findsNothing);
+        expect(find.text('RealUnit-Verkauf'), findsOneWidget);
+        expect(find.text('Zahlungsbeleg'), findsOneWidget);
 
-      await pumpDetail(tester, _paymentWithQuote());
+        // The header of a payment is laid out like every other detail page.
+        final paymentDate = tester.widget<Text>(
+          find.text(transactionDateLabel(DateTime.utc(2026, 5, 14, 11, 5))),
+        );
+        expect(paymentDate.textAlign, isNull);
+        final paymentDateLeft = tester.getTopLeft(
+          find.text(transactionDateLabel(DateTime.utc(2026, 5, 14, 11, 5))),
+        );
 
-      expect(find.text('Empfänger'), findsOneWidget);
-      expect(find.text('Café Zürich'), findsOneWidget);
-      expect(find.text('Sie verkaufen'), findsNothing);
-      expect(find.text('Geforderter Betrag'), findsOneWidget);
-      expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
-      expect(find.text('Aufrundung auf ganze REALU'), findsOneWidget);
-      expect(find.text('Total'), findsOneWidget);
-      expect(find.text('3 REALU'), findsNothing);
-      expect(find.text('1.66666667 REALU'), findsNothing);
-      expect(find.text('2.00 CHF'), findsNothing);
-      expect(find.text('0.04166667 REALU'), findsNothing);
-      expect(find.text('0.05 CHF'), findsNothing);
-      expect(find.text('1.29166667 REALU'), findsNothing);
-      expect(find.text('1.55 CHF'), findsNothing);
-      expect(find.text('3.00 REALU'), findsNothing);
-      expect(find.text('3.60 CHF'), findsNothing);
-      expect(find.text('- 3 REALU'), findsNothing);
-      expect(find.text('- ***.**'), findsOneWidget);
-      expect(find.text('***.**'), findsNWidgets(8));
-    },
-  );
-
-  testWidgets('a zero fee the confirmation showed keeps its fee row', (tester) async {
-    await pumpDetail(tester, _paymentWithQuote(feeChf: 0, feeRealu: 0));
-
-    expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
-    expect(find.text('0.00 CHF'), findsOneWidget);
-  });
-
-  testWidgets('with euro chosen the stored euro figures replace the francs', (tester) async {
-    const eur = SettingsState(language: Language.de, currency: Currency.eur);
-    when(() => settings.state).thenReturn(eur);
-    whenListen(settings, const Stream<SettingsState>.empty(), initialState: eur);
-
-    await pumpDetail(tester, _paymentWithQuote(withEur: true));
-
-    // The bill the till asked for stays in francs, with its euro value below.
-    expect(find.text('2.00 CHF'), findsOneWidget);
-    expect(find.text('2.14 EUR'), findsOneWidget);
-    expect(find.text('0.05 EUR'), findsOneWidget);
-    expect(find.text('1.61 EUR'), findsOneWidget);
-    expect(find.text('3.85 EUR'), findsOneWidget);
-    expect(find.text('0.05 CHF'), findsNothing);
-    expect(find.text('3.60 CHF'), findsNothing);
-  });
-
-  testWidgets('with euro chosen an older quote without euro figures stays in francs', (
-    tester,
-  ) async {
-    const eur = SettingsState(language: Language.de, currency: Currency.eur);
-    when(() => settings.state).thenReturn(eur);
-    whenListen(settings, const Stream<SettingsState>.empty(), initialState: eur);
-
-    await pumpDetail(tester, _paymentWithQuote());
-
-    expect(find.text('2.00 CHF'), findsOneWidget);
-    expect(find.text('0.05 CHF'), findsOneWidget);
-    expect(find.text('3.60 CHF'), findsOneWidget);
-    expect(find.textContaining('EUR'), findsNothing);
-  });
-
-  testWidgets('a payment whose amount is not the quoted shares shows no breakdown', (
-    tester,
-  ) async {
-    // A shared hash can leave the 3-share quote of another payment on this
-    // 7 REALU row.
-    await pumpDetail(tester, _paymentWithQuote(amount: 7));
-
-    expect(find.text('Verkauf und Zahlung'), findsOneWidget);
-    expect(find.text('- 7 REALU'), findsOneWidget);
-    expect(find.text('Geforderter Betrag'), findsNothing);
-    expect(find.text('Café Zürich'), findsNothing);
-    expect(find.text('3.60 CHF'), findsNothing);
-    expect(find.text('Zahlungsbeleg'), findsOneWidget);
-  });
-
-  testWidgets('a quote without a fee shows no fee row', (tester) async {
-    await pumpDetail(tester, _paymentWithQuote(feeChf: null, feeRealu: null));
-
-    expect(find.text('Geforderter Betrag'), findsOneWidget);
-    expect(find.text('Ethereum Transaction Fee'), findsNothing);
-  });
+        await pumpDetail(tester, _tx(category: TransferCategory.sale));
+        final saleDateLeft = tester.getTopLeft(
+          find.text(transactionDateLabel(DateTime.utc(2026, 8, 24, 10))),
+        );
+        expect(paymentDateLeft.dx, saleDateLeft.dx);
+      },
+    );
+  }
 
   testWidgets('payment without a breakdown does not show the requested amount', (
     tester,

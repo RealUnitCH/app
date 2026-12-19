@@ -4629,119 +4629,87 @@
                 />
               </div>
               <div class="desc">
-                Die Detailseite einer Zahlung mit der Bezahlfunktion zeigt den Titel <b>Verkauf und Zahlung</b>, mittig den Betrag <b>- 3 REALU</b>, den Empfänger <b>Café Zürich</b>, die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b>, den Abschnitt <b>Belege</b> und zwei Buttons. <b>RealUnit-Verkauf</b> öffnet die RealUnit-Transaktionsbestätigung des Verkaufs, denselben Beleg wie bei einem Verkauf. <b>Zahlungsbeleg</b> öffnet die Zahlungsbestätigung: Zahlung an den Händler, Netzwerkgebühr und Aufrundung auf ganze Aktien, Zahlungsempfänger und Rechnungsbetrag sowie der Vermerk, dass die Kontoinhaberin bzw. der Kontoinhaber die Token eigenverantwortlich aus einer selbst verwahrten Wallet übertragen hat. Es gibt keinen Button <b>Auszahlung (DFX AG)</b>, weil DFX dem Kunden nichts auszahlt: der Erlös hat die Rechnung bezahlt.
+                Die Detailseite einer Zahlung mit der Bezahlfunktion zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Abschnitt <b>Belege</b> und zwei Buttons. <b>RealUnit-Verkauf</b> öffnet die RealUnit-Transaktionsbestätigung des Verkaufs, denselben Beleg wie bei einem Verkauf. <b>Zahlungsbeleg</b> öffnet die Zahlungsbestätigung: Zahlung an den Händler, Netzwerkgebühr und Aufrundung auf ganze Aktien, Zahlungsempfänger und Rechnungsbetrag sowie der Vermerk, dass die Kontoinhaberin bzw. der Kontoinhaber die Token eigenverantwortlich aus einer selbst verwahrten Wallet übertragen hat. Es gibt keinen Button <b>Auszahlung (DFX AG)</b>, weil DFX dem Kunden nichts auszahlt: der Erlös hat die Rechnung bezahlt.
               </div>
             </div>
-            <div class="test" id="496-transaction-detail-payment-no-quote">
+            <div class="test" id="496-payment-quote-breakdown">
               <div class="head">
-                <a class="name permalink" href="#496-transaction-detail-payment-no-quote">496-transaction-detail-payment-no-quote</a>
-                <button class="copy-link" type="button" data-target="496-transaction-detail-payment-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_no_quote.png</span>
+                <a class="name permalink" href="#496-payment-quote-breakdown">496-payment-quote-breakdown</a>
+                <button class="copy-link" type="button" data-target="496-payment-quote-breakdown" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/goldens/macos/payment_quote_breakdown.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/496-transaction-detail-payment-no-quote.png"
-                  alt="Verkauf und Zahlung ohne gespeicherte Quote"
+                  src="../screenshots/496-payment-quote-breakdown.png"
+                  alt="Aufschlüsselung einer Zahlung mit Empfänger und Gebühr"
                 />
               </div>
               <div class="desc">
-                Die Detailseite einer Zahlung ohne gespeicherte Quote zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b> und den Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b>. Sie zeigt weder <b>Empfänger</b> noch <b>Geforderter Betrag</b>.
+                Noch nicht in der App sichtbar: Die App speichert die bestätigte Quote einer Zahlung bereits, zeigt diese Aufschlüsselung auf der Detailseite einer Zahlung aber erst in einer späteren Version. Das Bild zeigt den Baustein allein: den Empfänger <b>Café Zürich</b> und die Zeilen <b>Geforderter Betrag</b> (<b>1.66666667 REALU</b>, <b>2.00 CHF</b>), <b>Ethereum Transaction Fee</b> (<b>0.04166667 REALU</b>, <b>0.05 CHF</b>), <b>Aufrundung auf ganze REALU</b> (<b>1.29166667 REALU</b>, <b>1.55 CHF</b>) und <b>Total</b> (<b>3.00 REALU</b>, <b>3.60 CHF</b>).
               </div>
             </div>
-            <div class="test" id="497-transaction-detail-payment-hidden">
+            <div class="test" id="497-payment-quote-breakdown-hidden">
               <div class="head">
-                <a class="name permalink" href="#497-transaction-detail-payment-hidden">497-transaction-detail-payment-hidden</a>
-                <button class="copy-link" type="button" data-target="497-transaction-detail-payment-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_hidden.png</span>
+                <a class="name permalink" href="#497-payment-quote-breakdown-hidden">497-payment-quote-breakdown-hidden</a>
+                <button class="copy-link" type="button" data-target="497-payment-quote-breakdown-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/goldens/macos/payment_quote_breakdown_hidden.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/497-transaction-detail-payment-hidden.png"
-                  alt="Verkauf und Zahlung mit ausgeblendeten Beträgen"
+                  src="../screenshots/497-payment-quote-breakdown-hidden.png"
+                  alt="Aufschlüsselung einer Zahlung mit ausgeblendeten Beträgen"
                 />
               </div>
               <div class="desc">
-                Die Detailseite einer Zahlung mit gespeicherter Quote und ausgeblendeten Beträgen zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- ***.**</b>, den Empfänger <b>Café Zürich</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b> mit <b>***.**</b>. Der Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> bleibt. Sie zeigt keinen Button <b>Zurück zum Hauptscreen</b>.
+                Noch nicht in der App sichtbar. Dieselbe Aufschlüsselung mit ausgeblendeten Beträgen zeigt den Empfänger <b>Café Zürich</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b> mit <b>***.**</b> anstelle jedes Betrags.
               </div>
             </div>
-            <div class="test" id="498-transaction-detail-back-to-main-hidden">
+            <div class="test" id="498-payment-quote-breakdown-no-merchant">
               <div class="head">
-                <a class="name permalink" href="#498-transaction-detail-back-to-main-hidden">498-transaction-detail-back-to-main-hidden</a>
-                <button class="copy-link" type="button" data-target="498-transaction-detail-back-to-main-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_back_to_main_hidden.png</span>
+                <a class="name permalink" href="#498-payment-quote-breakdown-no-merchant">498-payment-quote-breakdown-no-merchant</a>
+                <button class="copy-link" type="button" data-target="498-payment-quote-breakdown-no-merchant" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/goldens/macos/payment_quote_breakdown_no_merchant.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/498-transaction-detail-back-to-main-hidden.png"
-                  alt="Verkauf und Zahlung mit Rückkehr und ausgeblendeten Beträgen"
+                  src="../screenshots/498-payment-quote-breakdown-no-merchant.png"
+                  alt="Aufschlüsselung einer Zahlung ohne Empfänger"
                 />
               </div>
               <div class="desc">
-                Dieselbe Zahlung mit dem Button <b>Zurück zum Hauptscreen</b> und ausgeblendeten Beträgen zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- ***.**</b> und die Quote-Zeilen mit <b>***.**</b>. Der Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> bleibt.
+                Noch nicht in der App sichtbar. Eine Quote ohne Händlernamen zeigt kein Feld <b>Empfänger</b>, nur die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b>.
               </div>
             </div>
-            <div class="test" id="499-transaction-detail-sale-no-receipt-back-to-main-hidden">
+            <div class="test" id="499-payment-quote-breakdown-no-fee">
               <div class="head">
-                <a class="name permalink" href="#499-transaction-detail-sale-no-receipt-back-to-main-hidden">499-transaction-detail-sale-no-receipt-back-to-main-hidden</a>
-                <button class="copy-link" type="button" data-target="499-transaction-detail-sale-no-receipt-back-to-main-hidden" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_sale_no_receipt_back_to_main_hidden.png</span>
+                <a class="name permalink" href="#499-payment-quote-breakdown-no-fee">499-payment-quote-breakdown-no-fee</a>
+                <button class="copy-link" type="button" data-target="499-payment-quote-breakdown-no-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/goldens/macos/payment_quote_breakdown_no_fee.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/499-transaction-detail-sale-no-receipt-back-to-main-hidden.png"
-                  alt="Zahlung ohne Hash mit ausgeblendeten Beträgen"
+                  src="../screenshots/499-payment-quote-breakdown-no-fee.png"
+                  alt="Aufschlüsselung einer Zahlung ohne Gebühr"
                 />
               </div>
               <div class="desc">
-                Die Detailseite nach dem Bezahlen ohne Transaktions-Hash und mit ausgeblendeten Beträgen zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- ***.**</b>, den Empfänger <b>Café Zürich</b>, die Quote-Zeilen mit <b>***.**</b> und den Button <b>Zurück zum Hauptscreen</b>. Sie zeigt keinen Abschnitt <b>Belege</b>.
+                Noch nicht in der App sichtbar. Eine Quote ohne Gebühr zeigt den Empfänger <b>Café Zürich</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Aufrundung auf ganze REALU</b> (<b>1.33333333 REALU</b>, <b>1.60 CHF</b>) und <b>Total</b>. Sie zeigt keine Zeile <b>Ethereum Transaction Fee</b>.
               </div>
             </div>
-            <div class="test" id="500-transaction-detail-payment-no-merchant">
+            <div class="test" id="500-payment-quote-breakdown-eur">
               <div class="head">
-                <a class="name permalink" href="#500-transaction-detail-payment-no-merchant">500-transaction-detail-payment-no-merchant</a>
-                <button class="copy-link" type="button" data-target="500-transaction-detail-payment-no-merchant" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_no_merchant.png</span>
+                <a class="name permalink" href="#500-payment-quote-breakdown-eur">500-payment-quote-breakdown-eur</a>
+                <button class="copy-link" type="button" data-target="500-payment-quote-breakdown-eur" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/goldens/macos/payment_quote_breakdown_eur.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/500-transaction-detail-payment-no-merchant.png"
-                  alt="Zahlung ohne Empfänger"
+                  src="../screenshots/500-payment-quote-breakdown-eur.png"
+                  alt="Aufschlüsselung einer Zahlung in Euro"
                 />
               </div>
               <div class="desc">
-                Die Detailseite einer Zahlung mit gespeicherter Quote ohne Empfänger zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b>. Sie zeigt kein Feld <b>Empfänger</b>.
-              </div>
-            </div>
-            <div class="test" id="501-transaction-detail-payment-no-fee">
-              <div class="head">
-                <a class="name permalink" href="#501-transaction-detail-payment-no-fee">501-transaction-detail-payment-no-fee</a>
-                <button class="copy-link" type="button" data-target="501-transaction-detail-payment-no-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_no_fee.png</span>
-              </div>
-              <div class="img">
-                <img
-                  src="../screenshots/501-transaction-detail-payment-no-fee.png"
-                  alt="Zahlung ohne Gebühr"
-                />
-              </div>
-              <div class="desc">
-                Die Detailseite einer Zahlung mit gespeicherter Quote ohne Gebühr zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Empfänger <b>Café Zürich</b>, den Abschnitt <b>Belege</b> mit <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> und die Zeilen <b>Geforderter Betrag</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b>. Sie zeigt keine Zeile <b>Ethereum Transaction Fee</b>.
-              </div>
-            </div>
-            <div class="test" id="502-transaction-detail-payment-eur">
-              <div class="head">
-                <a class="name permalink" href="#502-transaction-detail-payment-eur">502-transaction-detail-payment-eur</a>
-                <button class="copy-link" type="button" data-target="502-transaction-detail-payment-eur" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/transaction_history/goldens/macos/transaction_detail_payment_eur.png</span>
-              </div>
-              <div class="img">
-                <img
-                  src="../screenshots/502-transaction-detail-payment-eur.png"
-                  alt="Zahlung in Euro"
-                />
-              </div>
-              <div class="desc">
-                Ist in den Einstellungen Euro gewählt, zeigt die Detailseite einer Zahlung die Euro-Beträge, die bei der Bestätigung gespeichert wurden: den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Empfänger <b>Café Zürich</b> und die Zeilen <b>Geforderter Betrag</b> mit <b>2.00 CHF</b> und <b>2.14 EUR</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b> mit <b>3.85 EUR</b>. Eine Zahlung, die ohne Euro-Beträge gespeichert wurde, zeigt weiterhin Franken.
+                Noch nicht in der App sichtbar. Ist in den Einstellungen Euro gewählt, zeigt die Aufschlüsselung die Euro-Beträge, die bei der Bestätigung gespeichert wurden: <b>Geforderter Betrag</b> mit <b>2.00 CHF</b> und <b>2.14 EUR</b>, <b>Ethereum Transaction Fee</b> mit <b>0.05 EUR</b>, <b>Aufrundung auf ganze REALU</b> mit <b>1.66 EUR</b> und <b>Total</b> mit <b>3.85 EUR</b>. Eine Quote, die ohne Euro-Beträge gespeichert wurde, zeigt weiterhin Franken.
               </div>
             </div>
             <div class="test" id="403-transaction-detail-referral">
@@ -4773,7 +4741,7 @@
                 />
               </div>
               <div class="desc">
-                Die Detailseite nach dem Bezahlen mit Transaktions-Hash zeigt den Titel <b>Verkauf und Zahlung</b>, mittig den Betrag <b>- 3 REALU</b>, den Empfänger <b>Café Zürich</b>, die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b>, den Abschnitt <b>Belege</b>, die Buttons <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> und den Button <b>Zurück zum Hauptscreen</b>. Sie zeigt keinen Button <b>Auszahlung (DFX AG)</b>.
+                Die Detailseite nach dem Bezahlen mit Transaktions-Hash zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Abschnitt <b>Belege</b>, die Buttons <b>RealUnit-Verkauf</b> und <b>Zahlungsbeleg</b> und den Button <b>Zurück zum Hauptscreen</b>. Sie zeigt keinen Button <b>Auszahlung (DFX AG)</b>.
               </div>
             </div>
             <div class="test" id="417-transaction-detail-sent-back-to-main">
@@ -4805,7 +4773,7 @@
                 />
               </div>
               <div class="desc">
-                Die Detailseite nach dem Bezahlen ohne Transaktions-Hash zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b>, den Empfänger <b>Café Zürich</b>, die Zeilen <b>Geforderter Betrag</b>, <b>Ethereum Transaction Fee</b>, <b>Aufrundung auf ganze REALU</b> und <b>Total</b> sowie den Button <b>Zurück zum Hauptscreen</b>. Sie zeigt keinen Abschnitt <b>Belege</b>.
+                Die Detailseite nach dem Bezahlen ohne Transaktions-Hash zeigt den Titel <b>Verkauf und Zahlung</b>, den Betrag <b>- 3 REALU</b> und den Button <b>Zurück zum Hauptscreen</b>. Sie zeigt keinen Abschnitt <b>Belege</b>.
               </div>
             </div>
             <div class="test" id="419-transaction-detail-sent-no-receipt-back-to-main">

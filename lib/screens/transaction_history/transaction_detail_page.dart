@@ -5,21 +5,16 @@ import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/dfx_transaction.dart';
 import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/io/pdf_document.dart';
-import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pdf_service.dart';
-import 'package:realunit_wallet/screens/pay/pay_quote_parts.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/transaction_history/completed_transaction.dart';
 import 'package:realunit_wallet/screens/transaction_history/cubits/receipt/transaction_history_receipt_cubit.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
-import 'package:realunit_wallet/styles/currency.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/frozen_chf_label.dart';
 import 'package:realunit_wallet/widgets/hide_amount_text.dart';
-import 'package:realunit_wallet/widgets/pay_quote_amount_row.dart';
-import 'package:realunit_wallet/widgets/pay_quote_receipt_card.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 import 'package:realunit_wallet/widgets/transaction_date_label.dart';
 import 'package:realunit_wallet/widgets/transaction_title_label.dart';
@@ -57,7 +52,8 @@ class TransactionDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => TransactionHistoryReceiptCubit(getIt<RealUnitPdfService>()),
+      create: (_) =>
+          TransactionHistoryReceiptCubit(getIt<RealUnitPdfService>()),
       child: TransactionDetailView(args: args),
     );
   }
@@ -78,7 +74,10 @@ class _TransactionDetailViewState extends State<TransactionDetailView> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<TransactionHistoryReceiptCubit, TransactionHistoryReceiptState>(
+    return BlocConsumer<
+      TransactionHistoryReceiptCubit,
+      TransactionHistoryReceiptState
+    >(
       listener: (context, state) async {
         if (state is TransactionHistoryReceiptFailure) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -95,42 +94,34 @@ class _TransactionDetailViewState extends State<TransactionDetailView> {
       builder: (context, state) {
         final transaction = widget.args.transaction;
         final fieldRows = _fieldRows(context);
-        final payQuote = displayedPayQuote(transaction);
-        final centerPaymentHeader = transaction.category == TransferCategory.payment;
         final content = Padding(
           padding: const EdgeInsets.fromLTRB(20.0, 16.0, 20.0, 0.0),
           child: Column(
             crossAxisAlignment: .start,
             spacing: 16.0,
             children: [
-              SizedBox(
-                width: double.infinity,
-                child: Column(
-                  crossAxisAlignment: centerPaymentHeader ? .center : .start,
-                  children: [
-                    HideAmountText(
-                      leadingSymbol: _leadingSymbol(),
-                      amount: transaction.amount,
-                      decimals: transaction.asset.decimals,
-                      fractionalDigits: _fractionalDigits(),
-                      trimZeros: false,
-                      trailingSymbol: transaction.asset.symbol,
-                      textAlign: centerPaymentHeader ? .center : null,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w700),
+              Column(
+                crossAxisAlignment: .start,
+                children: [
+                  HideAmountText(
+                    leadingSymbol: _leadingSymbol(),
+                    amount: transaction.amount,
+                    decimals: transaction.asset.decimals,
+                    fractionalDigits: _fractionalDigits(),
+                    trimZeros: false,
+                    trailingSymbol: transaction.asset.symbol,
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    Text(
-                      transactionDateLabel(transaction.timestamp),
-                      textAlign: centerPaymentHeader ? .center : null,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: RealUnitColors.neutral500,
-                      ),
+                  ),
+                  Text(
+                    transactionDateLabel(transaction.timestamp),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: RealUnitColors.neutral500,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (payQuote case final breakdown?) _PaymentQuoteBreakdown(breakdown: breakdown),
               if (fieldRows.isNotEmpty)
                 Container(
                   width: double.infinity,
@@ -174,7 +165,8 @@ class _TransactionDetailViewState extends State<TransactionDetailView> {
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                     child: AppFilledButton(
                       label: S.of(context).transactionDetailBackToMain,
-                      onPressed: () => context.goNamed(AppRoutes.dashboard),
+                      onPressed: () =>
+                          context.goNamed(AppRoutes.dashboard),
                     ),
                   ),
                 ],
@@ -354,99 +346,6 @@ class _TransactionDetailViewState extends State<TransactionDetailView> {
     setState(() => _pending = .exchange);
     context.read<TransactionHistoryReceiptCubit>().generateExchangeReceipt(
       widget.args.transaction.onChainTxHash,
-    );
-  }
-}
-
-class _PaymentQuoteBreakdown extends StatelessWidget {
-  const _PaymentQuoteBreakdown({required this.breakdown});
-
-  final PayQuoteDto breakdown;
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = context.watch<SettingsBloc>().state;
-    final hideAmounts = settings.hideAmounts;
-    // Same rule as the confirmation: the euro figures it stored replace the
-    // francs when the user chose euro; the bill stays in francs as well.
-    final useEur = settings.currency == Currency.eur && breakdown.hasEur;
-    final parts = payQuoteParts(
-      billChf: breakdown.billChf,
-      shares: breakdown.shares,
-      proceedsChf: breakdown.proceedsChf,
-      feeChf: breakdown.feeChf ?? 0,
-      feeRealu: breakdown.feeRealu ?? 0,
-    );
-    String figure(String formatted) => hideAmounts ? '***.**' : formatted;
-    final merchant = breakdown.merchantName?.trim();
-    // Same rule as the confirmation: a fee row when the quote carried a fee.
-    final showFee = breakdown.hasFee;
-    return SizedBox(
-      width: double.infinity,
-      child: Column(
-        crossAxisAlignment: .stretch,
-        spacing: 20,
-        children: [
-          if (merchant != null && merchant.isNotEmpty)
-            Column(
-              spacing: 2,
-              children: [
-                Text(
-                  S.of(context).payQuoteMerchant,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: RealUnitColors.neutral500,
-                  ),
-                ),
-                Text(
-                  merchant,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          PayQuoteReceiptCard(
-            children: [
-              PayQuoteAmountRow(
-                label: S.of(context).payQuoteRequested,
-                realu: figure(formatPayRealu(parts.billRealu)),
-                chf: figure(formatPayFiat(parts.billChf, 'CHF')),
-                also: useEur ? figure(formatPayFiat(breakdown.billEur!, 'EUR')) : null,
-              ),
-              if (showFee)
-                PayQuoteAmountRow(
-                  label: S.of(context).payQuoteRealuFees,
-                  realu: figure(formatPayRealu(parts.feeRealu)),
-                  chf: figure(
-                    useEur
-                        ? formatPayFiat(breakdown.feeEur!, 'EUR')
-                        : formatPayFiat(parts.feeChf, 'CHF'),
-                  ),
-                ),
-              PayQuoteAmountRow(
-                label: S.of(context).payQuoteRounding,
-                realu: figure(formatPayRealu(parts.roundingRealu)),
-                chf: figure(
-                  useEur
-                      ? formatPayFiat(breakdown.roundingEur!, 'EUR')
-                      : formatPayFiat(parts.roundingChf, 'CHF'),
-                ),
-              ),
-              PayQuoteAmountRow(
-                label: S.of(context).payQuoteTotal,
-                realu: figure(formatPayRealu(parts.totalRealu)),
-                chf: figure(
-                  useEur
-                      ? formatPayFiat(breakdown.totalEur!, 'EUR')
-                      : formatPayFiat(parts.totalChf, 'CHF'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

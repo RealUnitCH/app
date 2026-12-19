@@ -89,7 +89,8 @@ typedef PayQuoteAttacher = Future<Transaction> Function(Transaction transaction,
 
 /// Stores the confirmation quote on the completed payment when the hash can
 /// identify the row later. Without a usable hash the in-memory booking is
-/// still returned, so the detail can show the quote once.
+/// still returned with the quote. Nothing shows the stored quote yet; it is
+/// kept so that a later change can show it on the payment detail.
 Future<Transaction> attachPayQuote(
   Transaction transaction,
   PayQuoteDto quote, {
