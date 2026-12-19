@@ -348,7 +348,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     }
     _confirmInFlight = true;
     try {
-      emit(const MoveBalanceConfirming());
+      emit(const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox));
       await _switchTo(software.id);
       _confirmSent = true;
       await _transferService.confirmTransfer(
@@ -409,7 +409,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     }
     _confirmInFlight = true;
     try {
-      emit(const MoveBalanceConfirming());
+      emit(const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware));
       var signed = _signedHardwareTx;
       if (signed == null) {
         final credentials = _appStore.wallet.currentAccount.primaryAddress;

@@ -69,8 +69,15 @@ class MoveBalanceQuoteReady extends MoveBalanceState {
   ];
 }
 
+/// The move is being sent. For [MoveBalanceDirection.bitboxToSoftware] the
+/// BitBox asks the user to confirm the transaction on the device meanwhile.
 class MoveBalanceConfirming extends MoveBalanceState {
-  const MoveBalanceConfirming();
+  final MoveBalanceDirection direction;
+
+  const MoveBalanceConfirming(this.direction);
+
+  @override
+  List<Object?> get props => [direction];
 }
 
 class MoveBalanceSuccess extends MoveBalanceState {

@@ -561,7 +561,6 @@ MAPPING=(
   "511-move-balance-registration-required=screens/hardware_wallet/goldens/macos/move_balance_registration_required.png"
   "512-move-balance-loading=screens/hardware_wallet/goldens/macos/move_balance_loading.png"
   "513-move-balance-confirming=screens/hardware_wallet/goldens/macos/move_balance_confirming.png"
-  "514-settings-hardware-wallet=screens/settings/goldens/macos/settings_hardware_wallet_row.png"
   "515-settings-move-balance=screens/settings/goldens/macos/settings_move_balance_row.png"
   "516-dashboard-wallet-switcher=screens/dashboard/goldens/macos/dashboard_wallet_switcher.png"
   "517-move-balance-failure-retry-software=screens/hardware_wallet/goldens/macos/move_balance_failure_retry_software.png"
@@ -569,6 +568,7 @@ MAPPING=(
   "519-hardware-wallet-paired=screens/hardware_wallet/goldens/macos/hardware_wallet_paired_page.png"
   "520-connect-bitbox-page-wrong-device=screens/hardware_connect_bitbox/goldens/macos/connect_bitbox_page_wrong_device.png"
   "521-hardware-wallet-switch-failed=screens/hardware_wallet/goldens/macos/hardware_wallet_switch_failed.png"
+  "522-move-balance-confirming-bitbox=screens/hardware_wallet/goldens/macos/move_balance_confirming_bitbox.png"
 )
 
 missing=()

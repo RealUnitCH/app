@@ -1143,7 +1143,10 @@ void main() {
       await cubit.prepareBitboxToSoftware();
       verifyNever(() => hardware.prepareTransfer(any()));
       verifyNever(() => walletService.switchCurrentWallet(2));
-      expect(cubit.state, isA<MoveBalanceConfirming>());
+      expect(
+        cubit.state,
+        const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox),
+      );
       gate.complete('0xhash');
       await confirming;
       expect(cubit.state, isA<MoveBalanceSuccess>());
@@ -1167,7 +1170,10 @@ void main() {
       await cubit.prepareSoftwareToBitbox();
       verifyNever(() => transfer.prepareTransfer(any()));
       verifyNever(() => walletService.switchCurrentWallet(1));
-      expect(cubit.state, isA<MoveBalanceConfirming>());
+      expect(
+        cubit.state,
+        const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware),
+      );
       gate.complete('0xbb');
       await confirming;
       expect(cubit.state, isA<MoveBalanceSuccess>());

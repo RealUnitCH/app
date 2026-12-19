@@ -308,7 +308,7 @@ void main() {
       fileName: 'move_balance_registration_required',
       constraints: phoneConstraints,
       builder: () {
-        const state = MoveBalanceRegistrationRequired('register');
+        const state = MoveBalanceRegistrationRequired('Please register first');
         when(() => cubit.state).thenReturn(state);
         whenListen(
           cubit,
@@ -358,11 +358,23 @@ void main() {
     );
 
     goldenTest(
-      'confirming shows only the activity indicator',
+      'confirming software to BitBox says the shares are being sent',
       fileName: 'move_balance_confirming',
       constraints: phoneConstraints,
       pumpBeforeTest: pumpOnce,
-      builder: () => wrapView(const MoveBalanceConfirming()),
+      builder: () => wrapView(
+        const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox),
+      ),
+    );
+
+    goldenTest(
+      'confirming BitBox to software asks to confirm on the device',
+      fileName: 'move_balance_confirming_bitbox',
+      constraints: phoneConstraints,
+      pumpBeforeTest: pumpOnce,
+      builder: () => wrapView(
+        const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware),
+      ),
     );
   });
 }

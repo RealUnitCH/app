@@ -100,17 +100,10 @@ void main() {
     );
   }
 
+  // The hardware-wallet row alone (software wallet, no BitBox) is the default
+  // settings page: `settings_page_default` in settings_golden_test.dart shows
+  // it, so this file only adds the state that differs.
   group('$SettingsPage hardware rows', () {
-    goldenTest(
-      'hardware-wallet row when no BitBox is paired',
-      fileName: 'settings_hardware_wallet_row',
-      constraints: const BoxConstraints.tightFor(width: 390, height: 844),
-      builder: () {
-        when(() => walletService.listWallets()).thenAnswer((_) async => [software]);
-        return buildSubject();
-      },
-    );
-
     goldenTest(
       'move-balance row when both wallets exist',
       fileName: 'settings_move_balance_row',

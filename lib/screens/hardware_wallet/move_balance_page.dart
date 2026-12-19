@@ -65,8 +65,11 @@ class MoveBalanceView extends StatelessWidget {
             }
           },
           builder: (context, state) {
-            if (state is MoveBalanceLoading || state is MoveBalanceConfirming) {
+            if (state is MoveBalanceLoading) {
               return const Center(child: CupertinoActivityIndicator());
+            }
+            if (state is MoveBalanceConfirming) {
+              return _MoveBalanceConfirmingBody(direction: state.direction);
             }
             return Padding(
               padding: const .symmetric(horizontal: 20, vertical: 16),
@@ -120,6 +123,36 @@ class MoveBalanceView extends StatelessWidget {
   }
 }
 
+class _MoveBalanceConfirmingBody extends StatelessWidget {
+  const _MoveBalanceConfirmingBody({required this.direction});
+
+  final MoveBalanceDirection direction;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return Center(
+      child: Padding(
+        padding: const .symmetric(horizontal: 20),
+        child: Column(
+          mainAxisSize: .min,
+          spacing: 16,
+          children: [
+            const CupertinoActivityIndicator(),
+            Text(
+              direction == MoveBalanceDirection.bitboxToSoftware
+                  ? s.moveBalanceConfirmingBitbox
+                  : s.moveBalanceConfirmingSoftware,
+              textAlign: .center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MoveBalanceBody extends StatelessWidget {
   const _MoveBalanceBody({required this.state});
 
@@ -158,7 +191,9 @@ class _MoveBalanceBody extends StatelessWidget {
         ],
         if (current is MoveBalanceFailure) Text(_failureText(current, s)),
         if (current is MoveBalanceNeedEth) Text(current.message),
-        if (current is MoveBalanceRegistrationRequired) Text(current.message),
+        // Like the send flow, the app names the step in its own words; KYC
+        // opens on top of this page right away.
+        if (current is MoveBalanceRegistrationRequired) Text(s.moveBalanceRegistrationRequired),
         if (state is MoveBalanceSuccess) Text(s.moveBalanceSuccess),
       ],
     );

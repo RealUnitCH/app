@@ -63,7 +63,7 @@ void main() {
     await GetIt.instance.reset();
   });
 
-  Future<GoRouter> pumpView(WidgetTester tester) async {
+  Future<GoRouter> pumpView(WidgetTester tester, {bool settle = true}) async {
     final router = GoRouter(
       routes: [
         GoRoute(
@@ -96,7 +96,11 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     return router;
   }
 
@@ -136,6 +140,42 @@ void main() {
     await tester.pumpAndSettle();
 
     verifyNever(() => cubit.retryAfterConnection());
+  });
+
+  Future<void> pumpWithState(WidgetTester tester, MoveBalanceState state) async {
+    when(() => cubit.state).thenReturn(state);
+    whenListen(cubit, const Stream<MoveBalanceState>.empty(), initialState: state);
+    // The activity indicator never settles.
+    await pumpView(tester, settle: false);
+  }
+
+  testWidgets('confirming a move to the BitBox says the shares are being sent', (tester) async {
+    await pumpWithState(
+      tester,
+      const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox),
+    );
+
+    expect(find.text(S.current.moveBalanceConfirmingSoftware), findsOneWidget);
+    expect(find.text(S.current.moveBalanceConfirmingBitbox), findsNothing);
+  });
+
+  testWidgets('confirming a move from the BitBox asks to confirm on the device', (tester) async {
+    await pumpWithState(
+      tester,
+      const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware),
+    );
+
+    expect(find.text(S.current.moveBalanceConfirmingBitbox), findsOneWidget);
+    expect(find.text(S.current.moveBalanceConfirmingSoftware), findsNothing);
+  });
+
+  testWidgets('a required registration shows the app text, not the raw API message', (
+    tester,
+  ) async {
+    await pumpWithState(tester, const MoveBalanceRegistrationRequired('Please register first'));
+
+    expect(find.text(S.current.moveBalanceRegistrationRequired), findsOneWidget);
+    expect(find.text('Please register first'), findsNothing);
   });
 
   testWidgets('a required registration opens KYC and continues after it', (tester) async {

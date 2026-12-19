@@ -1703,7 +1703,10 @@
                 Vollständige Settings-Liste: Sprachen, Währung, Netzwerk (nur in
                 Entwickler-Builds sichtbar, siehe Spec 58), Steuerbericht, Nutzerdaten,
                 Rechtsdokumente, Verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
-                Wallet-Sicherung, Wallet zurücksetzen. Aktive Auswahlen (Sprache, Währung,
+                Hardware-Wallet, Wallet-Sicherung, Wallet zurücksetzen. Die Zeile <b>Hardware-Wallet</b>
+                erscheint, solange die aktuelle Wallet eine Software-Wallet ist und keine BitBox daneben
+                gekoppelt ist (Ablauf ab 518); mit beiden Wallets steht an ihrer Stelle
+                <b>Guthaben verschieben</b> (515). Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
                 (Re-Display der BIP-39-Recovery-Phrase) — bei einer BitBox ist sie
@@ -15252,7 +15255,7 @@
               </div>
               <div class="desc">
                 Intro. Titel <b>REALU auf der BitBox02</b>. Button
-                <b>RealU auf die Hardware-Wallet verschieben</b> öffnet nur die nächste Seite.
+                <b>REALU auf die Hardware-Wallet verschieben</b> öffnet nur die nächste Seite.
               </div>
             </div>
             <div class="test" id="496-hardware-wallet-buy">
@@ -15558,12 +15561,14 @@
               <div class="img">
                 <img
                   src="../screenshots/511-move-balance-registration-required.png"
-                  alt="register"
+                  alt="Bitte schliessen Sie zuerst die Registrierung der aktuellen Wallet ab"
                 />
               </div>
               <div class="desc">
                 Registrierung nötig. Titel <b>Guthaben verschieben</b>.
-                <b>register</b>.
+                <b>Bitte schliessen Sie zuerst die Registrierung der aktuellen Wallet ab, um REALU zu
+                verschieben.</b> Die App öffnet die Registrierung (KYC) sofort darüber; danach zeigt die
+                Seite wieder beide Richtungen.
               </div>
             </div>
             <div class="test" id="512-move-balance-loading">
@@ -15595,23 +15600,26 @@
                 />
               </div>
               <div class="desc">
-                Bestätigen. Titel <b>Guthaben verschieben</b>. Nur der Activity-Indicator im Body.
+                Senden von der Software-Wallet zur BitBox. Titel <b>Guthaben verschieben</b>,
+                Activity-Indicator und <b>Die Anteile werden an die BitBox überwiesen.</b>
               </div>
             </div>
-            <div class="test" id="514-settings-hardware-wallet">
+            <div class="test" id="522-move-balance-confirming-bitbox">
               <div class="head">
-                <a class="name permalink" href="#514-settings-hardware-wallet">514-settings-hardware-wallet</a>
-                <button class="copy-link" type="button" data-target="514-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">settings_hardware_wallet_row.png</span>
+                <a class="name permalink" href="#522-move-balance-confirming-bitbox">522-move-balance-confirming-bitbox</a>
+                <button class="copy-link" type="button" data-target="522-move-balance-confirming-bitbox" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_confirming_bitbox.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/514-settings-hardware-wallet.png"
-                  alt="Hardware-Wallet"
+                  src="../screenshots/522-move-balance-confirming-bitbox.png"
+                  alt="Bitte bestätigen Sie die Überweisung auf Ihrer BitBox."
                 />
               </div>
               <div class="desc">
-                Settings mit Hardware-Wallet-Zeile. Titel <b>Hardware-Wallet</b>.
+                Senden von der BitBox zur Software-Wallet. Titel <b>Guthaben verschieben</b>,
+                Activity-Indicator und <b>Bitte bestätigen Sie die Überweisung auf Ihrer BitBox.</b>
+                Die BitBox zeigt die Überweisung zur Bestätigung an.
               </div>
             </div>
             <div class="test" id="515-settings-move-balance">
