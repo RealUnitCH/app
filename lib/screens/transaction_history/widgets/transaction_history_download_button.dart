@@ -29,10 +29,29 @@ class TransactionHistoryDownloadButton extends StatelessWidget {
 
 /// DFX Beleg PDF is buy/sell only. Prize rows already show Anzahl, Datum
 /// and frozen CHF on the history line (Offerte Punkt 2) and have no DFX id.
-List<String> receiptTxIdsForDownload(Iterable<Transaction> transactions) => [
-  for (final t in transactions)
-    if (t.type != TransactionTypes.referralPayout) t.txId,
-];
+List<String> receiptTxIdsForDownload(Iterable<Transaction> transactions) {
+  final seen = <String>{};
+  final hashes = <String>[];
+  for (final t in transactions) {
+    if (t.type == TransactionTypes.referralPayout) continue;
+    final hash = t.onChainTxHash;
+    if (seen.add(hash.toLowerCase())) hashes.add(hash);
+  }
+  return hashes;
+}
+
+/// History event ids of the selected rows for the multi receipt, each once.
+/// Prize rows are left out like in [receiptTxIdsForDownload]; rows without
+/// an id add nothing, so their hash falls back to its first event.
+List<String> receiptEventIdsForDownload(Iterable<Transaction> transactions) {
+  final ids = <String>{};
+  for (final transaction in transactions) {
+    if (transaction.type == TransactionTypes.referralPayout) continue;
+    final id = transaction.eventId;
+    if (id != null) ids.add(id);
+  }
+  return ids.toList();
+}
 
 class TransactionHistoryDownloadButtonView extends StatelessWidget {
   final List<Transaction> transactions;
@@ -90,6 +109,7 @@ class TransactionHistoryDownloadButtonView extends StatelessWidget {
                     onTap: () =>
                         context.read<TransactionHistoryMultiReceiptCubit>().generateReceipt(
                           transactionsIds,
+                          eventIds: receiptEventIdsForDownload(transactions),
                           currency: context.read<SettingsBloc>().state.currency,
                           language: context.read<SettingsBloc>().state.language,
                         ),
