@@ -231,9 +231,11 @@ class _PaymentDetailsRow extends StatelessWidget {
 
               // The label sits beside the value at its natural width while
               // that fits in half the row. A longer label (a large text scale
-              // or a long translation) moves above the value instead, so it
-              // never breaks inside a word and never pushes the value and the
-              // copy button out of the row.
+              // or a long translation) moves above the value instead and gets
+              // the full row width, so it never pushes the value and the copy
+              // button out of the row. It breaks inside a word only where a
+              // single word is wider than the full row (for example
+              // "Verwendungszweck" at text scale 3.0).
               if (_labelWidth(context) <= constraints.maxWidth * _maxSideBySideLabelShare) {
                 return Row(
                   spacing: 12.0,
