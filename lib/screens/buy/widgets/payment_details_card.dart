@@ -192,52 +192,60 @@ class _PaymentDetailsRow extends StatelessWidget {
                 letterSpacing: 0.0,
               ),
             ),
-          Row(
-            spacing: 12.0,
-            children: [
-              Text(
-                description,
-                style: const TextStyle(
-                  color: RealUnitColors.realUnitBlue,
-                  fontSize: 14,
-                  height: 18 / 14,
-                  letterSpacing: 0.0,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  value,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    height: 18 / 14,
-                    letterSpacing: 0.0,
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
+              spacing: 12.0,
+              children: [
+                // The label keeps its natural width while it fits and wraps
+                // beyond 40 % of the row, so a long label at a large text scale
+                // cannot push the value and the copy button out of the row.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.4),
+                  child: Text(
+                    description,
+                    style: const TextStyle(
+                      color: RealUnitColors.realUnitBlue,
+                      fontSize: 14,
+                      height: 18 / 14,
+                      letterSpacing: 0.0,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                iconSize: 16,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                visualDensity: VisualDensity.standard,
-                style: IconButton.styleFrom(
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(44, 44),
-                ),
-                icon: const Icon(
-                  Icons.copy_outlined,
-                  color: RealUnitColors.realUnitBlue,
-                  size: 16,
-                ),
-                onPressed: () => Clipboard.setData(
-                  ClipboardData(
-                    text: copyValue ?? value,
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      height: 18 / 14,
+                      letterSpacing: 0.0,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                  iconSize: 16,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                  visualDensity: VisualDensity.standard,
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(44, 44),
+                  ),
+                  icon: const Icon(
+                    Icons.copy_outlined,
+                    color: RealUnitColors.realUnitBlue,
+                    size: 16,
+                  ),
+                  onPressed: () => Clipboard.setData(
+                    ClipboardData(
+                      text: copyValue ?? value,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

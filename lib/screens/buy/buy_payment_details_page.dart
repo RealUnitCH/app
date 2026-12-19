@@ -70,23 +70,24 @@ class BuyPaymentDetailsPage extends StatelessWidget {
                     ),
                   ],
                 ),
-                Row(
-                  spacing: 12,
-                  crossAxisAlignment: .start,
-                  children: [
-                    const Icon(
-                      Icons.autorenew,
-                      size: 24,
-                      color: RealUnitColors.realUnitBlue,
-                    ),
-                    Expanded(
-                      child: Text(
-                        S.of(context).buyRecurringPaymentHint,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                if (params.purposeOfPayment.isNotEmpty)
+                  Row(
+                    spacing: 12,
+                    crossAxisAlignment: .start,
+                    children: [
+                      const Icon(
+                        Icons.lightbulb_outline,
+                        size: 24,
+                        color: RealUnitColors.realUnitBlue,
                       ),
-                    ),
-                  ],
-                ),
+                      Expanded(
+                        child: Text(
+                          S.of(context).buyRepeatPurchaseHint,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
+                  ),
                 PaymentDetailsCard(
                   buyPaymentInfo: params.buyPaymentInfo,
                   amount: params.amount,

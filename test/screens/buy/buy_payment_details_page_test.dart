@@ -30,18 +30,16 @@ const _info = BuyPaymentInfo(
 BuyPaymentDetailsParams _params({
   String purposeOfPayment = 'RU-2026-000123',
   String? paymentRequest,
-}) =>
-    BuyPaymentDetailsParams(
-      buyPaymentInfo: _info,
-      amount: '100',
-      purposeOfPayment: purposeOfPayment,
-      paymentRequest: paymentRequest,
-    );
+}) => BuyPaymentDetailsParams(
+  buyPaymentInfo: _info,
+  amount: '100',
+  purposeOfPayment: purposeOfPayment,
+  paymentRequest: paymentRequest,
+);
 
 void main() {
   group('$BuyPaymentDetailsPage', () {
-    testWidgets('renders title, instruction, purpose hint and the details card',
-        (tester) async {
+    testWidgets('renders title, instruction, purpose hint and the details card', (tester) async {
       await tester.pumpApp(BuyPaymentDetailsPage(params: _params()));
 
       expect(find.text(S.current.buyPaymentDetailsTitle), findsOneWidget);
@@ -50,14 +48,20 @@ void main() {
       expect(find.byType(PaymentDetailsCard), findsOneWidget);
     });
 
-    testWidgets('renders the recurring savings-plan hint with autorenew icon',
-        (tester) async {
+    testWidgets('renders the repeat-purchase hint with a tip icon', (tester) async {
       await tester.pumpApp(BuyPaymentDetailsPage(params: _params()));
 
-      expect(find.text(S.current.buyRecurringPaymentHint), findsOneWidget);
-      final icon = tester.widget<Icon>(find.byIcon(Icons.autorenew));
+      expect(find.text(S.current.buyRepeatPurchaseHint), findsOneWidget);
+      final icon = tester.widget<Icon>(find.byIcon(Icons.lightbulb_outline));
       expect(icon.color, RealUnitColors.realUnitBlue);
       expect(icon.size, 24);
+    });
+
+    testWidgets('omits the repeat-purchase hint without a purpose of payment', (tester) async {
+      await tester.pumpApp(BuyPaymentDetailsPage(params: _params(purposeOfPayment: '')));
+
+      expect(find.text(S.current.buyRepeatPurchaseHint), findsNothing);
+      expect(find.byIcon(Icons.lightbulb_outline), findsNothing);
     });
 
     testWidgets('renders the purpose of payment as the Verwendungszweck '
@@ -87,8 +91,7 @@ void main() {
       expect(find.byType(TabSelector<PaymentInfoOptions>), findsNothing);
     });
 
-    testWidgets('shows no standalone reference line above the card',
-        (tester) async {
+    testWidgets('shows no standalone reference line above the card', (tester) async {
       await tester.pumpApp(BuyPaymentDetailsPage(params: _params()));
 
       // The purpose value only lives inside the card, never as a
