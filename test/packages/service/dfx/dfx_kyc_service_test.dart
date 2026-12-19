@@ -8,6 +8,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/dto/kyc_financial_data_dto.dart';
@@ -93,7 +94,7 @@ const _kycSessionJson = {
     'sequenceNumber': 1,
     'isCurrent': true,
     'session': {
-      'url': 'https://example.com/kyc/session/abc',
+      'url': 'https://api.dfx.swiss/v1/kyc/session/abc',
       'type': 'Browser',
     },
   },
@@ -120,6 +121,8 @@ const _financialJson = {
 };
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWalletService walletService;
   late SessionCache sessionCache;
@@ -132,12 +135,14 @@ void main() {
     when(() => appStore.sessionCache).thenReturn(sessionCache);
     when(() => appStore.apiConfig).thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
     when(() => appStore.wallet).thenReturn(_StubWallet());
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   DfxKycService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return DfxKycService(appStore, walletService);
   }
 
@@ -431,7 +436,7 @@ void main() {
         expect(path, '/v2/kyc');
         expect(kycCodeHeader, 'kyc-hash-123');
         expect(dto.currentStep, isNotNull);
-        expect(dto.currentStep!.session.url, 'https://example.com/kyc/session/abc');
+        expect(dto.currentStep!.session.url, 'https://api.dfx.swiss/v1/kyc/session/abc');
         expect(dto.currentStep!.session.type, UrlType.browser);
       });
 
@@ -529,7 +534,7 @@ void main() {
     });
 
     group('setData', () {
-      const sessionUrl = 'https://example.com/kyc/session/123';
+      const sessionUrl = 'https://api.dfx.swiss/v1/kyc/session/123';
 
       test('PUTs the given session URL with the request body + x-kyc-code header', () async {
         Uri? capturedUri;
@@ -550,9 +555,8 @@ void main() {
         await build(client).setData(sessionUrl, {'firstName': 'Alice'});
 
         expect(method, 'PUT');
-        // The full session URL must be used as-is (not rewritten through
-        // buildUri) — the backend hands the client an opaque URL that may
-        // include a query token, host, etc.
+        // The session URL on the configured API host is used as-is (not
+        // rewritten through buildUri).
         expect(capturedUri!.toString(), sessionUrl);
         expect(capturedBody!['firstName'], 'Alice');
         expect(capturedHeaders!['x-kyc-code'], 'kyc-hash-123');
@@ -588,7 +592,7 @@ void main() {
     });
 
     group('getFinancialData', () {
-      const sessionUrl = 'https://example.com/kyc/financial';
+      const sessionUrl = 'https://api.dfx.swiss/v1/kyc/financial';
 
       test('GETs the session URL with the chosen language and parses the questions', () async {
         Uri? capturedUri;
@@ -657,7 +661,7 @@ void main() {
     });
 
     group('setFinancialData', () {
-      const sessionUrl = 'https://example.com/kyc/financial';
+      const sessionUrl = 'https://api.dfx.swiss/v1/kyc/financial';
 
       test('PUTs the responses serialized as {responses: [...]} payload', () async {
         Map<String, dynamic>? capturedBody;

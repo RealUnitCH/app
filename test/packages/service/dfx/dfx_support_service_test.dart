@@ -8,6 +8,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_support_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/support/support_issue_reason.dart';
@@ -32,6 +33,8 @@ Map<String, dynamic> _ticketJson({String uid = 'uid-1'}) => {
     };
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWalletService walletService;
   late SessionCache sessionCache;
@@ -46,12 +49,14 @@ void main() {
     when(() => appStore.sessionCache).thenReturn(sessionCache);
     when(() => appStore.apiConfig)
         .thenReturn(const ApiConfig(networkMode: NetworkMode.mainnet));
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   DfxSupportService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return DfxSupportService(appStore, walletService);
   }
 

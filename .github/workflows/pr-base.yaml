@@ -1,0 +1,60 @@
+name: PR base
+
+# Feature work targets develop. The release branches only take their
+# release pull request:
+# - base `staging`: only the same-repo release PR from `develop`
+#   (opened by auto-staging-pr.yaml);
+# - base `main`: only the same-repo release PR from `staging`
+#   (opened by auto-release-pr.yaml).
+# Every other base (develop, or a branch of a stacked PR) passes.
+#
+# This workflow is separate from RealUnit Build on purpose:
+# - It runs on drafts, same as RealUnit Build. A draft aimed at a
+#   release branch must still fail this check instead of looking green.
+# - It also runs on `edited`, so changing the base re-evaluates without a
+#   new push. Pointing the base back at develop turns the check green
+#   again. `edited` is not on RealUnit Build, because that would rebuild
+#   the app on every title edit.
+# - A fork branch named `develop` or `staging` is not a release. The
+#   head repository has to be this one.
+on:
+  pull_request:
+    # `edited` stays so a base change is rechecked. `ready_for_review`
+    # is not a trigger: leaving draft must not start this check again.
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-base-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  release-base:
+    name: Release base guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject a non-release pull request into staging or main
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          case "$BASE_REF" in
+            staging) EXPECTED_HEAD=develop ;;
+            main) EXPECTED_HEAD=staging ;;
+            *)
+              echo "Base is ${BASE_REF}, not a release branch."
+              exit 0
+              ;;
+          esac
+          if [ "$HEAD_REF" = "$EXPECTED_HEAD" ] && [ "$HEAD_REPO" = "$THIS_REPO" ]; then
+            echo "Same-repo release: ${EXPECTED_HEAD} -> ${BASE_REF}."
+            exit 0
+          fi
+          echo "::error::Only the same-repo release from ${EXPECTED_HEAD} may target ${BASE_REF}; feature pull requests target develop. This pull request is ${HEAD_REPO:-unknown}:${HEAD_REF:-unknown} -> ${BASE_REF}."
+          exit 1

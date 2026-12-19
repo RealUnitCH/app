@@ -1,54 +1,70 @@
-/// Parses user-typed fiat text, accepting a comma as the decimal separator.
-/// Rejects grouping-ambiguous input — a lone separator followed by exactly
-/// three digits (`1,000` / `1.000`) usually means a thousands group, and
-/// reading it as a decimal would quote 1/1000th of the intended amount.
+/// Parses user-typed fiat text for CHF/EUR (at most two decimal places).
+///
+/// Swiss apostrophes and spaces are thousands marks. A single `.` or `,`
+/// followed by exactly three digits is a thousands group (`105.000` /
+/// `90,000` → 105000 / 90000), not a 3-decimal fraction — quoting that as
+/// 105.0 would silently buy a thousandth of the intended amount. One or two
+/// digits after the separator stay a decimal (`300,75` → 300.75). Thousands
+/// groups followed by one or two decimal digits after the other separator
+/// keep the decimal (`1.000,50` / `1,000.50` → 1000.5). A trailing separator
+/// is a decimal still being typed and reads as the whole amount before it
+/// (`105.` → 105, `1.000,` → 1000).
 double? tryParseFiatAmount(String input) {
-  if (RegExp(r'^\d+[.,]\d{3}$').hasMatch(input)) return null;
-  return double.tryParse(input.replaceAll(',', '.'));
-}
+  final trimmed = input.trim().replaceAll(' ', '');
+  if (trimmed.isEmpty) return null;
 
-/// Consecutive groups of three digits with the same separator.
-final _sameGrouping = RegExp(r'^(\d+)([.,])(\d{3}(?:\2\d{3})*)$');
+  final pendingDecimal = RegExp(r'^(.*\d)[.,]$').firstMatch(trimmed);
+  if (pendingDecimal != null) {
+    final whole = pendingDecimal[1]!;
+    // `1.50.` already has its decimal part; a second one is not readable.
+    if (RegExp(r'[.,]\d{1,2}$').hasMatch(whole)) return null;
+    return tryParseFiatAmount(whole);
+  }
 
-/// Thousands groups plus 1–2 digits of the other separator.
-final _mixedGrouping = RegExp(r'^(\d+)([.,])(\d{3}(?:\2\d{3})*)([.,])(\d{1,2})$');
+  // Swiss apostrophes are thousands marks only (`90'000`, `105'000.50`).
+  // Strip them only after the grouping shape is valid — otherwise `0'105`
+  // becomes `0105` → 105 and `1'23` becomes 123.
+  if (trimmed.contains("'")) {
+    if (!RegExp(r"^[1-9]\d{0,2}('\d{3})+([.,]\d{1,2})?$").hasMatch(trimmed)) {
+      return null;
+    }
+    return tryParseFiatAmount(trimmed.replaceAll("'", ''));
+  }
 
-/// Grouping separator to drop from [input], or null if [input] is unchanged.
-String? _groupingSeparatorToStrip(String input) {
-  final same = _sameGrouping.firstMatch(input);
-  if (same != null) return same[2]!;
-  final mixed = _mixedGrouping.firstMatch(input);
-  if (mixed != null && mixed[2] != mixed[4]) return mixed[2]!;
+  // 105.000 / 1,000,000 — same separator throughout. First group has no
+  // leading zero (`0.105` is three fractional digits, not one hundred five).
+  if (RegExp(r'^[1-9]\d{0,2}([.,])(\d{3}(?:\1\d{3})*)$').hasMatch(trimmed)) {
+    return double.tryParse(trimmed.replaceAll(RegExp('[.,]'), ''));
+  }
+
+  // 1.000,50 / 1,000.50 / 1.000.000,50 — thousands groups with one
+  // separator, then one or two decimal digits after the other one. The same
+  // separator on both sides (`1.000.50`) is not readable.
+  final mixed = RegExp(
+    r'^([1-9]\d{0,2}(?:([.,])\d{3})(?:\2\d{3})*)([.,])(\d{1,2})$',
+  ).firstMatch(trimmed);
+  if (mixed != null && mixed[2] != mixed[3]) {
+    return double.tryParse('${mixed[1]!.replaceAll(mixed[2]!, '')}.${mixed[4]}');
+  }
+
+  // 300,75 / 300.75 / 0,5 — decimal with at most Rappen/cent precision.
+  // Optional leading minus keeps the sell-cubit contract (`-100` is still
+  // parsed; the UI digitsOnly formatter already prevents typing it).
+  if (RegExp(r'^-?\d+[.,]\d{1,2}$').hasMatch(trimmed)) {
+    return double.tryParse(trimmed.replaceAll(',', '.'));
+  }
+
+  if (RegExp(r'^-?\d+$').hasMatch(trimmed)) {
+    return double.tryParse(trimmed);
+  }
+
   return null;
 }
 
-/// Strips thousands grouping (`1.000` / `1,000` / `1.000.000` → integer).
-///
-/// EUR and CHF have two decimal places, so a separator followed by exactly
-/// three digits cannot be a decimal. Consecutive groups with the same
-/// separator are unambiguous thousands grouping, so a paste of `1.000.000`
-/// matches what typing the same characters one by one already produced.
-/// Mixed thousands + 1–2 decimal digits of the other separator (`1.000,50` /
-/// `1,000.50`) drop the thousands separator and keep the decimal, so paste
-/// matches typing. Real decimals (`300,75`) and partials (`1.`, `1.0`,
-/// `1.00`) are returned unchanged, as is mixed input that is not uniquely
-/// thousands-then-decimal (`1.000,000`, `3,5,7`).
-String normalizeFiatInput(String input) {
-  final separator = _groupingSeparatorToStrip(input);
-  if (separator == null) return input;
-  return input.replaceAll(separator, '');
-}
-
-/// The grouping separator [normalizeFiatInput] strips from [input], or null
-/// if [input] is left unchanged.
-String? strippedFiatGroupingSeparator(String input) {
-  return _groupingSeparatorToStrip(input);
-}
-
-/// The whole-currency integer the backend charges for the raw [input] the user
-/// typed (e.g. `300,75` → `301`); empty input counts as zero.
-int chargedFiatAmount(String input) {
+/// Rappen-snapped major units the backend is asked to quote (e.g. `300,75` →
+/// `300.75`). Never rounds to whole currency. Empty input counts as zero.
+double chargedFiatAmount(String input) {
   final amount = tryParseFiatAmount(input.isEmpty ? '0' : input);
   if (amount == null) throw FormatException('Invalid fiat amount', input);
-  return amount.round();
+  return (amount * 100).round() / 100;
 }

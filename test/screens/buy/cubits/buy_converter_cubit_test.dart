@@ -22,13 +22,19 @@ void main() {
   });
 
   group('$BuyConverterCubit', () {
-    test('initial state is empty with CHF', () {
+    test('initial state is empty with EUR', () {
       final cubit = BuyConverterCubit(service);
 
       expect(cubit.state.fiatText, '');
       expect(cubit.state.sharesText, '');
-      expect(cubit.state.currency, Currency.chf);
+      expect(cubit.state.currency, Currency.eur);
       expect(cubit.state.loading, isFalse);
+    });
+
+    test('honours an explicit initial currency', () {
+      final cubit = BuyConverterCubit(service, currency: Currency.chf);
+
+      expect(cubit.state.currency, Currency.chf);
     });
 
     test('onFiatChanged debounces, then writes the converted shares', () async {
@@ -45,10 +51,67 @@ void main() {
       // Past the 100ms debounce.
       await Future<void>.delayed(const Duration(milliseconds: 250));
 
+      // The typed text is never overwritten; the Rappen-exact charge lives
+      // in payableText and is what quotes are requested with.
       expect(cubit.state.fiatText, '100');
+      expect(cubit.state.payableText, '87.50');
+      expect(cubit.state.quoteAmountText, '87.50');
       expect(cubit.state.sharesText, '7');
       expect(cubit.state.loading, isFalse);
-      verify(() => service.getBuyShares('100', Currency.chf)).called(1);
+      verify(() => service.getBuyShares('100', Currency.eur)).called(1);
+    });
+
+    test('onFiatChanged exposes shares × list in Rappen as payable (10000 → 7299 × 1.37 = 9999.63) '
+        'without touching the typed text', () async {
+      when(() => service.getBuyShares(any(), any())).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 7299,
+          pricePerShare: 1.37,
+          availableShares: 50000,
+        ),
+      );
+
+      final cubit = BuyConverterCubit(service);
+      await cubit.onFiatChanged('10000');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(cubit.state.sharesText, '7299');
+      expect(cubit.state.fiatText, '10000');
+      expect(cubit.state.payableText, '9999.63');
+    });
+
+    test('deleting digits keeps the user text editable — the field is never snapped back '
+        '(regression: 299.46 prefill could not be deleted)', () async {
+      when(() => service.getBuyShares(any(), any())).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 217,
+          pricePerShare: 1.38,
+          availableShares: 50000,
+        ),
+      );
+
+      final cubit = BuyConverterCubit(service);
+      await cubit.onFiatChanged('300');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.payableText, '299.46');
+
+      // Backspace: the user shortens the amount. The stale payable is
+      // dropped immediately and the typed text stays exactly as typed.
+      when(() => service.getBuyShares(any(), any())).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 21,
+          pricePerShare: 1.38,
+          availableShares: 50000,
+        ),
+      );
+      await cubit.onFiatChanged('30');
+      expect(cubit.state.fiatText, '30');
+      expect(cubit.state.payableText, '');
+      expect(cubit.state.quoteAmountText, '30');
+
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.fiatText, '30');
+      expect(cubit.state.payableText, '28.98');
     });
 
     test('onFiatChanged debounces — only the latest value reaches the service', () async {
@@ -86,7 +149,7 @@ void main() {
       expect(cubit.state.loading, isFalse);
     });
 
-    test('onFiatChanged clears stale sharesText when a later conversion fails', () async {
+    test('onFiatChanged clears the shares of an earlier amount when a later conversion fails', () async {
       when(() => service.getBuyShares('300', any())).thenAnswer(
         (_) async => BrokerbotBuySharesDto(
           shares: 209,
@@ -94,7 +157,7 @@ void main() {
           availableShares: 100000,
         ),
       );
-      when(() => service.getBuyShares('1.000', any())).thenAnswer(
+      when(() => service.getBuyShares('1.000,000', any())).thenAnswer(
         (_) async => throw Exception('Shares request failed: amountInput is not valid'),
       );
 
@@ -103,10 +166,61 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       expect(cubit.state.sharesText, '209');
 
-      await cubit.onFiatChanged('1.000');
+      await cubit.onFiatChanged('1.000,000');
       await Future<void>.delayed(const Duration(milliseconds: 250));
 
-      expect(cubit.state.fiatText, '1.000');
+      expect(cubit.state.fiatText, '1.000,000');
+      expect(cubit.state.sharesText, '');
+      expect(cubit.state.payableText, '');
+      expect(cubit.state.loading, isFalse);
+    });
+
+    test('onSharesChanged clears the amount of earlier shares when a later conversion fails', () async {
+      when(() => service.getBuyPrice('5', any())).thenAnswer(
+        (_) async => BrokerbotBuyPriceDto(
+          totalCost: 7.15,
+          pricePerShare: 1.43,
+          availableShares: 100,
+        ),
+      );
+      when(() => service.getBuyPrice('50', any())).thenAnswer(
+        (_) async => throw Exception('throttle'),
+      );
+
+      final cubit = BuyConverterCubit(service);
+      await cubit.onSharesChanged('5');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.fiatText, '7.15');
+
+      await cubit.onSharesChanged('50');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+
+      expect(cubit.state.sharesText, '50');
+      expect(cubit.state.fiatText, '');
+      expect(cubit.state.payableText, '');
+      expect(cubit.state.loading, isFalse);
+    });
+
+    test('onCurrencyChanged clears the shares of the old currency when the conversion fails', () async {
+      when(() => service.getBuyShares(any(), Currency.chf)).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 209,
+          pricePerShare: 1.43,
+          availableShares: 100000,
+        ),
+      );
+      when(() => service.getBuyShares(any(), Currency.eur)).thenAnswer(
+        (_) async => throw Exception('throttle'),
+      );
+
+      final cubit = BuyConverterCubit(service, currency: Currency.chf);
+      await cubit.onFiatChanged('300');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(cubit.state.sharesText, '209');
+
+      await cubit.onCurrencyChanged(Currency.eur);
+
+      expect(cubit.state.currency, Currency.eur);
       expect(cubit.state.sharesText, '');
       expect(cubit.state.loading, isFalse);
     });
@@ -129,6 +243,7 @@ void main() {
 
         expect(cubit.state.sharesText, '5.000');
         expect(cubit.state.fiatText, '125.500');
+        expect(cubit.state.payableText, '125.50');
       },
     );
 
@@ -144,31 +259,6 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 250));
 
       expect(cubit.state.sharesText, '5');
-      expect(cubit.state.fiatText, '');
-      expect(cubit.state.loading, isFalse);
-    });
-
-    test('onSharesChanged clears stale fiatText when a later conversion fails', () async {
-      when(() => service.getBuyPrice('5', any())).thenAnswer(
-        (_) async => BrokerbotBuyPriceDto(
-          totalCost: 7.15,
-          pricePerShare: 1.43,
-          availableShares: 100,
-        ),
-      );
-      when(() => service.getBuyPrice('x', any())).thenAnswer(
-        (_) async => throw Exception('BuyPrice request failed: sharesInput is not valid'),
-      );
-
-      final cubit = BuyConverterCubit(service);
-      await cubit.onSharesChanged('5');
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      expect(cubit.state.fiatText, '7.15');
-
-      await cubit.onSharesChanged('x');
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-
-      expect(cubit.state.sharesText, 'x');
       expect(cubit.state.fiatText, '');
       expect(cubit.state.loading, isFalse);
     });
@@ -190,7 +280,7 @@ void main() {
     });
 
     test(
-      'onCurrencyChanged refetches shares with the new currency and emits both fields',
+      'onCurrencyChanged refetches shares with the new currency and preserves fiatText',
       () async {
         when(() => service.getBuyShares(any(), any())).thenAnswer(
           (_) async => BrokerbotBuySharesDto(
@@ -200,13 +290,20 @@ void main() {
           ),
         );
 
-        final cubit = BuyConverterCubit(service);
+        final cubit = BuyConverterCubit(service, currency: Currency.chf);
+        await cubit.onFiatChanged('300');
+        await Future<void>.delayed(const Duration(milliseconds: 250));
         await cubit.onCurrencyChanged(Currency.eur);
 
-        expect(cubit.state.currency, Currency.eur);
+        // Typed text survives the currency switch; conversion lands in
+        // sharesText / payableText only.
+        expect(cubit.state.fiatText, '300');
         expect(cubit.state.sharesText, '3');
+        expect(cubit.state.payableText, '30.00');
+        expect(cubit.state.quoteAmountText, '30.00');
+        expect(cubit.state.currency, Currency.eur);
         expect(cubit.state.loading, isFalse);
-        verify(() => service.getBuyShares('', Currency.eur)).called(1);
+        verify(() => service.getBuyShares('300', Currency.eur)).called(1);
       },
     );
 
@@ -215,34 +312,10 @@ void main() {
         () => service.getBuyShares(any(), any()),
       ).thenAnswer((_) async => throw Exception('throttle'));
 
-      final cubit = BuyConverterCubit(service);
+      final cubit = BuyConverterCubit(service, currency: Currency.chf);
       await cubit.onCurrencyChanged(Currency.eur);
 
       expect(cubit.state.currency, Currency.eur);
-      expect(cubit.state.loading, isFalse);
-    });
-
-    test('onCurrencyChanged clears stale sharesText when conversion fails', () async {
-      when(() => service.getBuyShares(any(), Currency.chf)).thenAnswer(
-        (_) async => BrokerbotBuySharesDto(
-          shares: 209,
-          pricePerShare: 1.43,
-          availableShares: 100000,
-        ),
-      );
-      when(() => service.getBuyShares(any(), Currency.eur)).thenAnswer(
-        (_) async => throw Exception('throttle'),
-      );
-
-      final cubit = BuyConverterCubit(service);
-      await cubit.onFiatChanged('300');
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      expect(cubit.state.sharesText, '209');
-
-      await cubit.onCurrencyChanged(Currency.eur);
-
-      expect(cubit.state.currency, Currency.eur);
-      expect(cubit.state.sharesText, '');
       expect(cubit.state.loading, isFalse);
     });
 
@@ -263,26 +336,34 @@ void main() {
         final cubit = BuyConverterCubit(service);
 
         await cubit.onFiatChanged('460');
-        await Future<void>.delayed(const Duration(milliseconds: 150)); // timer fires → API_460 in flight
+        await Future<void>.delayed(
+          const Duration(milliseconds: 150),
+        ); // timer fires → API_460 in flight
         await cubit.onFiatChanged('4600');
-        await Future<void>.delayed(const Duration(milliseconds: 150)); // timer fires → API_4600 in flight
+        await Future<void>.delayed(
+          const Duration(milliseconds: 150),
+        ); // timer fires → API_4600 in flight
 
         // Pathological response order: the NEWER request resolves first…
-        c4600.complete(BrokerbotBuySharesDto(
-          shares: 3216,
-          pricePerShare: 1.43,
-          availableShares: 100,
-        ));
+        c4600.complete(
+          BrokerbotBuySharesDto(
+            shares: 3216,
+            pricePerShare: 1.43,
+            availableShares: 100,
+          ),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(cubit.state.sharesText, '3216');
 
         // …and the OLDER request resolves later. Without the seq guard,
         // this would overwrite sharesText with '321'.
-        c460.complete(BrokerbotBuySharesDto(
-          shares: 321,
-          pricePerShare: 1.43,
-          availableShares: 100,
-        ));
+        c460.complete(
+          BrokerbotBuySharesDto(
+            shares: 321,
+            pricePerShare: 1.43,
+            availableShares: 100,
+          ),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(
           cubit.state.sharesText,
@@ -308,19 +389,23 @@ void main() {
         await cubit.onSharesChanged('50');
         await Future<void>.delayed(const Duration(milliseconds: 150));
 
-        c50.complete(BrokerbotBuyPriceDto(
-          totalCost: 71.50,
-          pricePerShare: 1.43,
-          availableShares: 100,
-        ));
+        c50.complete(
+          BrokerbotBuyPriceDto(
+            totalCost: 71.50,
+            pricePerShare: 1.43,
+            availableShares: 100,
+          ),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(cubit.state.fiatText, '71.50');
 
-        c5.complete(BrokerbotBuyPriceDto(
-          totalCost: 7.15,
-          pricePerShare: 1.43,
-          availableShares: 100,
-        ));
+        c5.complete(
+          BrokerbotBuyPriceDto(
+            totalCost: 7.15,
+            pricePerShare: 1.43,
+            availableShares: 100,
+          ),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(
           cubit.state.fiatText,
@@ -356,16 +441,21 @@ void main() {
         await cubit.onFiatChanged('1000');
         await Future<void>.delayed(const Duration(milliseconds: 250));
 
-        cEur.complete(BrokerbotBuySharesDto(
-          shares: 0,
-          pricePerShare: 1.43,
-          availableShares: 100,
-        ));
+        cEur.complete(
+          BrokerbotBuySharesDto(
+            shares: 0,
+            pricePerShare: 1.43,
+            availableShares: 100,
+          ),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 50));
 
         expect(cubit.state.currency, Currency.eur);
-        expect(cubit.state.sharesText, '700',
-            reason: 'the superseded onCurrencyChanged response (shares=0) must be dropped');
+        expect(
+          cubit.state.sharesText,
+          '700',
+          reason: 'the superseded onCurrencyChanged response (shares=0) must be dropped',
+        );
       },
     );
 

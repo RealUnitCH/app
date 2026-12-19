@@ -1,19 +1,30 @@
 import 'package:clock/clock.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/screens/pin/constants/pin_constants.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
 part 'pin_auth_state.dart';
 
 class PinAuthCubit extends Cubit<PinAuthState> {
   PinAuthCubit(
-    SecureStorage secureStorage,
-  ) : _secureStorage = secureStorage,
-      super(const PinAuthState());
+    SecureStorage secureStorage, {
+    SeedKeyService? seedKeys,
+    WalletConnectService? walletConnectService,
+  }) : _secureStorage = secureStorage,
+       _seedKeys = seedKeys,
+       _walletConnectService = walletConnectService,
+       super(const PinAuthState());
 
   final SecureStorage _secureStorage;
+
+  /// Drops the released seed key whenever the PIN gate locks again.
+  final SeedKeyService? _seedKeys;
+  final WalletConnectService? _walletConnectService;
 
   DateTime? _lastBackgroundTime;
   String? _resumeLocation;
@@ -61,6 +72,7 @@ class PinAuthCubit extends Cubit<PinAuthState> {
 
     final elapsed = clock.now().difference(lastBackground);
     if (elapsed >= lockoutDuration) {
+      _seedKeys?.lock();
       emit(state.copyWith(isPinVerified: false));
     } else if (state.isPinVerified) {
       // The episode ended without a re-lock — nothing will consume the capture,
@@ -74,6 +86,7 @@ class PinAuthCubit extends Cubit<PinAuthState> {
   }
 
   Future<void> reset() async {
+    _seedKeys?.lock();
     await Future.wait([
       _secureStorage.deletePinHash(),
       _secureStorage.deleteBiometricEnabled(),
@@ -81,8 +94,13 @@ class PinAuthCubit extends Cubit<PinAuthState> {
     ]);
     _resumeLocation = null;
     // A stashed payment deeplink must not survive into a freshly reset /
-    // re-onboarded wallet (Forgot PIN / Delete Wallet).
+    // re-onboarded wallet (Forgot PIN / Delete Wallet). The same holds for a
+    // pending referral code: binding is irreversible, so it must never be
+    // credited to whoever onboards next on this device.
     clearPendingPaymentDeeplink();
+    clearPendingWalletConnect();
+    await clearPendingReferralCode();
+    await _walletConnectService?.reset();
     emit(const PinAuthState());
   }
 }

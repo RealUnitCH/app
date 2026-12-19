@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:eth_sig_util_plus/eth_sig_util_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
@@ -8,6 +9,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/dto/real_unit_registration_request_dto.dart';
@@ -38,6 +40,8 @@ const _testPrivateKeyHex = 'fb1ace12f9801e85f3db1b3935dd47d9f064f98152466f47c701
 final _privKey = EthPrivateKey.fromHex(_testPrivateKeyHex);
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -57,18 +61,21 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => account.primaryAddress).thenReturn(_privKey);
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitRegistrationService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return RealUnitRegistrationService(appStore, walletService);
   }
 
   Registration buildRegistration({
     bool swissTaxResidence = true,
     List<CountryAndTin>? countryAndTINs,
+    String phoneNumber = '+41 79 000 00 00',
   }) => Registration(
     type: RegistrationUserType.human,
     email: 'AdA@ExAmPlE.COM',
@@ -77,7 +84,7 @@ void main() {
     // round-trip below.
     firstName: 'Adä',
     lastName: 'Loveläce',
-    phoneNumber: '+41 79 000 00 00',
+    phoneNumber: phoneNumber,
     birthday: '1815-12-10',
     nationality: const Country(
       id: 41,
@@ -127,6 +134,93 @@ void main() {
   );
 
   group('completeRegistration happy path', () {
+    // Equality of signed and sent alone is not enough: both sides could
+    // agree on a non-canonical value and the test would still pass. The
+    // fixture below is the canonical E.164 form (no spaces, no trunk zero)
+    // — the shape the phone number field already produces before a
+    // Registration is ever built — so this test pins that value, not just
+    // that the two sides match each other.
+    test(
+      'signs and transmits phoneNumber as the same exact string',
+      () async {
+        const expectedPhoneNumber = '+41791234567';
+        Map<String, dynamic>? body;
+        final client = MockClient((request) async {
+          if (request.url.path == '/v1/realunit/register/date') {
+            return http.Response(jsonEncode({'date': '2026-07-13'}), 200);
+          }
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'status': 'completed'}), 201);
+        });
+
+        await build(client).completeRegistration(
+          buildRegistration(phoneNumber: expectedPhoneNumber),
+        );
+
+        // Pins the exact canonical E.164 value that was transmitted.
+        expect(body!['phoneNumber'], '+41791234567');
+
+        // Keep this EIP-712 message in sync with Eip712Signer.signRegistration.
+        // It catches mutations such as signing '$phoneNumber ' but sending phoneNumber.
+        final typedData = {
+          'types': {
+            'EIP712Domain': [
+              {'name': 'name', 'type': 'string'},
+              {'name': 'version', 'type': 'string'},
+            ],
+            'RealUnitUser': [
+              {'name': 'email', 'type': 'string'},
+              {'name': 'name', 'type': 'string'},
+              {'name': 'type', 'type': 'string'},
+              {'name': 'phoneNumber', 'type': 'string'},
+              {'name': 'birthday', 'type': 'string'},
+              {'name': 'nationality', 'type': 'string'},
+              {'name': 'addressStreet', 'type': 'string'},
+              {'name': 'addressPostalCode', 'type': 'string'},
+              {'name': 'addressCity', 'type': 'string'},
+              {'name': 'addressCountry', 'type': 'string'},
+              {'name': 'swissTaxResidence', 'type': 'bool'},
+              {'name': 'registrationDate', 'type': 'string'},
+              {'name': 'walletAddress', 'type': 'address'},
+            ],
+          },
+          'primaryType': 'RealUnitUser',
+          'domain': {
+            'name': 'RealUnitUser',
+            'version': '1',
+          },
+          'message': {
+            'email': body!['email'],
+            'name': body!['name'],
+            'type': body!['type'],
+            'phoneNumber': body!['phoneNumber'],
+            'birthday': body!['birthday'],
+            'nationality': body!['nationality'],
+            'addressStreet': body!['addressStreet'],
+            'addressPostalCode': body!['addressPostalCode'],
+            'addressCity': body!['addressCity'],
+            'addressCountry': body!['addressCountry'],
+            'swissTaxResidence': body!['swissTaxResidence'],
+            'registrationDate': body!['registrationDate'],
+            'walletAddress': body!['walletAddress'],
+          },
+        };
+        final messageHash = TypedDataUtil.hashMessage(
+          jsonData: jsonEncode(typedData),
+          version: TypedDataVersion.V4,
+        );
+        final recoveredSigner = EthSigUtil.recoverSignature(
+          signature: body!['signature'] as String,
+          message: messageHash,
+        );
+
+        expect(
+          recoveredSigner.toLowerCase(),
+          _privKey.address.hexEip55.toLowerCase(),
+        );
+      },
+    );
+
     test(
       'POSTs to /v1/realunit/register/complete with the ASCII-transliterated '
       'envelope, the EIP-712 signature, and the original KYC personal data',
@@ -144,9 +238,10 @@ void main() {
           return http.Response(jsonEncode({'status': 'completed'}), 201);
         });
 
-        final status = await build(client).completeRegistration(buildRegistration());
+        final response = await build(client).completeRegistration(buildRegistration());
 
-        expect(status, RegistrationStatus.completed);
+        expect(response.status, RegistrationStatus.completed);
+        expect(response.rejectionMessage, isNull);
         expect(sentUri!.path, '/v1/realunit/register/complete');
         expect(headers!['authorization'], 'Bearer jwt-1');
 
@@ -198,7 +293,7 @@ void main() {
           return http.Response(jsonEncode({'status': 'completed'}), 201);
         });
 
-        final status = await build(client).completeRegistration(
+        final response = await build(client).completeRegistration(
           buildRegistration(
             swissTaxResidence: false,
             countryAndTINs: const [
@@ -207,7 +302,8 @@ void main() {
           ),
         );
 
-        expect(status, RegistrationStatus.completed);
+        expect(response.status, RegistrationStatus.completed);
+        expect(response.rejectionMessage, isNull);
         expect(sentUri!.path, '/v1/realunit/register/complete');
         expect(body!['swissTaxResidence'], isFalse);
         expect(
@@ -258,7 +354,7 @@ void main() {
         // owes the relock.
         expect(calls, 1);
         verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
   });
@@ -290,7 +386,7 @@ void main() {
         );
         expect(calls, 1);
         verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
-        verify(() => walletService.lockCurrentWallet()).called(1);
+        verify(() => walletService.lockCurrentWallet(any())).called(1);
       },
     );
   });

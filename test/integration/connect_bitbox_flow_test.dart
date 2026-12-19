@@ -18,6 +18,7 @@
 import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
 import 'package:bitbox_flutter/testing.dart';
 import 'package:bitbox_flutter/usb/bitbox_usb_platform_interface.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -39,7 +40,7 @@ class _FakeBitboxWalletAccount extends Fake implements BitboxWalletAccount {}
 void main() {
   // Polling cadence inside the cubit is hard-wired to 500 ms / 100 ms in
   // production. Keep the observer tick fast so the disconnect cases settle
-  // well under the per-test timeout without leaning on long real-time waits.
+  // in a few intervals; those cases advance it on the fake clock.
   const fastObserverInterval = Duration(milliseconds: 25);
 
   late BitboxUsbPlatform previousPlatform;
@@ -75,6 +76,10 @@ void main() {
   });
 
   tearDown(() {
+    // A successful pairing arms the service's periodic observer. Without this
+    // stop it keeps ticking into the following tests and probes whichever
+    // platform is installed by then.
+    service.stopConnectionStatusObserver();
     BitboxUsbPlatform.instance = previousPlatform;
   });
 
@@ -95,6 +100,20 @@ void main() {
   }) async {
     if (cubit.state is T) return;
     await cubit.stream.firstWhere((s) => s is T).timeout(timeout);
+  }
+
+  // Runs the pairing flow up to BitboxConnected on the fake clock. Must be
+  // called inside the fakeAsync zone that created the cubit, so the scan
+  // timer, the channel-hash polling delays and the observer Timer.periodic
+  // armed by confirmPairing are all bound to that clock.
+  void pairOnFakeClock(FakeAsync async, ConnectBitboxCubit cubit) {
+    // Scan tick (500 ms) → connect → first hash-poll delay (500 ms) → hash.
+    async.elapse(const Duration(seconds: 2));
+    expect(cubit.state, isA<BitboxCheckHash>());
+
+    cubit.confirmPairing();
+    async.flushMicrotasks();
+    expect(cubit.state, isA<BitboxConnected>());
   }
 
   // The simulator's default channel hash is a constant string — the cubit's
@@ -205,110 +224,120 @@ void main() {
 
     test(
       'observer-disconnect: device vanishes after pair → observer clears credentials',
-      () async {
+      () {
         // The cubit arms `service.startConnectionStatusObserver()` as the
         // last act of a successful confirmPairing. After that, the periodic
         // observer in BitboxService polls the device list; on the first
         // empty result it must call clearBitbox() on every cached set of
         // credentials. This pins the bridge between cubit success and the
         // post-pairing recovery loop.
-        primeFreshChannelHash();
+        //
+        // Runs on the fake clock: the observer is a Timer.periodic whose tick
+        // awaits the device probe, so a wall-clock wait for it races the
+        // runner's scheduler.
+        fakeAsync((async) {
+          primeFreshChannelHash();
 
-        final cubit = makeCubit();
-        addTearDown(cubit.close);
+          final cubit = makeCubit();
+          addTearDown(cubit.close);
 
-        await waitForState<BitboxCheckHash>(cubit);
-        await cubit.confirmPairing();
-        expect(cubit.state, isA<BitboxConnected>());
+          pairOnFakeClock(async, cubit);
 
-        // Take a handle on the credentials the observer is supposed to
-        // clear. SimulatedBitboxPlatform's default ETH address is the same
-        // string the cubit's downstream createBitboxWallet would normally
-        // derive — feed that into getCredentials so observer-driven
-        // clearBitbox() and our assertion see the same map entry.
-        final credentials = service.getCredentials(
-          '0x1111111111111111111111111111111111111111',
-        );
-        expect(
-          credentials.isConnected,
-          isTrue,
-          reason: 'after pairing, credentials must come back connected',
-        );
+          // Take a handle on the credentials the observer is supposed to
+          // clear. SimulatedBitboxPlatform's default ETH address is the same
+          // string the cubit's downstream createBitboxWallet would normally
+          // derive — feed that into getCredentials so observer-driven
+          // clearBitbox() and our assertion see the same map entry.
+          final credentials = service.getCredentials(
+            '0x1111111111111111111111111111111111111111',
+          );
+          expect(
+            credentials.isConnected,
+            isTrue,
+            reason: 'after pairing, credentials must come back connected',
+          );
 
-        // Simulate the user yanking the cable: every subsequent device
-        // probe returns an empty list. The observer is already running
-        // (started inside confirmPairing's success branch) so we don't
-        // need to call startConnectionStatusObserver() ourselves.
-        platform.when(
-          SimulatedBitboxMethod.getDevices,
-          (_) async => const <sdk.BitboxDevice>[],
-        );
+          // Simulate the user yanking the cable: every subsequent device
+          // probe returns an empty list. The observer is already running
+          // (started inside confirmPairing's success branch) so we don't
+          // need to call startConnectionStatusObserver() ourselves.
+          platform.when(
+            SimulatedBitboxMethod.getDevices,
+            (_) async => const <sdk.BitboxDevice>[],
+          );
 
-        // Two intervals' worth of virtual time → the observer is guaranteed
-        // to have ticked at least once and entered the device-loss branch.
-        await Future<void>.delayed(fastObserverInterval * 4);
+          // Four intervals of virtual time → the observer has ticked at least
+          // once and entered the device-loss branch.
+          async.elapse(fastObserverInterval * 4);
 
-        expect(
-          credentials.isConnected,
-          isFalse,
-          reason: 'observer must clear the credentials on device-loss',
-        );
+          expect(
+            credentials.isConnected,
+            isFalse,
+            reason: 'observer must clear the credentials on device-loss',
+          );
+        });
       },
     );
 
     test(
       're-pair-after-disconnect: first pair OK, device vanishes, reappears → re-pair succeeds',
-      () async {
+      () {
         // Defends the P461 #1 contract: after an observer-driven device-loss
         // the same credentials reference must heal once init() is called
         // again. Without that, a wallet built before the disconnect stays
         // permanently broken and every sign throws BitboxNotConnected.
-        primeFreshChannelHash();
+        //
+        // Same fake-clock reason as the observer-disconnect case above.
+        fakeAsync((async) {
+          primeFreshChannelHash();
 
-        final cubit = makeCubit();
-        addTearDown(cubit.close);
+          final cubit = makeCubit();
+          addTearDown(cubit.close);
 
-        await waitForState<BitboxCheckHash>(cubit);
-        await cubit.confirmPairing();
-        expect(cubit.state, isA<BitboxConnected>());
+          pairOnFakeClock(async, cubit);
 
-        final credentials = service.getCredentials(
-          '0x1111111111111111111111111111111111111111',
-        );
-        expect(credentials.isConnected, isTrue);
+          final credentials = service.getCredentials(
+            '0x1111111111111111111111111111111111111111',
+          );
+          expect(credentials.isConnected, isTrue);
 
-        // Device disappears → observer fires clearBitbox().
-        platform.when(
-          SimulatedBitboxMethod.getDevices,
-          (_) async => const <sdk.BitboxDevice>[],
-        );
-        await Future<void>.delayed(fastObserverInterval * 4);
-        expect(
-          credentials.isConnected,
-          isFalse,
-          reason: 'pre-condition: observer must have cleared the credentials',
-        );
+          // Device disappears → observer fires clearBitbox().
+          platform.when(
+            SimulatedBitboxMethod.getDevices,
+            (_) async => const <sdk.BitboxDevice>[],
+          );
+          async.elapse(fastObserverInterval * 4);
+          expect(
+            credentials.isConnected,
+            isFalse,
+            reason: 'pre-condition: observer must have cleared the credentials',
+          );
 
-        // Device reappears. Drive a fresh pair via the service directly —
-        // the cubit's own scan loop was cancelled when it transitioned past
-        // BitboxFound, so we exercise the same `init()` re-attach branch the
-        // user's "unplug + replug + tap pair again" gesture would hit.
-        platform.when(
-          SimulatedBitboxMethod.getDevices,
-          (_) async => platform.devices,
-        );
-        final devices = await service.getAllUsbDevices();
-        expect(devices, hasLength(1));
-        final initOk = await service.init(devices.single);
-        expect(initOk, isTrue);
+          // Device reappears. Drive a fresh pair via the service directly —
+          // the cubit's own scan loop was cancelled when it transitioned past
+          // BitboxFound, so we exercise the same `init()` re-attach branch the
+          // user's "unplug + replug + tap pair again" gesture would hit.
+          platform.when(
+            SimulatedBitboxMethod.getDevices,
+            (_) async => platform.devices,
+          );
+          late List<sdk.BitboxDevice> devices;
+          service.getAllUsbDevices().then((d) => devices = d);
+          async.flushMicrotasks();
+          expect(devices, hasLength(1));
+          bool? initOk;
+          service.init(devices.single).then((ok) => initOk = ok);
+          async.flushMicrotasks();
+          expect(initOk, isTrue);
 
-        expect(
-          credentials.isConnected,
-          isTrue,
-          reason:
-              'the same credentials reference must re-attach on reconnect '
-              '(P461 #1 — getCredentials returns the cached instance)',
-        );
+          expect(
+            credentials.isConnected,
+            isTrue,
+            reason:
+                'the same credentials reference must re-attach on reconnect '
+                '(P461 #1 — getCredentials returns the cached instance)',
+          );
+        });
       },
     );
   });

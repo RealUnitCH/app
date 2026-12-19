@@ -5,18 +5,31 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/widgets/mnemonic_field.dart';
 
 part 'verify_seed_state.dart';
 
 class VerifySeedCubit extends Cubit<VerifySeedState> {
-  VerifySeedCubit(SoftwareWallet wallet, WalletService walletService)
-    : _wallet = wallet,
-      _walletService = walletService,
-      super(const VerifySeedState()) {
+  /// [random] picks the words the user is asked for. It defaults to the
+  /// cryptographically secure generator, so the selection cannot be predicted;
+  /// tests pass a seeded generator.
+  VerifySeedCubit(
+    SoftwareWallet wallet,
+    WalletService walletService, {
+    @visibleForTesting Random? random,
+  }) : _wallet = wallet,
+       _walletService = walletService,
+       _random = random ?? defaultRandom(),
+       super(const VerifySeedState()) {
     _initVerification();
   }
+
+  /// The generator used when none is passed: the cryptographically secure one.
+  static Random defaultRandom() => Random.secure();
+
+  final Random _random;
 
   /// The draft wallet handed in by `CreateWalletCubit`. Until [verify]
   /// succeeds and `WalletService.commitGeneratedWallet` lands the row, the
@@ -29,7 +42,7 @@ class VerifySeedCubit extends Cubit<VerifySeedState> {
     final indices = <int>{};
     final seedLength = _wallet.seed.seedWords.length;
     while (indices.length < 4) {
-      indices.add(Random().nextInt(seedLength));
+      indices.add(_random.nextInt(seedLength));
     }
     final sortedIndices = indices.toList()..sort();
 
@@ -114,6 +127,12 @@ class VerifySeedCubit extends Cubit<VerifySeedState> {
         ),
       );
       return true;
+    } on WalletAlreadyExistsException {
+      // An earlier, interrupted setup stored a wallet; the page lets HomeBloc
+      // take it over instead of offering a retry that cannot succeed.
+      if (isClosed) return false;
+      emit(state.copyWith(isVerifying: false, walletAlreadySetUp: true));
+      return false;
     } catch (e, stack) {
       // Persisting the wallet failed or hung-then-threw. Surface a retry
       // affordance instead of leaving the screen stuck on a plain

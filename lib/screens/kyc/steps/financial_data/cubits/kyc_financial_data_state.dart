@@ -49,6 +49,10 @@ class KycFinancialDataLoadedSuccess extends KycFinancialDataState {
 class KycFinancialDataSubmitFailure extends KycFinancialDataLoadedSuccess {
   final String message;
 
+  /// The session URL was not on the configured API host
+  /// ([KycSessionRefused]); the page shows its own localized text.
+  final bool refused;
+
   const KycFinancialDataSubmitFailure({
     required this.message,
     required super.allQuestions,
@@ -56,22 +60,25 @@ class KycFinancialDataSubmitFailure extends KycFinancialDataLoadedSuccess {
     required super.responses,
     required super.currentIndex,
     required super.url,
+    this.refused = false,
   });
 
   factory KycFinancialDataSubmitFailure.from(
     KycFinancialDataLoadedSuccess state,
-    String message,
-  ) => KycFinancialDataSubmitFailure(
+    String message, {
+    bool refused = false,
+  }) => KycFinancialDataSubmitFailure(
         message: message,
         allQuestions: state.allQuestions,
         visibleQuestions: state.visibleQuestions,
         responses: state.responses,
         currentIndex: state.currentIndex,
         url: state.url,
+        refused: refused,
       );
 
   @override
-  List<Object?> get props => [...super.props, message];
+  List<Object?> get props => [...super.props, message, refused];
 }
 
 class KycFinancialDataSubmitting extends KycFinancialDataState {
@@ -84,8 +91,13 @@ class KycFinancialDataSubmitSuccess extends KycFinancialDataState {
 
 class KycFinancialDataFailure extends KycFinancialDataState {
   final String message;
-  const KycFinancialDataFailure(this.message);
+
+  /// The session URL was not on the configured API host
+  /// ([KycSessionRefused]); the page shows its own localized text.
+  final bool refused;
+
+  const KycFinancialDataFailure(this.message, {this.refused = false});
 
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, refused];
 }

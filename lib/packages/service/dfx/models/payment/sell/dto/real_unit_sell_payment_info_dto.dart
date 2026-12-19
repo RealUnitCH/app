@@ -7,8 +7,13 @@ class RealUnitSellPaymentInfoDto {
   final int id;
   final int routeId;
   final DateTime timestamp;
-  final Eip7702Data eip7702;
-  final String depositAddress;
+
+  /// Absent when the API issues no signable delegation for this quote.
+  final Eip7702Data? eip7702;
+
+  /// Absent when [isValid] is false: the API opens no deposit for a quote
+  /// that cannot be traded.
+  final String? depositAddress;
   final double amount;
   final String tokenAddress;
   final int chainId;
@@ -25,15 +30,20 @@ class RealUnitSellPaymentInfoDto {
   final BeneficiaryDto beneficiary;
   final double ethBalance;
   final double requiredGasEth;
+  final double? ethereumTransactionFeeChf;
+  final double? ethereumTransactionFeeRealu;
   final bool isValid;
   final String? error;
+  final double? valueChf;
+  final double? valueEur;
+  final double? zchfAmount;
 
   const RealUnitSellPaymentInfoDto({
     required this.id,
     required this.routeId,
     required this.timestamp,
-    required this.eip7702,
-    required this.depositAddress,
+    this.eip7702,
+    this.depositAddress,
     required this.amount,
     required this.tokenAddress,
     required this.chainId,
@@ -50,8 +60,13 @@ class RealUnitSellPaymentInfoDto {
     required this.beneficiary,
     required this.ethBalance,
     required this.requiredGasEth,
+    this.ethereumTransactionFeeChf,
+    this.ethereumTransactionFeeRealu,
     required this.isValid,
     this.error,
+    this.valueChf,
+    this.valueEur,
+    this.zchfAmount,
   });
 
   factory RealUnitSellPaymentInfoDto.fromJson(Map<String, dynamic> json) {
@@ -59,8 +74,10 @@ class RealUnitSellPaymentInfoDto {
       id: json['id'] as int,
       routeId: json['routeId'] as int,
       timestamp: DateTime.parse(json['timestamp'] as String),
-      eip7702: Eip7702Data.fromJson(json['eip7702'] as Map<String, dynamic>),
-      depositAddress: json['depositAddress'] as String,
+      eip7702: json['eip7702'] == null
+          ? null
+          : Eip7702Data.fromJson(json['eip7702'] as Map<String, dynamic>),
+      depositAddress: json['depositAddress'] as String?,
       amount: (json['amount'] as num).toDouble(),
       tokenAddress: json['tokenAddress'] as String,
       chainId: json['chainId'] as int,
@@ -76,11 +93,22 @@ class RealUnitSellPaymentInfoDto {
           .toList(),
       estimatedAmount: (json['estimatedAmount'] as num).toDouble(),
       currency: Currency.fromCode(json['currency'] as String),
-      beneficiary: BeneficiaryDto.fromJson(json['beneficiary'] as Map<String, dynamic>),
+      beneficiary: BeneficiaryDto.fromJson(
+        json['beneficiary'] as Map<String, dynamic>,
+      ),
       ethBalance: (json['ethBalance'] as num).toDouble(),
       requiredGasEth: (json['requiredGasEth'] as num).toDouble(),
+      ethereumTransactionFeeChf: json['ethereumTransactionFeeChf'] == null
+          ? null
+          : (json['ethereumTransactionFeeChf'] as num).toDouble(),
+      ethereumTransactionFeeRealu: json['ethereumTransactionFeeRealu'] == null
+          ? null
+          : (json['ethereumTransactionFeeRealu'] as num).toDouble(),
       isValid: json['isValid'] as bool,
       error: json['error'] as String?,
+      valueChf: (json['valueChf'] as num?)?.toDouble(),
+      valueEur: (json['valueEur'] as num?)?.toDouble(),
+      zchfAmount: (json['zchfAmount'] as num?)?.toDouble(),
     );
   }
 }
@@ -89,10 +117,7 @@ class BeneficiaryDto {
   final String? name;
   final String iban;
 
-  const BeneficiaryDto({
-    this.name,
-    required this.iban,
-  });
+  const BeneficiaryDto({this.name, required this.iban});
 
   factory BeneficiaryDto.fromJson(Map<String, dynamic> json) {
     return BeneficiaryDto(

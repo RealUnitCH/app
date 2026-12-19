@@ -97,14 +97,12 @@ void main() {
   );
 
   testWidgets(
-    'typing 1.000 in the you-receive field is shown as 1000',
+    'the you-receive field keeps Swiss apostrophe grouping as typed, like the buy field',
     (tester) async {
       when(() => fiatRepo.getSellable()).thenAnswer((_) async => const [Currency.chf]);
       when(() => converterCubit.onFiatChanged(any())).thenAnswer((_) async {});
 
-      final sharesController = TextEditingController();
       final fiatController = TextEditingController();
-      addTearDown(sharesController.dispose);
       addTearDown(fiatController.dispose);
 
       await tester.pumpApp(
@@ -115,40 +113,22 @@ void main() {
           ],
           child: Scaffold(
             body: SellConverter(
-              amountController: sharesController,
+              amountController: TextEditingController(),
               resultController: fiatController,
             ),
           ),
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       final fiatField = find.byWidgetPredicate(
         (widget) => widget is TextField && widget.controller == fiatController,
       );
-
-      for (final value in ['1', '1.', '1.0', '1.00']) {
-        await tester.enterText(fiatField, value);
-        await tester.pump();
-        expect(
-          fiatController.text,
-          value,
-          reason: 'Intermediate "$value" must stay as typed in the sell fiat field.',
-        );
-      }
-
-      await tester.enterText(fiatField, '1.000');
+      await tester.enterText(fiatField, "1'000.50");
       await tester.pump();
 
-      expect(fiatController.text, '1000');
-      expect(fiatController.selection, const TextSelection.collapsed(offset: 4));
-      expect(sharesController.text, isEmpty);
-
-      await tester.enterText(fiatField, '1000.000');
-      await tester.pump();
-
-      expect(fiatController.text, '1000000');
-      expect(fiatController.selection, const TextSelection.collapsed(offset: 7));
+      expect(fiatController.text, "1'000.50");
+      verify(() => converterCubit.onFiatChanged("1'000.50")).called(1);
     },
   );
 }

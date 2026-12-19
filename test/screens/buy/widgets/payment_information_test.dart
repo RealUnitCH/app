@@ -59,6 +59,18 @@ void main() {
       expect(find.byType(PaymentActionRequired), findsOneWidget);
     });
 
+    testWidgets('Failure(invalidAmountFormat): says how to enter the amount', (tester) async {
+      when(() => cubit.state).thenReturn(
+        const BuyPaymentInfoFailure(PaymentInfoError.invalidAmountFormat),
+      );
+
+      await tester.pumpApp(_host(cubit));
+
+      expect(find.byType(PaymentActionRequired), findsOneWidget);
+      expect(find.text(S.current.invalidAmountFormatTitle), findsOneWidget);
+      expect(find.text(S.current.invalidAmountFormatDescription), findsOneWidget);
+    });
+
     testWidgets('Failure(unknown): PaymentActionRequired shows API message', (tester) async {
       when(() => cubit.state).thenReturn(
         const BuyPaymentInfoFailure(
@@ -115,6 +127,37 @@ void main() {
         // SizedBox.shrink should be returned.
         when(() => cubit.state).thenReturn(
           const BuyPaymentInfoFailure(PaymentInfoError.minAmountNotMet),
+        );
+
+        await tester.pumpApp(_host(cubit));
+
+        expect(find.byType(PaymentActionRequired), findsNothing);
+        expect(find.byType(CupertinoActivityIndicator), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'MaxAmountExceededFailure: message lives on the CTA, not PaymentActionRequired',
+      (tester) async {
+        when(() => cubit.state).thenReturn(
+          const BuyPaymentInfoMaxAmountExceededFailure(
+            PaymentInfoError.maxAmountExceeded,
+            maxAmount: 90000,
+          ),
+        );
+
+        await tester.pumpApp(_host(cubit));
+
+        expect(find.byType(PaymentActionRequired), findsNothing);
+        expect(find.byType(CupertinoActivityIndicator), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Failure(maxAmountExceeded) (without specialized class) falls through to SizedBox.shrink',
+      (tester) async {
+        when(() => cubit.state).thenReturn(
+          const BuyPaymentInfoFailure(PaymentInfoError.maxAmountExceeded),
         );
 
         await tester.pumpApp(_host(cubit));

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
+import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/sell_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
@@ -24,6 +26,16 @@ class SellConfirmCubit extends Cubit<SellConfirmState> {
       // The sell already completed server-side; only the response was lost.
       if (isClosed) return;
       emit(SellConfirmSuccess());
+    } on DelegationEnvelopeMismatchException catch (e) {
+      if (isClosed) return;
+      emit(SellConfirmEnvelopeRejected(e.toString()));
+    } on BoundZchfTransfersMismatchException catch (e) {
+      if (isClosed) return;
+      emit(SellConfirmTransfersRejected(e.toString()));
+    } on SellDelegationMissingException catch (e) {
+      // Nothing to sign: shown like transfers that do not match the quote.
+      if (isClosed) return;
+      emit(SellConfirmTransfersRejected(e.toString()));
     } catch (e) {
       if (isClosed) return;
       emit(SellConfirmFailure(ApiException.userFacingMessage(e)));

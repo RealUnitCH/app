@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
+import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/sell_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
@@ -105,6 +107,48 @@ void main() {
         contains('signing cancelled'),
       );
     });
+
+    test('confirmPayment emits EnvelopeRejected for a delegation envelope refusal', () async {
+      when(() => service.confirmPayment(any())).thenAnswer(
+        (_) async => throw const DelegationEnvelopeMismatchException(
+          'EIP-7702 authority is not the root authority',
+        ),
+      );
+      final cubit = SellConfirmCubit(service);
+
+      await cubit.confirmPayment(_stubPaymentInfo());
+
+      expect(cubit.state, isA<SellConfirmEnvelopeRejected>());
+    });
+
+    test(
+      'confirmPayment emits TransfersRejected when the transfers do not match the quote',
+      () async {
+        when(() => service.confirmPayment(any())).thenAnswer(
+          (_) async =>
+              throw const BoundZchfTransfersMismatchException('fee recipient is not the relayer'),
+        );
+        final cubit = SellConfirmCubit(service);
+
+        await cubit.confirmPayment(_stubPaymentInfo());
+
+        expect(cubit.state, isA<SellConfirmTransfersRejected>());
+      },
+    );
+
+    test(
+      'confirmPayment emits TransfersRejected for a quote without a delegation',
+      () async {
+        when(() => service.confirmPayment(any())).thenAnswer(
+          (_) async => throw const SellDelegationMissingException(),
+        );
+        final cubit = SellConfirmCubit(service);
+
+        await cubit.confirmPayment(_stubPaymentInfo());
+
+        expect(cubit.state, isA<SellConfirmTransfersRejected>());
+      },
+    );
 
     test('confirmPayment emits the API message 1:1 on ApiException', () async {
       when(() => service.confirmPayment(any())).thenAnswer(

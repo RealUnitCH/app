@@ -8,12 +8,14 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/api_client.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/broadcast_transaction_request_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_payment_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_sell_payment_info_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/sell_quote_amount.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
@@ -92,11 +94,14 @@ Map<String, dynamic> _eip7702Json() => {
         'salt': 0,
       },
       'tokenAddress': '0xtoken',
-      'amountWei': '12345',
+      // REALU has 0 decimals, so these base units are the 100 shares above.
+      'amountWei': '100',
       'depositAddress': '0xdeposit',
     };
 
 void main() {
+  setUpAll(() => registerFallbackValue(WalletUnlockHold.forTest()));
+
   late _MockAppStore appStore;
   late _MockWallet wallet;
   late _MockAccount account;
@@ -117,12 +122,14 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.currentAccount).thenReturn(account);
     when(() => account.primaryAddress).thenReturn(_StubCreds());
-    when(() => walletService.ensureCurrentWalletUnlocked()).thenAnswer((_) async {});
-    when(() => walletService.lockCurrentWallet()).thenAnswer((_) async {});
+    when(
+      () => walletService.ensureCurrentWalletUnlocked(),
+    ).thenAnswer((_) async => WalletUnlockHold.forTest());
+    when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {});
   });
 
   RealUnitSellPaymentInfoService build(http.Client client) {
-    when(() => appStore.httpClient).thenReturn(client);
+    when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
     return RealUnitSellPaymentInfoService(appStore, walletService);
   }
 
@@ -150,6 +157,58 @@ void main() {
       expect(info.currency, Currency.chf); // response.currency wins
       expect(info.beneficiary.iban, 'CH...');
       expect(info.depositAddress, '0xdeposit');
+    });
+
+    test('200 whose share count differs from the request is refused', () async {
+      final json = _sellPaymentInfoJson();
+      json['amount'] = 12;
+      (json['eip7702'] as Map<String, dynamic>)['amountWei'] = '12';
+      final client = MockClient((_) async => http.Response(jsonEncode(json), 200));
+
+      expect(
+        () => build(client).getPaymentInfo(100, 'CH...'),
+        throwsA(isA<SellShareCountMismatchException>()),
+      );
+    });
+
+    test('200 below the minimum without a deposit address → invalid SellPaymentInfo', () async {
+      // The API opens no deposit for a quote it marks invalid, so both
+      // deposit addresses are absent from the response.
+      final json = _sellPaymentInfoJson()
+        ..remove('depositAddress')
+        ..['isValid'] = false
+        ..['error'] = 'AmountTooLow'
+        ..['minVolume'] = 10.0;
+      (json['eip7702'] as Map<String, dynamic>).remove('depositAddress');
+      final client = MockClient((_) async => http.Response(jsonEncode(json), 200));
+
+      final info = await build(client).getPaymentInfo(100, 'CH...');
+
+      expect(info.isValid, isFalse);
+      expect(info.error, 'AmountTooLow');
+      expect(info.minVolume, 10.0);
+      expect(info.currency, Currency.chf);
+      expect(info.depositAddress, isEmpty);
+    });
+
+    test('200 marked valid without a deposit address is refused', () async {
+      final json = _sellPaymentInfoJson()..remove('depositAddress');
+      final client = MockClient((_) async => http.Response(jsonEncode(json), 200));
+
+      expect(
+        () => build(client).getPaymentInfo(100, 'CH...'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('200 marked valid with an empty deposit address is refused', () async {
+      final json = _sellPaymentInfoJson()..['depositAddress'] = '';
+      final client = MockClient((_) async => http.Response(jsonEncode(json), 200));
+
+      expect(
+        () => build(client).getPaymentInfo(100, 'CH...'),
+        throwsA(isA<FormatException>()),
+      );
     });
 
     test('403 → ApiException', () async {

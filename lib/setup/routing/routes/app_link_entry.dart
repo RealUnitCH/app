@@ -2,9 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:realunit_wallet/packages/io/referral_link_rule.dart';
+import 'package:realunit_wallet/packages/utils/marketing_version.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_uri.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
+import 'package:realunit_wallet/screens/update_required/bloc/client_policy_cubit.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
+import 'package:realunit_wallet/setup/routing/referral_bind.dart';
+import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 
 /// Custom URL scheme the app is opened with. Registered in
@@ -56,6 +62,110 @@ String? extractPaymentDeeplinkPayload(String rawUri) {
   final isHttpLnurlp = remainder.startsWith('http://') || remainder.startsWith('https://');
   if (!isLightning && !isBareLnurl && !isHttpLnurlp) return null;
   return remainder;
+}
+
+/// Schemes an invite or promo link can arrive with.
+const _referralLinkSchemes = {
+  appLinkScheme,
+  'https',
+  'http',
+  'intent',
+  'android-app',
+  'ios-app',
+};
+
+/// Extracts a referral/promo invite code from a custom-scheme or https App
+/// Link, or from the app carriers `intent:`, `android-app:` and `ios-app:`.
+///
+/// The shared rule decides (`docs/referral-link-rule.md`, [readReferralLink]):
+/// null when the link carries no code, is not a referral link, or is
+/// malformed or ambiguous. Nothing is guessed and nothing here throws.
+///
+/// Give it the link as delivered ([deliveredLinkUri]), not go_router's
+/// `state.uri`, whose path has lost a trailing `/`.
+String? extractReferralInviteCode(Uri uri) => readReferralLink(uri.toString()).code;
+
+/// The link the router is handling, as the platform delivered it.
+///
+/// go_router (`parser.dart` of 14.8.1) drops one trailing `/` of the path
+/// (and gives an empty path `/`) before the redirect runs, so `state.uri` of
+/// `…/invite/AB12CD//` reads `…/invite/AB12CD/`, which carries a code where
+/// the delivered link is rejected (R3 of `docs/referral-link-rule.md`). The
+/// route information provider still holds the untrimmed URI for a cold start
+/// (the initial location), a link from the platform (`pushRouteInformation`)
+/// and `go`. It is used only while it is the link of [state]; for any other
+/// state (a restored one, or route information that has moved on)
+/// `state.uri` is returned. For reading the referral code only; navigation
+/// keeps using `state.uri`.
+Uri deliveredLinkUri(GoRouterState state, GoRouter router) {
+  final delivered = router.routeInformationProvider.value.uri;
+  return _trimmedLikeGoRouter(delivered) == state.uri ? delivered : state.uri;
+}
+
+/// What go_router's parser makes of [uri] before the redirect.
+Uri _trimmedLikeGoRouter(Uri uri) {
+  if (uri.hasEmptyPath) return uri.replace(path: '/');
+  final path = uri.path;
+  if (path.length > 1 && path.endsWith('/')) {
+    return uri.replace(path: path.substring(0, path.length - 1));
+  }
+  return uri;
+}
+
+/// WalletConnect pairing / scan deeplink: stash when locked or cold-start,
+/// deferred push when unlocked — same security properties as the payment
+/// carve-out on [appLinkSchemeRedirect].
+///
+/// Warm resume returns [appLinkUrl] whatever the link carries, locked or not:
+/// it matches no route, so [appLinkOnException] keeps the current screen.
+/// Returning null would let go_router match the link's own path as an in-app
+/// route (`realunit-wallet://investorpage/settings/seed`).
+//
+// @no-integration-test: OS-level custom-scheme / `wc:` delivery; covered by
+// app_link_entry_test.dart.
+String? _handleWalletConnectRedirect({
+  required String raw,
+  required bool isInAppRoute,
+  required GoRouter router,
+}) {
+  final pairingUri = WalletConnectUri.extractPairingUri(raw);
+
+  void stash() {
+    if (pairingUri != null) {
+      stashPendingWalletConnectPairing(pairingUri);
+    } else {
+      stashPendingWalletConnectScan();
+    }
+  }
+
+  if (!isInAppRoute) {
+    stash();
+    return appLinkColdStartLocation;
+  }
+  if (!(getIt<PinAuthCubit>().state.isPinVerified && getIt<PinAuthCubit>().state.isPinSetup)) {
+    stash();
+    return appLinkUrl;
+  }
+  // Unlocked: defer the push out of the redirect and re-check the PIN pair and
+  // the hard client policy at execution time, like the payment carve-out.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final pinState = getIt<PinAuthCubit>().state;
+    if (!(pinState.isPinVerified && pinState.isPinSetup)) {
+      stash();
+      return;
+    }
+    if (getIt.isRegistered<ClientPolicyCubit>() &&
+        getIt<ClientPolicyCubit>().severity == ClientPolicySeverity.hard) {
+      stash();
+      return;
+    }
+    if (pairingUri != null) {
+      unawaited(router.pushNamed(AppRoutes.walletConnectSession, extra: pairingUri));
+    } else {
+      unawaited(router.pushNamed(AppRoutes.walletConnectScan));
+    }
+  });
+  return appLinkUrl;
 }
 
 /// Top-level go_router redirect for custom-scheme opens.
@@ -134,16 +244,68 @@ String? extractPaymentDeeplinkPayload(String rawUri) {
 /// [applyBootNavAction] replays the payload as an imperative `/pay` push only
 /// once that ladder lands on the dashboard.
 ///
-/// Non-scheme (in-app) navigation is left untouched (`null`).
+/// Invite and promo links (custom scheme, https, intent, android-app, ios-app;
+/// see [extractReferralInviteCode]) only hand over their code: it is stashed
+/// and offered for confirmation once the app is unlocked; nothing is bound
+/// before the user applies it. They never select a route by their path:
+/// a cold start hands off to [appLinkColdStartLocation], a warm resume —
+/// locked or unlocked — is rewritten to [appLinkUrl], the same no-op as a
+/// path-carrying scheme URL above. Any other link with a scheme is treated the
+/// same way.
+///
+/// Non-scheme (in-app) navigation is left untouched (`null`); the router's PIN
+/// check (`pin_route_guard.dart`) runs after this redirect.
 //
 // @no-integration-test: OS-level custom-scheme delivery and foregrounding can
 // only be exercised on a real device, and no integration_test/ harness exists
 // in this repo yet. The redirect is covered by widget tests in
-// app_link_entry_test.dart.
-String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRouter router) {
-  if (state.uri.scheme != appLinkScheme) return null;
+// app_link_entry_test.dart and app_link_invite_no_route_test.dart.
+String? appLinkSchemeRedirect(
+  GoRouterState state,
+  String currentLocation,
+  GoRouter router,
+) {
+  // In-app navigation carries no scheme.
+  if (!state.uri.hasScheme) return null;
   final current = Uri.parse(currentLocation);
   final isInAppRoute = current.scheme.isEmpty && current.path.startsWith('/');
+
+  // Invite and promo links of every kind: the custom scheme, https App Links
+  // (Android) that go_router receives as hierarchical https URIs, Chrome
+  // intent URLs (`intent://realunit.app/invite/{code}#Intent;scheme=https;…`,
+  // the same App Link once the fragment is ignored), `android-app://` referrers
+  // and `ios-app://` Smart App Banner arguments. They only hand the code over;
+  // their path never selects a route.
+  if (_referralLinkSchemes.contains(state.uri.scheme)) {
+    final invite = readReferralLink(deliveredLinkUri(state, router).toString());
+    final inviteCode = invite.code;
+    if (inviteCode != null) {
+      return _handleReferralInviteRedirect(
+        code: inviteCode,
+        kind: invite.kind,
+        isInAppRoute: isInAppRoute,
+        router: router,
+      );
+    }
+  }
+
+  // WalletConnect pairing and scan links (`wc:`, `realunit-wallet://wc?uri=…`,
+  // `realunit-wallet://investorpage` and their intent forms) only hand the
+  // pairing over; their path never selects a route.
+  final raw = state.uri.toString();
+  if (WalletConnectUri.extractPairingUri(raw) != null || WalletConnectUri.isScanDeeplink(raw)) {
+    return _handleWalletConnectRedirect(
+      raw: raw,
+      isInAppRoute: isInAppRoute,
+      router: router,
+    );
+  }
+
+  // Any other link from outside the app foregrounds it and nothing else: its
+  // path never selects a route.
+  if (state.uri.scheme != appLinkScheme) {
+    return isInAppRoute ? appLinkUrl : appLinkColdStartLocation;
+  }
 
   final paymentPayload = extractPaymentDeeplinkPayload(state.uri.toString());
   if (paymentPayload != null) {
@@ -165,6 +327,13 @@ String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRou
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final pinState = getIt<PinAuthCubit>().state;
           if (!(pinState.isPinVerified && pinState.isPinSetup)) {
+            stashPendingPaymentDeeplink(paymentPayload);
+            return;
+          }
+          // Re-check hard policy at execution time (same TOCTOU window as the
+          // PIN pair): never push /pay while the live gate is hard.
+          if (getIt.isRegistered<ClientPolicyCubit>() &&
+              getIt<ClientPolicyCubit>().severity == ClientPolicySeverity.hard) {
             stashPendingPaymentDeeplink(paymentPayload);
             return;
           }
@@ -198,6 +367,33 @@ String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRou
   return hasPath ? appLinkUrl : null;
 }
 
+/// Shared cold/warm handling for invite codes — same security properties as
+/// the payment carve-out (never `go` over KYC `extra` / back stack; defer bind).
+///
+/// The code arrived from outside: it is stashed unconfirmed, and nothing is
+/// bound before the user applies it in the confirmation that
+/// [bindPendingReferralCode] shows once the app is unlocked.
+///
+/// Warm resume returns [appLinkUrl] whatever the link carries, locked or not:
+/// it matches no route, so [appLinkOnException] keeps the current screen (the
+/// same no-op as a path-carrying `realunit-wallet://` open). Returning null
+/// would let go_router match the link's own path as an in-app route.
+String? _handleReferralInviteRedirect({
+  required String code,
+  required ReferralLinkKind? kind,
+  required bool isInAppRoute,
+  required GoRouter router,
+}) {
+  if (isInAppRoute) {
+    // Warm resume: stash, then offer the code once the frame is done. The
+    // bind entry itself waits while the app is locked.
+    scheduleReferralBind(router, code, kind: kind);
+    return appLinkUrl;
+  }
+  unawaited(stashPendingReferralCode(code, kind: kind));
+  return appLinkColdStartLocation;
+}
+
 /// go_router exception handler paired with [appLinkSchemeRedirect].
 ///
 /// With an `onException` handler installed, go_router keeps the current route
@@ -213,8 +409,17 @@ String? appLinkSchemeRedirect(GoRouterState state, String currentLocation, GoRou
 // only be exercised on a real device, and no integration_test/ harness exists
 // in this repo yet. The handler is covered by widget tests in
 // app_link_entry_test.dart.
-void appLinkOnException(BuildContext context, GoRouterState state, GoRouter router) {
+void appLinkOnException(
+  BuildContext context,
+  GoRouterState state,
+  GoRouter router,
+) {
   if (state.uri.scheme == appLinkScheme) return;
+  // https / intent / android-app / ios-app App Links for /invite and /promo
+  // are rewritten by [appLinkSchemeRedirect]; one that still arrives here
+  // unmatched is the same no-op as the custom scheme. Do not assert: those
+  // URIs are OS-delivered.
+  if (extractReferralInviteCode(deliveredLinkUri(state, router)) != null) return;
   // A non-scheme URL that matches no route is a programming error. Installing
   // onException removes go_router's default error screen, so fail loud where
   // tests and debug builds can see it; in release the user stays on the

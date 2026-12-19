@@ -1,11 +1,12 @@
 # Visual Regression Tests
 
-Pixel-exact baseline tests for every page in the app. 57 `lib/screens/**/*_page.dart`
-files mapped to 94 Golden PNGs under `test/goldens/screens/` (page renderings
+Pixel-checked baseline tests for every page in the app (exact match, except
+`home_page_loaded`, which keeps a scoped 0.5 % tolerance for its price chart). 90 `lib/screens/**/*_page.dart`
+files mapped to one Golden PNG per handbook row under `test/goldens/` (`screens/` and `widgets/`) (page renderings
 plus state variants: Buy/Sell error banners, KYC loading/failure, Dashboard
 with-balance, RestoreWallet valid/invalid, Legal-Disclaimer steps, etc.),
 validated on each PR by the `Visual Regression` job (required status check
-on `develop` + `main`).
+on `staging`, `develop` and `main`).
 
 ## Stack
 
@@ -13,11 +14,11 @@ on `develop` + `main`).
 |---|---|
 | Framework | [alchemist](https://pub.dev/packages/alchemist) 0.14.0 (Betterment) |
 | Font | Open Sans, eingecheckt unter `assets/fonts/` (SIL OFL 1.1) |
-| Render host | Self-hosted macOS ARM64 runner — Labels `self-hosted, macOS, ARM64, m3-ultra, realunit-app` |
+| Render host | GitHub-hosted runner image `macos-15` (pinned), time zone `TZ=Europe/Zurich` |
 | Theme | `realUnitTheme` (light) aus `lib/styles/themes.dart` |
 | CI job | `golden-tests` in `.github/workflows/pull-request.yaml` |
 
-Baselines werden ausschliesslich auf dem self-hosted Runner generiert und validiert. Lokales
+Baselines werden ausschliesslich auf dem gepinnten Image `macos-15` generiert und validiert. Lokales
 `flutter test test/goldens/` schlägt erwartet mit Pixel-Drift fehl
 (unterschiedliche Mac-Hardware/macOS-Versionen rendern Sub-Pixel-AA leicht
 anders).
@@ -29,20 +30,16 @@ One test file per `lib/screens/<feature>/<feature>_page.dart` under
 have multiple state variants (e.g. Welcome has iOS + Android theme,
 Buy has initial + payment-info-loaded, Settings has default +
 confirm-logout-sheet) — those produce more than one PNG each. All
-baselines live under `test/goldens/screens/<feature>/goldens/macos/*.png`.
+baselines live under `test/goldens/screens/<feature>/goldens/macos/*.png` or `test/goldens/widgets/<widget>/goldens/macos/*.png`.
 
-### Skipped: `web_view_page.dart`
+### In-app browser chrome
 
-The one `skip: true` in the suite. `InAppWebView` from `flutter_inappwebview` is a platform-view, not a regular widget — its rendering happens via the iOS/Android view-embedding API and has no headless representation in `flutter_test`.
-
-Method-channel stubbing alone is **not enough**: the widget's first build asserts that `InAppWebViewPlatform.instance` is set, and that interface declares five abstract `createPlatform…` methods (controller, widget, cookie manager, etc.) — each returning another platform-view-bound class. A working stub would need ~50 lines of mock subclasses and would still render the body as a blank rectangle.
-
-For a one-page edge case the cost/benefit doesn't justify it. The test is committed with `skip: true` and reactivates the moment someone wires up a full `InAppWebViewPlatform` mock — preferably published as a separate test-only package so other Flutter apps can reuse it.
+`web_view_page.dart` is not skipped. `InAppWebView` still has no headless page render, so the golden pumps `WebViewScaffold` with an empty body. Slots 394 and 395 are that chrome, with and without the external-browser button. The page body is the website and is not part of the baseline. No golden under `test/goldens/` is marked skipped.
 
 ## Regenerating baselines
 
 Permanent on-demand workflow `.github/workflows/golden-regenerate.yaml`
-runs `flutter test test/goldens --update-goldens` on the self-hosted runner and commits
+runs `flutter test test/goldens --update-goldens` on `macos-15` and commits
 the regenerated PNGs back to the dispatched branch as
 `github-actions[bot]`. One command:
 
@@ -53,10 +50,10 @@ gh workflow run golden-regenerate.yaml --ref <feature-branch>
 When the run finishes green, the new baselines are already on the
 branch — pull and continue. No download / rsync / manual commit step.
 
-The workflow is `workflow_dispatch`-only, runs on the same
-`[self-hosted, macOS, ARM64, m3-ultra, realunit-app]` labels as
-`golden-tests`, and uses concurrency `golden-regenerate-<ref>` so two
-back-to-back dispatches on the same branch don't race each other.
+The workflow `.github/workflows/golden-regenerate.yaml` is `workflow_dispatch`-only, runs on the same
+pinned `macos-15` image and `TZ=Europe/Zurich` as `golden-tests`, and uses
+concurrency `golden-regenerate-<ref>` so two back-to-back dispatches on the
+same branch don't race each other.
 
 **Gotcha — bot push does not trigger PR-CI.** GitHub Actions
 deliberately suppresses workflow runs for pushes made by the default
@@ -88,22 +85,42 @@ RUN_ID=$(gh run list --workflow=golden-regenerate.yaml --limit 1 --json database
 gh run download "$RUN_ID" -n golden-baselines -D /tmp/baselines
 rsync -a /tmp/baselines/ test/goldens/
 git add test/goldens/
-git commit -m "test(goldens): regenerate baselines on the self-hosted runner"
+git commit -m "test(goldens): regenerate baselines on macos-15"
 git push
 ```
+
+### Fork pull requests
+
+`gh workflow run` requires write access to `RealUnitCH/app` and only
+accepts a branch in this repository. There is no comment command and no
+regeneration path for code that only exists in a fork.
+
+A dispatch runs `golden-regenerate.yaml` from the dispatched branch, with
+`contents: write` and every repository and organization secret available
+to this repository. A branch that carries fork code would therefore run
+that code, including its own copy of the workflow file, with those rights. Never push an unreviewed fork head to
+this repository and dispatch on it.
+
+When a fork pull request needs new baselines, the fork author asks a
+maintainer. The maintainer takes the change over as their own: they review
+the whole diff, including `.github/`, `pubspec.yaml`, `pubspec.lock`,
+`tool/` and the build configuration, put it on a branch in this
+repository, and dispatch the workflow there as for any other branch.
 
 ## Day-to-day workflow
 
 ### Adding a new golden test
 
-1. Add a `*_golden_test.dart` under `test/goldens/screens/<feature>/`.
+1. Add a `*_golden_test.dart` under `test/goldens/screens/<feature>/`
+   or `test/goldens/widgets/<widget>/`.
    Reuse the mock pattern from the existing golden tests.
 2. Open a Draft PR. The `golden-tests` job will be red because the new
    test has no committed baseline.
 3. Run `gh workflow run golden-regenerate.yaml --ref <branch>`. The
-   workflow regenerates on the self-hosted runner and pushes the PNGs back to the
+   workflow regenerates on `macos-15` and pushes the PNGs back to the
    branch as `github-actions[bot]`. Pull and verify `golden-tests`
-   goes green.
+   goes green. Fork authors without write access ask a maintainer, see
+   "Fork pull requests" above.
 
 ### Reacting to a CI drift
 
@@ -130,46 +147,23 @@ branch, dispatch the regenerate workflow:
 gh workflow run golden-regenerate.yaml --ref <bump-branch>
 ```
 
-The bot pushes `test(goldens): regenerate baselines on the self-hosted runner` onto the
+The bot pushes `test(goldens): regenerate baselines on macos-15` onto the
 branch; rename or amend the commit message locally if a more specific
 "regenerate after Flutter X.Y.Z bump" note is useful.
 
-### Self-hosted runner outage fallback
+### Runner image changes
 
-If the self-hosted runner is down (power, macOS update, service maintenance) and a PR is
-blocked on `golden-tests`:
+`golden-tests` and `golden-regenerate.yaml` both run on the pinned
+`macos-15` image. When GitHub updates or retires that image and the
+baselines drift:
 
-1. Switch `runs-on:` in `pull-request.yaml` for the `golden-tests` job —
-   and in `golden-regenerate.yaml` — from `[self-hosted, ..., realunit-app]`
-   to `macos-15`.
-2. Dispatch the regenerate workflow on the branch to refresh all baselines
-   on `macos-15`.
-3. Merge. When the self-hosted runner is back up, flip `runs-on:` back in both workflows
-   and regenerate baselines on the self-hosted runner in a separate PR.
-
-This path is intentionally manual — it's a notfall, not a routine. The
-flipping of baselines between two hosts incurs a mass-PNG-change PR each
-direction.
-
-### macOS update on the self-hosted runner
-
-The Mac Studio M3 Ultra runs macOS — updates change Skia/CoreText
-versions slightly. Before applying a macOS update on the self-hosted runner:
-
-1. Prepare a regenerate-baselines PR.
-2. Apply the macOS update.
-3. Run the regenerate workflow, commit, push, merge.
+1. Change `runs-on:` in `pull-request.yaml` for the `golden-tests` job
+   and in `golden-regenerate.yaml` together, in one PR.
+2. Dispatch the regenerate workflow on that branch to refresh all
+   baselines.
+3. Review the mass PNG change like any other golden diff, then merge.
 
 ## Architecture notes
-
-### Why `realunit-app` not `realunit-ios` as runner label?
-
-The label registered in `RealUnitCH/app` is `realunit-app`, not the
-`realunit-ios` from the earlier Tier 3 Maestro plan. Goldens are headless Skia (no iOS Simulator), so an
-`-ios`-suffixed label would be misleading. If the runner later picks up
-Tier 3 Maestro work too (e.g. when the self-hosted runner capacity allows it), add the
-`realunit-ios` label alongside the existing one — single runner, two
-workload classes.
 
 ### Why pin Open Sans as an asset?
 
@@ -180,17 +174,21 @@ require pixel-stable text rendering; the only honest fix is to ship the
 font with the app. The 5 TTF variants (Regular, Italic, SemiBold, Bold,
 BoldItalic) live under `assets/fonts/` with the SIL OFL 1.1 license file.
 
-### Why self-hosted, not GitHub-hosted macos-15?
+### Why GitHub-hosted `macos-15`?
 
-Performance (M3 Ultra ~2-3× faster than the GitHub macOS hosted runner)
-and Hardware-Determinismus (identical Skia/CoreText/HW across runs —
-no GitHub image bump can drift the baselines). The cost argument does
-**not** apply — `RealUnitCH/app` is public, GitHub Actions on
-public repos are free even for macOS minutes.
+Pull request code, including code from forks, must never run on a
+long-lived machine that keeps state or credentials between jobs. Every
+GitHub-hosted job starts on a fresh machine. Pinning the image label
+(instead of `macos-latest`) and the time zone keeps the render stable for
+that toolchain; GitHub still updates the image, see "Runner image changes".
+The `home_page_loaded` golden keeps its scoped 0.5 % tolerance for the price chart's sub-pixel jitter
+(`test/goldens/screens/home/home_golden_test.dart`).
+`RealUnitCH/app` is public, so GitHub Actions minutes, including macOS
+minutes, are free.
 
 ## Handbook screenshots are sourced from Goldens
 
-The 52 PNGs the handbook serves at `handbook.realunit.app/screenshots/`
+The PNGs the handbook serves at `handbook.realunit.app/screenshots/`
 are assembled from the Golden baselines at docker-build time. One
 Golden → one handbook page, via the explicit mapping in
 `scripts/assemble-handbook-screenshots.sh`. The handbook does **not**
@@ -201,8 +199,9 @@ have its own screenshot set anymore.
 - **Single source of truth.** A UI regression that flips a Golden also
   breaks the handbook image before either ships. The pixel-checked
   baseline IS the documentation.
-- **Determinism.** The self-hosted runner's headless Skia/Open Sans render is byte-stable
-  across CI runs. The previous Maestro-driven iOS-Simulator capture
+- **Determinism.** The pinned image's headless Skia/Open Sans render is stable
+  across CI runs for that toolchain; only `home_page_loaded` keeps a scoped
+  0.5 % tolerance for sub-pixel jitter. The previous Maestro-driven iOS-Simulator capture
   drifted on Apple Silicon + iOS 26 driver hangs
   (mobile-dev-inc/maestro#3137).
 - **Cycle time.** The handbook image rebuilds when Goldens change in
@@ -211,37 +210,38 @@ have its own screenshot set anymore.
 ### Where each handbook page comes from
 
 Authoritative mapping table lives in
-`scripts/assemble-handbook-screenshots.sh` — keep it in sync with
-`.maestro/handbook/*.yaml` (one entry per flow). The script copies the
+`scripts/assemble-handbook-screenshots.sh` — one row per handbook slot
+(only slots 01–26 have a companion `.maestro/handbook/*.yaml` smoke flow;
+slots 27+ are golden-only). The script copies the
 Golden into the output directory with the handbook's expected
 `NN-name.png` filename; the Dockerfile multi-stage build then layers
 that directory into `/usr/share/nginx/html/screenshots/`.
 
 ### When you add a new handbook page
 
-1. Add the `.maestro/handbook/<NN>-<name>.yaml` flow (still useful as
-   integration smoke even if no longer the screenshot source — see
-   Maestro section below for current PR-gate vs nightly status).
-2. Add a Golden test under `test/goldens/screens/<screen>/` that
+1. Optionally add a `.maestro/handbook/<NN>-<name>.yaml` flow (only as
+   navigation smoke, not as screenshot source — see Maestro section
+   below for current PR-gate vs nightly status).
+2. Add a Golden test under `test/goldens/screens/<screen>/` or `test/goldens/widgets/<widget>/` (whichever tree the UI lives in) that
    renders the same UI state as the handbook flow's terminal screen.
 3. Add a row to the `MAPPING` array in
    `scripts/assemble-handbook-screenshots.sh` pointing at the new
    Golden file.
 4. Open the PR. The `Handbook Build Check` workflow runs
    `docker build` and a container smoke (`/healthz` + auth gate +
-   probe `/screenshots/<NN>-*.png`). A missing Golden surfaces here
+   spot-checks selected mapped screenshots via `docker exec test -f`; the full set is gated by the assemble script, which fails unless the PNG count equals the number of mapping rows). A missing Golden surfaces here
    as a missing-source error from the assembly script before docker
    even spins up.
 
 ### When you change an existing handbook page
 
 Touch the Golden test (or the underlying widget/copy), let CI regenerate
-the baseline on the self-hosted runner, and commit the new PNG. The handbook picks up
+the baseline on `macos-15`, and commit the new PNG. The handbook picks up
 the change automatically on the next docker build — no separate
 handbook-screenshot recapture step needed.
 
 ### Reviewing a handbook visual change
 
-Pull the artifact or diff the PNG in `test/goldens/screens/**/` like
-any other Golden review. There is no second set of handbook PNGs to
+Pull the artifact or diff the PNG in `test/goldens/screens/**/` or
+`test/goldens/widgets/**/` like any other Golden review. There is no second set of handbook PNGs to
 also check.

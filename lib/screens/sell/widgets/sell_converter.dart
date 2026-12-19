@@ -14,7 +14,6 @@ import 'package:realunit_wallet/screens/sell/widgets/sell_max_amount_button.dart
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/styles/currency.dart';
-import 'package:realunit_wallet/widgets/fiat_input_formatter.dart';
 
 class SellConverter extends StatefulWidget {
   const SellConverter({
@@ -223,7 +222,7 @@ class _SellConverterState extends State<SellConverter> {
                   child: TextField(
                     controller: _resultController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: const [FiatInputFormatter()],
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp("[0-9.,']"))],
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.symmetric(

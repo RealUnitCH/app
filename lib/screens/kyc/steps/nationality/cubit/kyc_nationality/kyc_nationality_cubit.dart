@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/kyc_session_refused_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 
 part 'kyc_nationality_state.dart';
@@ -23,6 +24,8 @@ class KycNationalityCubit extends Cubit<KycNationalityState> {
         'nationality': {'id': nationality.id},
       });
       emit(const KycNationalitySuccess());
+    } on KycSessionRefused {
+      emit(const KycNationalityFailure('', refused: true));
     } on ApiException catch (e) {
       emit(KycNationalityFailure(e.message));
     } catch (e) {

@@ -19,6 +19,11 @@ enum SendProcessFailureReason {
   /// API message carries the specific detail.
   invalidRequest,
 
+  /// The recipient address is not registered with RealUnit (API 400
+  /// `RECIPIENT_NOT_REGISTERED`). Rendered with RealUnit's approved copy, not
+  /// the API's English message.
+  recipientNotRegistered,
+
   /// The API requires the user to complete registration or a higher KYC level
   /// before this transfer can proceed (403 REGISTRATION_REQUIRED /
   /// KYC_LEVEL_REQUIRED).
@@ -31,6 +36,26 @@ enum SendProcessFailureReason {
 
   /// Any other unexpected error.
   generic,
+
+  /// DFX rejected the transfer because current gas fees exceed the allowed
+  /// cost (API 400 `TRANSFER_GAS_TOO_HIGH`). Rendered with localized copy,
+  /// not the API's English message.
+  transferGasTooHigh,
+
+  /// The monthly transfer-cost cap is reached (API 400
+  /// `TRANSFER_MONTHLY_COST_EXCEEDED`). Rendered with localized copy, not
+  /// the API's English message.
+  transferMonthlyCap,
+
+  /// Transfer cost limits are not configured (API 400
+  /// `TRANSFER_COST_LIMIT_NOT_CONFIGURED`). Rendered with localized copy,
+  /// not the API's English message.
+  transferCostNotConfigured,
+
+  /// Transfer cost cannot be priced right now (API 400
+  /// `TRANSFER_COST_PRICE_UNAVAILABLE`). Rendered with localized copy, not
+  /// the API's English message.
+  transferCostPriceUnavailable,
 }
 
 sealed class SendProcessState extends Equatable {
@@ -51,7 +76,13 @@ class SendProcessPreparing extends SendProcessState {
 
 /// Signing the EIP-712 delegation + EIP-7702 authorization and confirming.
 class SendProcessSigning extends SendProcessState {
-  const SendProcessSigning();
+  /// Whole REALU the customer pays on top of the amount the recipient gets.
+  final int networkFeeRealu;
+
+  const SendProcessSigning({this.networkFeeRealu = 0});
+
+  @override
+  List<Object?> get props => [networkFeeRealu];
 }
 
 class SendProcessSuccess extends SendProcessState {

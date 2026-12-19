@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:realunit_wallet/packages/io/documents_directory_port.dart';
 import 'package:realunit_wallet/packages/io/path_provider_adapter.dart';
+import 'package:realunit_wallet/packages/io/pdf_document.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pdf_service.dart';
 import 'package:realunit_wallet/styles/currency.dart';
@@ -52,9 +53,9 @@ class SettingsTaxReportCubit extends Cubit<SettingsTaxReportState> {
 
   Future<File> _createFileFromBytes(String data, DateTime date) async {
     final bytes = base64Decode(data);
-    final tempDir = await _directory.getTemporaryDirectory();
-    final file = File(
-      '${tempDir.path}/balance_report_${DateFormat('dd_MM_yyyy').format(date)}.pdf',
+    final file = await newPdfDocumentFile(
+      _directory,
+      'balance_report_${DateFormat('dd_MM_yyyy').format(date)}.pdf',
     );
     await file.writeAsBytes(bytes, flush: true);
     return file;

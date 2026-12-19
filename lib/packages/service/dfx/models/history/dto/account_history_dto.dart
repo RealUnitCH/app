@@ -21,23 +21,29 @@ class AccountHistoryDto {
 }
 
 class HistoryEventDto {
+  final String? id;
   final DateTime timestamp;
   final String txHash;
   final TransferDto? transfer;
+  final String? category;
 
   const HistoryEventDto({
+    this.id,
     required this.timestamp,
     required this.txHash,
     this.transfer,
+    this.category,
   });
 
   factory HistoryEventDto.fromJson(Map<String, dynamic> json) {
     return HistoryEventDto(
+      id: json['id'] as String?,
       timestamp: DateTime.parse(json['timestamp'] as String),
       txHash: json['txHash'] as String,
       transfer: json['transfer'] != null
           ? TransferDto.fromJson(json['transfer'] as Map<String, dynamic>)
           : null,
+      category: json['category'] as String?,
     );
   }
 }
