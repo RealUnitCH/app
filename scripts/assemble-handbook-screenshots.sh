@@ -528,6 +528,8 @@ MAPPING=(
   "476-send-process-transfer-monthly-cap=screens/send/goldens/macos/send_process_transfer_monthly_cap.png"
   "477-send-process-transfer-cost-not-configured=screens/send/goldens/macos/send_process_transfer_cost_not_configured.png"
   "478-send-process-transfer-cost-price-unavailable=screens/send/goldens/macos/send_process_transfer_cost_price_unavailable.png"
+  "479-phone-number-field-leading-zero-error=widgets/form/goldens/macos/phone_number_field_leading_zero_error.png"
+  "480-phone-number-field-leading-zero-error-en=widgets/form/goldens/macos/phone_number_field_leading_zero_error_en.png"
   "483-referral-confirm-code-invite=screens/referral/goldens/macos/referral_confirm_code_invite.png"
   "484-referral-confirm-code-promo=screens/referral/goldens/macos/referral_confirm_code_promo.png"
   "485-referral-confirm-code-unknown=screens/referral/goldens/macos/referral_confirm_code_unknown.png"
@@ -540,9 +542,10 @@ MAPPING=(
   "492-settings-edit-name-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png"
   "493-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
   "494-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
-  "495-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
-  "496-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
-  "497-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
+  "495-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
+  "496-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
+  "497-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
+  "498-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
 )
 
 missing=()
