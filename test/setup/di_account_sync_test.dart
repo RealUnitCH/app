@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,26 @@ class _MockHomeBloc extends MockBloc<HomeEvent, HomeState> implements HomeBloc {
 class _MockDfxKycService extends Mock implements DfxKycService {}
 
 void main() {
+  // setupBlocs needs the whole app DI and runs in no test; like
+  // di_pin_state_test, its source pins that it registers both through the
+  // tested helpers below, SettingsBloc before and AccountSync after HomeBloc.
+  test('setupBlocs registers SettingsBloc and AccountSync through the helpers', () {
+    final source = File('lib/setup/di.dart').readAsStringSync();
+    final start = source.indexOf('Future<void> setupBlocs() async {');
+    expect(start, isNot(-1));
+    final body = source.substring(start);
+
+    final settings = body.indexOf('registerSettingsBloc(getIt);');
+    final homeBloc = body.indexOf('HomeBloc(');
+    final accountSync = body.indexOf('registerAccountSync(getIt);');
+    expect(settings, isNot(-1), reason: 'setupBlocs must call registerSettingsBloc');
+    expect(accountSync, isNot(-1), reason: 'setupBlocs must call registerAccountSync');
+    expect(settings, lessThan(homeBloc));
+    expect(homeBloc, lessThan(accountSync));
+    expect(RegExp(r'\bSettingsBloc\(').hasMatch(body), isFalse, reason: 'no second SettingsBloc');
+    expect(RegExp(r'\bAccountSync\(').hasMatch(body), isFalse, reason: 'no second AccountSync');
+  });
+
   group('createSettingsBloc network switch', () {
     late GetIt locator;
     late _MockDfxWidgetService widgetService;
@@ -87,6 +108,24 @@ void main() {
       expect(bloc.state.networkMode, NetworkMode.testnet);
     });
 
+    test(
+      'registerSettingsBloc registers the bloc of createSettingsBloc and closes it on reset',
+      () async {
+        when(() => widgetService.refreshAuthToken()).thenAnswer((_) async => 'token');
+
+        registerSettingsBloc(locator);
+        final bloc = locator<SettingsBloc>();
+        bloc.add(const SetNetworkModeEvent(NetworkMode.testnet));
+        await pumpEventQueue();
+
+        verify(() => accountSync.onNetworkChanged()).called(1);
+        expect(bloc.state.networkMode, NetworkMode.testnet);
+
+        await locator.reset();
+        expect(bloc.isClosed, isTrue);
+      },
+    );
+
     test('a failed auth refresh reverts the switch and leaves AccountSync alone', () async {
       when(() => widgetService.refreshAuthToken()).thenAnswer((_) async => throw Exception('401'));
       final bloc = createSettingsBloc(locator);
@@ -130,6 +169,16 @@ void main() {
       when(() => homeBloc.state).thenReturn(HomeState(hasWallet: true, openWallet: walletA));
       final sync = createAccountSync(locator);
 
+      sync.applyFromUser(user, captured: sync.capture());
+
+      verify(() => settings.add(const ApplyAccountPayAccessEvent(false))).called(1);
+    });
+
+    test('registerAccountSync registers the AccountSync of createAccountSync', () {
+      when(() => homeBloc.state).thenReturn(HomeState(hasWallet: true, openWallet: walletA));
+
+      registerAccountSync(locator);
+      final sync = locator<AccountSync>();
       sync.applyFromUser(user, captured: sync.capture());
 
       verify(() => settings.add(const ApplyAccountPayAccessEvent(false))).called(1);

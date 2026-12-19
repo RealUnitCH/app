@@ -337,6 +337,18 @@ AccountSync createAccountSync(GetIt locator) => AccountSync(
   currentWallet: () => locator<HomeBloc>().state.openWallet,
 );
 
+/// Registers the app's [SettingsBloc] ([createSettingsBloc]), closed when
+/// [locator] is reset.
+void registerSettingsBloc(GetIt locator) => locator.registerSingleton<SettingsBloc>(
+  createSettingsBloc(locator),
+  dispose: (bloc) => bloc.close(),
+);
+
+/// Registers the app's [AccountSync] ([createAccountSync]); needs the
+/// [SettingsBloc] registered first.
+void registerAccountSync(GetIt locator) =>
+    locator.registerSingleton<AccountSync>(createAccountSync(locator));
+
 Future<void> setupBlocs() async {
   // First, before HomeBloc reads the wallet.
   final pinAuthCubit = await createPinAuthCubit(
@@ -346,10 +358,7 @@ Future<void> setupBlocs() async {
     walletConnectService: getIt<WalletConnectService>(),
   );
 
-  getIt.registerSingleton(
-    createSettingsBloc(getIt),
-    dispose: (bloc) => bloc.close(),
-  );
+  registerSettingsBloc(getIt);
   getIt.registerSingleton(
     HomeBloc(
       getIt<WalletService>(),
@@ -362,7 +371,7 @@ Future<void> setupBlocs() async {
     ),
     dispose: (bloc) => bloc.close(),
   );
-  getIt.registerSingleton(createAccountSync(getIt));
+  registerAccountSync(getIt);
 
   getIt.registerSingleton(pinAuthCubit, dispose: (cubit) => cubit.close());
 

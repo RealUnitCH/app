@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/utils/fuck_firebase.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -49,7 +50,10 @@ Future<void> _initialize() async {
 }
 
 class WalletApp extends StatefulWidget {
-  const WalletApp({super.key});
+  const WalletApp({super.key, @visibleForTesting this.router});
+
+  /// Replaces the app router ([routerConfig]) in widget tests only.
+  final GoRouter? router;
 
   @override
   State<WalletApp> createState() => _WalletAppState();
@@ -57,6 +61,8 @@ class WalletApp extends StatefulWidget {
 
 class _WalletAppState extends State<WalletApp> {
   late final AccountSync _accountSync = getIt<AccountSync>();
+
+  GoRouter get _router => widget.router ?? routerConfig;
 
   @override
   void initState() {
@@ -84,7 +90,7 @@ class _WalletAppState extends State<WalletApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         locale: Locale(settingsState.language.code),
-        routerConfig: routerConfig,
+        routerConfig: _router,
         builder: (context, child) => TestnetBanner(
           child: AccountSyncListener(
             accountSync: _accountSync,
@@ -137,7 +143,7 @@ class _WalletAppState extends State<WalletApp> {
     final homeState = getIt<HomeBloc>().state;
     final pin = getIt<PinAuthCubit>();
     final pinState = pin.state;
-    final current = effectiveLocation(routerConfig.routerDelegate.currentConfiguration);
+    final current = effectiveLocation(_router.routerDelegate.currentConfiguration);
 
     final action = resolveBootNavigation(
       isLoadingWallet: homeState.isLoadingWallet,
@@ -155,7 +161,7 @@ class _WalletAppState extends State<WalletApp> {
 
     applyBootNavAction(
       action,
-      routerConfig,
+      _router,
       onLoadWallet: _loadWalletIfNeeded,
       onClearResume: pin.clearResumeLocation,
     );
