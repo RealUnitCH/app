@@ -26,10 +26,22 @@ calls) plus `dev-api.dfx.swiss`, so no other place names the earlier DEV host;
 - On-device test: [`integration_test/pinned_api_client_platform_test.dart`](../integration_test/pinned_api_client_platform_test.dart),
   run by `pinning-platform-tests.yaml`. Pull requests that touch the pinning
   run it on an Android emulator. The iOS simulator run takes longer than a pull
-  request run may take, so it is started by hand
-  (`gh workflow run pinning-platform-tests.yaml --ref <branch>`), for example
-  after a change of the pin set or of the client; a pull request is not covered on iOS until a
-  person has started that run on its head. Both runs use the probe app
+  request run may take, so it runs only on manual dispatch, for example after
+  a change of the pin set or of the client: from the Actions page ("Run
+  workflow") or with `gh workflow run pinning-platform-tests.yaml --ref <branch>`.
+  GitHub offers that dispatch only once the workflow is on the default branch
+  (`develop`); until then a pull request gets an iOS run only through a
+  temporary `pull_request` trigger of the iOS job. The pull request that added
+  the pinning (#1142) did that once: run
+  [50468033707](https://github.com/RealUnitCH/app/actions/runs/50468033707) on
+  head `bfdab6b4` passed all 8 tests of the on-device test in its first attempt
+  (Xcode 16.4, build 16F6, iPhone 17 Pro simulator): the bundled roots load as
+  PEM, a chain to the pinned root and to a pinned issuing CA is accepted, a
+  chain with the pinned root cross-signed by another root is accepted through
+  either root, a chain of another CA and a root with the pinned name but
+  another key are refused, and a redirect from another host to the pinned
+  host is pinned. The next commit restored the manual-only trigger and changed
+  only the workflow and this file, not the pinning code. Both runs use the probe app
   [`tool/pinning_probe`](../tool/pinning_probe), which holds copies of the pins,
   of the client and of that test, so a run builds the probe and not the whole
   wallet. After a change to them run `bash tool/pinning_probe/sync.sh`; CI fails
@@ -160,9 +172,8 @@ cross-signed by `ISRG Root X1`. The chain contains `Root YE`
 (`diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=`), both pinned, and its last
 issuer `ISRG Root X1` is pinned as well. The tests cover this shape: a chain
 that carries the pinned root cross-signed by another root is accepted through
-either root. The host VM test and the Android emulator run of pull requests
-cover it; the iOS simulator covers it only once a person starts the manual iOS
-run (see above) on a head that contains these cases.
+either root. The host VM test, the Android emulator run of pull requests and
+the recorded iOS simulator run (see above) cover it.
 
 ## Expiry
 
