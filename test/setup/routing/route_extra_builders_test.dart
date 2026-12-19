@@ -331,7 +331,8 @@ void main() {
       unawaited(routerConfig.pushNamed(AppRoutes.walletConnectSession, extra: extra));
       for (var i = 0; i < 5; i++) {
         await tester.pump();
-        final pages = find.byType(WalletConnectSessionPage);
+        // A freshly pushed route is offstage in its first frame.
+        final pages = find.byType(WalletConnectSessionPage, skipOffstage: false);
         if (pages.evaluate().isNotEmpty) return tester.widget(pages);
       }
       fail('the walletConnectSession route opened no WalletConnectSessionPage');
@@ -380,7 +381,8 @@ void main() {
       await tester.pump();
       tester.widget<VerifyPinPage>(find.byType(VerifyPinPage)).onAuthenticated();
       await tester.pump();
-      await tester.pump();
+      // Let the PIN gate finish its exit transition.
+      await tester.pump(const Duration(seconds: 1));
 
       final page = tester.widget<SetupPinPage>(find.byType(SetupPinPage));
       expect(page.promptBiometrics, isFalse);
@@ -392,7 +394,8 @@ void main() {
   testWidgets('webView opens WebViewPage with the pushed params', (tester) async {
     final previous = InAppWebViewPlatform.instance;
     InAppWebViewPlatform.instance = _FakeWebViewPlatform();
-    addTearDown(() => InAppWebViewPlatform.instance = previous);
+    // A host without a registered implementation has none to restore.
+    if (previous != null) addTearDown(() => InAppWebViewPlatform.instance = previous);
     await pumpRouter(tester);
     final params = WebViewRouteParams(title: 'Site', url: Uri.parse('https://realunit.ch'));
 
