@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/nationality/cubit/kyc_nationality/kyc_nationality_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/nationality/kyc_nationality_page.dart';
@@ -71,6 +72,57 @@ void main() {
 
       expect(find.byType(CountryField), findsOne);
       expect(find.byType(FilledButton), findsOne);
+    });
+
+    testWidgets('next registers the chosen nationality for the step url', (tester) async {
+      registerFallbackValue(const Country(id: 0, symbol: 'XX', name: 'X', kycAllowed: true));
+      when(
+        () => kycNationalityCubit.registerNationality(
+          url: any(named: 'url'),
+          nationality: any(named: 'nationality'),
+        ),
+      ).thenAnswer((_) async {});
+      await tester.pumpApp(buildSubject(KycNationalityView(url: url)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(CountryField));
+      await tester.pumpAndSettle();
+      // The open menu builds its items lazily: scroll Switzerland into it.
+      final menuItem = find.descendant(
+        of: find.byType(Scrollable).last,
+        matching: find.widgetWithText(InkWell, 'Switzerland'),
+      );
+      await tester.scrollUntilVisible(menuItem, 300, scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      final country = tester
+          .widget<DropdownMenuItem<Country>>(
+            find.widgetWithText(DropdownMenuItem<Country>, 'Switzerland').last,
+          )
+          .value!;
+      await tester.tap(menuItem);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+
+      verify(
+        () => kycNationalityCubit.registerNationality(url: url, nationality: country),
+      ).called(1);
+    });
+
+    testWidgets('next without a nationality registers nothing', (tester) async {
+      await tester.pumpApp(buildSubject(KycNationalityView(url: url)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+
+      verifyNever(
+        () => kycNationalityCubit.registerNationality(
+          url: any(named: 'url'),
+          nationality: any(named: 'nationality'),
+        ),
+      );
     });
   });
 

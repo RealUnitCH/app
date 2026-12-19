@@ -137,6 +137,36 @@ void main() {
       expect(tester.widget<NumberPad>(find.byType(NumberPad)).inputEnabled, isFalse);
     });
 
+    testWidgets('when the temporary lock runs out, the countdown unlocks the PIN once', (
+      tester,
+    ) async {
+      when(() => verifyPinCubit.onLockExpired()).thenAnswer((_) async {});
+      // The page compares the wall clock with lockedUntil on each fake tick.
+      final lockedUntil = DateTime.now().add(const Duration(milliseconds: 300));
+      whenListen(
+        verifyPinCubit,
+        Stream<VerifyPinState>.value(
+          VerifyPinTemporarilyLocked(failedAttempts: 9, lockedUntil: lockedUntil),
+        ),
+        initialState: const VerifyPinState(),
+      );
+
+      await tester.pumpApp(buildSubject(VerifyPinView(onAuthenticated: onAuthenticated)));
+      await tester.pump(); // the lock reaches the listener and starts the countdown
+
+      // A tick before the lock ran out only redraws the countdown.
+      await tester.pump(const Duration(seconds: 1));
+      verifyNever(() => verifyPinCubit.onLockExpired());
+
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      await tester.pump(const Duration(seconds: 1));
+      verify(() => verifyPinCubit.onLockExpired()).called(1);
+
+      // The countdown stopped: later ticks do not unlock again.
+      await tester.pump(const Duration(seconds: 3));
+      verifyNever(() => verifyPinCubit.onLockExpired());
+    });
+
     testWidgets('permanently locked in a gate flow shows the button-free lockout message', (
       tester,
     ) async {
