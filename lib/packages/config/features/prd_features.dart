@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/config/features/feature_config.dart';
 /// before the configuration are `true` in every environment: whatever decided
 /// them before (the server value or the Insider toggle) still decides them.
 bool prdFeature(AppFeature feature) => switch (feature) {
+  AppFeature.cancelBuyQuote => false,
   AppFeature.networkOptions => true,
   AppFeature.pay => true,
   AppFeature.promoCode => true,
