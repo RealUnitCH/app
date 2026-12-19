@@ -253,6 +253,10 @@ class _PayQuoteReadyViewState extends State<_PayQuoteReadyView> {
                     proceedsChf: swap.estimatedAmount,
                     feeChf: feeChf,
                     feeRealu: feeRealu,
+                    billEur: state.billEur,
+                    feeEur: state.feeEur,
+                    roundingEur: state.roundingEur,
+                    totalEur: state.totalEur,
                   );
                   Object? swapCompleted = false;
                   try {

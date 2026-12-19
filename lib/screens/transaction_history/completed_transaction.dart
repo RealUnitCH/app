@@ -95,7 +95,13 @@ Future<Transaction> attachPayQuote(
   PayQuoteDto quote, {
   TransactionRepository? repository,
 }) async {
-  final booked = transactionWithData(transaction, quote.encode());
+  final String encoded;
+  try {
+    encoded = quote.encode();
+  } catch (_) {
+    return transaction;
+  }
+  final booked = transactionWithData(transaction, encoded);
   if (usableTxHash(booked.txId) == null) return booked;
   try {
     final repo = repository ?? getIt<TransactionRepository>();

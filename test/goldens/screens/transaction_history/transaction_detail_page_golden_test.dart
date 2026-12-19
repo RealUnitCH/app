@@ -168,6 +168,33 @@ void main() {
     timestamp: DateTime.utc(2026, 5, 14, 11, 5),
   );
 
+  // The euro figures of the confirmation at a rate of 1.07 EUR per CHF.
+  final paymentEur = Transaction(
+    height: 0,
+    txId: 'tx-payment-eur',
+    chainId: realUnitAsset.chainId,
+    senderAddress: '0x1111111111111111111111111111111111111111',
+    receiverAddress: '0x3333333333333333333333333333333333333333',
+    amount: BigInt.from(3),
+    asset: realUnitAsset,
+    type: TransactionTypes.tokenTransfer,
+    category: TransferCategory.payment,
+    note: '',
+    data: const PayQuoteDto(
+      merchantName: 'Café Zürich',
+      billChf: 2,
+      shares: 3,
+      proceedsChf: 3.6,
+      feeChf: 0.05,
+      feeRealu: 0.05 / 1.2,
+      billEur: 2.14,
+      feeEur: 0.0535,
+      roundingEur: 1.6585,
+      totalEur: 3.852,
+    ).encode(),
+    timestamp: DateTime.utc(2026, 5, 14, 11, 5),
+  );
+
   final paymentWithoutHash = Transaction(
     height: 0,
     txId: '',
@@ -595,6 +622,60 @@ void main() {
           ),
         ),
       ),
+    );
+
+    // With euro chosen, the euro figures the confirmation stored replace the francs; the bill
+    // the till asked for stays in francs with its euro value below.
+    goldenTest(
+      'payment detail page with a stored quote in euro',
+      fileName: 'transaction_detail_payment_eur',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pumpAndSettle();
+        expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+        expect(find.text('- 3 REALU'), findsOneWidget);
+        expect(find.text('Empfänger'), findsOneWidget);
+        expect(find.text('Café Zürich'), findsOneWidget);
+        expect(find.text('Geforderter Betrag'), findsOneWidget);
+        expect(find.text('1.66666667 REALU'), findsOneWidget);
+        expect(find.text('2.00 CHF'), findsOneWidget);
+        expect(find.text('2.14 EUR'), findsOneWidget);
+        expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
+        expect(find.text('0.04166667 REALU'), findsOneWidget);
+        expect(find.text('0.05 EUR'), findsOneWidget);
+        expect(find.text('Aufrundung auf ganze REALU'), findsOneWidget);
+        expect(find.text('1.29166667 REALU'), findsOneWidget);
+        expect(find.text('1.66 EUR'), findsOneWidget);
+        expect(find.text('Total'), findsOneWidget);
+        expect(find.text('3.00 REALU'), findsOneWidget);
+        expect(find.text('3.85 EUR'), findsOneWidget);
+        expect(find.text('0.05 CHF'), findsNothing);
+        expect(find.text('1.55 CHF'), findsNothing);
+        expect(find.text('3.60 CHF'), findsNothing);
+        expect(find.text('RealUnit-Verkauf'), findsOneWidget);
+        expect(find.text('Zahlungsbeleg'), findsOneWidget);
+      },
+      builder: () {
+        when(() => settingsBloc.state).thenReturn(
+          const SettingsState(language: Language.de, currency: Currency.eur),
+        );
+        return wrapForGolden(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<SettingsBloc>.value(value: settingsBloc),
+              BlocProvider<TransactionHistoryReceiptCubit>.value(
+                value: receiptCubit,
+              ),
+            ],
+            child: TransactionDetailView(
+              args: TransactionDetailArgs(
+                transaction: paymentEur,
+                walletAddress: '0x1111111111111111111111111111111111111111',
+              ),
+            ),
+          ),
+        );
+      },
     );
 
     Future<void> expectHiddenQuote(

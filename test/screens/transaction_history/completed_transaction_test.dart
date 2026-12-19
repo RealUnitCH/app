@@ -400,5 +400,75 @@ void main() {
 
       expect(booked.data, quote.encode());
     });
+
+    test('keeps the history event of a row that shares its hash', () async {
+      final tx = Transaction(
+        height: 0,
+        txId: '0xpay#evt-2',
+        eventId: 'evt-2',
+        chainId: realUnitAsset.chainId,
+        senderAddress: _wallet,
+        receiverAddress: _receiver,
+        amount: BigInt.from(2),
+        asset: realUnitAsset,
+        type: TransactionTypes.tokenTransfer,
+        category: TransferCategory.payment,
+        note: '',
+        data: null,
+        timestamp: _now,
+      );
+
+      final booked = await attachPayQuote(tx, quote, repository: repository);
+
+      expect(booked.eventId, 'evt-2');
+      final captured =
+          verify(
+                () => repository.insertTransaction(captureAny()),
+              ).captured.single
+              as Transaction;
+      expect(captured.eventId, 'evt-2');
+      expect(transactionWithData(_dfxWithEvent(), 'x').eventId, 'evt-9');
+    });
+
+    test('leaves the payment unchanged when the quote cannot be encoded', () async {
+      const broken = PayQuoteDto(
+        merchantName: null,
+        billChf: double.nan,
+        shares: 2,
+        proceedsChf: 2,
+        feeChf: null,
+        feeRealu: null,
+      );
+      final tx = buildFallbackTransaction(
+        asset: realUnitAsset,
+        walletAddress: _wallet,
+        txHash: '0xpay',
+        amount: BigInt.from(2),
+        receiverAddress: _receiver,
+        category: TransferCategory.payment,
+        timestamp: _now,
+      );
+
+      final booked = await attachPayQuote(tx, broken, repository: repository);
+
+      expect(booked, same(tx));
+      verifyNever(() => repository.insertTransaction(any()));
+    });
   });
 }
+
+DfxTransaction _dfxWithEvent() => DfxTransaction(
+  dfxId: 9,
+  height: 0,
+  txId: '0xsale#evt-9',
+  eventId: 'evt-9',
+  chainId: realUnitAsset.chainId,
+  senderAddress: _wallet,
+  receiverAddress: _receiver,
+  amount: BigInt.from(1),
+  asset: realUnitAsset,
+  type: TransactionTypes.tokenTransfer,
+  note: '',
+  data: null,
+  timestamp: _now,
+);

@@ -163,7 +163,8 @@ class TransactionHistoryService extends DFXAuthService {
   }
 
   static bool _isPayment(HistoryEventDto entry) =>
-      entry.transfer != null && TransferCategory.fromValue(entry.category) == TransferCategory.payment;
+      entry.transfer != null &&
+      TransferCategory.fromValue(entry.category) == TransferCategory.payment;
 
   /// The payment event of a shared hash that the quote stored on the hash row
   /// belongs to: the only payment event, or the only one whose amount equals

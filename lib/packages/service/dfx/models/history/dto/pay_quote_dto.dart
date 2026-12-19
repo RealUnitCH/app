@@ -11,6 +11,13 @@ class PayQuoteDto {
   final double? feeChf;
   final double? feeRealu;
 
+  /// The euro figures the confirmation showed when the user chose euro. Null
+  /// when the quote had none, and on a booking stored before they were kept.
+  final double? billEur;
+  final double? feeEur;
+  final double? roundingEur;
+  final double? totalEur;
+
   const PayQuoteDto({
     required this.merchantName,
     required this.billChf,
@@ -18,9 +25,15 @@ class PayQuoteDto {
     required this.proceedsChf,
     required this.feeChf,
     required this.feeRealu,
+    this.billEur,
+    this.feeEur,
+    this.roundingEur,
+    this.totalEur,
   });
 
   bool get hasFee => feeChf != null || feeRealu != null;
+
+  bool get hasEur => billEur != null && feeEur != null && roundingEur != null && totalEur != null;
 
   String encode() {
     final payload = <String, Object>{'kind': 'payQuote'};
@@ -35,6 +48,12 @@ class PayQuoteDto {
     if (chf != null) payload['feeChf'] = chf;
     final realu = feeRealu;
     if (realu != null) payload['feeRealu'] = realu;
+    if (hasEur) {
+      payload['billEur'] = billEur!;
+      payload['feeEur'] = feeEur!;
+      payload['roundingEur'] = roundingEur!;
+      payload['totalEur'] = totalEur!;
+    }
     return jsonEncode(payload);
   }
 
@@ -50,6 +69,10 @@ class PayQuoteDto {
       proceedsChf: _finite(json['proceedsChf'] as num),
       feeChf: _finiteOrNull(json['feeChf'] as num?),
       feeRealu: _finiteOrNull(json['feeRealu'] as num?),
+      billEur: _finiteOrNull(json['billEur'] as num?),
+      feeEur: _finiteOrNull(json['feeEur'] as num?),
+      roundingEur: _finiteOrNull(json['roundingEur'] as num?),
+      totalEur: _finiteOrNull(json['totalEur'] as num?),
     );
   }
 

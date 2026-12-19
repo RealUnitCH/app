@@ -14,6 +14,7 @@ import 'package:realunit_wallet/screens/transaction_history/cubits/receipt/trans
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
+import 'package:realunit_wallet/styles/currency.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/frozen_chf_label.dart';
 import 'package:realunit_wallet/widgets/hide_amount_text.dart';
@@ -366,7 +367,11 @@ class _PaymentQuoteBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hideAmounts = context.watch<SettingsBloc>().state.hideAmounts;
+    final settings = context.watch<SettingsBloc>().state;
+    final hideAmounts = settings.hideAmounts;
+    // Same rule as the confirmation: the euro figures it stored replace the
+    // francs when the user chose euro; the bill stays in francs as well.
+    final useEur = settings.currency == Currency.eur && breakdown.hasEur;
     final parts = payQuoteParts(
       billChf: breakdown.billChf,
       shares: breakdown.shares,
@@ -410,22 +415,35 @@ class _PaymentQuoteBreakdown extends StatelessWidget {
                 label: S.of(context).payQuoteRequested,
                 realu: figure(formatPayRealu(parts.billRealu)),
                 chf: figure(formatPayFiat(parts.billChf, 'CHF')),
+                also: useEur ? figure(formatPayFiat(breakdown.billEur!, 'EUR')) : null,
               ),
               if (showFee)
                 PayQuoteAmountRow(
                   label: S.of(context).payQuoteRealuFees,
                   realu: figure(formatPayRealu(parts.feeRealu)),
-                  chf: figure(formatPayFiat(parts.feeChf, 'CHF')),
+                  chf: figure(
+                    useEur
+                        ? formatPayFiat(breakdown.feeEur!, 'EUR')
+                        : formatPayFiat(parts.feeChf, 'CHF'),
+                  ),
                 ),
               PayQuoteAmountRow(
                 label: S.of(context).payQuoteRounding,
                 realu: figure(formatPayRealu(parts.roundingRealu)),
-                chf: figure(formatPayFiat(parts.roundingChf, 'CHF')),
+                chf: figure(
+                  useEur
+                      ? formatPayFiat(breakdown.roundingEur!, 'EUR')
+                      : formatPayFiat(parts.roundingChf, 'CHF'),
+                ),
               ),
               PayQuoteAmountRow(
                 label: S.of(context).payQuoteTotal,
                 realu: figure(formatPayRealu(parts.totalRealu)),
-                chf: figure(formatPayFiat(parts.totalChf, 'CHF')),
+                chf: figure(
+                  useEur
+                      ? formatPayFiat(breakdown.totalEur!, 'EUR')
+                      : formatPayFiat(parts.totalChf, 'CHF'),
+                ),
               ),
             ],
           ),

@@ -83,6 +83,7 @@ DfxTransaction _dfxTx({
 Transaction _paymentWithQuote({
   double? feeChf = 0.05,
   double? feeRealu = 0.05 / 1.2,
+  bool withEur = false,
 }) => Transaction(
   height: 0,
   txId: 'tx-payment-detail',
@@ -101,6 +102,10 @@ Transaction _paymentWithQuote({
     proceedsChf: 3.6,
     feeChf: feeChf,
     feeRealu: feeRealu,
+    billEur: withEur ? 2.14 : null,
+    feeEur: withEur ? 0.0535 : null,
+    roundingEur: withEur ? 1.6050000000000002 : null,
+    totalEur: withEur ? 3.852 : null,
   ).encode(),
   timestamp: DateTime.utc(2026, 5, 14, 11, 5),
 );
@@ -422,6 +427,38 @@ void main() {
 
     expect(find.text('Ethereum Transaction Fee'), findsOneWidget);
     expect(find.text('0.00 CHF'), findsOneWidget);
+  });
+
+  testWidgets('with euro chosen the stored euro figures replace the francs', (tester) async {
+    const eur = SettingsState(language: Language.de, currency: Currency.eur);
+    when(() => settings.state).thenReturn(eur);
+    whenListen(settings, const Stream<SettingsState>.empty(), initialState: eur);
+
+    await pumpDetail(tester, _paymentWithQuote(withEur: true));
+
+    // The bill the till asked for stays in francs, with its euro value below.
+    expect(find.text('2.00 CHF'), findsOneWidget);
+    expect(find.text('2.14 EUR'), findsOneWidget);
+    expect(find.text('0.05 EUR'), findsOneWidget);
+    expect(find.text('1.61 EUR'), findsOneWidget);
+    expect(find.text('3.85 EUR'), findsOneWidget);
+    expect(find.text('0.05 CHF'), findsNothing);
+    expect(find.text('3.60 CHF'), findsNothing);
+  });
+
+  testWidgets('with euro chosen an older quote without euro figures stays in francs', (
+    tester,
+  ) async {
+    const eur = SettingsState(language: Language.de, currency: Currency.eur);
+    when(() => settings.state).thenReturn(eur);
+    whenListen(settings, const Stream<SettingsState>.empty(), initialState: eur);
+
+    await pumpDetail(tester, _paymentWithQuote());
+
+    expect(find.text('2.00 CHF'), findsOneWidget);
+    expect(find.text('0.05 CHF'), findsOneWidget);
+    expect(find.text('3.60 CHF'), findsOneWidget);
+    expect(find.textContaining('EUR'), findsNothing);
   });
 
   testWidgets('a quote without a fee shows no fee row', (tester) async {

@@ -71,6 +71,58 @@ void main() {
     expect(parsedZero.hasFee, isTrue);
   });
 
+  test('encode and tryParse keep the euro figures of the confirmation', () {
+    const breakdown = PayQuoteDto(
+      merchantName: null,
+      billChf: 2,
+      shares: 3,
+      proceedsChf: 3.6,
+      feeChf: 0.05,
+      feeRealu: 0.05 / 1.2,
+      billEur: 2.14,
+      feeEur: 0.0535,
+      roundingEur: 1.6050000000000002,
+      totalEur: 3.852,
+    );
+
+    final parsed = PayQuoteDto.tryParse(breakdown.encode())!;
+
+    expect(parsed.hasEur, isTrue);
+    expect(parsed.billEur, breakdown.billEur);
+    expect(parsed.feeEur, breakdown.feeEur);
+    expect(parsed.roundingEur, breakdown.roundingEur);
+    expect(parsed.totalEur, breakdown.totalEur);
+  });
+
+  test('a quote without all euro figures stores none, an older booking has none', () {
+    const partial = PayQuoteDto(
+      merchantName: null,
+      billChf: 2,
+      shares: 3,
+      proceedsChf: 3.6,
+      feeChf: 0.05,
+      feeRealu: 0.05 / 1.2,
+      billEur: 2.14,
+    );
+
+    expect(partial.hasEur, isFalse);
+    expect(partial.encode(), isNot(contains('Eur')));
+    final legacy = PayQuoteDto.tryParse(
+      '{"kind":"payQuote","billChf":2,"shares":3,"proceedsChf":3.6,"feeChf":0.05,"feeRealu":0.04}',
+    )!;
+    expect(legacy.hasEur, isFalse);
+    expect(legacy.billEur, isNull);
+  });
+
+  test('tryParse rejects a euro figure that is not a number', () {
+    expect(
+      PayQuoteDto.tryParse(
+        '{"kind":"payQuote","billChf":2,"shares":3,"proceedsChf":3.6,"billEur":"2.14"}',
+      ),
+      isNull,
+    );
+  });
+
   test('encode omits a null or blank merchant name', () {
     const blank = PayQuoteDto(
       merchantName: '   ',

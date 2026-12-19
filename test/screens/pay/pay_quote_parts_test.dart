@@ -20,4 +20,21 @@ void main() {
     expect(formatWholeRealu(2), '2 REALU');
     expect(formatPayRealu(parts.totalRealu), '2.00 REALU');
   });
+
+  test('a rounding remainder of binary noise shows as zero, never -0.00', () {
+    final parts = payQuoteParts(
+      billChf: 0.1,
+      shares: 3,
+      proceedsChf: 0.3,
+      feeChf: 0.2,
+      feeRealu: 2,
+    );
+
+    expect(parts.roundingChf, lessThan(0));
+    expect(parts.roundingChf.toStringAsFixed(2), '-0.00');
+    expect(formatPayFiat(parts.roundingChf, 'CHF'), '0.00 CHF');
+    expect(formatPayFiat(-0.004, 'EUR'), '0.00 EUR');
+    expect(formatPayFiat(-0.006, 'EUR'), '-0.01 EUR');
+    expect(formatPayRealu(parts.roundingRealu), '0.00 REALU');
+  });
 }
