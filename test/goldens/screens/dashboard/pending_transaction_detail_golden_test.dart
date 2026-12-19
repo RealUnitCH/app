@@ -9,6 +9,7 @@ import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_s
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 
 import '../../../helper/helper.dart';
+import '../../../helper/pending_transaction_cancel_host.dart';
 
 class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
     implements PendingTransactionDetailCubit {}
@@ -107,20 +108,6 @@ void main() {
     ),
   );
 
-  late _MockDetailCubit detailCubit;
-
-  setUp(() {
-    detailCubit = _MockDetailCubit();
-    when(() => detailCubit.state).thenReturn(const PendingTransactionDetailInitial());
-  });
-
-  Widget waitingForPaymentPage() => BlocProvider<PendingTransactionDetailCubit>.value(
-    value: detailCubit,
-    child: PendingTransactionDetailPage(
-      args: PendingTransactionDetailArgs(transaction: buyWaitingForPayment),
-    ),
-  );
-
   // This test does not commit a PNG; the regenerate workflow writes it.
   goldenTest(
     'pending buy transaction detail waiting for payment',
@@ -134,14 +121,36 @@ void main() {
       expect(find.text('Warte auf REALU'), findsNothing);
       expect(find.text('Betrag in REALU'), findsOneWidget);
       expect(find.text('ca. 50.00'), findsOneWidget);
-      expect(find.text('Angebot stornieren'), findsOneWidget);
+      // The cancel action waits for the FEATURE_ENV wiring.
+      expect(find.text('Angebot stornieren'), findsNothing);
     },
-    builder: () => wrapForGolden(waitingForPaymentPage()),
+    builder: () => wrapForGolden(
+      PendingTransactionDetailPage(
+        args: PendingTransactionDetailArgs(transaction: buyWaitingForPayment),
+      ),
+    ),
+  );
+
+  // The baselines below show the cancel action, its confirm sheet and its
+  // messages in PendingTransactionCancelHost: no page mounts the action until
+  // the FEATURE_ENV wiring of AppFeature.cancelBuyQuote.
+  late _MockDetailCubit detailCubit;
+
+  setUp(() {
+    detailCubit = _MockDetailCubit();
+    when(() => detailCubit.state).thenReturn(const PendingTransactionDetailInitial());
+  });
+
+  Widget cancelHost() => BlocProvider<PendingTransactionDetailCubit>.value(
+    value: detailCubit,
+    child: PendingTransactionCancelHost(
+      quoteId: buyWaitingForPayment.quoteReference!,
+    ),
   );
 
   // This test does not commit a PNG; the regenerate workflow writes it.
   goldenTest(
-    'cancel quote confirm sheet over the pending buy',
+    'cancel quote confirm sheet over the cancel action',
     fileName: 'pending_transaction_detail_cancel_confirm_sheet',
     constraints: phoneConstraints,
     pumpBeforeTest: (tester) async {
@@ -152,7 +161,7 @@ void main() {
       expect(find.text('Dieses ausstehende Kaufangebot stornieren?'), findsOneWidget);
       expect(find.text('Angebot behalten'), findsOneWidget);
     },
-    builder: () => wrapForGolden(waitingForPaymentPage()),
+    builder: () => wrapForGolden(cancelHost()),
   );
 
   // This test does not commit a PNG; the regenerate workflow writes it.
@@ -165,7 +174,7 @@ void main() {
     pumpBeforeTest: pumpOnce,
     builder: () {
       when(() => detailCubit.state).thenReturn(const PendingTransactionDetailLoading());
-      return wrapForGolden(waitingForPaymentPage());
+      return wrapForGolden(cancelHost());
     },
   );
 
@@ -223,7 +232,7 @@ void main() {
           ),
           initialState: const PendingTransactionDetailInitial(),
         );
-        return wrapForGolden(waitingForPaymentPage());
+        return wrapForGolden(cancelHost());
       },
     );
   }

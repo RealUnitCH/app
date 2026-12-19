@@ -7,8 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_buy_payment_info_service.dart';
-import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
-import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_cancel_action.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
@@ -82,39 +81,22 @@ void main() {
     addTearDown(() => routerConfig.goNamed(AppRoutes.home));
   }
 
-  Future<void> pushPendingDetail(WidgetTester tester) async {
+  // AppFeature.cancelBuyQuote gates nothing until a build passes FEATURE_ENV,
+  // so the routed page must not offer the cancel action in any build yet.
+  testWidgets('the routed page of a buy quote that waits for the payment offers no cancel', (
+    tester,
+  ) async {
+    await pumpRouter(tester);
     routerConfig.pushNamed(
       AppRoutes.transactionDetail,
       extra: const PendingTransactionDetailArgs(transaction: _waitingBuy),
     );
     await tester.pumpAndSettle();
-  }
 
-  testWidgets('the transactionDetail route gives the pending page its cubit', (tester) async {
-    await pumpRouter(tester);
-    await pushPendingDetail(tester);
-
-    final page = find.byType(PendingTransactionDetailPage);
-    expect(page, findsOneWidget);
-    final cubit = BlocProvider.of<PendingTransactionDetailCubit>(tester.element(page));
-    expect(cubit.state, const PendingTransactionDetailInitial());
-  });
-
-  testWidgets('a confirmed cancel on the routed page reaches the service', (tester) async {
-    await pumpRouter(tester);
-    await pushPendingDetail(tester);
-
-    await tester.tap(find.text('Angebot stornieren'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(CancelQuoteConfirmSheet),
-        matching: find.text('Angebot stornieren'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    verify(() => service.deactivateQuote('Q186C06388387A6FD')).called(1);
-    expect(find.byType(PendingTransactionDetailPage), findsNothing);
+    expect(find.byType(PendingTransactionDetailPage), findsOneWidget);
+    expect(find.text('Warte auf Zahlung'), findsOneWidget);
+    expect(find.text('Angebot stornieren'), findsNothing);
+    expect(find.byType(PendingTransactionCancelAction), findsNothing);
+    verifyNever(() => service.deactivateQuote(any()));
   });
 }

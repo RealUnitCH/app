@@ -13,22 +13,122 @@ import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/tra
 import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_cancel_action.dart';
-import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/styles/themes.dart';
+
+import '../../../helper/pending_transaction_cancel_host.dart';
 
 class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
     implements PendingTransactionDetailCubit {}
 
-const _waitingBuy = TransactionDto(
-  id: 7,
-  orderUid: 'order-7',
-  type: TransactionType.buy,
-  inputAmount: 5000,
-  inputAsset: 'CHF',
-  state: TransactionState.waitingForPayment,
-);
-
 void main() {
+  group('cancellableQuoteReference', () {
+    test('a buy that waits for the payment is cancelled by its order', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            id: 7,
+            uid: 'tx-uid',
+            orderUid: 'order-uid',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        'order-uid',
+      );
+    });
+
+    test('uses the uid when the quote has no orderUid', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            uid: 'quote-uid',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        'quote-uid',
+      );
+    });
+
+    test('uses the uid, not the id, when the quote has both', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            id: 7,
+            uid: 'quote-uid',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        'quote-uid',
+      );
+    });
+
+    test('is null with only the numeric transaction id', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            id: 7,
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('is null without an id or uid', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('is null with an empty uid', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            uid: '',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('is null for a buy that is already processing', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            uid: 'quote-uid',
+            type: TransactionType.buy,
+            state: TransactionState.processing,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('is null for a sale that waits for the tokens', () {
+      expect(
+        cancellableQuoteReference(
+          const TransactionDto(
+            uid: 'quote-uid',
+            type: TransactionType.sell,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        isNull,
+      );
+    });
+  });
+
   late _MockDetailCubit cubit;
   late StreamController<PendingTransactionDetailState> states;
   Object? popResult;
@@ -49,11 +149,11 @@ void main() {
 
   tearDown(() => states.close());
 
-  /// A start page that pushes the detail page, so a pop has somewhere to go
-  /// and its result can be read.
+  /// A start page that pushes the host page of the action, so a pop has
+  /// somewhere to go and its result can be read.
   Future<void> pumpDetail(
     WidgetTester tester, {
-    TransactionDto transaction = _waitingBuy,
+    String quoteId = 'order-7',
   }) async {
     final router = GoRouter(
       initialLocation: '/',
@@ -74,9 +174,7 @@ void main() {
               path: 'detail',
               builder: (_, _) => BlocProvider<PendingTransactionDetailCubit>.value(
                 value: cubit,
-                child: PendingTransactionDetailPage(
-                  args: PendingTransactionDetailArgs(transaction: transaction),
-                ),
+                child: PendingTransactionCancelHost(quoteId: quoteId),
               ),
             ),
           ],
@@ -130,7 +228,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(CancelQuoteConfirmSheet), findsNothing);
-      expect(find.byType(PendingTransactionDetailPage), findsOneWidget);
+      expect(find.byType(PendingTransactionCancelHost), findsOneWidget);
       verifyNever(() => cubit.deactivate(any()));
     });
 
@@ -162,15 +260,8 @@ void main() {
       verify(() => cubit.deactivate('order-7')).called(1);
     });
 
-    testWidgets('a quote without an orderUid is cancelled by its uid', (tester) async {
-      await pumpDetail(
-        tester,
-        transaction: const TransactionDto(
-          uid: 'quote-uid',
-          type: TransactionType.buy,
-          state: TransactionState.waitingForPayment,
-        ),
-      );
+    testWidgets('a quote named by its uid is cancelled by that uid', (tester) async {
+      await pumpDetail(tester, quoteId: 'quote-uid');
       await tester.tap(find.text('Angebot stornieren'));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -198,7 +289,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.byType(PendingTransactionDetailPage), findsOneWidget);
+      expect(find.byType(PendingTransactionCancelHost), findsOneWidget);
       expect(popped, isFalse);
     });
 
@@ -208,7 +299,7 @@ void main() {
       await emitState(tester, const PendingTransactionDetailSuccess());
       await tester.pumpAndSettle();
 
-      expect(find.byType(PendingTransactionDetailPage), findsNothing);
+      expect(find.byType(PendingTransactionCancelHost), findsNothing);
       expect(popped, isTrue);
       expect(popResult, 'order-7');
     });
@@ -237,7 +328,7 @@ void main() {
         await emitState(tester, PendingTransactionDetailFailure(reason: reason));
 
         expect(find.text(sentence), findsOneWidget);
-        expect(find.byType(PendingTransactionDetailPage), findsOneWidget);
+        expect(find.byType(PendingTransactionCancelHost), findsOneWidget);
         expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
         expect(popped, isFalse);
       });

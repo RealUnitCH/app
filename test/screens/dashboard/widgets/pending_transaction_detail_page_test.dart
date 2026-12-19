@@ -1,13 +1,9 @@
-import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
-import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_cancel_action.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_row.dart';
@@ -27,9 +23,6 @@ TransactionDto _buy() => TransactionDto(
   sourceAccount: 'CH9300762011623852957',
   targetAccount: '0x1111111111111111111111111111111111111111',
 );
-
-class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
-    implements PendingTransactionDetailCubit {}
 
 void main() {
   group('$PendingTransactionDetailPage', () {
@@ -143,148 +136,45 @@ void main() {
       },
     );
 
+    // The cancel action waits for the FEATURE_ENV wiring of
+    // AppFeature.cancelBuyQuote: until then no pending transaction, not even
+    // a buy quote that waits for the payment, offers it.
     group('Angebot stornieren', () {
-      Future<void> pump(WidgetTester tester, TransactionDto transaction) async {
-        final cubit = _MockDetailCubit();
-        when(() => cubit.state).thenReturn(const PendingTransactionDetailInitial());
-        await tester.pumpApp(
-          BlocProvider<PendingTransactionDetailCubit>.value(
-            value: cubit,
-            child: PendingTransactionDetailPage(
-              args: PendingTransactionDetailArgs(transaction: transaction),
-            ),
-          ),
-          locale: const Locale('de'),
-        );
-      }
-
-      testWidgets('is offered for a buy that waits for the payment, by its order', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
+      for (final (description, transaction) in const [
+        (
+          'by its order',
+          TransactionDto(
             id: 7,
             uid: 'tx-uid',
             orderUid: 'order-uid',
             type: TransactionType.buy,
             state: TransactionState.waitingForPayment,
           ),
-        );
-
-        expect(find.text('Angebot stornieren'), findsOneWidget);
-        expect(
-          tester
-              .widget<PendingTransactionCancelAction>(
-                find.byType(PendingTransactionCancelAction),
-              )
-              .quoteId,
-          'order-uid',
-        );
-      });
-
-      testWidgets('is not offered with only the numeric transaction id', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
-            id: 7,
-            type: TransactionType.buy,
-            state: TransactionState.waitingForPayment,
-          ),
-        );
-
-        expect(find.text('Angebot stornieren'), findsNothing);
-      });
-
-      testWidgets('uses the uid when the quote has no orderUid', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
+        ),
+        (
+          'by its uid',
+          TransactionDto(
             uid: 'quote-uid',
             type: TransactionType.buy,
             state: TransactionState.waitingForPayment,
           ),
-        );
-
-        expect(
-          tester
-              .widget<PendingTransactionCancelAction>(
-                find.byType(PendingTransactionCancelAction),
-              )
-              .quoteId,
-          'quote-uid',
-        );
-      });
-
-      testWidgets('uses the uid, not the id, when the quote has both', (tester) async {
-        await pump(
+        ),
+      ]) {
+        testWidgets('is not shown for a buy quote that waits for the payment, $description', (
           tester,
-          const TransactionDto(
-            id: 7,
-            uid: 'quote-uid',
-            type: TransactionType.buy,
-            state: TransactionState.waitingForPayment,
-          ),
-        );
+        ) async {
+          await tester.pumpApp(
+            PendingTransactionDetailPage(
+              args: PendingTransactionDetailArgs(transaction: transaction),
+            ),
+            locale: const Locale('de'),
+          );
 
-        expect(
-          tester
-              .widget<PendingTransactionCancelAction>(
-                find.byType(PendingTransactionCancelAction),
-              )
-              .quoteId,
-          'quote-uid',
-        );
-      });
-
-      testWidgets('is not offered without an id or uid', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
-            type: TransactionType.buy,
-            state: TransactionState.waitingForPayment,
-          ),
-        );
-
-        expect(find.text('Angebot stornieren'), findsNothing);
-      });
-
-      testWidgets('is not offered with an empty uid', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
-            uid: '',
-            type: TransactionType.buy,
-            state: TransactionState.waitingForPayment,
-          ),
-        );
-
-        expect(find.text('Angebot stornieren'), findsNothing);
-      });
-
-      testWidgets('is not offered for a buy that is already processing', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
-            id: 7,
-            type: TransactionType.buy,
-            state: TransactionState.processing,
-          ),
-        );
-
-        expect(find.text('Angebot stornieren'), findsNothing);
-      });
-
-      testWidgets('is not offered for a sale that waits for the tokens', (tester) async {
-        await pump(
-          tester,
-          const TransactionDto(
-            id: 7,
-            type: TransactionType.sell,
-            state: TransactionState.waitingForPayment,
-          ),
-        );
-
-        expect(find.text('Angebot stornieren'), findsNothing);
-      });
+          expect(find.text('Warte auf Zahlung'), findsOneWidget);
+          expect(find.text('Angebot stornieren'), findsNothing);
+          expect(find.byType(PendingTransactionCancelAction), findsNothing);
+        });
+      }
     });
 
     testWidgets(

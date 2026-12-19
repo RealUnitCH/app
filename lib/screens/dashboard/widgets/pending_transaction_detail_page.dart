@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
-import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_cancel_action.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/pending_transaction_status_label.dart';
-import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 import 'package:realunit_wallet/widgets/transaction_date_label.dart';
 
 class PendingTransactionDetailArgs {
@@ -16,7 +14,8 @@ class PendingTransactionDetailArgs {
 
 /// Opens the page of a pending transaction. Completes with the id of the buy
 /// quote the customer cancelled there, or with `null` when nothing was
-/// cancelled.
+/// cancelled. The page offers no cancellation yet, so today it completes with
+/// `null`.
 Future<String?> openPendingTransactionDetail(
   BuildContext context,
   TransactionDto transaction,
@@ -36,79 +35,63 @@ class PendingTransactionDetailPage extends StatelessWidget {
     final transaction = args.transaction;
     final amountText = _amountText();
     final fieldRows = _fieldRows(context);
-    final cancelQuoteId = _cancelQuoteId();
     return Scaffold(
       appBar: AppBar(title: Text(_title(context))),
       body: SafeArea(
-        child: ScrollableActionsLayout(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-          body: Column(
-            crossAxisAlignment: .start,
-            spacing: 16,
-            children: [
-              Column(
-                crossAxisAlignment: .start,
-                children: [
-                  if (amountText != null)
-                    Text(
-                      amountText,
-                      style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: Column(
+              crossAxisAlignment: .start,
+              spacing: 16,
+              children: [
+                Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    if (amountText != null)
+                      Text(
+                        amountText,
+                        style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  if (transaction.date != null)
+                    if (transaction.date != null)
+                      Text(
+                        transactionDateLabel(transaction.date!),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: RealUnitColors.neutral500,
+                        ),
+                      ),
                     Text(
-                      transactionDateLabel(transaction.date!),
+                      pendingTransactionStatusLabel(context, transaction),
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: RealUnitColors.neutral500,
                       ),
                     ),
-                  Text(
-                    pendingTransactionStatusLabel(context, transaction),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: RealUnitColors.neutral500,
-                    ),
-                  ),
-                ],
-              ),
-              if (fieldRows.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: RealUnitColors.basic.white,
-                    border: Border.all(
-                      width: 1,
-                      color: RealUnitColors.neutral200,
-                    ),
-                    borderRadius: .circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    children: fieldRows,
-                  ),
+                  ],
                 ),
-            ],
+                if (fieldRows.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: RealUnitColors.basic.white,
+                      border: Border.all(
+                        width: 1,
+                        color: RealUnitColors.neutral200,
+                      ),
+                      borderRadius: .circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: fieldRows,
+                    ),
+                  ),
+              ],
+            ),
           ),
-          actions: [
-            if (cancelQuoteId != null)
-              PendingTransactionCancelAction(quoteId: cancelQuoteId),
-          ],
         ),
       ),
     );
-  }
-
-  /// The id to cancel this quote with, or `null` when the page offers no
-  /// cancellation: only a buy that still waits for the bank payment is a quote
-  /// the customer can withdraw. The quote is named by
-  /// `TransactionDto.quoteReference`.
-  String? _cancelQuoteId() {
-    final transaction = args.transaction;
-    if (transaction.type != TransactionType.buy ||
-        transaction.state != TransactionState.waitingForPayment) {
-      return null;
-    }
-    return transaction.quoteReference;
   }
 
   String _title(BuildContext context) {

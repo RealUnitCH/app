@@ -2,8 +2,9 @@
 //
 // Proves both sheet CTAs stay fully tappable across the full device ×
 // text-scale matrix when the sheet is opened the way the app opens it
-// (showCancelQuoteConfirmSheet). The page matrix only taps the page CTA;
-// this file is the catalog entry for the sheet itself.
+// (showCancelQuoteConfirmSheet). No page mounts the cancel action yet (it
+// waits for the FEATURE_ENV wiring); this file is the catalog entry for the
+// sheet itself.
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
