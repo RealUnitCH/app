@@ -5,8 +5,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/screens/settings_user_data/subpages/edit_address/cubit/settings_edit_address_cubit.dart';
 import 'package:realunit_wallet/screens/settings_user_data/subpages/edit_address/settings_edit_address_page.dart';
 import 'package:realunit_wallet/screens/settings_user_data/subpages/others/settings_edit_failure_page.dart';
@@ -18,6 +20,7 @@ import 'package:realunit_wallet/widgets/form/file_picker_field.dart';
 import 'package:realunit_wallet/widgets/form/labeled_text_field.dart';
 
 import '../../../helper/country_fixture.dart';
+import '../../../helper/pick_image.dart';
 import '../../../helper/pump_app.dart';
 
 class MockSettingsEditAddressCubit extends MockCubit<SettingsEditAddressState>
@@ -135,6 +138,106 @@ void main() {
       expect(find.byType(FilePickerField), findsOne);
       expect(find.byType(AppFilledButton), findsOne);
       expect(find.byType(CupertinoActivityIndicator), findsOne);
+    });
+
+    group('save', () {
+      setUp(() {
+        when(() => settingsEditAddressCubit.state).thenReturn(const SettingsEditAddressReady('url'));
+        when(
+          () => settingsEditAddressCubit.submitAddress(
+            street: any(named: 'street'),
+            houseNumber: any(named: 'houseNumber'),
+            zip: any(named: 'zip'),
+            city: any(named: 'city'),
+            countryId: any(named: 'countryId'),
+            fileBase64: any(named: 'fileBase64'),
+            fileName: any(named: 'fileName'),
+          ),
+        ).thenAnswer((_) async {});
+      });
+
+      /// Types the address, picks Switzerland and returns its country.
+      Future<Country> fillAddress(WidgetTester tester) async {
+        await tester.pumpApp(buildSubject(const SettingsEditAddressView()));
+        await tester.pumpAndSettle();
+        final fields = find.descendant(
+          of: find.byType(LabeledTextField),
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(fields.at(0), 'Bahnhofstrasse');
+        await tester.enterText(fields.at(1), '1');
+        await tester.enterText(fields.at(2), '8001');
+        await tester.enterText(fields.at(3), 'Zürich');
+
+        await tester.ensureVisible(find.byType(CountryField));
+        await tester.tap(find.byType(CountryField));
+        await tester.pumpAndSettle();
+        // The open menu builds its items lazily: scroll Switzerland into it.
+        final menuItem = find.descendant(
+          of: find.byType(Scrollable).last,
+          matching: find.widgetWithText(InkWell, 'Switzerland'),
+        );
+        await tester.scrollUntilVisible(menuItem, 300, scrollable: find.byType(Scrollable).last);
+        await tester.pumpAndSettle();
+        final country = tester
+            .widget<DropdownMenuItem<Country>>(
+              find.widgetWithText(DropdownMenuItem<Country>, 'Switzerland').last,
+            )
+            .value!;
+        await tester.tap(menuItem);
+        await tester.pumpAndSettle();
+        return country;
+      }
+
+      Future<void> tapSave(WidgetTester tester) async {
+        // Reading the picked file is real file I/O.
+        await tester.runAsync(() async {
+          await tester.ensureVisible(find.text(S.current.save));
+          await tester.tap(find.text(S.current.save));
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        });
+        await tester.pump();
+      }
+
+      testWidgets('submits the typed address and country with the picked proof document', (
+        tester,
+      ) async {
+        final path = writeTempImage();
+        final country = await fillAddress(tester);
+        await pickImageThrough(tester, find.byType(FilePickerField), path);
+
+        await tapSave(tester);
+
+        verify(
+          () => settingsEditAddressCubit.submitAddress(
+            street: 'Bahnhofstrasse',
+            houseNumber: '1',
+            zip: '8001',
+            city: 'Zürich',
+            countryId: country.id,
+            fileBase64: 'data:image/png;base64,iVBORw0KGgo=',
+            fileName: 'proof.png',
+          ),
+        ).called(1);
+      });
+
+      testWidgets('does not submit without a proof document', (tester) async {
+        await fillAddress(tester);
+
+        await tapSave(tester);
+
+        verifyNever(
+          () => settingsEditAddressCubit.submitAddress(
+            street: any(named: 'street'),
+            houseNumber: any(named: 'houseNumber'),
+            zip: any(named: 'zip'),
+            city: any(named: 'city'),
+            countryId: any(named: 'countryId'),
+            fileBase64: any(named: 'fileBase64'),
+            fileName: any(named: 'fileName'),
+          ),
+        );
+      });
     });
   });
 }

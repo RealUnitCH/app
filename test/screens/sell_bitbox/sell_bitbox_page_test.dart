@@ -6,16 +6,21 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_payment_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
+import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/sell_bitbox/cubit/sell_bitbox_cubit.dart';
 import 'package:realunit_wallet/screens/sell_bitbox/sell_bitbox_page.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
+import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/styles/currency.dart';
 
+import '../../helper/bitbox_reconnect_sheet.dart';
 import '../../helper/golden_mocks.dart';
 import '../../helper/pump_app.dart';
 import '../../helper/sell_bitbox_unsigned_txs.dart';
 
 class _MockSellBitboxCubit extends MockCubit<SellBitboxState> implements SellBitboxCubit {}
+
+class _MockHomeBloc extends MockBloc<HomeEvent, HomeState> implements HomeBloc {}
 
 SellPaymentInfo _paymentInfo() => SellPaymentInfo(
   id: 42,
@@ -104,6 +109,58 @@ void main() {
       await pumpWithError(tester, SellBitboxError('network error'));
 
       expect(find.text('network error'), findsOneWidget);
+    });
+  });
+
+  group('$SellBitboxView disconnected BitBox', () {
+    late _MockHomeBloc homeBloc;
+
+    setUpAll(registerBitboxReconnectSheetDependencies);
+
+    tearDownAll(() async => getIt.reset());
+
+    setUp(() {
+      homeBloc = _MockHomeBloc();
+      whenListen(homeBloc, const Stream<HomeState>.empty(), initialState: const HomeState());
+      when(() => cubit.retryAfterConnection()).thenAnswer((_) async {});
+    });
+
+    Future<void> pumpUntilReconnectSheet(WidgetTester tester) async {
+      whenListen(
+        cubit,
+        Stream<SellBitboxState>.value(SellBitboxBitboxRequired()),
+        initialState: SellBitboxPreparingSwap(),
+      );
+      await tester.pumpApp(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeBloc>.value(value: homeBloc),
+            BlocProvider<SellBitboxCubit>.value(value: cubit),
+            BlocProvider<SettingsBloc>.value(value: settingsBloc),
+          ],
+          child: SellBitboxView(paymentInfo: _paymentInfo()),
+        ),
+        locale: const Locale('en'),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('a reconnected BitBox retries the sale', (tester) async {
+      await pumpUntilReconnectSheet(tester);
+      verifyNever(() => cubit.retryAfterConnection());
+
+      await closeBitboxReconnectSheet(tester, connected: true);
+
+      verify(() => cubit.retryAfterConnection()).called(1);
+    });
+
+    testWidgets('a dismissed reconnect sheet does not retry', (tester) async {
+      await pumpUntilReconnectSheet(tester);
+
+      await closeBitboxReconnectSheet(tester, connected: false);
+
+      verifyNever(() => cubit.retryAfterConnection());
     });
   });
 }

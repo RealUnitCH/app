@@ -13,10 +13,12 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/bank_account/bank_account.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_payment_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_sell_payment_info_service.dart';
+import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_converter/sell_converter_cubit.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_payment_info/sell_payment_info_cubit.dart';
 import 'package:realunit_wallet/screens/sell/widgets/sell_button.dart';
@@ -26,6 +28,8 @@ import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/currency.dart';
 import 'package:realunit_wallet/styles/themes.dart';
+
+import '../../helper/bitbox_reconnect_sheet.dart';
 
 class _MockSellPaymentInfoCubit extends MockCubit<SellPaymentInfoState>
     implements SellPaymentInfoCubit {}
@@ -37,6 +41,8 @@ class _MockSellConverterCubit extends MockCubit<SellConverterState>
 
 class _MockRealUnitSellPaymentInfoService extends Mock
     implements RealUnitSellPaymentInfoService {}
+
+class _MockHomeBloc extends MockBloc<HomeEvent, HomeState> implements HomeBloc {}
 
 /// Records every route pushed onto the navigator it observes, in order, so the test can
 /// inspect the concrete [ModalBottomSheetRoute] instances `SellButton` pushes and pin their
@@ -95,15 +101,21 @@ void main() {
   late _MockSellConverterCubit sellConverterCubit;
   late _MockSettingsBloc settingsBloc;
 
+  late _MockHomeBloc homeBloc;
+
   setUpAll(() {
+    registerFallbackValue(Currency.chf);
     GetIt.instance.registerSingleton<RealUnitSellPaymentInfoService>(
       _MockRealUnitSellPaymentInfoService(),
     );
+    registerBitboxReconnectSheetDependencies();
   });
 
   tearDownAll(() async => GetIt.instance.reset());
 
   setUp(() {
+    homeBloc = _MockHomeBloc();
+    whenListen(homeBloc, const Stream<HomeState>.empty(), initialState: const HomeState());
     sellPaymentInfoCubit = _MockSellPaymentInfoCubit();
     sellConverterCubit = _MockSellConverterCubit();
     settingsBloc = _MockSettingsBloc();
@@ -115,6 +127,9 @@ void main() {
   Future<_RouteCapturingObserver> pumpSellButton(
     WidgetTester tester, {
     ValueChanged<String?>? onKycPushed,
+    ValueChanged<Object?>? onSellBitboxPushed,
+    BankAccount? bankAccount,
+    String amount = '10',
   }) async {
     final observer = _RouteCapturingObserver();
     final router = GoRouter(
@@ -126,13 +141,22 @@ void main() {
             body: Center(
               child: MultiBlocProvider(
                 providers: [
+                  BlocProvider<HomeBloc>.value(value: homeBloc),
                   BlocProvider<SellPaymentInfoCubit>.value(value: sellPaymentInfoCubit),
                   BlocProvider<SellConverterCubit>.value(value: sellConverterCubit),
                 ],
-                child: const SellButton(amount: '10', bankAccount: null),
+                child: SellButton(amount: amount, bankAccount: bankAccount),
               ),
             ),
           ),
+        ),
+        GoRoute(
+          name: AppRoutes.sellBitbox,
+          path: '/sellBitbox',
+          builder: (_, state) {
+            onSellBitboxPushed?.call(state.extra);
+            return const Scaffold(body: Text('sell bitbox'));
+          },
         ),
         GoRoute(
           name: AppRoutes.kyc,
@@ -234,6 +258,92 @@ void main() {
         );
       },
     );
+  });
+
+  group('$SellButton BitBox', () {
+    testWidgets('a BitBox quote opens the sell BitBox route with that quote, no confirm sheet', (
+      tester,
+    ) async {
+      final info = _paymentInfoFixture();
+      whenListen(
+        sellPaymentInfoCubit,
+        Stream.value(SellPaymentInfoSuccess(info, isBitbox: true)),
+        initialState: const SellPaymentInfoInitial(),
+      );
+
+      Object? pushedExtra;
+      final observer = await pumpSellButton(
+        tester,
+        onSellBitboxPushed: (extra) => pushedExtra = extra,
+      );
+
+      expect(pushedExtra, same(info));
+      expect(find.text('sell bitbox'), findsOneWidget);
+      expect(find.byType(SellConfirmSheet), findsNothing);
+      expect(observer.pushed.whereType<ModalBottomSheetRoute<dynamic>>(), isEmpty);
+    });
+
+    group('a disconnected BitBox', () {
+      const account = BankAccount(id: 7, iban: 'CH9300762011623852957');
+
+      setUp(() {
+        when(() => sellConverterCubit.state).thenReturn(
+          const SellConverterState(currency: Currency.eur),
+        );
+        when(
+          () => sellPaymentInfoCubit.getPaymentInfo(
+            amount: any(named: 'amount'),
+            iban: any(named: 'iban'),
+            currency: any(named: 'currency'),
+          ),
+        ).thenAnswer((_) async {});
+        whenListen(
+          sellPaymentInfoCubit,
+          Stream.value(const SellPaymentInfoFailure(.bitboxDisconnected)),
+          initialState: const SellPaymentInfoInitial(),
+        );
+      });
+
+      testWidgets('opens the reconnect sheet and, once it is closed, fetches the quote again', (
+        tester,
+      ) async {
+        await pumpSellButton(tester, bankAccount: account, amount: '12');
+        verifyNever(
+          () => sellPaymentInfoCubit.getPaymentInfo(
+            amount: any(named: 'amount'),
+            iban: any(named: 'iban'),
+            currency: any(named: 'currency'),
+          ),
+        );
+
+        await closeBitboxReconnectSheet(tester, connected: true);
+
+        verify(
+          () => sellPaymentInfoCubit.getPaymentInfo(
+            amount: '12',
+            iban: account.iban,
+            currency: Currency.eur,
+          ),
+        ).called(1);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+
+      testWidgets('without a bank account it does not fetch a quote after the sheet', (
+        tester,
+      ) async {
+        await pumpSellButton(tester);
+
+        await closeBitboxReconnectSheet(tester, connected: false);
+
+        verifyNever(
+          () => sellPaymentInfoCubit.getPaymentInfo(
+            amount: any(named: 'amount'),
+            iban: any(named: 'iban'),
+            currency: any(named: 'currency'),
+          ),
+        );
+      });
+    });
   });
 
   group('$SellButton KYC context forwarding', () {
