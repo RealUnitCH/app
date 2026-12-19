@@ -144,19 +144,61 @@ void main() {
     whenListen(homeBloc, homeStates.stream, initialState: initial);
   });
 
-  Future<void> pumpDashboard(WidgetTester tester) async {
+  // The switcher tests mount the hidden entry on purpose; the router never
+  // does (see the group 'entries hidden without the switch').
+  Future<void> pumpDashboard(
+    WidgetTester tester, {
+    bool hardwareWalletEntries = true,
+  }) async {
     await tester.pumpApp(
       MultiBlocProvider(
         providers: [
           BlocProvider<SettingsBloc>.value(value: settingsBloc),
           BlocProvider<HomeBloc>.value(value: homeBloc),
         ],
-        child: const DashboardPage(),
+        child: DashboardPage(hardwareWalletEntries: hardwareWalletEntries),
       ),
     );
     await tester.pump();
     await tester.pump();
   }
+
+  group('$DashboardPage entries hidden without the switch', () {
+    test('the page the router builds hides the switcher', () {
+      expect(const DashboardPage().hardwareWalletEntries, isFalse);
+    });
+
+    Future<void> expectPlainTitle(WidgetTester tester, AWallet open) async {
+      final state = HomeState(hasWallet: true, openWallet: open);
+      when(() => homeBloc.state).thenReturn(state);
+      whenListen(homeBloc, homeStates.stream, initialState: state);
+      when(() => walletService.listWallets()).thenAnswer((_) async => [software, bitbox]);
+
+      await pumpDashboard(tester, hardwareWalletEntries: false);
+
+      expect(find.text(S.current.realunitWallet), findsOneWidget);
+      expect(find.text(S.current.walletSwitcherSoftware), findsNothing);
+      expect(find.text(S.current.walletSwitcherBitbox), findsNothing);
+      verifyNever(() => walletService.listWallets());
+    }
+
+    testWidgets('a software wallet with a BitBox beside it sees the plain title', (tester) async {
+      await expectPlainTitle(tester, software);
+    });
+
+    testWidgets('a BitBox wallet with a software wallet beside it sees the plain title', (
+      tester,
+    ) async {
+      await expectPlainTitle(tester, bitbox);
+    });
+
+    testWidgets('a debug wallet sees the plain title', (tester) async {
+      await expectPlainTitle(
+        tester,
+        DebugWallet(3, 'Debug', '0x0000000000000000000000000000000000000003'),
+      );
+    });
+  });
 
   group('showWalletSwitcher', () {
     test('true only for exactly one software and one BitBox wallet', () {

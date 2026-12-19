@@ -42,9 +42,18 @@ bool showMoveBalanceRow({
 class SettingsPage extends StatelessWidget {
   final Duration unavailablePollInterval;
 
+  /// Mounts the rows of the BitBox beside the software wallet
+  /// ('Hardware-Wallet', 'Guthaben verschieben'). The router never sets it:
+  /// the entries stay hidden in every build until a later change reads
+  /// `AppFeature.hardwareWallet` through `isFeatureEnabled` once every build
+  /// passes `FEATURE_ENV` (CONTRIBUTING.md, *Deviations*). Only tests of the
+  /// hidden rows set it today.
+  final bool hardwareWalletEntries;
+
   const SettingsPage({
     super.key,
     this.unavailablePollInterval = const Duration(seconds: 15),
+    this.hardwareWalletEntries = false,
   });
 
   static const _forwardIcon = Icon(
@@ -68,9 +77,12 @@ class SettingsPage extends StatelessWidget {
                 builder: (context, state) =>
                     BlocBuilder<ReferralEligibilityCubit, ReferralEligibilityState>(
                       builder: (context, eligibility) => FutureBuilder<_HardwareWalletFlags>(
-                        future: _loadHardwareWalletFlags(
-                          walletService: getIt<WalletService>(),
-                        ),
+                        // Hidden entries read no wallet list at all.
+                        future: hardwareWalletEntries
+                            ? _loadHardwareWalletFlags(
+                                walletService: getIt<WalletService>(),
+                              )
+                            : null,
                         builder: (context, snapshot) {
                           // Without readable flags both hardware wallet rows
                           // stay hidden; the other settings stay usable.

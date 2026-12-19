@@ -58,12 +58,20 @@ void main() {
     await GetIt.instance.reset();
   });
 
-  Future<void> pumpSettings(WidgetTester tester) async {
+  // These tests mount the hidden rows on purpose; the router never does (see
+  // the group 'entries hidden without the switch').
+  Future<void> pumpSettings(
+    WidgetTester tester, {
+    bool hardwareWalletEntries = true,
+  }) async {
     await tester.pumpWidget(
       wrapForGolden(
         BlocProvider<HomeBloc>.value(
           value: homeBloc,
-          child: const SettingsPage(unavailablePollInterval: Duration.zero),
+          child: SettingsPage(
+            unavailablePollInterval: Duration.zero,
+            hardwareWalletEntries: hardwareWalletEntries,
+          ),
         ),
       ),
     );
@@ -74,6 +82,52 @@ void main() {
     for (final section in tester.widgetList<SettingsSections>(find.byType(SettingsSections)))
       for (final option in section.settings) option.title,
   ];
+
+  group('entries hidden without the switch', () {
+    test('the page the router builds hides both rows', () {
+      expect(const SettingsPage().hardwareWalletEntries, isFalse);
+    });
+
+    Future<void> expectNoRows(WidgetTester tester) async {
+      await pumpSettings(tester, hardwareWalletEntries: false);
+
+      expect(titles(tester), contains(S.current.walletAddress));
+      expect(titles(tester), isNot(contains(S.current.settingsHardwareWallet)));
+      expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
+      verifyNever(() => walletService.listWallets());
+    }
+
+    testWidgets('a software wallet alone sees neither row', (tester) async {
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet]);
+
+      await expectNoRows(tester);
+    });
+
+    testWidgets('a software wallet with a BitBox beside it sees neither row', (tester) async {
+      final bitbox = MockBitboxWallet();
+      when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet, bitbox]);
+
+      await expectNoRows(tester);
+    });
+
+    testWidgets('a BitBox wallet sees neither row', (tester) async {
+      final bitbox = MockBitboxWallet();
+      when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+      when(() => homeBloc.state).thenReturn(HomeState(openWallet: bitbox));
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet, bitbox]);
+
+      await expectNoRows(tester);
+    });
+
+    testWidgets('a debug wallet sees neither row', (tester) async {
+      final debug = DebugWallet(1, 'Debug', '0x000000000000000000000000000000000000dEaD');
+      when(() => homeBloc.state).thenReturn(HomeState(openWallet: debug));
+      when(() => walletService.listWallets()).thenAnswer((_) async => [debug]);
+
+      await expectNoRows(tester);
+    });
+  });
 
   testWidgets('a software wallet alone offers the hardware wallet row', (tester) async {
     when(() => walletService.listWallets()).thenAnswer((_) async => [wallet]);

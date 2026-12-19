@@ -146,7 +146,9 @@ void main() {
       BlocProvider<SettingsBloc>.value(value: settingsBloc),
       BlocProvider<HomeBloc>.value(value: homeBloc),
     ],
-    child: const DashboardPage(),
+    // The switcher is hidden in every build until FEATURE_ENV is wired; this
+    // golden mounts it on purpose to document the hidden surface.
+    child: const DashboardPage(hardwareWalletEntries: true),
   );
 
   group('$DashboardPage wallet switcher', () {

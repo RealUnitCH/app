@@ -1703,10 +1703,9 @@
                 Vollständige Settings-Liste: Sprachen, Währung, Netzwerk (nur in
                 Entwickler-Builds sichtbar, siehe Spec 58), Steuerbericht, Nutzerdaten,
                 Rechtsdokumente, Verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
-                Hardware-Wallet, Wallet-Sicherung, Wallet zurücksetzen. Die Zeile <b>Hardware-Wallet</b>
-                erscheint, solange die aktuelle Wallet eine Software-Wallet ist und keine BitBox daneben
-                gekoppelt ist (Ablauf ab 518); mit beiden Wallets steht an ihrer Stelle
-                <b>Guthaben verschieben</b> (515). Aktive Auswahlen (Sprache, Währung,
+                Wallet-Sicherung, Wallet zurücksetzen. Die Zeilen <b>Hardware-Wallet</b> und
+                <b>Guthaben verschieben</b> sind ausgeblendet, bis jeder Build <code>FEATURE_ENV</code>
+                übergibt (Abschnitt H, 515 und ab 518). Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
                 (Re-Display der BIP-39-Recovery-Phrase) — bei einer BitBox ist sie
@@ -15226,7 +15225,7 @@
                 <div class="file">lib/screens/hardware_wallet/</div>
               </div>
               <div class="rhs">
-                <b>24 Screens</b>
+                <b>25 Screens</b>
                 <div class="links">
                   <a href="https://github.com/RealUnitCH/app/tree/develop/lib/screens/hardware_wallet"
                     >Code ↗</a
@@ -15240,6 +15239,17 @@
             aktive Wallet sehen und ganze Anteile in beide Richtungen verschieben. Die
             Software-Wallet-Zeile bleibt. Der Welcome-Pfad für die erste Wallet bleibt unverändert.
           </p>
+          <div class="callout info">
+            <p>
+              <b>Noch ausgeblendet:</b> Bis jeder Build <code>FEATURE_ENV</code> übergibt, zeigt keine
+              App die Settings-Zeilen <b>Hardware-Wallet</b> und <b>Guthaben verschieben</b> und
+              keinen Wallet-Switcher im Dashboard; kein Screen führt zu diesen Seiten. Die
+              Screenshots dieses Abschnitts dokumentieren die ausgeblendeten Seiten, die Tests
+              rendern sie direkt. Eine spätere Änderung liest <code>AppFeature.hardwareWallet</code>
+              und blendet die Einstiege wieder ein. Die Settings- und Dashboard-Screens der
+              übrigen Abschnitte zeigen die App so, wie sie heute jeder Build zeigt.
+            </p>
+          </div>
           <div class="tests cols-2">
             <div class="test" id="518-hardware-wallet-intro">
               <div class="head">
@@ -15622,6 +15632,24 @@
                 Die BitBox zeigt die Überweisung zur Bestätigung an.
               </div>
             </div>
+            <div class="test" id="514-settings-hardware-wallet">
+              <div class="head">
+                <a class="name permalink" href="#514-settings-hardware-wallet">514-settings-hardware-wallet</a>
+                <button class="copy-link" type="button" data-target="514-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">settings_hardware_wallet_row.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/514-settings-hardware-wallet.png"
+                  alt="Hardware-Wallet"
+                />
+              </div>
+              <div class="desc">
+                Settings einer Software-Wallet ohne BitBox daneben, mit der Zeile <b>Hardware-Wallet</b>
+                (Ablauf ab 518). Heute in keinem Build sichtbar (ausgeblendet bis
+                <code>FEATURE_ENV</code>).
+              </div>
+            </div>
             <div class="test" id="515-settings-move-balance">
               <div class="head">
                 <a class="name permalink" href="#515-settings-move-balance">515-settings-move-balance</a>
@@ -15635,7 +15663,8 @@
                 />
               </div>
               <div class="desc">
-                Settings mit Verschieben-Zeile. Titel <b>Guthaben verschieben</b>.
+                Settings mit Verschieben-Zeile. Titel <b>Guthaben verschieben</b>. Heute in keinem
+                Build sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>).
               </div>
             </div>
             <div class="test" id="516-dashboard-wallet-switcher">
@@ -15651,7 +15680,8 @@
                 />
               </div>
               <div class="desc">
-                Dashboard-Switcher. <b>Software-Wallet</b> und <b>BitBox</b>.
+                Dashboard-Switcher. <b>Software-Wallet</b> und <b>BitBox</b>. Heute in keinem Build
+                sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>).
               </div>
             </div>
             <div class="test" id="517-move-balance-failure-retry-software">

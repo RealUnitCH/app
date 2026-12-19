@@ -95,15 +95,28 @@ void main() {
     return wrapForGolden(
       BlocProvider<HomeBloc>.value(
         value: homeBloc,
-        child: const SettingsPage(),
+        // Both rows are hidden in every build until FEATURE_ENV is wired;
+        // these goldens mount them on purpose to document the hidden surface.
+        child: const SettingsPage(hardwareWalletEntries: true),
       ),
     );
   }
 
-  // The hardware-wallet row alone (software wallet, no BitBox) is the default
-  // settings page: `settings_page_default` in settings_golden_test.dart shows
-  // it, so this file only adds the state that differs.
+  // `settings_page_default` in settings_golden_test.dart shows the page as
+  // every build shows it today, without either row.
   group('$SettingsPage hardware rows', () {
+    goldenTest(
+      'hardware-wallet row for a software wallet alone',
+      fileName: 'settings_hardware_wallet_row',
+      constraints: const BoxConstraints.tightFor(width: 390, height: 844),
+      builder: () {
+        when(() => walletService.listWallets()).thenAnswer(
+          (_) async => [software],
+        );
+        return buildSubject();
+      },
+    );
+
     goldenTest(
       'move-balance row when both wallets exist',
       fileName: 'settings_move_balance_row',

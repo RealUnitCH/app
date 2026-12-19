@@ -27,7 +27,23 @@ A software wallet may keep one BitBox beside it. The feature switch
 `AppFeature.hardwareWallet` is declared in the environment files under
 `lib/packages/config/features/`, but no code reads it yet: no build passes
 `FEATURE_ENV`, so the switch does not gate the feature (CONTRIBUTING.md,
-*Deviations of today's code from the model*). The device stores at most one software row
+*Deviations of today's code from the model*).
+
+**The entries are hidden until `FEATURE_ENV` is wired.** No build shows the
+Settings rows *Hardware-Wallet* and *Guthaben verschieben* or the dashboard
+wallet switcher: `SettingsPage` and `DashboardPage` mount them only with
+`hardwareWalletEntries: true`, which the router never passes, and without it
+they read no wallet list. No screen leads to the five routes of the feature
+(`SettingsRoutes.hardwareWalletIntro`, `hardwareWalletBuy`,
+`hardwareWalletSetup`, `hardwareWalletPaired`, `moveBalance`). The code and
+its tests stay; a later change reads `AppFeature.hardwareWallet` through
+`isFeatureEnabled` once every build passes `FEATURE_ENV`, and passes the result
+as `hardwareWalletEntries`. Until then a user with one wallet sees the app as
+before. The rules below describe the feature as it works once it is shown; the
+behaviour for a single stored BitBox (the wrong-device screen, detaching the
+device when its wallet is deleted, the checksummed address) applies today.
+
+The device stores at most one software row
 and one BitBox row; `WalletService.addBitboxWallet` is the only path that
 stores the second row, and it refuses unless the current wallet is a software
 wallet and no BitBox is stored. A debug wallet never gets a second wallet.

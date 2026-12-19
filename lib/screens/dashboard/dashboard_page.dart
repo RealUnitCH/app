@@ -33,7 +33,14 @@ import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 import 'package:realunit_wallet/widgets/tab_selector.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  /// Mounts the wallet switcher of a BitBox beside the software wallet. The
+  /// router never sets it: the switcher stays hidden in every build until a
+  /// later change reads `AppFeature.hardwareWallet` through `isFeatureEnabled`
+  /// once every build passes `FEATURE_ENV` (CONTRIBUTING.md, *Deviations*).
+  /// Only tests of the hidden switcher set it today.
+  final bool hardwareWalletEntries;
+
+  const DashboardPage({super.key, this.hardwareWalletEntries = false});
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -51,7 +58,9 @@ class _DashboardPageState extends State<DashboardPage> {
     final address = openWallet?.currentAccount.primaryAddress.address.hex;
     final openWalletId = openWallet?.id;
     // Replace the list future when the open wallet id changes so a deleted row cannot stay cached.
-    if (!_hasWalletsFuture || _walletsOpenWalletId != openWalletId) {
+    // A hidden switcher reads no wallet list: the future stays null and the plain title shows.
+    if (widget.hardwareWalletEntries &&
+        (!_hasWalletsFuture || _walletsOpenWalletId != openWalletId)) {
       _wallets = getIt<WalletService>().listWallets();
       _walletsOpenWalletId = openWalletId;
       _hasWalletsFuture = true;

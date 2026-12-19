@@ -561,6 +561,7 @@ MAPPING=(
   "511-move-balance-registration-required=screens/hardware_wallet/goldens/macos/move_balance_registration_required.png"
   "512-move-balance-loading=screens/hardware_wallet/goldens/macos/move_balance_loading.png"
   "513-move-balance-confirming=screens/hardware_wallet/goldens/macos/move_balance_confirming.png"
+  "514-settings-hardware-wallet=screens/settings/goldens/macos/settings_hardware_wallet_row.png"
   "515-settings-move-balance=screens/settings/goldens/macos/settings_move_balance_row.png"
   "516-dashboard-wallet-switcher=screens/dashboard/goldens/macos/dashboard_wallet_switcher.png"
   "517-move-balance-failure-retry-software=screens/hardware_wallet/goldens/macos/move_balance_failure_retry_software.png"
