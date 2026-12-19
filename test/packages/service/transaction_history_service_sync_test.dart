@@ -1290,5 +1290,78 @@ void main() {
         expect(kept.type, TransactionTypes.tokenTransfer);
       },
     );
+
+    test('a pay quote on the hash row moves to the only payment event of that hash', () async {
+      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+      final events = [
+        _historyEntry(id: idSmall, txHash: dupHash, value: '5', category: 'sale'),
+        _historyEntry(id: idLarge, txHash: dupHash, value: '2', category: 'payment'),
+      ];
+
+      await serviceFor(events).apiBasedSync();
+
+      var rows = await repo.allTransactions;
+      var sale = rows.singleWhere((row) => row.txId == dupHash);
+      var payment = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
+      expect(sale.category, TransferCategory.sale);
+      expect(PayQuoteDto.tryParse(sale.data), isNull);
+      expect(payment.category, TransferCategory.payment);
+      expect(payment.data, _storedQuote.encode());
+
+      await serviceFor(events).apiBasedSync();
+
+      rows = await repo.allTransactions;
+      sale = rows.singleWhere((row) => row.txId == dupHash);
+      payment = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
+      expect(PayQuoteDto.tryParse(sale.data), isNull);
+      expect(payment.data, _storedQuote.encode());
+      expect(rowsFor(rows, dupHash), hasLength(2));
+    });
+
+    test('of two payments of one hash the quote follows the one with the quoted shares', () async {
+      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+      final events = [
+        _historyEntry(id: idSmall, txHash: dupHash, value: '7', category: 'payment'),
+        _historyEntry(id: idLarge, txHash: dupHash, value: '2', category: 'payment'),
+      ];
+
+      await serviceFor(events).apiBasedSync();
+      await serviceFor(events).apiBasedSync();
+
+      final rows = await repo.allTransactions;
+      final other = rows.singleWhere((row) => row.txId == dupHash);
+      final quoted = rows.singleWhere((row) => row.txId == '$dupHash#$idLarge');
+      expect(other.amount, BigInt.from(7));
+      expect(PayQuoteDto.tryParse(other.data), isNull);
+      expect(quoted.amount, BigInt.from(2));
+      expect(quoted.data, _storedQuote.encode());
+    });
+
+    test('the hash row keeps the quote while its payment event is not unique', () async {
+      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+      final events = [
+        _historyEntry(id: idSmall, txHash: dupHash, value: '7', category: 'payment'),
+        _historyEntry(id: idLarge, txHash: dupHash, value: '8', category: 'payment'),
+      ];
+
+      await serviceFor(events).apiBasedSync();
+
+      final rows = await repo.allTransactions;
+      expect(rows.singleWhere((row) => row.txId == dupHash).data, _storedQuote.encode());
+      expect(
+        PayQuoteDto.tryParse(rows.singleWhere((row) => row.txId == '$dupHash#$idLarge').data),
+        isNull,
+      );
+    });
+
+    test('a quote on a hash whose event has no category yet is kept, not shown elsewhere', () async {
+      await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+
+      await serviceFor([_historyEntry(id: idSmall, txHash: dupHash, value: '2')]).apiBasedSync();
+
+      final row = (await repo.allTransactions).single;
+      expect(row.category, isNull);
+      expect(row.data, _storedQuote.encode());
+    });
   });
 }
