@@ -1198,14 +1198,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 463 Visual-Regression Goldens (463 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 489 Visual-Regression Goldens (489 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 463 App-Screenshots dieser Seite sind Goldens aus
+            Die 489 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1245,7 +1245,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 463 Slots aus <code>test/goldens/</code> →
+              und assembliert die 489 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -3848,7 +3848,7 @@
                 />
               </div>
               <div class="desc">
-                Der Ziffernblock ist gesperrt und die Meldung lautet <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Schließen Sie die App und starten Sie sie neu; auf dem Sperrbildschirm setzen Sie die Wallet über 'PIN vergessen?' zurück.</b> Diese Variante ohne 'PIN vergessen?'-Taste erscheint, wenn eine geschützte Funktion die PIN nicht aus dem Speicher lesen kann.
+                Der Ziffernblock ist gesperrt und die Meldung lautet <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Schließen Sie die App und starten Sie sie neu; auf dem Sperrbildschirm setzen Sie die Wallet über 'PIN vergessen?' zurück.</b> Diese Variante ohne 'PIN vergessen?'-Taste erscheint, wenn eine geschützte Funktion die PIN nicht aus dem Speicher lesen kann oder der Schlüssel der Seed-Phrase auf diesem Gerät nicht geöffnet werden kann.
               </div>
             </div>
           </div>
@@ -3908,7 +3908,7 @@
                 />
               </div>
               <div class="desc">
-                Die App-Sperre bei einem Speicherfehler: der Ziffernblock ist gesperrt und die Meldung <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Setzen Sie die Wallet über 'PIN vergessen?' zurück und stellen Sie sie mit Ihrer Seed-Phrase wieder her.</b> verweist auf die darunter angebotene Aktion <b>PIN vergessen?</b>
+                Die App-Sperre bei einem Speicherfehler: der Ziffernblock ist gesperrt und die Meldung <b>Ihre PIN kann nicht überprüft werden (Speicherfehler). Setzen Sie die Wallet über 'PIN vergessen?' zurück und stellen Sie sie mit Ihrer Seed-Phrase wieder her.</b> verweist auf die darunter angebotene Aktion <b>PIN vergessen?</b> Derselbe Zustand erscheint nach der richtigen PIN, wenn der Schlüssel der Seed-Phrase auf diesem Gerät nicht geöffnet werden kann; die Wallet wird dann nicht geöffnet. Nach einer Neuinstallation oder einem auf ein anderes iPhone übertragenen Geräte-Backup startet die App dagegen beim Einrichten: die Wallet wird dort mit der Seed-Phrase wiederhergestellt.
               </div>
             </div>
             <div class="test" id="88-forgot-pin-bottom-sheet-default">
@@ -4429,7 +4429,7 @@
                 <div class="file">test/goldens/screens/transaction_history/</div>
               </div>
               <div class="rhs">
-                <b>4 Screens</b>
+                <b>5 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/transaction_history"
@@ -4474,6 +4474,22 @@
               </div>
               <div class="desc">
                 Der befüllte Verlauf mit drei Buchungen: zwei Käufe (<b>+ 50</b> und <b>+ 100 REALU</b>) sowie ein Verkauf (<b>- 20 REALU</b>), je mit Datum und Uhrzeit. Ein Tippen auf eine Zeile öffnet die Detailseite dieser Buchung. Der blaue <b>PDF-Button</b> oben rechts ist aktiv und erzeugt einen Sammelbeleg über alle sichtbaren Buchungen.
+              </div>
+            </div>
+            <div class="test" id="495-transaction-history-page-shared-transaction">
+              <div class="head">
+                <a class="name permalink" href="#495-transaction-history-page-shared-transaction">495-transaction-history-page-shared-transaction</a>
+                <button class="copy-link" type="button" data-target="495-transaction-history-page-shared-transaction" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/495-transaction-history-page-shared-transaction.png"
+                  alt="Transaktionsverlauf mit zwei Käufen aus einer Transaktion"
+                />
+              </div>
+              <div class="desc">
+                Im Verlauf <b>Transaktionen</b> erscheinen zwei Käufe, die in derselben Blockchain-Transaktion ausgeliefert wurden, als zwei eigene Zeilen <b>Kauf</b> mit eigenem Betrag (<b>+ 40</b> und <b>+ 60 REALU</b>) und gleicher Uhrzeit. Jede Zeile öffnet ihre eigene Detailseite und erzeugt den Beleg für genau diesen Kauf; der Sammelbeleg enthält beide Käufe.
               </div>
             </div>
             <div class="test" id="97-transaction-history-page-date-picker">
@@ -4974,7 +4990,7 @@
                 <div class="file">test/goldens/screens/buy/</div>
               </div>
               <div class="rhs">
-                <b>5 Screens</b>
+                <b>6 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/buy"
@@ -5020,6 +5036,22 @@
               <div class="desc">
                 Fehlerzustand, weil die <b>primäre E-Mail-Adresse</b> noch nicht
                 bestätigt ist.
+              </div>
+            </div>
+            <div class="test" id="486-buy-invalid-amount-format">
+              <div class="head">
+                <a class="name permalink" href="#486-buy-invalid-amount-format">486-buy-invalid-amount-format</a>
+                <button class="copy-link" type="button" data-target="486-buy-invalid-amount-format" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/buy/goldens/macos/buy_invalid_amount_format.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/486-buy-invalid-amount-format.png"
+                  alt="Hinweis Betrag nicht lesbar"
+                />
+              </div>
+              <div class="desc">
+                Der eingegebene Betrag lässt sich nicht lesen, zum Beispiel <b>1.000,000</b>. Der Info-Block zeigt <b>Betrag nicht lesbar</b> und darunter «Bitte geben Sie den Betrag zum Beispiel als 1000 oder 1000,50 ein.». Die App fragt kein Angebot an und zeigt keine Schaltfläche. Tausendertrennzeichen wie <b>1.000</b>, <b>1'000</b> oder <b>1.000,50</b> liest die App selbst.
               </div>
             </div>
             <div class="test" id="108-buy-bitbox-disconnected">
@@ -6621,6 +6653,22 @@
                 Text <b>Fehler beim Laden</b>, Schaltfläche <b>Aktualisieren</b>.
               </div>
             </div>
+            <div class="test" id="490-kyc-personal-data-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#490-kyc-personal-data-page-submit-refused">490-kyc-personal-data-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="490-kyc-personal-data-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_personal_data_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/490-kyc-personal-data-page-submit-refused.png"
+                  alt="Persönliche Daten — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Das Formular bleibt ausgefüllt. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host, es wurde nichts gesendet.
+              </div>
+            </div>
             <div class="test" id="166-kyc-registration-page-address-step">
               <div class="head">
                 <a class="name permalink" href="#166-kyc-registration-page-address-step">166-kyc-registration-page-address-step</a>
@@ -6890,6 +6938,22 @@
                 Rote SnackBar mit der Server-Meldung (im Golden <b>network error</b>), wenn das <b>Setzen der Staatsangehörigkeit fehlschlägt</b>. Der darunterliegende Formularkörper bleibt im Ruhezustand.
               </div>
             </div>
+            <div class="test" id="489-kyc-nationality-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#489-kyc-nationality-page-submit-refused">489-kyc-nationality-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="489-kyc-nationality-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_nationality_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/489-kyc-nationality-page-submit-refused.png"
+                  alt="Staatsangehörigkeit — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host, es wurde nichts gesendet.
+              </div>
+            </div>
             <div class="test" id="179-kyc-nationality-page-validation-error">
               <div class="head">
                 <a class="name permalink" href="#179-kyc-nationality-page-validation-error">179-kyc-nationality-page-validation-error</a>
@@ -6998,6 +7062,22 @@
                 Die <b>Fehlerseite Finanzdaten</b> mit einer Fehlermeldung, wenn der Finanzdaten-Schritt nicht geladen oder verarbeitet werden konnte.
               </div>
             </div>
+            <div class="test" id="487-kyc-financial-data-page-refused">
+              <div class="head">
+                <a class="name permalink" href="#487-kyc-financial-data-page-refused">487-kyc-financial-data-page-refused</a>
+                <button class="copy-link" type="button" data-target="487-kyc-financial-data-page-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_financial_data_page_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/487-kyc-financial-data-page-refused.png"
+                  alt="Finanzdaten — Sitzungsadresse abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Seite <b>Finanzdaten</b> zeigt <b>Fehler beim Laden</b>, wenn die Sitzungsadresse der API nicht auf dem konfigurierten API-Host liegt. Die App sendet dann keine Anfrage.
+              </div>
+            </div>
             <div class="test" id="184-kyc-financial-data-page-submit-failure">
               <div class="head">
                 <a class="name permalink" href="#184-kyc-financial-data-page-submit-failure">184-kyc-financial-data-page-submit-failure</a>
@@ -7012,6 +7092,22 @@
               </div>
               <div class="desc">
                 Beim fehlgeschlagenen Absenden bleibt die <b>Fragenseite mit den Antworten erhalten</b> und eine rote SnackBar meldet, dass die Übermittlung fehlgeschlagen ist.
+              </div>
+            </div>
+            <div class="test" id="488-kyc-financial-data-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#488-kyc-financial-data-page-submit-refused">488-kyc-financial-data-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="488-kyc-financial-data-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/kyc/goldens/macos/kyc_financial_data_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/488-kyc-financial-data-page-submit-refused.png"
+                  alt="Finanzdaten — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Antworten bleiben erhalten. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host, es wurde nichts gesendet.
               </div>
             </div>
             <div class="test" id="185-kyc-financial-data-questions-page-default">
@@ -7887,7 +7983,7 @@
                 />
               </div>
               <div class="desc">
-                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt.
+                Anfrage eines Anbieters, der nicht zugelassen ist: rote Meldung <b>WalletConnect wird für diesen Anbieter nicht unterstützt.</b> Die Verbindung wird abgelehnt, bevor eine Anfrage erscheint; die Seite wartet noch auf die Kopplung (462) und schliesst sich. Kommt eine solche Anfrage in einer bereits verbundenen Sitzung (473), wird sie ebenso abgelehnt, die Sitzung getrennt und die Seite geschlossen.
               </div>
             </div>
             <div class="test" id="466-walletconnect-session-page-invalid-verification">
@@ -7903,7 +7999,7 @@
                 />
               </div>
               <div class="desc">
-                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt.
+                Die Herkunft der Anfrage ist nicht bestätigt: rote Meldung <b>WalletConnect konnte diesen Anbieter nicht verifizieren.</b> Die Verbindung wird abgelehnt, bevor eine Anfrage erscheint; die Seite wartet noch auf die Kopplung (462) und schliesst sich. Kommt eine solche Anfrage in einer bereits verbundenen Sitzung (473), zum Beispiel mit einer wiederverwendeten Bestätigung, wird sie ebenso abgelehnt, die Sitzung getrennt und die Seite geschlossen.
               </div>
             </div>
             <div class="test" id="467-walletconnect-session-page-invalid-uri">
@@ -7967,7 +8063,7 @@
                 />
               </div>
               <div class="desc">
-                Signaturanfrage bei einer Debug-Wallet: rote Meldung <b>Debug-Wallets können nicht signieren.</b>
+                Signaturanfrage einer verbundenen Sitzung (473) bei einer Debug-Wallet: Die Anfrage wird ohne Signaturdialog abgelehnt, rote Meldung <b>Debug-Wallets können nicht signieren.</b>
               </div>
             </div>
             <div class="test" id="471-walletconnect-session-page-session-ended">
@@ -7983,7 +8079,7 @@
                 />
               </div>
               <div class="desc">
-                Der Anbieter hat die Sitzung beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b>
+                Der Anbieter hat eine verbundene Sitzung (473) beendet: rote Meldung <b>Die WalletConnect-Sitzung wurde beendet.</b> Die Seite schliesst sich.
               </div>
             </div>
             <div class="test" id="472-walletconnect-session-page-approve-failed">
@@ -8762,6 +8858,38 @@
                 Das Formular <b>Name ändern</b> im Ausgangszustand mit den leeren Feldern <b>Vorname</b> und <b>Nachname</b> (Platzhalter Max/Mustermann) sowie dem Upload-Feld <b>Nachweis-Dokument</b>. Unten steht <b>Speichern</b>. Ein Nachweisdokument ist zum Absenden erforderlich.
               </div>
             </div>
+            <div class="test" id="491-settings-edit-name-page-refused">
+              <div class="head">
+                <a class="name permalink" href="#491-settings-edit-name-page-refused">491-settings-edit-name-page-refused</a>
+                <button class="copy-link" type="button" data-target="491-settings-edit-name-page-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_name_page_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/491-settings-edit-name-page-refused.png"
+                  alt="Name ändern — Sitzungsadresse abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Fehlerseite mit <b>Fehler beim Laden</b> und dem Text <b>Beim Laden der Nutzerdaten ist ein Fehler aufgetreten.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host; <b>Aktualisieren</b> lädt neu.
+              </div>
+            </div>
+            <div class="test" id="492-settings-edit-name-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#492-settings-edit-name-page-submit-refused">492-settings-edit-name-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="492-settings-edit-name-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_name_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/492-settings-edit-name-page-submit-refused.png"
+                  alt="Name ändern — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Das Formular bleibt. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Es wurde nichts gesendet.
+              </div>
+            </div>
             <div class="test" id="237-settings-edit-phone-number-page-default">
               <div class="head">
                 <a class="name permalink" href="#237-settings-edit-phone-number-page-default">237-settings-edit-phone-number-page-default</a>
@@ -8775,7 +8903,7 @@
                 />
               </div>
               <div class="desc">
-                Das Formular <b>Telefonnummer ändern</b> im Ausgangszustand: eine Länderauswahl mit Vorwahl <b>+41</b> und das Eingabefeld für die Nummer (Platzhalter 1231234567), darunter <b>Speichern</b>. Hier trägt der Nutzer seine neue Telefonnummer ein.
+                Das Formular <b>Telefonnummer ändern</b> im Ausgangszustand: ein frei eingebbares Vorwahlfeld mit der Standardvorwahl <b>+41</b> und das Eingabefeld für die Nummer (Platzhalter 1231234567), darunter <b>Speichern</b>. Hier wird die neue Telefonnummer eingetragen.
               </div>
             </div>
             <div class="test" id="238-settings-edit-address-page-default">
@@ -8792,6 +8920,38 @@
               </div>
               <div class="desc">
                 Das Formular <b>Adresse ändern</b> im Ausgangszustand mit den leeren Feldern <b>Strasse</b>, <b>Nummer</b>, <b>PLZ</b> und <b>Stadt</b>, der Auswahl <b>Land</b> und dem Upload-Feld <b>Nachweis-Dokument</b>. Unten steht <b>Speichern</b>. Auch hier ist ein Nachweisdokument nötig.
+              </div>
+            </div>
+            <div class="test" id="493-settings-edit-address-page-refused">
+              <div class="head">
+                <a class="name permalink" href="#493-settings-edit-address-page-refused">493-settings-edit-address-page-refused</a>
+                <button class="copy-link" type="button" data-target="493-settings-edit-address-page-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/493-settings-edit-address-page-refused.png"
+                  alt="Adresse ändern — Sitzungsadresse abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Die Fehlerseite mit <b>Fehler beim Laden</b> und dem Text <b>Beim Laden der Nutzerdaten ist ein Fehler aufgetreten.</b> Die Sitzungsadresse lag nicht auf dem konfigurierten API-Host; <b>Aktualisieren</b> lädt neu.
+              </div>
+            </div>
+            <div class="test" id="494-settings-edit-address-page-submit-refused">
+              <div class="head">
+                <a class="name permalink" href="#494-settings-edit-address-page-submit-refused">494-settings-edit-address-page-submit-refused</a>
+                <button class="copy-link" type="button" data-target="494-settings-edit-address-page-submit-refused" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/494-settings-edit-address-page-submit-refused.png"
+                  alt="Adresse ändern — Übermittlung abgelehnt"
+                />
+              </div>
+              <div class="desc">
+                Das Formular bleibt. Rote SnackBar: <b>Das hat nicht funktioniert. Bitte versuchen Sie es erneut.</b> Es wurde nichts gesendet.
               </div>
             </div>
           </div>
@@ -9588,7 +9748,7 @@
                 <div class="file">test/goldens/widgets/form/</div>
               </div>
               <div class="rhs">
-                <b>1 Screen</b>
+                <b>3 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/widgets/form"
@@ -9599,7 +9759,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Das Telefonnummer-Feld kombiniert eine Vorwahl-Auswahl mit einem separaten Eingabefeld für die Rufnummer. Es wird bei der Registrierung und in Formularen verwendet, in denen eine Telefonnummer erfasst wird.
+            Das Telefonnummer-Feld kombiniert ein frei eingebbares Vorwahlfeld (1 bis 3 Ziffern) mit einem separaten Eingabefeld für die Rufnummer. Es wird bei der Registrierung und in Formularen verwendet, in denen eine Telefonnummer erfasst wird.
           </p>
 
           <div class="tests cols-2">
@@ -9616,7 +9776,39 @@
                 />
               </div>
               <div class="desc">
-                Zeigt den <b>Ausgangszustand</b> des Telefonnummer-Felds: die Überschrift <b>Telefonnummer</b>, links das frei editierbare Vorwahlfeld mit der Standardvorwahl <b>+41</b> und rechts das noch leere Rufnummernfeld mit dem Platzhalter <b>1231234567</b>. So sehen Nutzer das Feld, bevor sie eine Nummer eingeben; die Länge der Nummer wird erst serverseitig geprüft.
+                Zeigt den <b>Ausgangszustand</b> des Telefonnummer-Felds: die Überschrift <b>Telefonnummer</b>, links das frei eingebbare Vorwahlfeld mit der Standardvorwahl <b>+41</b> (1 bis 3 Ziffern) und rechts das noch leere Rufnummernfeld mit dem Platzhalter <b>1231234567</b>. So sehen Nutzerinnen und Nutzer das Feld, bevor sie eine Nummer eingeben; die Länge der Nummer wird erst serverseitig geprüft. Die Nummer wird nach den Regeln von libphonenumber in die internationale Form gebracht; wo der Nummernplan keine Verkehrsausscheidungsziffer kennt — bei italienischen Festnetznummern etwa —, bleibt die Null erhalten.
+              </div>
+            </div>
+            <div class="test" id="479-phone-number-field-leading-zero-error">
+              <div class="head">
+                <a class="name permalink" href="#479-phone-number-field-leading-zero-error">479-phone-number-field-leading-zero-error</a>
+                <button class="copy-link" type="button" data-target="479-phone-number-field-leading-zero-error" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/form/goldens/macos/phone_number_field_leading_zero_error.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/479-phone-number-field-leading-zero-error.png"
+                  alt="Telefonnummer-Feld mit Fehlermeldung zur führenden Null"
+                />
+              </div>
+              <div class="desc">
+                Zeigt den <b>deutschen Fehlerzustand</b> nach der Eingabe einer unzulässigen führenden Null. Unter dem Rufnummernfeld steht die sichtbare Fehlermeldung <b>Ohne führende Null eingeben</b>.
+              </div>
+            </div>
+            <div class="test" id="480-phone-number-field-leading-zero-error-en">
+              <div class="head">
+                <a class="name permalink" href="#480-phone-number-field-leading-zero-error-en">480-phone-number-field-leading-zero-error-en</a>
+                <button class="copy-link" type="button" data-target="480-phone-number-field-leading-zero-error-en" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">widgets/form/goldens/macos/phone_number_field_leading_zero_error_en.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/480-phone-number-field-leading-zero-error-en.png"
+                  alt="Englisches Telefonnummer-Feld mit Fehlermeldung zur führenden Null"
+                />
+              </div>
+              <div class="desc">
+                Zeigt denselben <b>Fehlerzustand auf Englisch</b>. Unter dem Rufnummernfeld steht die sichtbare Fehlermeldung <b>Leave out the leading zero</b>.
               </div>
             </div>
           </div>
@@ -10739,6 +10931,74 @@
               <div class="desc">
                 Empfänger nicht registriert. Titel <b>Überweisung fehlgeschlagen</b>.
                 Der Text beginnt mit <b>Diese Adresse ist bei RealUnit nicht registriert</b>.
+              </div>
+            </div>
+            <div class="test" id="475-send-process-transfer-gas-too-high">
+              <div class="head">
+                <a class="name permalink" href="#475-send-process-transfer-gas-too-high">475-send-process-transfer-gas-too-high</a>
+                <button class="copy-link" type="button" data-target="475-send-process-transfer-gas-too-high" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/475-send-process-transfer-gas-too-high.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Die Gas-Gebühren sind aktuell zu hoch, deshalb ist die Überweisung gerade nicht möglich.</b>
+              </div>
+            </div>
+            <div class="test" id="476-send-process-transfer-monthly-cap">
+              <div class="head">
+                <a class="name permalink" href="#476-send-process-transfer-monthly-cap">476-send-process-transfer-monthly-cap</a>
+                <button class="copy-link" type="button" data-target="476-send-process-transfer-monthly-cap" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/476-send-process-transfer-monthly-cap.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Das monatliche Limit für Überweisungskosten ist erreicht, deshalb ist die Überweisung gerade nicht möglich.</b>
+              </div>
+            </div>
+            <div class="test" id="477-send-process-transfer-cost-not-configured">
+              <div class="head">
+                <a class="name permalink" href="#477-send-process-transfer-cost-not-configured">477-send-process-transfer-cost-not-configured</a>
+                <button class="copy-link" type="button" data-target="477-send-process-transfer-cost-not-configured" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/477-send-process-transfer-cost-not-configured.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Überweisungen sind zurzeit nicht möglich.</b>
+              </div>
+            </div>
+            <div class="test" id="478-send-process-transfer-cost-price-unavailable">
+              <div class="head">
+                <a class="name permalink" href="#478-send-process-transfer-cost-price-unavailable">478-send-process-transfer-cost-price-unavailable</a>
+                <button class="copy-link" type="button" data-target="478-send-process-transfer-cost-price-unavailable" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">send_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/478-send-process-transfer-cost-price-unavailable.png"
+                  alt="Überweisung fehlgeschlagen"
+                />
+              </div>
+              <div class="desc">
+                Titel <b>Überweisung fehlgeschlagen</b>.
+                <b>Die Überweisungskosten können gerade nicht geprüft werden. Bitte versuchen Sie es später erneut.</b>
               </div>
             </div>
             <div class="test" id="370-send-holding-kauf">
@@ -13853,17 +14113,28 @@
             daneben); bei einer Einladung die Erkennung
             mit dem Namen des Empfehlers. Ein eingefügter
             <code>realunit.app/invite|promo/…</code>-Link oder eine Share-Nachricht
-            wird auf den Code reduziert (Zero-Width- und Bidi-Zeichen aus
-            Messenger-Copy werden entfernt, auch im Play-Referrer und direkt
-            im Eingabefeld; Einfügen ignoriert eine Zwischenablage nur aus
-            Formatzeichen); das Feld hat Autofokus und fügt einen von der
-            Landing kopierten Code selbst ein, wenn es leer ist
-            (Deeplink-Stash geht vor). Weiter/Überspringen
+            wird nach der gemeinsamen Link-Regel auf den Code reduziert; ein
+            fehlerhafter oder mehrdeutiger Link ergibt keinen Code
+            (Zero-Width- und Bidi-Zeichen aus Messenger-Copy werden im
+            Eingabefeld entfernt; Einfügen ignoriert eine Zwischenablage nur aus
+            Formatzeichen; Text mit mehr als 32 Zeichen ist kein Code). Das Feld
+            hat Autofokus und übernimmt einen Code aus einem Deeplink, wenn es
+            leer ist. Die Zwischenablage liest die App nur nach einem Tippen auf
+            <b>Einfügen</b>, und nichts daraus wird geprüft, bevor <b>Weiter</b>
+            oder <b>Fertig</b> gedrückt oder der Text geändert ist. Ein getippter
+            oder eingefügter Code
+            wird erst mit <b>Weiter</b> gespeichert und gilt dann als bestätigt;
+            Zurück oder das Schliessen der Seite speichern nichts.
+            Weiter/Überspringen
             sperren das Feld, bis sie durch sind, und brechen eine
             ausstehende Code-Prüfung ab (Weiter wartet auf die Prüfung;
             Überspringen setzt Weiter nicht auf Laden). Überspringen
             verwirft einen getippten Code und lässt einen
-            Deeplink-Stash stehen. Ein abgelehnter Bind (4xx) zeigt einmal einen
+            Deeplink-Stash stehen. Einen Code aus einem Link, einem Intent oder
+            dem Play-Install-Referrer bindet die App erst, wenn die Kundin oder
+            der Kunde ihn in der Rückfrage <b>Code einlösen?</b> mit
+            <b>Einlösen</b> bestätigt (483–485), und nie bei gesperrter App.
+            Ein abgelehnter Bind (4xx) zeigt einmal einen
             Dialog: Titel <b>Code bereits eingelöst</b> mit Body <b>Dieser Einladungs- oder
             Promo-Code wurde bereits verwendet.</b> (Einlösungslimit erreicht);
             Titel <b>Bereits ein Code eingelöst</b> mit Body
@@ -14869,6 +15140,56 @@
             </div>
             <div class="desc">
               Dieselbe Meldung wie 388. Neben <b>Wiederholen</b> läuft eine Ladeanzeige, der Knopf ist nicht tippbar. <b>Schließen</b> ist ebenfalls nicht tippbar.
+            </div>
+          </div>
+          <div class="test" id="483-referral-confirm-code-invite">
+            <div class="head">
+              <a class="name permalink" href="#483-referral-confirm-code-invite">483-referral-confirm-code-invite</a>
+              <button class="copy-link" type="button" data-target="483-referral-confirm-code-invite" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+              <span class="src">referral_bind_error_dialog_golden_test.dart</span>
+            </div>
+            <div class="img">
+              <img
+                src="../screenshots/483-referral-confirm-code-invite.png"
+                alt="Dashboard-Overlay: Code einlösen? (Einladungscode)"
+              />
+            </div>
+            <div class="desc">
+              Ein Einladungscode kam über einen Link, ein Intent oder den Play-Install-Referrer. Die App bindet ihn erst nach dieser Rückfrage, nie bei gesperrter App.
+              Titel <b>Code einlösen?</b>, Body «Sie haben einen Link mit dem Einladungscode AB12CD geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
+              <b>Nicht jetzt</b> (mit Tastaturfokus) bindet nichts, der Code wird bei der nächsten Gelegenheit wieder angeboten; erst <b>Einlösen</b> bindet ihn.
+            </div>
+          </div>
+          <div class="test" id="484-referral-confirm-code-promo">
+            <div class="head">
+              <a class="name permalink" href="#484-referral-confirm-code-promo">484-referral-confirm-code-promo</a>
+              <button class="copy-link" type="button" data-target="484-referral-confirm-code-promo" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+              <span class="src">referral_bind_error_dialog_golden_test.dart</span>
+            </div>
+            <div class="img">
+              <img
+                src="../screenshots/484-referral-confirm-code-promo.png"
+                alt="Dashboard-Overlay: Code einlösen? (Promo-Code)"
+              />
+            </div>
+            <div class="desc">
+              Dieselbe Rückfrage wie 483 für einen Promo-Link. Body «Sie haben einen Link mit dem Promo-Code SUMMER-1A2B3C4D geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
+            </div>
+          </div>
+          <div class="test" id="485-referral-confirm-code-unknown">
+            <div class="head">
+              <a class="name permalink" href="#485-referral-confirm-code-unknown">485-referral-confirm-code-unknown</a>
+              <button class="copy-link" type="button" data-target="485-referral-confirm-code-unknown" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+              <span class="src">referral_bind_error_dialog_golden_test.dart</span>
+            </div>
+            <div class="img">
+              <img
+                src="../screenshots/485-referral-confirm-code-unknown.png"
+                alt="Dashboard-Overlay: Code einlösen? (Einladungs- oder Promo-Code)"
+              />
+            </div>
+            <div class="desc">
+              Dieselbe Rückfrage wie 483, wenn der Link die Art des Codes nicht nennt (Play-Install-Referrer mit <code>code=</code>). Body «Sie haben einen Link mit dem Einladungs- oder Promo-Code AB12CD geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
             </div>
           </div>
         </details>

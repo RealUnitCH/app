@@ -7,6 +7,7 @@ import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -23,6 +24,8 @@ class _MockSecureStorage extends Mock implements SecureStorage {}
 class _MockBiometricService extends Mock implements BiometricService {}
 
 class _MockWalletWipeService extends Mock implements WalletWipeService {}
+
+class _MockSeedKeyService extends Mock implements SeedKeyService {}
 
 // "Forgot PIN" on the lock screen deletes the wallet before its PIN, so a reset
 // that stops part-way never leaves a wallet that a new PIN would open.
@@ -46,6 +49,7 @@ void main() {
     when(() => biometricService.isEnabled()).thenAnswer((_) async => false);
     when(() => biometricService.isAvailable()).thenAnswer((_) async => false);
     getIt.registerSingleton<BiometricService>(biometricService);
+    getIt.registerSingleton<SeedKeyService>(_MockSeedKeyService());
 
     final wipeService = _MockWalletWipeService();
     when(() => wipeService.wipe()).thenAnswer((_) async => calls.add('wipe'));

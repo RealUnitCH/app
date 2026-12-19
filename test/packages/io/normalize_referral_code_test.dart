@@ -2,15 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
 
 void main() {
-  test('trims, percent-decodes, and caps at 32 characters', () {
+  test('trims, percent-decodes, and rejects more than 32 characters', () {
     expect(normalizeReferralCode('  AB12CD  '), 'AB12CD');
-    expect(normalizeReferralCode('AB%2F12'), 'AB/12');
-    expect(normalizeReferralCode('AB/12'), 'AB/12');
+    expect(normalizeReferralCode('AB%2F12'), isNull);
+    expect(normalizeReferralCode('AB/12'), isNull);
     expect(normalizeReferralCode('AB12CD/'), 'AB12CD');
     expect(normalizeReferralCode('AB12CD.'), 'AB12CD');
     expect(normalizeReferralCode('AB12CD!'), 'AB12CD');
     expect(normalizeReferralCode('AB12CD!?'), 'AB12CD');
-    expect(normalizeReferralCode('AB/12/'), 'AB/12');
+    expect(normalizeReferralCode('AB/12/'), isNull);
     expect(normalizeReferralCode('invite/AB12CD'), 'AB12CD');
     expect(normalizeReferralCode('prefixinvite/ab12cd'), isNot('AB12CD'));
     expect(
@@ -21,7 +21,7 @@ void main() {
       normalizeReferralCode(normalizeReferralCode('%2541')),
       normalizeReferralCode('%2541'),
     );
-    expect(normalizeReferralCode('invite/AB%2F12'), 'AB/12');
+    expect(normalizeReferralCode('invite/AB%2F12'), isNull);
     expect(normalizeReferralCode('%2Finvite%2FAB12CD'), 'AB12CD');
     expect(referralCodeFromInput('prefixinvite/AB12CD'), isNot('AB12CD'));
     expect(normalizeReferralCode('!'), isNull);
@@ -29,8 +29,8 @@ void main() {
     expect(normalizeReferralCode('https://example.com/campaign'), isNull);
     expect(normalizeReferralCode('utm_content=https://realunit.app'), isNull);
     expect(referralCodeFromInput('https://realunit.app/invite/AB12CD/'), 'AB12CD');
-    final long = 'x' * 300;
-    expect(normalizeReferralCode(long)!.length, kReferralCodeMaxLength);
+    expect(normalizeReferralCode('x' * 300), isNull);
+    expect(normalizeReferralCode('x' * 32), 'X' * 32);
     expect(kReferralCodeMaxLength, 32);
   });
 
@@ -88,7 +88,7 @@ void main() {
     test('falls back to a bare code', () {
       expect(referralCodeFromInput('  AB12CD  '), 'AB12CD');
       expect(referralCodeFromInput('ab12cd'), 'AB12CD');
-      expect(referralCodeFromInput('AB%2F12'), 'AB/12');
+      expect(referralCodeFromInput('AB%2F12'), isNull);
       expect(referralCodeFromInput('invite'), 'INVITE');
       expect(referralCodeFromInput('promo'), 'PROMO');
       expect(referralCodeFromInput(null), isNull);
@@ -104,9 +104,9 @@ void main() {
         referralCodeFromInput('https://realunit.app/invite/ab12cd'),
         'AB12CD',
       );
-      expect(referralCodeFromInput('https://realunit.app#AB12CD'), 'AB12CD');
-      expect(referralCodeFromInput('https://realunit.app/#AB12CD'), 'AB12CD');
-      expect(referralCodeFromInput('realunit.app#AB12CD'), 'AB12CD');
+      expect(referralCodeFromInput('https://realunit.app#AB12CD'), isNull);
+      expect(referralCodeFromInput('https://realunit.app/#AB12CD'), isNull);
+      expect(referralCodeFromInput('realunit.app#AB12CD'), isNull);
       expect(
         referralCodeFromInput('https://www.realunit.app/promo/EVT1'),
         'EVT1',
@@ -117,19 +117,19 @@ void main() {
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite/AB%2F12'),
-        'AB/12',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://realunit.app/invite/https://realunit.app/invite/AB12CD',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://realunit.app/promo/https://realunit.app/promo/EVT1',
         ),
-        'EVT1',
+        isNull,
       );
       expect(
         referralCodeFromInput(
@@ -265,6 +265,14 @@ void main() {
         ),
         'EVT1',
       );
+      // The whole underscore run before `;` is the suffix, so no `_` is
+      // left on the code (`EVT1_` would be a valid code of its own).
+      expect(
+        referralCodeFromInput(
+          'https://urldefense.com/v3/__https://realunit.app/promo/EVT1___;!!abc\$',
+        ),
+        'EVT1',
+      );
       expect(
         referralCodeFromInput(
           'https://example.com/r/https://realunit.app/invite/AB12CD',
@@ -303,13 +311,13 @@ void main() {
         referralCodeFromInput(
           'https://realunit.app/invite/intent://realunit.app/invite/AB12CD#Intent;scheme=https;end',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://realunit.app/invite/realunit-wallet://invite/AB12CD',
         ),
-        'AB12CD',
+        isNull,
       );
     });
 
@@ -429,15 +437,15 @@ void main() {
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite#AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/promo/#EVT1'),
-        'EVT1',
+        isNull,
       );
       expect(
         referralCodeFromInput('realunit-wallet://invite#AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite/AB12CD#section'),
@@ -449,21 +457,21 @@ void main() {
       );
       expect(referralCodeFromInput('invite?code=AB12CD'), 'AB12CD');
       expect(referralCodeFromInput('promo?promo=EVT1'), 'EVT1');
-      expect(referralCodeFromInput('invite#AB12CD'), 'AB12CD');
-      expect(referralCodeFromInput('promo#EVT1'), 'EVT1');
+      expect(referralCodeFromInput('invite#AB12CD'), isNull);
+      expect(referralCodeFromInput('promo#EVT1'), isNull);
       expect(
         referralCodeFromInput('https://realunit.app?invite=AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/?promo=EVT1'),
-        'EVT1',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://www.realunit.app?utm_content=invite%3DAB12CD',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/other?invite=AB12CD'),
@@ -479,7 +487,7 @@ void main() {
         referralCodeFromInput(
           'https://realunit.app?invite=https://realunit.app/promo/EVT1',
         ),
-        'EVT1',
+        isNull,
       );
     });
 
@@ -520,25 +528,25 @@ void main() {
         referralCodeFromInput(
           'https://realunit.app/invite?code=https://example.com/foo&invite=AB12CD',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://realunit.app/invite?utm_content=${Uri.encodeComponent('https://realunit.app/invite?code=https://example.com/foo&invite=AB12CD')}',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://realunit.app/invite?utm_content=${Uri.encodeComponent('code=https://example.com&invite=AB12CD')}',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
           'https://realunit.app/invite?referrer=${Uri.encodeComponent('invite=https://example.com&promo=EVT1')}',
         ),
-        'EVT1',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/promo?code=&promo=EVT1'),
@@ -648,7 +656,7 @@ void main() {
       expect(referralCodeFromInput('ＡＢ１２ＣＤ'), 'AB12CD');
       expect(
         referralCodeFromInput('https://realunit.app/invite/ＡＢ１２ＣＤ'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https:⁄⁄realunit.app⁄invite⁄AB12CD'),
@@ -672,7 +680,7 @@ void main() {
       );
       expect(
         referralCodeFromInput('https:\\/\\/realunit.app\\/invite\\/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
@@ -696,15 +704,15 @@ void main() {
       );
       expect(
         referralCodeFromInput('https://realunit.app/ invite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/\u2009invite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/\u00A0promo/EVT1'),
-        'EVT1',
+        isNull,
       );
       expect(referralCodeFromInput('AB12\u202FCD'), 'AB12CD');
       expect(
@@ -721,47 +729,47 @@ void main() {
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite/\\\nAB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/promo/\\ \r\nEVT1'),
-        'EVT1',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite/AB12-\nCD'),
-        'AB12CD',
+        'AB12-CD',
       );
       expect(
         referralCodeFromInput('https://realunit.app/in-\nvite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/in\u2010\nvite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/in\u2011\nvite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/in\u2013\nvite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite/AB12=\nCD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/inv=\nite/AB12CD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/promo/EVT=\r\n1'),
-        'EVT1',
+        isNull,
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite/AB12= \nCD'),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput('https=3A=2F=2Frealunit.app=2Finvite=2FAB12CD'),
@@ -777,7 +785,7 @@ void main() {
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite?code=3DAB12CD'),
-        'AB12CD',
+        '3DAB12CD',
       );
       expect(
         referralCodeFromInput('https://realunit.app/invite?code=AB12CD'),
@@ -853,7 +861,7 @@ void main() {
         referralCodeFromInput(
           'Hey Alice: https://realunit.app?invite=AB12CD please.',
         ),
-        'AB12CD',
+        isNull,
       );
       expect(
         referralCodeFromInput(
@@ -928,22 +936,6 @@ void main() {
       );
     });
 
-    test('path remainder unwraps nested URLs and share messages', () {
-      expect(
-        referralCodeFromPathRemainder('https://realunit.app/invite/AB12CD'),
-        'AB12CD',
-      );
-      expect(
-        referralCodeFromPathRemainder(
-          'Hey Alice: https://realunit.app/invite/AB12CD',
-        ),
-        'AB12CD',
-      );
-      expect(referralCodeFromPathRemainder('AB12CD/extra'), 'AB12CD');
-      expect(referralCodeFromPathRemainder('AB%2F12'), 'AB/12');
-      expect(referralCodeFromPathRemainder(''), isNull);
-    });
-
     test('does not look up a recognized URL that has no code', () {
       expect(referralCodeFromInput('https://realunit.app/invite/'), isNull);
       expect(referralCodeFromInput('https://realunit.app/invite'), isNull);
@@ -959,13 +951,6 @@ void main() {
         isNull,
       );
     });
-  });
-
-  test('foldReferralPastedText repairs a split https:/ scheme', () {
-    expect(
-      foldReferralPastedText('https:/realunit.app/invite/AB12CD'),
-      'https://realunit.app/invite/AB12CD',
-    );
   });
 
   test('Yahoo RU remainder is used when the inner landing has no code path', () {
@@ -999,49 +984,39 @@ void main() {
     expect(referralPasteFieldText('promo/'), isNull);
   });
 
-  test('path remainder follows the original value when decode is not a URL', () {
-    expect(
-      referralCodeFromPathRemainder('https://realunit.app/invite/AB12CD'),
-      'AB12CD',
-    );
-    expect(
-      referralCodeFromPathRemainder('intent://realunit.app/invite/AB12CD'),
-      'AB12CD',
-    );
-    expect(
-      referralCodeFromPathRemainder('https://realunit.app/invite'),
-      isNull,
-    );
-  });
-
   test('HTML numeric tab entity does not hide a wrapped landing URL', () {
     expect(
-      foldReferralPastedText('AB&#9;12CD'),
-      'AB\t12CD',
-    );
-    expect(
       referralCodeFromInput('https://realunit.app/invite/AB&#9;12CD'),
-      'AB',
+      isNull,
     );
   });
 
   test('HTML numeric newline entity does not hide a wrapped landing URL', () {
     expect(
       referralCodeFromInput('https://realunit.app/invite/AB&#10;12CD'),
-      'AB12CD',
+      isNull,
     );
   });
 
   test('HTML numeric nbsp entity does not hide a wrapped landing URL', () {
     expect(
       referralCodeFromInput('https://realunit.app/invite/AB&#160;12CD'),
-      'AB',
+      isNull,
     );
   });
 
-  test('HTML numeric entity with a non-decimal payload is left in place', () {
-    expect(foldReferralPastedText('AB&#a;CD'), 'AB&#a;CD');
-    expect(foldReferralPastedText('AB&#128;CD'), 'AB&#128;CD');
+  test('a decimal entity with hex letters is not read as hex', () {
+    // `&#x4A;` is `J`; `&#4A;` is no decimal number and stays as typed.
+    expect(referralCodeFromInput('AB&#x4A;CD'), 'ABJCD');
+    expect(referralCodeFromInput('AB&#4A;CD'), isNull);
+    expect(referralPasteFieldText('AB&#4A;CD'), 'AB&#4A;CD');
+  });
+
+  test('a numeric entity outside printable ASCII stays as typed', () {
+    for (final paste in ['AB&#1;CD', 'AB&#127;CD', 'AB&#200;CD', 'AB&#x2028;CD']) {
+      expect(referralCodeFromInput(paste), isNull, reason: paste);
+      expect(referralPasteFieldText(paste), paste, reason: paste);
+    }
   });
 
   test('RFC2047 B encoding pads a truncated base64 payload', () {
@@ -1100,7 +1075,7 @@ void main() {
       referralCodeFromInput(
         'ios-app://6759720010/other?u=https://realunit.app/invite/AB12CD',
       ),
-      'AB12CD',
+      isNull,
     );
   });
 

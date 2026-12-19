@@ -222,7 +222,7 @@ class _SellConverterState extends State<SellConverter> {
                   child: TextField(
                     controller: _resultController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp("[0-9.,']"))],
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.symmetric(

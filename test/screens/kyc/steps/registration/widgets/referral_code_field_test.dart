@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/io/normalize_referral_code.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/referral/dto/referral_code_lookup_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
@@ -36,7 +37,6 @@ void main() {
     ValueChanged<String?>? onResolved,
     Future<String?> Function()? readClipboard,
     Future<String?> Function()? pendingCode,
-    bool autoPasteOnEmpty = false,
     Locale locale = const Locale('de'),
     bool enabled = true,
   }) {
@@ -59,7 +59,6 @@ void main() {
             onResolved: onResolved,
             readClipboard: readClipboard,
             pendingCode: pendingCode,
-            autoPasteOnEmpty: autoPasteOnEmpty,
             enabled: enabled,
           ),
         ),
@@ -699,127 +698,95 @@ void main() {
     expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
   });
 
-  testWidgets(
-    'auto-paste fills an empty field from a landing clipboard code',
-    (tester) async {
-      String? lookedUp;
-      final ctrl = TextEditingController();
-      await pumpField(
-        tester,
-        controller: ctrl,
-        autoPasteOnEmpty: true,
-        readClipboard: () async => 'https://realunit.app/invite/AB12',
-        lookup: (code) async {
-          lookedUp = code;
-          return const ReferralCodeLookupDto(
-            kind: 'invite',
-            inviterName: 'Björn',
-          );
-        },
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+  testWidgets('an empty field never reads the clipboard by itself', (tester) async {
+    var reads = 0;
+    var lookups = 0;
+    final ctrl = TextEditingController();
+    await pumpField(
+      tester,
+      controller: ctrl,
+      readClipboard: () async {
+        reads++;
+        return 'https://realunit.app/invite/AB12';
+      },
+      lookup: (_) async {
+        lookups++;
+        return const ReferralCodeLookupDto(kind: 'invite');
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
-      expect(ctrl.text, 'AB12');
-      expect(lookedUp, 'AB12');
-      expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
-    },
-  );
+    expect(reads, 0);
+    expect(ctrl.text, isEmpty);
+    expect(lookups, 0);
+  });
 
-  testWidgets(
-    'deeplink stash wins over clipboard auto-paste',
-    (tester) async {
-      String? lookedUp;
-      final ctrl = TextEditingController();
-      await pumpField(
-        tester,
-        controller: ctrl,
-        autoPasteOnEmpty: true,
-        pendingCode: () async => 'STASH1',
-        readClipboard: () async => 'CLIP01',
-        lookup: (code) async {
-          lookedUp = code;
-          return const ReferralCodeLookupDto(
-            kind: 'invite',
-            inviterName: 'Björn',
-          );
-        },
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(ctrl.text, 'STASH1');
-      expect(lookedUp, 'STASH1');
-      expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'in-flight auto-paste does not overwrite a stash that filled while reading',
-    (tester) async {
-      final clipboard = Completer<String?>();
-      String? lookedUp;
-      final ctrl = TextEditingController();
-      await pumpField(
-        tester,
-        controller: ctrl,
-        autoPasteOnEmpty: true,
-        pendingCode: () async => null,
-        readClipboard: () => clipboard.future,
-        lookup: (code) async {
-          lookedUp = code;
-          return const ReferralCodeLookupDto(
-            kind: 'invite',
-            inviterName: 'Björn',
-          );
-        },
-      );
-      await tester.pump();
-      ctrl.text = 'STASH1';
-      clipboard.complete('CLIP01');
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(ctrl.text, 'STASH1');
-      expect(lookedUp, 'STASH1');
-    },
-  );
-
-  testWidgets(
-    'auto-paste does not overwrite a code already in the field',
-    (tester) async {
-      String? lookedUp;
-      final ctrl = TextEditingController(text: 'TYPED1');
-      await pumpField(
-        tester,
-        controller: ctrl,
-        autoPasteOnEmpty: true,
-        pendingCode: () async => 'STASH1',
-        readClipboard: () async => 'CLIP01',
-        lookup: (code) async {
-          lookedUp = code;
-          return const ReferralCodeLookupDto(
-            kind: 'invite',
-            inviterName: 'Björn',
-          );
-        },
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(ctrl.text, 'TYPED1');
-      expect(lookedUp, 'TYPED1');
-    },
-  );
-
-  testWidgets('paste inserts a clipboard invite URL as the extracted code', (
+  testWidgets('an empty field is prefilled from the deeplink stash, not the clipboard', (
     tester,
   ) async {
+    var reads = 0;
     String? lookedUp;
     final ctrl = TextEditingController();
     await pumpField(
       tester,
       controller: ctrl,
+      pendingCode: () async => 'STASH1',
+      readClipboard: () async {
+        reads++;
+        return 'CLIP01';
+      },
+      lookup: (code) async {
+        lookedUp = code;
+        return const ReferralCodeLookupDto(
+          kind: 'invite',
+          inviterName: 'Björn',
+        );
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(reads, 0);
+    expect(ctrl.text, 'STASH1');
+    expect(lookedUp, 'STASH1');
+    expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
+  });
+
+  testWidgets('the deeplink stash does not overwrite a code already in the field', (
+    tester,
+  ) async {
+    String? lookedUp;
+    final ctrl = TextEditingController(text: 'TYPED1');
+    await pumpField(
+      tester,
+      controller: ctrl,
+      pendingCode: () async => 'STASH1',
+      lookup: (code) async {
+        lookedUp = code;
+        return const ReferralCodeLookupDto(
+          kind: 'invite',
+          inviterName: 'Björn',
+        );
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(ctrl.text, 'TYPED1');
+    expect(lookedUp, 'TYPED1');
+  });
+
+  testWidgets('paste inserts a clipboard invite URL as the code and looks it up only on commit', (
+    tester,
+  ) async {
+    String? lookedUp;
+    String? resolved;
+    final ctrl = TextEditingController();
+    await pumpField(
+      tester,
+      controller: ctrl,
+      onResolved: (code) => resolved = code,
       readClipboard: () async => 'https://realunit.app/invite/AB12',
       lookup: (code) async {
         lookedUp = code;
@@ -835,44 +802,52 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(ctrl.text, 'AB12');
+    expect(lookedUp, isNull);
+    expect(resolved, isNull);
+
+    await tester.state<ReferralCodeFieldState>(find.byType(ReferralCodeField)).commitLookup();
+    await tester.pump();
+
     expect(lookedUp, 'AB12');
+    expect(resolved, 'AB12');
     expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
   });
 
-  testWidgets(
-    'paste of the same code joins an in-flight lookup',
-    (tester) async {
-      final lookup = Completer<ReferralCodeLookupDto>();
-      var calls = 0;
-      final ctrl = TextEditingController(text: 'AB12');
-      await pumpField(
-        tester,
-        controller: ctrl,
-        readClipboard: () async => 'https://realunit.app/invite/AB12',
-        lookup: (_) {
-          calls += 1;
-          return lookup.future;
-        },
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(calls, 1);
+  testWidgets('paste drops an in-flight lookup and looks up again only on commit', (
+    tester,
+  ) async {
+    final lookup = Completer<ReferralCodeLookupDto>();
+    var calls = 0;
+    final ctrl = TextEditingController(text: 'AB12');
+    await pumpField(
+      tester,
+      controller: ctrl,
+      readClipboard: () async => 'https://realunit.app/invite/AB12',
+      lookup: (_) {
+        calls += 1;
+        return calls == 1
+            ? lookup.future
+            : Future.value(
+                const ReferralCodeLookupDto(kind: 'invite', inviterName: 'Björn'),
+              );
+      },
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(calls, 1);
 
-      await tester.tap(find.byTooltip('Einfügen'));
-      await tester.pump();
-      expect(calls, 1);
+    await tester.tap(find.byTooltip('Einfügen'));
+    await tester.pump();
+    lookup.complete(const ReferralCodeLookupDto(kind: 'invite', inviterName: 'Björn'));
+    await tester.pump();
+    expect(calls, 1);
+    expect(find.textContaining('Einladung von Björn erkannt'), findsNothing);
 
-      lookup.complete(
-        const ReferralCodeLookupDto(
-          kind: 'invite',
-          inviterName: 'Björn',
-        ),
-      );
-      await tester.pump();
-      expect(ctrl.text, 'AB12');
-      expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
-    },
-  );
+    await tester.state<ReferralCodeFieldState>(find.byType(ReferralCodeField)).commitLookup();
+    await tester.pump();
+    expect(calls, 2);
+    expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
+  });
 
   testWidgets('paste ignores a clipboard of only format characters', (
     tester,
@@ -953,7 +928,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(ctrl.text, 'AB12');
-      expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
+      expect(find.textContaining('Einladung von Björn erkannt'), findsNothing);
     },
   );
 
@@ -1289,7 +1264,7 @@ void main() {
 
   testWidgets('looks up a percent-encoded code after decoding', (tester) async {
     String? lookedUp;
-    final ctrl = TextEditingController(text: 'AB%2F12');
+    final ctrl = TextEditingController(text: 'AB%2D12');
     await pumpField(
       tester,
       controller: ctrl,
@@ -1304,8 +1279,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(lookedUp, 'AB/12');
-    expect(ctrl.text, 'AB/12');
+    expect(lookedUp, 'AB-12');
+    expect(ctrl.text, 'AB-12');
     expect(find.textContaining('Einladung von Björn erkannt'), findsOneWidget);
   });
 
@@ -1511,7 +1486,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(ctrl.text, 'AB12CD');
-    expect(lookedUp, 'AB12CD');
+    expect(lookedUp, isNull);
   });
 
   testWidgets('unmount during an in-flight paste does not setState', (
@@ -1634,5 +1609,36 @@ void main() {
     tester.state<ReferralCodeFieldState>(find.byType(ReferralCodeField)).dismissPromoDialog();
     await tester.pump();
     expect(find.byType(ReferralCodeField), findsOneWidget);
+  });
+
+  testWidgets('text longer than the input limit is refused as a whole, never cut', (
+    tester,
+  ) async {
+    final ctrl = TextEditingController();
+    final lookups = <String>[];
+    await pumpField(
+      tester,
+      controller: ctrl,
+      lookup: (code) async {
+        lookups.add(code);
+        return const ReferralCodeLookupDto(kind: 'invite');
+      },
+    );
+    // Cut after kReferralInputMaxLength characters, this link would carry
+    // AB12CD; as a whole it names a second code and carries none.
+    final link =
+        'https://realunit.app/invite/AB12CD?x=${'A' * (kReferralInputMaxLength - 40)}&code=CD34EF';
+    expect(link.length, greaterThan(kReferralInputMaxLength));
+
+    await tester.enterText(find.byType(TextField), link);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(ctrl.text, isEmpty);
+    expect(lookups, isEmpty);
+
+    final fits = link.substring(0, kReferralInputMaxLength);
+    await tester.enterText(find.byType(TextField), fits);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(lookups, ['AB12CD']);
   });
 }

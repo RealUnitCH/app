@@ -7,7 +7,9 @@ class RealUnitSellPaymentInfoDto {
   final int id;
   final int routeId;
   final DateTime timestamp;
-  final Eip7702Data eip7702;
+
+  /// Absent when the API issues no signable delegation for this quote.
+  final Eip7702Data? eip7702;
 
   /// Absent when [isValid] is false: the API opens no deposit for a quote
   /// that cannot be traded.
@@ -40,7 +42,7 @@ class RealUnitSellPaymentInfoDto {
     required this.id,
     required this.routeId,
     required this.timestamp,
-    required this.eip7702,
+    this.eip7702,
     this.depositAddress,
     required this.amount,
     required this.tokenAddress,
@@ -72,7 +74,9 @@ class RealUnitSellPaymentInfoDto {
       id: json['id'] as int,
       routeId: json['routeId'] as int,
       timestamp: DateTime.parse(json['timestamp'] as String),
-      eip7702: Eip7702Data.fromJson(json['eip7702'] as Map<String, dynamic>),
+      eip7702: json['eip7702'] == null
+          ? null
+          : Eip7702Data.fromJson(json['eip7702'] as Map<String, dynamic>),
       depositAddress: json['depositAddress'] as String?,
       amount: (json['amount'] as num).toDouble(),
       tokenAddress: json['tokenAddress'] as String,

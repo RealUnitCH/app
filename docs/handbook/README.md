@@ -130,10 +130,16 @@ Frankenwert, TB Ziff. 6) kommt zur Sendezeit von der DFX-API als `html` /
 `htmlEn` — nicht aus `realunit.hbs`. Die Überwachung bleibt der Klartext.
 
 Der Handbook-CI-Build (`.github/workflows/handbook.yaml`) checkt das api-Repo
-zur Build-Zeit aus, führt den Generator aus und kopiert das Ergebnis nach
-`docs/handbook/mails/`, bevor das Docker-Image gebaut wird. `docs/handbook/mails/`
-ist in `.gitignore` — der Inhalt darf nie ins Repo eingecheckt werden, sonst
-divergieren Image-Stand und Source-of-Truth.
+zur Build-Zeit am festen Commit `api_sha` aus `handbook-deploy.yaml` aus,
+führt den Generator in einem Job ohne Deploy-Zugangsdaten aus und kopiert
+das Ergebnis nach `docs/handbook/mails/`, bevor das Docker-Image gebaut wird.
+handlebars kommt dabei aus dem Lockfile in `scripts/handbook-mail-previews/`
+(`npm ci --ignore-scripts`). Neue Mail-Templates aus dem api-Repo kommen erst
+ins Handbook, wenn `api_sha` in `handbook-deploy.yaml` per Pull Request auf
+einen geprüften Commit gesetzt wird; dasselbe gilt für `web_sha`
+(RealUnitCH/web). `docs/handbook/mails/` ist in `.gitignore` — der Inhalt
+darf nie ins Repo eingecheckt werden, sonst divergieren Image-Stand und
+Source-of-Truth.
 
 ### Trigger
 
@@ -164,17 +170,18 @@ gh workflow run handbook-deploy.yaml --ref main
 ### Lokal regenerieren
 
 Mit beiden Repos nebeneinander ausgecheckt — alle Befehle laufen im
-realunit-app-Root. Wir installieren handlebars **isoliert** in einen scratch
-Prefix (`_handlebars-only/`), genau wie der CI-Step in `handbook.yaml`. So
-bleiben `package.json` und `package-lock.json` im api-Klon unangetastet
-(sonst wäre `git status` im api-Repo nach dem Repro dreckig).
+realunit-app-Root. Wir installieren handlebars **isoliert** aus dem Lockfile
+in `scripts/handbook-mail-previews/`, genau wie der CI-Step in
+`handbook.yaml`. So bleiben `package.json` und `package-lock.json` im
+api-Klon unangetastet (sonst wäre `git status` im api-Repo nach dem Repro
+dreckig).
 
 ```bash
-# 1. handlebars isoliert installieren (idempotent — kann beliebig oft laufen)
-npm install --prefix ./_handlebars-only --no-save --no-audit --no-fund handlebars
+# 1. handlebars aus dem Lockfile installieren (idempotent, ohne Install-Skripte)
+npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/handbook-mail-previews
 
-# 2. Generator aus dem api-Repo ausführen (NODE_PATH zeigt auf den scratch-Install)
-NODE_PATH="./_handlebars-only/node_modules" \
+# 2. Generator aus dem api-Repo ausführen (NODE_PATH zeigt auf den Install)
+NODE_PATH="./scripts/handbook-mail-previews/node_modules" \
   node ../api/scripts/generate-realunit-previews.js
 
 # 3. Ergebnis ins Handbook übernehmen
@@ -185,8 +192,8 @@ cp docs/handbook/mails/00_index.html docs/handbook/mails/index.html
 # 4. Lokal ansehen
 open docs/handbook/mails/index.html
 
-# 5. Scratch-Dir aufräumen (in .gitignore — aber sauber ist sauber)
-rm -rf ./_handlebars-only
+# 5. Install aufräumen (in .gitignore — aber sauber ist sauber)
+rm -rf ./scripts/handbook-mail-previews/node_modules
 ```
 
 (Den finalen Build-Step macht aber immer der CI — lokale Files sind nur fürs
@@ -204,13 +211,14 @@ liegen bereits committet im api-Repo unter `docs/examples/realunit-receipt/`
 (die acht `transaction-*.pdf` und vier `payment-merchant-*.pdf` gerendert vom
 `SwissQRService` via `realunit-receipt-example.spec.ts`, die vier
 `exchange-zchf-*.pdf` via `realunit-exchange-receipt-example.spec.ts`) und
-werden beim Handbook-Build nur ins Image kopiert (Step "Stage RealUnit receipt
-examples from api repo" in `handbook.yaml`; Zielverzeichnis
+werden beim Handbook-Build nur ins Image kopiert (Job `api-content`, Step
+"Stage RealUnit receipt and balance examples from api repo", und Job `image`,
+Step "Stage api content", in `handbook.yaml`; Zielverzeichnis
 `docs/handbook/receipts/` ist gitignored). Single Source of Truth ist das
 api-Repo.
 
 Kommt upstream ein Beispiel hinzu oder weg, failt der Build am
-`EXPECTED_PDF_COUNT`-Guard — dann die Zahl in `handbook.yaml` und die
+`EXPECTED_RECEIPT_COUNT`-Guard — dann die Zahl in `handbook.yaml` und die
 Download-Karten in `docs/handbook/de/index.html` (`#spec-receipts`) im selben
 Zug anpassen.
 
@@ -236,10 +244,10 @@ massgeblichen Steuerwert aus. Wie die Transaktionsbelege werden diese PDFs
 `docs/examples/realunit-statement/` (gerendert vom `BalancePdfService` via
 `realunit-statement-example.spec.ts`, Regeneration mit
 `GENERATE_STATEMENT_EXAMPLE=true npm test -- realunit-statement-example`) und werden beim Handbook-Build nur ins Image
-kopiert (Step "Stage RealUnit balance examples from api repo" in `handbook.yaml`;
+kopiert (dieselben Steps wie bei den Transaktionsbelegen in `handbook.yaml`;
 Zielverzeichnis `docs/handbook/balance/` ist gitignored). Single Source of Truth
 ist das api-Repo. Kommt upstream ein Beispiel hinzu oder weg, failt der Build am
-eigenen `EXPECTED_PDF_COUNT`-Guard des balance-Steps — dann die Zahl in
+eigenen `EXPECTED_BALANCE_COUNT`-Guard — dann die Zahl in
 `handbook.yaml` und die Download-Karten in `#spec-balance` im selben Zug anpassen.
 
 ## Web-Baselines (realunit.app)
@@ -254,11 +262,13 @@ zuerst dort ein Test rot, bevor die Baseline sich ändert.
 
 Wie die api-Artefakte werden diese PNGs **nicht** hier committet, sondern beim
 Handbook-Build eingezogen: der Step "Stage web e2e baselines from web repo" in
-`handbook.yaml` checkt `RealUnitCH/web@develop` aus und kopiert
+`handbook.yaml` checkt `RealUnitCH/web` am festen Commit `web_sha` aus
+`handbook-deploy.yaml` aus und kopiert
 `tests/__screenshots__/{desktop-chromium,tablet-chromium,mobile-safari}/` nach
-`docs/handbook/web/` (gitignored). Single Source of Truth ist das web-Repo; die
-Ref bleibt — wie der api-Checkout — auf `develop` gepinnt (Integrations-Branch =
-aktuell akzeptierte Baselines), unabhängig vom Deploy-Branch `main` dieses Repos.
+`docs/handbook/web/` (gitignored). Single Source of Truth ist das web-Repo; der
+Commit wird — wie `api_sha` — per Pull Request auf einen geprüften Stand von
+`develop` (Integrations-Branch = aktuell akzeptierte Baselines) gesetzt,
+unabhängig vom Deploy-Branch `main` dieses Repos.
 
 Kommt im web-Repo eine View hinzu oder weg, failt der Build: die Bild-Karten
 in `#spec-web` (`docs/handbook/de/index.html`) müssen dieselben Pfade sein wie

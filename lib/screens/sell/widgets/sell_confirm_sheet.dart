@@ -54,6 +54,7 @@ class SellConfirmSheetView extends StatelessWidget {
       listener: (context, state) async {
         if (state is SellConfirmFailure &&
             state is! SellConfirmEnvelopeRejected &&
+            state is! SellConfirmTransfersRejected &&
             !state.error.contains('EIP-7702 caveats')) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -168,6 +169,9 @@ class SellConfirmSheetView extends StatelessWidget {
                               SellConfirmEnvelopeRejected() => S
                                   .of(context)
                                   .sellConfirmAuthorizationEnvelopeRejected,
+                              SellConfirmTransfersRejected() => S
+                                  .of(context)
+                                  .sellConfirmAuthorizationRejected,
                               SellConfirmFailure(:final error)
                                   when error.contains('EIP-7702 caveats') =>
                                 visibleSellConfirmError(

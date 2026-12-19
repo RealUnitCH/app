@@ -1,3 +1,4 @@
+import 'package:realunit_wallet/packages/service/dfx/bound_zchf_transfers_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/delegation_caveat_check.dart';
 import 'package:realunit_wallet/packages/service/dfx/eip1559_unsigned_tx_decoder.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/pay_exceptions.dart';
@@ -76,7 +77,7 @@ void checkSellUnsignedTransactions({
     _reject('deposit recipient is not the quote deposit address');
   }
   final zchfAmount = quote.zchfAmount;
-  final zchfWei = zchfAmount == null ? null : _toBaseUnits(zchfAmount, _zchfDecimals);
+  final zchfWei = zchfAmount == null ? null : decimalToBaseUnits(zchfAmount, _zchfDecimals);
   if (zchfWei == null) {
     _reject('quote has no exact ZCHF amount');
   }
@@ -86,7 +87,7 @@ void checkSellUnsignedTransactions({
 
   final maxFee =
       swapTx.maxFeePerGas * swapTx.gasLimit + depositTx.maxFeePerGas * depositTx.gasLimit;
-  final quotedGas = _toBaseUnits(quote.requiredGasEth, _ethDecimals);
+  final quotedGas = decimalToBaseUnits(quote.requiredGasEth, _ethDecimals);
   if (quotedGas == null || maxFee > quotedGas * BigInt.from(sellGasHeadroomFactor)) {
     _reject('maximum fee $maxFee wei exceeds ${sellGasHeadroomFactor}x the quoted gas');
   }
@@ -104,15 +105,3 @@ T _guard<T>(T Function() decode, String name) {
 }
 
 Never _reject(String reason) => throw SellUnsignedTxMismatchException(reason);
-
-/// The exact base units of [value], or null when its shortest decimal form
-/// does not fit in [decimals] places.
-BigInt? _toBaseUnits(double value, int decimals) {
-  if (!value.isFinite || value.isNegative) return null;
-  final match = RegExp(r'^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$').firstMatch(value.toString());
-  if (match == null) return null;
-  final fraction = match.group(2) ?? '';
-  final shift = decimals - fraction.length + int.parse(match.group(3) ?? '0');
-  if (shift < 0) return null;
-  return BigInt.parse('${match.group(1)}$fraction') * BigInt.from(10).pow(shift);
-}

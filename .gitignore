@@ -69,19 +69,20 @@ app.*.map.json
 .fvmrc
 
 # Auto-generated at handbook build time from DFXswiss/api
-# (see .github/workflows/handbook.yaml — step "Generate RealUnit mail previews
-# from api repo"). Never commit; source of truth is the api repo.
+# (see .github/workflows/handbook.yaml — job "api-content", staged by step
+# "Stage api content" of job "image"). Never commit; source of truth is the
+# api repo.
 docs/handbook/mails/
 
 # Staged at handbook build time from DFXswiss/api's committed example receipts
-# (see .github/workflows/handbook.yaml — step "Stage RealUnit receipt examples
-# from api repo"). Never commit; source of truth is the api repo
+# (see .github/workflows/handbook.yaml — step "Stage api content"). Never
+# commit; source of truth is the api repo
 # (docs/examples/realunit-receipt/, rendered by SwissQRService).
 docs/handbook/receipts/
 
 # Staged at handbook build time from DFXswiss/api's committed example balance
-# statements (see .github/workflows/handbook.yaml — step "Stage RealUnit balance
-# examples from api repo"). Never commit; source of truth is the api repo
+# statements (see .github/workflows/handbook.yaml — step "Stage api content").
+# Never commit; source of truth is the api repo
 # (docs/examples/realunit-statement/, rendered by BalancePdfService).
 docs/handbook/balance/
 
@@ -110,7 +111,11 @@ docs/handbook/legal/
 # Previews → Lokal regenerieren"). Mirrors the names the CI uses so a
 # `git status` after a local repro stays clean.
 _api-checkout/
-_handlebars-only/
+_api-content/
 _web-checkout/
+scripts/handbook-mail-previews/node_modules/
+
+# The handbook access file is mounted on the server, never committed.
+handbook.htpasswd
 # Alchemist/flutter golden failure dumps
 **/goldens/**/failures/

@@ -26,6 +26,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late _MockService service;
+  late _MockPinAuthCubit pin;
   late GoRouter router;
 
   setUp(() async {
@@ -35,6 +36,11 @@ void main() {
     service = _MockService();
     await GetIt.instance.reset();
     GetIt.instance.registerSingleton<RealUnitReferralService>(service);
+    pin = _MockPinAuthCubit();
+    when(() => pin.state).thenReturn(
+      const PinAuthState(isPinSetup: true, isPinVerified: true),
+    );
+    GetIt.instance.registerSingleton<PinAuthCubit>(pin);
     router = GoRouter(
       navigatorKey: GlobalKey<NavigatorState>(),
       routes: [
@@ -52,7 +58,7 @@ void main() {
   });
 
   test('keeps the stashed code when bind fails with a retryable error', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       const ApiException(
         statusCode: 503,
@@ -75,7 +81,7 @@ void main() {
         message: 'auth',
       ),
     );
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     await bindPendingReferralCode(router);
     expect(await peekPendingReferralCode(), 'AB12CD');
 
@@ -92,7 +98,7 @@ void main() {
   });
 
   test('keeps the stashed code when bind returns 408', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       const ApiException(
         statusCode: 408,
@@ -108,7 +114,7 @@ void main() {
   });
 
   test('keeps the stashed code when bind times out', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       TimeoutException('bind'),
     );
@@ -120,7 +126,7 @@ void main() {
   });
 
   test('keeps the stash when bind hits an unmounted NestJS route', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       const ApiException(
         statusCode: 404,
@@ -136,7 +142,7 @@ void main() {
   });
 
   test('drops the stash on a 4xx business rejection', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       const ApiException(
         statusCode: 409,
@@ -152,7 +158,7 @@ void main() {
   });
 
   test('drops the stash when bind throws FormatException', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       const FormatException('not json'),
     );
@@ -164,7 +170,7 @@ void main() {
   });
 
   test('drops the stash when bind throws TypeError', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(TypeError());
 
     await bindPendingReferralCode(router);
@@ -176,7 +182,7 @@ void main() {
   testWidgets('shows invalid copy once when bind is rejected as 4xx', (
     tester,
   ) async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenThrow(
       const ApiException(
         statusCode: 409,
@@ -242,7 +248,7 @@ void main() {
   });
 
   test('drops the stash on a business 404 (code not found)', () async {
-    await stashPendingReferralCode('NOPE');
+    await stashPendingReferralCode('NOPE', confirmed: true);
     when(() => service.bind(code: 'NOPE')).thenThrow(
       const ApiException(
         statusCode: 404,
@@ -259,7 +265,7 @@ void main() {
   test(
     'a concurrent call waits for the running bind without posting twice',
     () async {
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       final started = Completer<void>();
       final release = Completer<ReferralBindResultDto>();
       when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
@@ -306,7 +312,7 @@ void main() {
     // widget tree: an unpumped GoRouter reports an empty match list, so the
     // KYC guard could never see /kyc.
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
 
     await bindPendingReferralCode(router);
 
@@ -354,7 +360,7 @@ void main() {
     await tester.pumpAndSettle();
     router.push('/kyc');
     await tester.pumpAndSettle();
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     router.pop();
     await tester.pumpAndSettle();
 
@@ -382,7 +388,7 @@ void main() {
     await tester.pumpAndSettle();
     router.push('/kyc');
     await tester.pumpAndSettle();
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
 
     await bindPendingReferralCode(router);
 
@@ -418,7 +424,7 @@ void main() {
     await tester.pumpAndSettle();
     router.push('/pay');
     await tester.pumpAndSettle();
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
 
     await bindPendingReferralCode(router);
 
@@ -427,7 +433,7 @@ void main() {
   });
 
   test('does not rebind the same code restashed during an in-flight POST', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     final started = Completer<void>();
     final release = Completer<ReferralBindResultDto>();
     when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
@@ -437,7 +443,10 @@ void main() {
 
     final first = bindPendingReferralCode(router);
     await started.future;
-    final second = bindPendingReferralCode(router, code: 'AB12CD');
+    final second = stashPendingReferralCode(
+      'AB12CD',
+      confirmed: true,
+    ).then((_) => bindPendingReferralCode(router));
     release.complete(const ReferralBindResultDto(kind: 'Invite'));
     await Future.wait([first, second]);
 
@@ -446,7 +455,7 @@ void main() {
   });
 
   test('a retryable bind does not overwrite a newer stashed code', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     final started = Completer<void>();
     final release = Completer<ReferralBindResultDto>();
     when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
@@ -456,7 +465,7 @@ void main() {
 
     final first = bindPendingReferralCode(router);
     await started.future;
-    await stashPendingReferralCode('EVT1');
+    await stashPendingReferralCode('EVT1', confirmed: true);
     final second = bindPendingReferralCode(router);
     release.completeError(
       const ApiException(
@@ -473,7 +482,7 @@ void main() {
   });
 
   test('binds a leftover stash after the in-flight POST finishes', () async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     final started = Completer<void>();
     final release = Completer<ReferralBindResultDto>();
     when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
@@ -486,7 +495,10 @@ void main() {
 
     final first = bindPendingReferralCode(router);
     await started.future;
-    final second = bindPendingReferralCode(router, code: 'EVT1');
+    final second = stashPendingReferralCode(
+      'EVT1',
+      confirmed: true,
+    ).then((_) => bindPendingReferralCode(router));
     release.complete(const ReferralBindResultDto(kind: 'Invite'));
     await Future.wait([first, second]);
 
@@ -496,7 +508,7 @@ void main() {
   });
 
   testWidgets('clears the stash after a successful bind', (tester) async {
-    await stashPendingReferralCode('AB12CD');
+    await stashPendingReferralCode('AB12CD', confirmed: true);
     when(() => service.bind(code: 'AB12CD')).thenAnswer(
       (_) async => const ReferralBindResultDto(kind: 'Invite'),
     );
@@ -528,7 +540,7 @@ void main() {
   testWidgets(
     'shows invite recognition after a late bind with inviterName',
     (tester) async {
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       when(() => service.bind(code: 'AB12CD')).thenAnswer(
         (_) async => const ReferralBindResultDto(
           kind: 'Invite',
@@ -578,7 +590,7 @@ void main() {
   testWidgets(
     'shows the API campaign text after a promo bind without SettingsBloc',
     (tester) async {
-      await stashPendingReferralCode('EVT1');
+      await stashPendingReferralCode('EVT1', confirmed: true);
       when(() => service.bind(code: 'EVT1')).thenAnswer(
         (_) async => const ReferralBindResultDto(
           kind: 'Promo',
@@ -628,7 +640,7 @@ void main() {
   testWidgets('shows campaignTextEn after a promo bind in English', (
     tester,
   ) async {
-    await stashPendingReferralCode('EVT1');
+    await stashPendingReferralCode('EVT1', confirmed: true);
     when(() => service.bind(code: 'EVT1')).thenAnswer(
       (_) async => const ReferralBindResultDto(
         kind: 'Promo',
@@ -672,7 +684,7 @@ void main() {
   testWidgets(
     'shows the promo campaign on the next frame if the navigator was not attached',
     (tester) async {
-      await stashPendingReferralCode('EVT1');
+      await stashPendingReferralCode('EVT1', confirmed: true);
       when(() => service.bind(code: 'EVT1')).thenAnswer(
         (_) async => const ReferralBindResultDto(
           kind: 'Promo',
@@ -717,7 +729,7 @@ void main() {
   testWidgets(
     'shows invalid copy on the next frame if the navigator was not attached',
     (tester) async {
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       when(() => service.bind(code: 'AB12CD')).thenThrow(
         const ApiException(
           statusCode: 409,
@@ -759,7 +771,7 @@ void main() {
   testWidgets(
     'shows unavailable copy when bind times out and keeps the stash',
     (tester) async {
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       when(() => service.bind(code: 'AB12CD')).thenThrow(
         TimeoutException('bind'),
       );
@@ -817,7 +829,7 @@ void main() {
     testWidgets(
       'shows unavailable copy when bind returns $status and keeps the stash',
       (tester) async {
-        await stashPendingReferralCode('AB12CD');
+        await stashPendingReferralCode('AB12CD', confirmed: true);
         when(() => service.bind(code: 'AB12CD')).thenThrow(
           ApiException(
             statusCode: status,
@@ -863,7 +875,7 @@ void main() {
   testWidgets(
     'shows unavailable copy when bind hits an unmounted NestJS route',
     (tester) async {
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       when(() => service.bind(code: 'AB12CD')).thenThrow(
         const ApiException(
           statusCode: 404,
@@ -920,7 +932,7 @@ void main() {
         }
         return const ReferralBindResultDto(kind: 'Invite');
       });
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       await tester.pumpWidget(
         MaterialApp.router(
@@ -980,7 +992,7 @@ void main() {
         }
         return release.future;
       });
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       await tester.pumpWidget(
         MaterialApp.router(
@@ -1047,7 +1059,7 @@ void main() {
           message: 'down',
         ),
       );
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       await tester.pumpWidget(
         MaterialApp.router(
@@ -1103,7 +1115,7 @@ void main() {
       ) async {
         calls += 1;
         if (calls >= 2) {
-          await stashPendingReferralCode('NEWER1');
+          await stashPendingReferralCode('NEWER1', confirmed: true);
         }
         throw const ApiException(
           statusCode: 503,
@@ -1111,7 +1123,7 @@ void main() {
           message: 'down',
         );
       });
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       await tester.pumpWidget(
         MaterialApp.router(
@@ -1169,7 +1181,7 @@ void main() {
           message: 'already bound',
         );
       });
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
 
       await tester.pumpWidget(
         MaterialApp.router(
@@ -1206,7 +1218,7 @@ void main() {
   testWidgets(
     'unavailable dialog post-frame is a no-op without a navigator',
     (tester) async {
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       when(() => service.bind(code: 'AB12CD')).thenThrow(
         const ApiException(
           statusCode: 503,
@@ -1246,7 +1258,7 @@ void main() {
           campaignText: 'Mit dem Code EVT1 schenken wir dir 20 Token.',
         );
       });
-      await stashPendingReferralCode('EVT1');
+      await stashPendingReferralCode('EVT1', confirmed: true);
       await bindPendingReferralCode(router);
 
       await tester.pumpWidget(
@@ -1300,7 +1312,7 @@ void main() {
           message: 'already bound',
         );
       });
-      await stashPendingReferralCode('AB12CD');
+      await stashPendingReferralCode('AB12CD', confirmed: true);
       await bindPendingReferralCode(router);
 
       await tester.pumpWidget(
@@ -1333,11 +1345,9 @@ void main() {
   testWidgets(
     'scheduleReferralBind stashes without binding when PIN is locked',
     (tester) async {
-      final pin = _MockPinAuthCubit();
       when(() => pin.state).thenReturn(
         const PinAuthState(isPinSetup: true, isPinVerified: false),
       );
-      GetIt.instance.registerSingleton<PinAuthCubit>(pin);
 
       scheduleReferralBind(router, 'AB12CD');
       await tester.pumpWidget(
@@ -1362,13 +1372,8 @@ void main() {
   );
 
   testWidgets(
-    'scheduleReferralBind binds after PIN unlock',
+    'scheduleReferralBind asks before it binds the code of a link',
     (tester) async {
-      final pin = _MockPinAuthCubit();
-      when(() => pin.state).thenReturn(
-        const PinAuthState(isPinSetup: true, isPinVerified: true),
-      );
-      GetIt.instance.registerSingleton<PinAuthCubit>(pin);
       when(() => service.bind(code: 'AB12CD')).thenAnswer(
         (_) async => const ReferralBindResultDto(kind: 'Invite'),
       );
@@ -1388,8 +1393,13 @@ void main() {
           routerConfig: router,
         ),
       );
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Code einlösen?'), findsOneWidget);
+      verifyNever(() => service.bind(code: any(named: 'code')));
+
+      await tester.tap(find.text('Einlösen'));
+      await tester.pumpAndSettle();
 
       verify(() => service.bind(code: 'AB12CD')).called(1);
       expect(await peekPendingReferralCode(), isNull);

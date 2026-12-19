@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/sell_exceptions.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/eip7702/eip7702_data_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_payment_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
@@ -98,6 +99,34 @@ void main() {
     );
     expect(find.byType(SnackBar), findsNothing);
     expect(find.textContaining('DelegationEnvelopeMismatchException'), findsNothing);
+  });
+
+  testWidgets('shows the localized refusal for transfers that do not match the quote', (
+    tester,
+  ) async {
+    await pumpSheet(
+      tester,
+      SellConfirmTransfersRejected(
+        'BoundZchfTransfersMismatchException: fee recipient is not the relayer',
+      ),
+    );
+
+    expect(find.textContaining('does not match the confirmed amount'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.textContaining('BoundZchfTransfersMismatchException'), findsNothing);
+  });
+
+  testWidgets('shows the same localized refusal for a quote without a delegation', (
+    tester,
+  ) async {
+    await pumpSheet(
+      tester,
+      SellConfirmTransfersRejected(const SellDelegationMissingException().toString()),
+    );
+
+    expect(find.textContaining('does not match the confirmed amount'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.textContaining('SellDelegationMissingException'), findsNothing);
   });
 
   testWidgets('keeps the caveat refusal text for a caveat refusal', (tester) async {

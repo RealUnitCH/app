@@ -22,8 +22,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Runs without credentials. The `store` environment also admits `v*`
+  # tags; this job fails for every ref other than `main`, so the job with the
+  # signing credentials only ever runs on `main`.
+  ref-guard:
+    name: Require main
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Signing is renewed only from main, not from $REF."
+            exit 1
+          fi
+
   renew:
     name: Renew App Store signing
+    needs: ref-guard
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-26
     environment: store
     # The lockfile stays binding without setup-ruby's bundler cache: Bundler
@@ -32,7 +51,9 @@ jobs:
       BUNDLE_FROZEN: "true"
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Require the match secrets
         env:
@@ -55,7 +76,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
-          ruby-version: "3.4"
+          ruby-version: "3.4.13"
           bundler-cache: false
           working-directory: ios
 
@@ -73,7 +94,7 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           set -euo pipefail
-          KEY_PATH="${{ github.workspace }}/AuthKey.p8"
+          KEY_PATH="${GITHUB_WORKSPACE}/AuthKey.p8"
           printf '%s\n' "$APP_STORE_CONNECT_KEY" > "$KEY_PATH"
           {
             echo "FASTLANE_APPLE_API_KEY_PATH=$KEY_PATH"

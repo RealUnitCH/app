@@ -62,6 +62,42 @@ void main() {
     );
   });
 
+  test('accepts a quote without a delegation on the share count alone', () {
+    expect(
+      () => requireSellQuoteMatchesRequestedShares(
+        requestedShares: 10,
+        returnedAmount: 10,
+        amountWei: null,
+        decimals: 18,
+      ),
+      returnsNormally,
+    );
+  });
+
+  test('rejects another share count on a quote without a delegation', () {
+    expect(
+      () => requireSellQuoteMatchesRequestedShares(
+        requestedShares: 10,
+        returnedAmount: 11,
+        amountWei: null,
+        decimals: 18,
+      ),
+      throwsA(isA<SellShareCountMismatchException>()),
+    );
+  });
+
+  test('rejects base units that are not a number', () {
+    expect(
+      () => requireSellQuoteMatchesRequestedShares(
+        requestedShares: 10,
+        returnedAmount: 10,
+        amountWei: 'ten',
+        decimals: 0,
+      ),
+      throwsA(isA<SellShareCountMismatchException>()),
+    );
+  });
+
   test('scales base units by the asset decimals', () {
     expect(
       () => requireSellQuoteMatchesRequestedShares(

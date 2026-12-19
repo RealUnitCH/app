@@ -76,6 +76,9 @@ class _BuyViewState extends State<BuyView> {
           if (state.loading) return;
           _syncController(_amountController, state.fiatText);
           _syncController(_resultController, state.sharesText);
+          // An empty field is no amount to quote: asking for one would quote
+          // zero and show the minimum notice for a field the user cleared.
+          if (state.quoteAmountText.trim().isEmpty) return;
           // The quote charges the Rappen-exact payable of the conversion,
           // not the field text: the field keeps what the user typed.
           payment.getPaymentInfo(

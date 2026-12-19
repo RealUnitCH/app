@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -54,6 +55,7 @@ class VerifyPinPage extends StatelessWidget {
       getIt<SecureStorage>(),
       getIt<BiometricService>(),
       enableLockout: enableLockout,
+      seedKeys: getIt<SeedKeyService>(),
     ),
     child: VerifyPinView(
       description: description,

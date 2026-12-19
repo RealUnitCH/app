@@ -1,5 +1,8 @@
+import 'dart:developer' as developer;
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:realunit_wallet/packages/security/seed_key_service.dart';
 import 'package:realunit_wallet/packages/service/biometric/biometric_auth_outcome.dart';
 import 'package:realunit_wallet/packages/service/biometric_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
@@ -12,12 +15,18 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
     SecureStorage secureStorage,
     BiometricService biometricService, {
     this.enableLockout = true,
+    SeedKeyService? seedKeys,
   }) : _secureStorage = secureStorage,
        _biometricService = biometricService,
+       _seedKeys = seedKeys,
        super(const VerifyPinState());
 
   final SecureStorage _secureStorage;
   final BiometricService _biometricService;
+
+  /// Releases the seed key after a correct PIN. The biometric path releases it
+  /// inside [BiometricService.unlock].
+  final SeedKeyService? _seedKeys;
   final bool enableLockout;
 
   // In-flight guards. Two rapid triggers (a double-tap on the final digit, or a
@@ -69,6 +78,19 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
       switch (result) {
         case PinVerificationResult.correct:
           await _resetLockoutBestEffort();
+          final keyReleasable = await _releaseSeedKey(pin);
+          if (isClosed || state is VerifyPinSuccess) return;
+          if (!keyReleasable) {
+            // The PIN is right, but the seed key cannot be opened on this
+            // device (e.g. a backup restored on another device). Opening the
+            // wallet would only fail later at signing; steer to the reset and
+            // restore with the recovery phrase, like an unverifiable PIN.
+            _safeEmit(VerifyPinUnverifiable(
+              failedAttempts: previousAttempts,
+              biometricStatus: biometricStatus,
+            ));
+            return;
+          }
           _safeEmit(VerifyPinSuccess(biometricStatus: biometricStatus));
         case PinVerificationResult.notVerifiable:
           // No stored hash/salt: no input could ever match. Steer to recovery
@@ -178,7 +200,7 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
       _promptInFlight ??= _promptBiometric().whenComplete(() => _promptInFlight = null);
 
   Future<void> _promptBiometric() async {
-    final outcome = await _biometricService.authenticate();
+    final outcome = await _biometricService.unlock();
     if (isClosed) return;
     // A parallel PIN check may already have unlocked the wallet; don't emit a
     // second terminal/status state over that success — a re-emitted
@@ -201,6 +223,25 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
       case BiometricAuthOutcome.unavailable:
         _setBiometricStatus(BiometricStatus.unavailable);
     }
+  }
+
+  /// Releases the seed key for the session after a correct PIN (and completes a
+  /// pending migration of the key). Returns false only when the key can never
+  /// be opened on this device ([SeedKeyUnavailableException]). Any other
+  /// failure does not block the unlock: the PIN was correct, the wallet opens
+  /// and the next unlock tries again.
+  Future<bool> _releaseSeedKey(String pin) async {
+    final seedKeys = _seedKeys;
+    if (seedKeys == null) return true;
+    try {
+      await seedKeys.unlockWithPin(pin);
+    } on SeedKeyUnavailableException catch (e) {
+      developer.log('Seed key cannot be opened on this device: $e', name: 'VerifyPinCubit');
+      return false;
+    } catch (e) {
+      developer.log('Seed key not released after a correct PIN: $e', name: 'VerifyPinCubit');
+    }
+    return true;
   }
 
   /// Clears the failed-attempt / lockout counters after a successful auth.
