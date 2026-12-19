@@ -78,7 +78,7 @@ class _PayLocationsPageState extends State<PayLocationsPage> {
     _query = widget.initialQuery;
     _searchController = TextEditingController(text: widget.initialQuery);
     if (widget.loadOnStart) {
-      _loadPlaces();
+      unawaited(_loadPlaces());
     }
   }
 

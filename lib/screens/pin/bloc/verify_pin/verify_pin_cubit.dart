@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:equatable/equatable.dart';
@@ -44,7 +45,7 @@ class VerifyPinCubit extends Cubit<VerifyPinState> {
     if (_isInputBlocked) return;
     if (state.pin.length == pinLength) return;
     emit(state.copyWith(pin: '${state.pin}$digit'));
-    if (state.pin.length == pinLength) checkPin();
+    if (state.pin.length == pinLength) unawaited(checkPin());
   }
 
   void deleteDigit() {

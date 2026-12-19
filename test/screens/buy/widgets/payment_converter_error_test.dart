@@ -80,4 +80,36 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     },
   );
+
+  group('currency picker', () {
+    setUp(() {
+      when(() => fiatRepo.getBuyable()).thenAnswer((_) async => const [Currency.chf, Currency.eur]);
+      when(() => converterCubit.onCurrencyChanged(any())).thenAnswer((_) async {});
+    });
+
+    Future<void> openPicker(WidgetTester tester) async {
+      await tester.pumpApp(host());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('buy-currency-picker')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('choosing another currency switches the converter to it', (tester) async {
+      await openPicker(tester);
+
+      await tester.tap(find.text(Currency.eur.code).last);
+      await tester.pumpAndSettle();
+
+      verify(() => converterCubit.onCurrencyChanged(Currency.eur)).called(1);
+    });
+
+    testWidgets('choosing the current currency changes nothing', (tester) async {
+      await openPicker(tester);
+
+      await tester.tap(find.text(Currency.chf.code).last);
+      await tester.pumpAndSettle();
+
+      verifyNever(() => converterCubit.onCurrencyChanged(any()));
+    });
+  });
 }

@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/utils/default_assets.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_balance/sell_balance_cubit.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_converter/sell_converter_cubit.dart';
 import 'package:realunit_wallet/screens/sell/widgets/sell_converter.dart';
+import 'package:realunit_wallet/screens/sell/widgets/sell_max_amount_button.dart';
 import 'package:realunit_wallet/styles/currency.dart';
 
 import '../../../helper/helper.dart';
@@ -131,4 +132,76 @@ void main() {
       verify(() => converterCubit.onFiatChanged("1'000.50")).called(1);
     },
   );
+
+  testWidgets('the max button puts the whole balance into the share field and converts it', (
+    tester,
+  ) async {
+    when(() => fiatRepo.getSellable()).thenAnswer((_) async => const [Currency.chf]);
+    when(() => converterCubit.onSharesChanged(any())).thenAnswer((_) async {});
+    when(() => balanceCubit.state).thenReturn(
+      Balance(
+        chainId: realUnitAsset.chainId,
+        contractAddress: realUnitAsset.address,
+        walletAddress: '0x0000000000000000000000000000000000000000',
+        balance: BigInt.from(42),
+        asset: realUnitAsset,
+      ),
+    );
+    final sharesController = TextEditingController();
+    addTearDown(sharesController.dispose);
+
+    await tester.pumpApp(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<SellConverterCubit>.value(value: converterCubit),
+          BlocProvider<SellBalanceCubit>.value(value: balanceCubit),
+        ],
+        child: Scaffold(
+          body: SellConverter(
+            amountController: sharesController,
+            resultController: TextEditingController(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(SellMaxAmountButton));
+    await tester.pump();
+
+    expect(sharesController.text, '42');
+    verify(() => converterCubit.onSharesChanged('42')).called(1);
+  });
+
+  group('currency picker', () {
+    setUp(() {
+      when(() => fiatRepo.getSellable()).thenAnswer((_) async => const [Currency.chf, Currency.eur]);
+      when(() => converterCubit.onCurrencyChanged(any())).thenAnswer((_) async {});
+    });
+
+    Future<void> openPicker(WidgetTester tester) async {
+      await tester.pumpApp(host());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sell-currency-picker')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('choosing another currency switches the converter to it', (tester) async {
+      await openPicker(tester);
+
+      await tester.tap(find.text(Currency.eur.code).last);
+      await tester.pumpAndSettle();
+
+      verify(() => converterCubit.onCurrencyChanged(Currency.eur)).called(1);
+    });
+
+    testWidgets('choosing the current currency changes nothing', (tester) async {
+      await openPicker(tester);
+
+      await tester.tap(find.text(Currency.chf.code).last);
+      await tester.pumpAndSettle();
+
+      verifyNever(() => converterCubit.onCurrencyChanged(any()));
+    });
+  });
 }

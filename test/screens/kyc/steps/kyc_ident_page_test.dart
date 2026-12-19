@@ -6,7 +6,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/ident/cubits/kyc_ident/kyc_ident_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/ident/kyc_ident_page.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
+import 'package:realunit_wallet/styles/language.dart';
 
+import '../../../helper/golden_mocks.dart';
 import '../../../helper/pump_app.dart';
 
 class MockKycIdentCubit extends MockCubit<KycIdentState> implements KycIdentCubit {}
@@ -55,6 +58,26 @@ void main() {
 
       expect(find.byType(Image), findsOne);
       expect(find.byType(FilledButton), findsOne);
+    });
+
+    testWidgets('next starts the ident with the token in the app language', (tester) async {
+      when(
+        () => kycIdentCubit.startIdent(any(), localeCode: any(named: 'localeCode')),
+      ).thenAnswer((_) async {});
+      final settings = MockSettingsBloc();
+      when(() => settings.state).thenReturn(const SettingsState(language: Language.de));
+
+      await tester.pumpApp(
+        BlocProvider<SettingsBloc>.value(
+          value: settings,
+          child: buildSubject(KycIdentView(accessToken: accessToken)),
+        ),
+      );
+      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+
+      verify(() => kycIdentCubit.startIdent(accessToken, localeCode: 'de')).called(1);
     });
   });
 
