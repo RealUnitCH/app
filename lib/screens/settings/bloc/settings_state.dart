@@ -1,8 +1,9 @@
 part of 'settings_bloc.dart';
 
 /// Whether the open account may pay with REALU, as reported by GET /v2/user
-/// (`capabilities.canPayWithRealUnit`). [unknown] until the account is loaded
-/// and after the wallet closes; the pay action is offered only for [allowed].
+/// (`capabilities.canPayWithRealUnit`). [unknown] until the account is loaded,
+/// after the wallet closes or switches and after a network switch. Only
+/// [notAllowed] withholds pay; [unknown] behaves as before the capability.
 enum AccountPayAccess { unknown, allowed, notAllowed }
 
 final class SettingsState {

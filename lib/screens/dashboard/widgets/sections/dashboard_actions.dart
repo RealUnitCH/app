@@ -11,14 +11,18 @@ import 'package:realunit_wallet/widgets/action_button.dart';
 
 /// Pay exists only for the software wallet. BitBox sell is a separate
 /// user-signed path; Pay is financed like software-wallet sell and is not offered.
-/// The account must also be allowed to pay (GET /v2/user capability); while that
-/// is unknown the action stays hidden rather than appearing and vanishing.
+/// The account capability from GET /v2/user may only switch the action off:
+/// an explicit refusal of the API hides it, while an unknown access (not yet
+/// loaded, or GET /v2/user failed) keeps the behaviour from before the
+/// capability existed. The API still refuses every pay quote it does not allow.
 bool showPayAction({
   required bool walletFeaturePay,
   required WalletType? walletType,
   required AccountPayAccess payAccess,
 }) =>
-    walletFeaturePay && walletType == WalletType.software && payAccess == AccountPayAccess.allowed;
+    walletFeaturePay &&
+    walletType == WalletType.software &&
+    payAccess != AccountPayAccess.notAllowed;
 
 class DashboardActions extends StatelessWidget {
   const DashboardActions({super.key});

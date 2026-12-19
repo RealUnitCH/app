@@ -9837,8 +9837,8 @@
           <p class="spec-intro">
             <b>Bezahlen</b>, <b>Senden</b>, <b>Promo-Code</b> und <b>Empfehlungen</b>
             bleiben ausgeblendet, bis sie zentral freigeschaltet werden oder ein Tester
-            sie unter Insider Funktionen einschaltet. <b>Bezahlen</b> erscheint in beiden
-            Fällen nur, wenn die API das Bezahlen für das Wohnsitzland des Kontos erlaubt.
+            sie unter Insider Funktionen einschaltet. <b>Bezahlen</b> fehlt in beiden
+            Fällen, sobald die API das Bezahlen für das Wohnsitzland des Kontos ablehnt.
             Hat ein Gerät eine zentrale
             Freischaltung einmal gesehen, bleibt sie auf diesem Gerät an, auch wenn eine
             spätere Abfrage sie nicht mehr liefert oder fehlschlägt. Solange eine Funktion
@@ -9848,7 +9848,8 @@
             an, ist nicht bedienbar und zeigt «zentral freigeschaltet». Siebenmal auf die
             Versionsnummer tippen schaltet auf diesem Gerät alle vier ein, die noch nicht
             zentral an sind. OpenCryptoPay-Zahlungslinks funktionieren ohne den
-            Bezahlen-Button.
+            Bezahlen-Button; lehnt die API das Bezahlen für das Konto ab, zeigt ein
+            Zahlungslink diese Ablehnung (siehe 497).
           </p>
 
           <!-- Single column on purpose: the explainer block below carries a
@@ -9873,8 +9874,8 @@
                   <li>Es erscheint die Bestätigung «Insider-Funktionen freigeschaltet».</li>
                   <li>
                     Normaler Pfad nach zentraler Freischaltung: <b>Bezahlen</b> erscheint
-                    im Dashboard, wenn die API das Bezahlen für das Wohnsitzland des Kontos
-                    erlaubt; <b>Senden</b> auf Empfangen und Wallet-Adresse; der
+                    im Dashboard, ausser die API lehnt das Bezahlen für das Wohnsitzland des
+                    Kontos ab; <b>Senden</b> auf Empfangen und Wallet-Adresse; der
                     <b>Promo-Code</b>-Schritt in der Registrierung; <b>Empfehlungen</b>,
                     wenn die Person berechtigt ist.
                   </li>
@@ -9887,7 +9888,8 @@
                   aber nicht gegen eine spätere zentrale Freischaltung. Ist sie zentral
                   freigeschaltet, bleibt der Schalter an und lässt sich nicht mehr
                   ausmachen. OpenCryptoPay-Zahlungslinks funktionieren unabhängig vom
-                  Bezahlen-Button — der Deeplink bleibt bewusst immer offen. Tippen auf
+                  Bezahlen-Button — der Deeplink bleibt bewusst offen; nur wenn die API das
+                  Bezahlen für das Konto ablehnt, zeigt er diese Ablehnung. Tippen auf
                   die Versionsnummer hat keine Wirkung mehr, wenn die Insider-Einstellungen
                   schon sichtbar sind und alle vier Funktionen bereits an sind. Sind nur
                   die zentralen Flags gesetzt, bleibt der siebenmalige Tap der
@@ -9933,7 +9935,7 @@
               <div class="desc">
                 Dashboard mit freigeschalteter Insider-Ansicht: neben <b>Kaufen</b> und
                 <b>Verkaufen</b> erscheint zusätzlich <b>Bezahlen</b>, weil die API das Bezahlen
-                für das Wohnsitzland des Kontos erlaubt.
+                für das Wohnsitzland des Kontos nicht ablehnt.
                 Golden-Quelle: <code>dashboard_insider_unlocked.png</code> aus
                 <code>dashboard_golden_test.dart</code>.
               </div>
@@ -10297,6 +10299,27 @@
                 Es gibt kein Weiter, keinen Scanner und kein Fehler-Sheet.
                 Das ist keine fehlgeschlagene Zahlung.
                 Golden-Quelle: <code>pay_info_page_pay_unavailable.png</code>.
+              </div>
+            </div>
+            <div class="test" id="497-pay-info-pay-not-allowed">
+              <div class="head">
+                <a class="name permalink" href="#497-pay-info-pay-not-allowed">497-pay-info-pay-not-allowed</a>
+                <button class="copy-link" type="button" data-target="497-pay-info-pay-not-allowed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">pay_info_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/497-pay-info-pay-not-allowed.png"
+                  alt="Bevor Sie bezahlen — Bezahlen für das Wohnsitzland nicht verfügbar"
+                />
+              </div>
+              <div class="desc">
+                Dieselbe Seite <b>Bevor Sie bezahlen</b>, wenn die API für das Konto meldet,
+                dass es nicht bezahlen darf (Wohnsitzland nicht für das Bezahlen freigeschaltet).
+                Sichtbar ist nur der Satz <b>Bezahlen ist für Ihr Wohnsitzland nicht verfügbar.</b>
+                So endet auch ein Zahlungslink, der die App öffnet; im Dashboard fehlt der
+                Button <b>Bezahlen</b>. Es gibt kein Weiter und keinen Scanner.
+                Golden-Quelle: <code>pay_info_page_pay_not_allowed.png</code>.
               </div>
             </div>
             <div class="test" id="301-pay-quote-ready">

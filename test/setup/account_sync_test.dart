@@ -269,6 +269,23 @@ void main() {
     ]);
   });
 
+  test('an older answer that arrives after a newer one does not overwrite it', () async {
+    final older = Completer<UserDto>();
+    final newer = Completer<UserDto>();
+    var calls = 0;
+    when(() => kyc.getUser()).thenAnswer((_) => ++calls == 1 ? older.future : newer.future);
+
+    final sync = build();
+    sync.onOpened(wallet);
+    sync.onOpened(wallet);
+    newer.complete(_user(canPayWithRealUnit: false));
+    await untilCalled(() => settings.add(const ApplyAccountPayAccessEvent(false)));
+    older.complete(_user(canPayWithRealUnit: true));
+    await Future<void>.delayed(Duration.zero);
+
+    verifyNever(() => settings.add(const ApplyAccountPayAccessEvent(true)));
+  });
+
   test('a late apply from wallet A is dropped after switch to B', () async {
     final held = Completer<UserDto>();
     when(() => kyc.getUser()).thenAnswer((_) => held.future);
@@ -296,10 +313,11 @@ void main() {
     ).called(1);
   });
 
-  test('applyFromUser dispatches when captured is still the open wallet', () {
-    build().applyFromUser(
+  test('applyFromUser dispatches when the captured account is still current', () {
+    final sync = build();
+    sync.applyFromUser(
       _user(currency: Currency.chf, canPayWithRealUnit: true),
-      captured: wallet,
+      captured: sync.capture(),
     );
 
     verify(
@@ -311,7 +329,8 @@ void main() {
   });
 
   test('applyFromUser dispatches the pay access even without a currency', () {
-    build().applyFromUser(_user(canPayWithRealUnit: false), captured: wallet);
+    final sync = build();
+    sync.applyFromUser(_user(canPayWithRealUnit: false), captured: sync.capture());
 
     verifyNever(
       () => settings.add(any(that: isA<ApplyAccountCurrencyEvent>())),
@@ -321,14 +340,69 @@ void main() {
     ).called(1);
   });
 
-  test('applyFromUser is ignored when captured is a different wallet', () {
-    build().applyFromUser(
-      _user(currency: Currency.chf),
-      captured: _MockWallet(),
-    );
+  test('applyFromUser is ignored when a different wallet is open now', () {
+    final sync = build();
+    final captured = sync.capture();
+    current = _MockWallet();
+    sync.applyFromUser(_user(currency: Currency.chf), captured: captured);
 
     verifyNever(() => settings.add(any()));
   });
+
+  test('applyFromUser is ignored without an open wallet', () {
+    current = null;
+    final sync = build();
+    sync.applyFromUser(_user(canPayWithRealUnit: false), captured: sync.capture());
+
+    verifyNever(() => settings.add(any()));
+  });
+
+  test(
+    'applyFromUser drops an answer requested before a network switch '
+    '(same wallet, other backend)',
+    () async {
+      when(() => kyc.getUser()).thenAnswer((_) => Completer<UserDto>().future);
+      final sync = build();
+      final captured = sync.capture();
+
+      sync.onNetworkChanged();
+      sync.applyFromUser(_user(canPayWithRealUnit: true), captured: captured);
+
+      verifyNever(() => settings.add(any(that: isA<ApplyAccountPayAccessEvent>())));
+      verifyNever(() => settings.add(any(that: isA<ApplyAccountCurrencyEvent>())));
+    },
+  );
+
+  test(
+    'applyFromUser drops an answer requested before the wallet was opened again',
+    () async {
+      when(() => kyc.getUser()).thenAnswer((_) => Completer<UserDto>().future);
+      final sync = build();
+      final captured = sync.capture();
+
+      sync.onOpened(wallet);
+      sync.applyFromUser(_user(canPayWithRealUnit: false), captured: captured);
+
+      verifyNever(() => settings.add(any(that: isA<ApplyAccountPayAccessEvent>())));
+    },
+  );
+
+  test(
+    'a fetch after a network switch is applied while the older KYC answer is dropped',
+    () async {
+      final next = Completer<UserDto>();
+      when(() => kyc.getUser()).thenAnswer((_) => next.future);
+      final sync = build();
+      final captured = sync.capture();
+
+      sync.onNetworkChanged();
+      sync.applyFromUser(_user(canPayWithRealUnit: false), captured: captured);
+      next.complete(_user(canPayWithRealUnit: true));
+      await untilCalled(() => settings.add(const ApplyAccountPayAccessEvent(true)));
+
+      verifyNever(() => settings.add(const ApplyAccountPayAccessEvent(false)));
+    },
+  );
 
   test('applyFromUser drops an in-flight onOpened apply', () async {
     final held = Completer<UserDto>();
@@ -336,7 +410,7 @@ void main() {
 
     final sync = build();
     sync.onOpened(wallet);
-    sync.applyFromUser(_user(currency: Currency.chf), captured: wallet);
+    sync.applyFromUser(_user(currency: Currency.chf), captured: sync.capture());
     held.complete(_user(currency: Currency.eur));
     await Future<void>.delayed(Duration.zero);
 

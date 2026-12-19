@@ -352,6 +352,44 @@ void main() {
       await GetIt.instance.reset();
     });
 
+    test(
+      'does not dispatch account defaults of the previous network after a network switch',
+      () async {
+        final settings = _MockSettingsBloc();
+        GetIt.instance.registerSingleton<SettingsBloc>(settings);
+        final sync = AccountSync(
+          settings: settings,
+          kyc: kycService,
+          currentWallet: () => wallet,
+        );
+        GetIt.instance.registerSingleton(sync);
+        when(() => kycService.getKycStatus()).thenAnswer(
+          (_) async => _kycStatus(level: KycLevel.level0),
+        );
+        final previousNetwork = Completer<UserDto>();
+        when(() => kycService.getUser()).thenAnswer((_) => previousNetwork.future);
+
+        final cubit = buildCubit();
+        final pending = cubit.checkKyc();
+
+        // The same wallet stays open; only the backend changes. The refetch of
+        // the new network never answers in this test.
+        when(() => kycService.getUser()).thenAnswer((_) => Completer<UserDto>().future);
+        sync.onNetworkChanged();
+        previousNetwork.complete(_user(mail: null, currency: Currency.chf));
+        await pending;
+
+        verifyNever(
+          () => settings.add(any(that: isA<ApplyAccountPayAccessEvent>())),
+        );
+        verifyNever(
+          () => settings.add(any(that: isA<ApplyAccountCurrencyEvent>())),
+        );
+        await cubit.close();
+        await GetIt.instance.reset();
+      },
+    );
+
     blocTest<KycCubit, KycState>(
       'does not dispatch account defaults when AccountSync is unregistered',
       setUp: () {

@@ -70,10 +70,11 @@ class KycCubit extends Cubit<KycState> {
   /// `checkKyc()`, so `_runCheckKyc` reports such an error itself.
   int? _timedOutGeneration;
 
-  /// Wallet that was open when the current `checkKyc()` started. A late
-  /// GET /v2/user must not apply after delete or after a different wallet
-  /// is loaded (`LoadWalletEvent` can go A→B without a null gap).
-  AWallet? _walletAtCheckStart;
+  /// Account context when the current `checkKyc()` started. A late
+  /// GET /v2/user must not apply after delete, after a different wallet is
+  /// loaded (`LoadWalletEvent` can go A→B without a null gap) or after a
+  /// network switch (same wallet, other backend).
+  AccountSyncCapture? _accountAtCheckStart;
 
   KycCubit(
     DfxKycService kycService,
@@ -90,8 +91,8 @@ class KycCubit extends Cubit<KycState> {
 
   Future<void> checkKyc({String? context}) async {
     _kycContext = (context == null || context.isEmpty) ? _kycContext : context;
-    _walletAtCheckStart = getIt.isRegistered<AccountSync>()
-        ? getIt<AccountSync>().currentWallet
+    _accountAtCheckStart = getIt.isRegistered<AccountSync>()
+        ? getIt<AccountSync>().capture()
         : null;
     final wasMergeProcessing = state is KycMergeProcessing;
     final generation = ++_runGeneration;
@@ -125,8 +126,9 @@ class KycCubit extends Cubit<KycState> {
   }
 
   void _applyAccountDefaults(UserDto user) {
-    if (!getIt.isRegistered<AccountSync>()) return;
-    getIt<AccountSync>().applyFromUser(user, captured: _walletAtCheckStart);
+    final captured = _accountAtCheckStart;
+    if (captured == null || !getIt.isRegistered<AccountSync>()) return;
+    getIt<AccountSync>().applyFromUser(user, captured: captured);
   }
 
   Future<void> _runCheckKyc(
