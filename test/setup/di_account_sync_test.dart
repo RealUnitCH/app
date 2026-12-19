@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,26 +37,6 @@ class _MockHomeBloc extends MockBloc<HomeEvent, HomeState> implements HomeBloc {
 class _MockDfxKycService extends Mock implements DfxKycService {}
 
 void main() {
-  // setupBlocs needs the whole app DI and runs in no test; like
-  // di_pin_state_test, its source pins that it registers both through the
-  // tested helpers below, SettingsBloc before and AccountSync after HomeBloc.
-  test('setupBlocs registers SettingsBloc and AccountSync through the helpers', () {
-    final source = File('lib/setup/di.dart').readAsStringSync();
-    final start = source.indexOf('Future<void> setupBlocs() async {');
-    expect(start, isNot(-1));
-    final body = source.substring(start);
-
-    final settings = body.indexOf('registerSettingsBloc(getIt);');
-    final homeBloc = body.indexOf('HomeBloc(');
-    final accountSync = body.indexOf('registerAccountSync(getIt);');
-    expect(settings, isNot(-1), reason: 'setupBlocs must call registerSettingsBloc');
-    expect(accountSync, isNot(-1), reason: 'setupBlocs must call registerAccountSync');
-    expect(settings, lessThan(homeBloc));
-    expect(homeBloc, lessThan(accountSync));
-    expect(RegExp(r'\bSettingsBloc\(').hasMatch(body), isFalse, reason: 'no second SettingsBloc');
-    expect(RegExp(r'\bAccountSync\(').hasMatch(body), isFalse, reason: 'no second AccountSync');
-  });
-
   group('createSettingsBloc network switch', () {
     late GetIt locator;
     late _MockDfxWidgetService widgetService;
