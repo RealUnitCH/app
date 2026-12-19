@@ -83,6 +83,51 @@ void main() {
       },
     );
 
+    // A refused session URL on submit (KycSessionRefused) keeps the answers like
+    // any submit failure, but the SnackBar shows the generic retry copy
+    // `startupFailureActionFailed` instead of an API message.
+    goldenTest(
+      'submit refused — questions retained + generic red SnackBar',
+      fileName: 'kyc_financial_data_page_submit_refused',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump();
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        whenListen(
+          financialDataCubit,
+          Stream<KycFinancialDataState>.value(
+            KycFinancialDataSubmitFailure.from(loadedState, '', refused: true),
+          ),
+          initialState: loadedState,
+        );
+        return buildSubject();
+      },
+    );
+
+    // A refused session URL on load (KycSessionRefused) renders the failure page
+    // with the `kycFailure` copy instead of an empty API message.
+    goldenTest(
+      'load refused — failure page with kycFailure copy',
+      fileName: 'kyc_financial_data_page_refused',
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump();
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        whenListen(
+          financialDataCubit,
+          Stream<KycFinancialDataState>.value(
+            const KycFinancialDataFailure('', refused: true),
+          ),
+          initialState: const KycFinancialDataLoading(),
+        );
+        return buildSubject();
+      },
+    );
+
     // KycFinancialDataInitial (and KycFinancialDataSubmitSuccess) fall through to
     // the `(_) => const Scaffold()` fallback branch (page:66): an intentionally
     // blank scaffold shown for the brief pre-load / post-submit frames before
