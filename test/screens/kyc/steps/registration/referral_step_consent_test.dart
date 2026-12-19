@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:bloc_test/bloc_test.dart';
@@ -137,7 +139,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    router.push('/kyc');
+    unawaited(router.push('/kyc'));
     await tester.pumpAndSettle();
     return router;
   }

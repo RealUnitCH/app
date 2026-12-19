@@ -76,9 +76,11 @@ class RealUnitTransferService extends DFXAuthService {
   /// the prepare response echoes different values before any signature is
   /// produced.
   ///
-  /// Reuses the wallet unlock/lock boundary and the shared
-  /// `Eip712Signer.signDelegation` / `Eip7702Signer.signAuthorization` exactly
-  /// like the sell software-confirm. A wallet that cannot produce these
+  /// Holds the wallet unlocked only for signing with the shared
+  /// `Eip712Signer.signDelegation` / `Eip7702Signer.signAuthorization` and
+  /// releases this flow's unlock hold before the confirm request is sent; the
+  /// wallet returns to its view form then unless another signing flow still
+  /// holds it. A wallet that cannot produce these
   /// signatures (debug wallet, or hardware firmware without raw EIP-7702
   /// support) raises [TransferSignatureUnsupportedException] — the capability
   /// gate, not a wallet-type branch.
@@ -90,6 +92,7 @@ class RealUnitTransferService extends DFXAuthService {
     // EIP-712 + EIP-7702 typed-data signing needs the private key; promote the
     // view-wallet to a fully unlocked SoftwareWallet before reading credentials.
     final unlockHold = await walletService.ensureCurrentWalletUnlocked();
+    late final Eip7702ConfirmDto confirmDto;
     try {
       final credentials = appStore.wallet.currentAccount.primaryAddress;
       final transferData = info.eip7702;
@@ -113,32 +116,33 @@ class RealUnitTransferService extends DFXAuthService {
         throw TransferSignatureUnsupportedException(e.message ?? e.toString());
       }
 
-      return _sendConfirm(
-        info.id,
-        Eip7702ConfirmDto(
-          delegation: Eip7702DelegationDto(
-            delegate: transferData.relayerAddress,
-            delegator: transferData.message.delegator,
-            authority: transferData.message.authority,
-            salt: '${transferData.message.salt}',
-            signature: delegationSignature,
-          ),
-          authorization: Eip7702AuthorizationDto(
-            chainId: transferData.domain.chainId,
-            address: transferData.delegatorAddress,
-            nonce: transferData.userNonce,
-            r: '0x${authorizationSignature.r.toRadixString(16).padLeft(64, '0')}',
-            s: '0x${authorizationSignature.s.toRadixString(16).padLeft(64, '0')}',
-            yParity: authorizationSignature.yParity,
-          ),
+      confirmDto = Eip7702ConfirmDto(
+        delegation: Eip7702DelegationDto(
+          delegate: transferData.relayerAddress,
+          delegator: transferData.message.delegator,
+          authority: transferData.message.authority,
+          salt: '${transferData.message.salt}',
+          signature: delegationSignature,
+        ),
+        authorization: Eip7702AuthorizationDto(
+          chainId: transferData.domain.chainId,
+          address: transferData.delegatorAddress,
+          nonce: transferData.userNonce,
+          r: '0x${authorizationSignature.r.toRadixString(16).padLeft(64, '0')}',
+          s: '0x${authorizationSignature.s.toRadixString(16).padLeft(64, '0')}',
+          yParity: authorizationSignature.yParity,
         ),
       );
     } finally {
       // Drop the mnemonic from memory as soon as signing is done — runs on the
       // throw path too so a validation/sign failure mid-sequence does not leave
-      // the key resident. Mirrors [RealUnitSellPaymentInfoService.confirmPayment].
+      // the key resident. The confirm request below is sent only after this
+      // flow released its hold, so this flow does not keep the key during the
+      // HTTP round trip.
       await walletService.lockCurrentWallet(unlockHold);
     }
+
+    return _sendConfirm(info.id, confirmDto);
   }
 
   /// The prepare response must echo the recipient and amount just confirmed

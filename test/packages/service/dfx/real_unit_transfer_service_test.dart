@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -335,13 +336,19 @@ void main() {
       },
     );
 
-    test('locks the wallet after signing (key never left resident)', () async {
-      final client = MockClient(
-        (_) async => http.Response(jsonEncode({'txHash': '0x1'}), 200),
-      );
+    test('locks the wallet before sending the confirm request', () async {
+      final walletLocked = Completer<void>();
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) async {
+        walletLocked.complete();
+      });
+      bool? lockedAtSend;
+      final client = MockClient((_) async {
+        lockedAtSend = walletLocked.isCompleted;
+        return http.Response(jsonEncode({'txHash': '0x1'}), 200);
+      });
 
-      await _confirm(build(client), _info());
-
+      expect(await _confirm(build(client), _info()), '0x1');
+      expect(lockedAtSend, isTrue);
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
       verify(() => walletService.lockCurrentWallet(any())).called(1);
     });
