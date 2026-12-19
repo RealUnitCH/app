@@ -202,8 +202,15 @@ self_test() {
     expect_fail "verify with total x" "total must be a positive number, got 'x'" $run verify unit x "$tmp/s1"
     expect_fail "verify with fewer than 3 arguments" "usage: verify" $run verify unit
     expect_fail "an unknown kind" "unknown kind: nope" $run verify nope 1 "$tmp/s1"
+    expect_fail "no command" "usage: unit|golden" $run
+    expect_fail "a missing total" "total shards" $run unit 1
     expect_fail "an unknown command" "unknown command: nope" $run nope 1 2
   }
+  # An unknown kind exits with 2, apart from the 1 of every other refusal.
+  local code=0
+  env CI_TEST_SHARD_ROOT="$fake" bash "$self" verify nope 1 "$tmp/s1" > /dev/null 2>&1 || code=$?
+  [ "$code" -eq 2 ] || die "self-test: an unknown kind exited with $code, not 2"
+  echo "ok: an unknown kind exits with 2"
   # An empty set: a tree whose test/goldens holds no golden test.
   local bare="$tmp/bare"
   mkdir -p "$bare/test/goldens"
