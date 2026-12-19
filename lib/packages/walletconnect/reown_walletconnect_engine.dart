@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:reown_core/relay_client/websocket/i_http_client.dart';
 import 'package:reown_walletkit/reown_walletkit.dart';
+import 'package:realunit_wallet/packages/walletconnect/relay_verification.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_config.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_engine.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_http_client.dart';
@@ -12,6 +14,49 @@ import 'package:realunit_wallet/packages/walletconnect/walletconnect_http_client
 // Reown WalletKit plugin/relay boundary; FakeEngine unit tests cover the port.
 // coverage:ignore-file
 class ReownWalletConnectEngine implements WalletConnectEngine {
+  /// [createCore] stands in for the relay connection in tests.
+  ReownWalletConnectEngine({ReownCore Function()? createCore})
+    : _createCore = createCore ?? createProductionCore;
+
+  final ReownCore Function() _createCore;
+
+  /// The core factory this engine starts WalletKit on.
+  @visibleForTesting
+  ReownCore Function() get createCore => _createCore;
+
+  /// The core WalletKit runs on: the app's project, no SDK logging, and
+  /// HTTP only through [WalletConnectHttpClient]. [build] stands in for the
+  /// core constructor in tests.
+  @visibleForTesting
+  static ReownCore createProductionCore({
+    ReownCore Function({
+          required String projectId,
+          required LogLevel logLevel,
+          required IHttpClient httpClient,
+        })
+        build =
+        ReownCore.new,
+  }) => build(
+    projectId: WalletConnectConfig.projectId,
+    logLevel: LogLevel.nothing,
+    httpClient: const WalletConnectHttpClient(),
+  );
+
+  static const _metadata = PairingMetadata(
+    name: WalletConnectConfig.metadataName,
+    description: WalletConnectConfig.metadataName,
+    url: WalletConnectConfig.metadataUrl,
+    icons: ['https://realunit.app/favicon.ico'],
+    redirect: Redirect(native: WalletConnectConfig.redirectNative),
+  );
+
+  /// WalletKit on a new core, with the relay verification bound and started.
+  Future<ReownWalletKit> _startWalletKit() async {
+    final walletKit = createVerifiedWalletKit(core: _createCore(), metadata: _metadata);
+    await walletKit.init();
+    return walletKit;
+  }
+
   /// How long one disconnect of a session or pairing may take on the relay.
   static const _disconnectTimeout = Duration(seconds: 5);
 
@@ -34,20 +79,7 @@ class ReownWalletConnectEngine implements WalletConnectEngine {
   }) async {
     if (_walletKit != null) return;
 
-    // createInstance already calls init() (relay + verify). Do not init twice.
-    // logLevel.nothing: no SDK chatter. Init happens only on first pair().
-    final walletKit = await ReownWalletKit.createInstance(
-      projectId: WalletConnectConfig.projectId,
-      metadata: const PairingMetadata(
-        name: WalletConnectConfig.metadataName,
-        description: WalletConnectConfig.metadataName,
-        url: WalletConnectConfig.metadataUrl,
-        icons: ['https://realunit.app/favicon.ico'],
-        redirect: Redirect(native: WalletConnectConfig.redirectNative),
-      ),
-      logLevel: LogLevel.nothing,
-      httpClient: const WalletConnectHttpClient(),
-    );
+    final walletKit = await _startWalletKit();
     _subscribe(walletKit);
     for (final chainId in chainIds) {
       walletKit.registerAccount(
