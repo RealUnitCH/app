@@ -491,7 +491,7 @@ void main() {
       expect(calls, http.Request('GET', Uri()).maxRedirects + 1);
     });
 
-    test('returns the redirect of a request that is not GET or HEAD', () async {
+    test('returns a 307 to a POST, which dart:io does not follow either', () async {
       var calls = 0;
       final client = PinnedApiClient(
         pinnedHosts: pinnedApiHosts,
@@ -638,6 +638,86 @@ void main() {
         expect(response.statusCode, 200);
         expect(seen.map((r) => r.method), ['HEAD', 'HEAD']);
         expect(seen[1].url, Uri.parse('https://example.net/next'));
+      });
+
+      test('continue a 303 to a POST as a GET without the body', () async {
+        final seen = <http.BaseRequest>[];
+        final bodies = <String>[];
+        final client = PinnedApiClient(
+          pinnedHosts: pinnedApiHosts,
+          unpinned: MockClient((request) async {
+            seen.add(request);
+            bodies.add(request.body);
+            if (request.url.path == '/start') {
+              return http.Response(
+                '',
+                HttpStatus.seeOther,
+                headers: {'location': 'https://example.net/next'},
+              );
+            }
+            return http.Response('done', 200);
+          }),
+        );
+
+        final response = await client.post(
+          Uri.parse('https://example.org/start'),
+          headers: {...credentials, 'Content-Type': 'application/json'},
+          body: '{"a":1}',
+        );
+
+        expect(response.body, 'done');
+        expect(seen.map((r) => r.method), ['POST', 'GET']);
+        expect(bodies, ['{"a":1}', '']);
+        expect(seen[1].url, Uri.parse('https://example.net/next'));
+        expect(seen[1].headers['content-type'], isNull);
+        expect(seen[1].headers['authorization'], isNull);
+        expect(seen[1].headers['cookie'], isNull);
+        expect(seen[1].headers['x-client'], 'app');
+      });
+
+      test('pin the GET after a 303 to a POST when it leads to a pinned host', () async {
+        var calls = 0;
+        final client = PinnedApiClient(
+          pinnedHosts: pinnedApiHosts,
+          unpinned: MockClient((_) async {
+            calls++;
+            return http.Response(
+              '',
+              HttpStatus.seeOther,
+              headers: {'location': 'http://api.dfx.swiss/v1/auth'},
+            );
+          }),
+        );
+
+        await expectLater(
+          client.post(Uri.parse('https://example.org/start'), body: 'x'),
+          throwsA(isA<HandshakeException>()),
+        );
+        expect(calls, 1);
+      });
+
+      test('are returned for other methods, also a 303', () async {
+        for (final method in ['PUT', 'PATCH', 'DELETE']) {
+          final seen = <http.BaseRequest>[];
+          final client = PinnedApiClient(
+            pinnedHosts: pinnedApiHosts,
+            unpinned: MockClient((request) async {
+              seen.add(request);
+              return http.Response(
+                '',
+                HttpStatus.seeOther,
+                headers: {'location': 'https://example.net/next'},
+              );
+            }),
+          );
+
+          final response = await http.Response.fromStream(
+            await client.send(http.Request(method, Uri.parse('https://example.org/start'))),
+          );
+
+          expect(response.statusCode, HttpStatus.seeOther, reason: method);
+          expect(seen, hasLength(1), reason: method);
+        }
       });
 
       test('return a redirect status without a location to the caller', () async {

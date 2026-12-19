@@ -66,13 +66,15 @@ class PinnedApiClient extends BaseClient {
 
   /// Sends [request] through the unpinned client without letting that client
   /// follow redirects: a redirect it followed itself would reach a pinned host
-  /// with the platform trust store. Redirects of GET and HEAD, the only ones
-  /// the platform client follows, are followed here instead, one hop at a
-  /// time, up to [BaseRequest.maxRedirects]. A hop to a pinned host goes
-  /// through [send] like any other request to it: pinned, https only, and its
-  /// own redirects are not followed.
+  /// with the platform trust store. The redirects the platform client
+  /// (`dart:io`) follows are followed here instead, one hop at a time, up to
+  /// [BaseRequest.maxRedirects]: those of GET and HEAD (301, 302, 303, 307,
+  /// 308), and a 303 after a POST, which continues as a GET without a body.
+  /// Every other redirect is returned to the caller, as `dart:io` returns it.
+  /// A hop to a pinned host goes through [send] like any other request to it:
+  /// pinned, https only, and its own redirects are not followed.
   Future<StreamedResponse> _sendUnpinned(BaseRequest request) async {
-    final follow = request.followRedirects && _isRedirectable(request.method);
+    final follow = request.followRedirects && _mayRedirect(request.method);
     request.followRedirects = false;
     var response = await _unpinned.send(request);
     if (!follow) return response;
@@ -80,14 +82,14 @@ class PinnedApiClient extends BaseClient {
     var current = request;
     for (var hops = 0; ; hops++) {
       final location = response.headers['location'];
-      if (!_redirectStatuses.contains(response.statusCode) || location == null) {
+      if (location == null || !_isFollowedRedirect(current.method, response.statusCode)) {
         return response;
       }
       await response.stream.drain<void>();
       if (hops >= request.maxRedirects) {
         throw ClientException('Redirect limit exceeded', current.url);
       }
-      current = _redirected(current, current.url.resolve(location));
+      current = _redirected(current, current.url.resolve(location), response.statusCode);
       if (pinnedHosts.contains(normalizeHost(current.url.host))) return send(current);
       response = await _unpinned.send(current);
     }
@@ -101,15 +103,25 @@ class PinnedApiClient extends BaseClient {
     HttpStatus.permanentRedirect,
   };
 
-  static bool _isRedirectable(String method) {
+  static bool _mayRedirect(String method) {
     final upper = method.toUpperCase();
-    return upper == 'GET' || upper == 'HEAD';
+    return upper == 'GET' || upper == 'HEAD' || upper == 'POST';
   }
 
-  /// The next hop of a GET or HEAD redirect. Credentials are not carried to
-  /// another origin.
-  static Request _redirected(BaseRequest previous, Uri target) {
-    final next = Request(previous.method, target)
+  /// Whether `dart:io` follows a [status] redirect of a [method] request.
+  static bool _isFollowedRedirect(String method, int status) {
+    final upper = method.toUpperCase();
+    if (upper == 'GET' || upper == 'HEAD') return _redirectStatuses.contains(status);
+    if (upper == 'POST') return status == HttpStatus.seeOther;
+    return false;
+  }
+
+  /// The next hop of a followed redirect: the same method, or GET after a 303
+  /// to a POST (then without the body and its headers). Credentials are not
+  /// carried to another origin.
+  static Request _redirected(BaseRequest previous, Uri target, int status) {
+    final toGet = status == HttpStatus.seeOther && previous.method.toUpperCase() == 'POST';
+    final next = Request(toGet ? 'GET' : previous.method, target)
       ..followRedirects = false
       ..maxRedirects = previous.maxRedirects
       ..persistentConnection = previous.persistentConnection;
@@ -121,6 +133,7 @@ class PinnedApiClient extends BaseClient {
       final lower = name.toLowerCase();
       if (lower == 'host') return;
       if (!sameOrigin && (lower == 'authorization' || lower == 'cookie')) return;
+      if (toGet && (lower == 'content-type' || lower == 'content-length')) return;
       next.headers[name] = value;
     });
     return next;

@@ -18,7 +18,8 @@ calls) plus `dev-api.dfx.swiss`, so no other place names the earlier DEV host;
   accepted chains (pinned root, pinned issuing CA, backup root, cross-signed
   root), refused chains (another CA, a root with the pinned name but another
   key, an incomplete chain), plain http, the trailing-dot host form and the
-  redirects (into a pinned host, hop by hop, redirect limit, non-GET, GET
+  redirects (into a pinned host, hop by hop, redirect limit, a 303 after a
+  POST continued as a GET, other redirects of other methods returned, GET
   with `followRedirects` false, HEAD, a 3xx without `Location`, the `Cookie`
   and `Authorization` headers dropped on another host, scheme or port, and
   the `Host` header not carried).
@@ -49,12 +50,16 @@ calls) plus `dev-api.dfx.swiss`, so no other place names the earlier DEV host;
   trust store.
 - Redirects never leave the pinning. A pinned host's redirect is returned to
   the caller, not followed. For every other host the unpinned client does not
-  follow redirects itself: `PinnedApiClient` follows GET and HEAD redirects
-  one hop at a time (up to the request's `maxRedirects`), and a hop to a
-  pinned host goes through the pinned client, so it needs https and a pinned
-  chain like any direct request. Credentials (`Authorization`, `Cookie`) are
-  not carried to another origin. Other methods get the redirect response, as
-  before.
+  follow redirects itself: `PinnedApiClient` follows the redirects `dart:io`
+  follows, one hop at a time (up to the request's `maxRedirects`): those of
+  GET and HEAD (301, 302, 303, 307, 308), and a 303 after a POST, which
+  continues as a GET without the body, `Content-Type` and `Content-Length`.
+  A hop to a pinned host goes through the pinned client, so it needs https
+  and a pinned chain like any direct request. Credentials (`Authorization`,
+  `Cookie`) are not carried to another origin (host, scheme or port), and the
+  `Host` header is not carried. Every other redirect (for example a 307 after
+  a POST, or any redirect of PUT, PATCH or DELETE) is returned to the caller,
+  as `dart:io` returns it.
 - Mainnet and testnet hosts use the same pin set.
 - The certificates are passed as PEM. `SecurityContext.setTrustedCertificatesBytes`
   takes PEM (or PKCS12) on Android and iOS; raw DER is refused.
