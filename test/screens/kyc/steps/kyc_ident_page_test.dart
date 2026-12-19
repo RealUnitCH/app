@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/ident/cubits/kyc_ident/kyc_ident_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/ident/kyc_ident_page.dart';
@@ -113,6 +114,45 @@ void main() {
       await tester.pump();
 
       expect(find.byType(SnackBar), findsOne);
+    });
+
+    testWidgets('shows the error message in a Snackbar if the ident errored', (tester) async {
+      whenListen(
+        kycIdentCubit,
+        Stream.fromIterable([
+          const KycIdentFailure(
+            status: FailureStatus.error,
+            errorMessage: 'Sumsub SDK unavailable',
+          ),
+        ]),
+        initialState: const KycIdentInitial(),
+      );
+
+      await tester.pumpApp(buildSubject(KycIdentView(accessToken: accessToken)));
+      await tester.pump();
+
+      expect(
+        find.descendant(of: find.byType(SnackBar), matching: find.text('Sumsub SDK unavailable')),
+        findsOne,
+      );
+    });
+
+    testWidgets('shows the generic failure in a Snackbar if the ident failed otherwise', (tester) async {
+      whenListen(
+        kycIdentCubit,
+        Stream.fromIterable([
+          const KycIdentFailure(status: FailureStatus.temporarilyDeclined),
+        ]),
+        initialState: const KycIdentInitial(),
+      );
+
+      await tester.pumpApp(buildSubject(KycIdentView(accessToken: accessToken)));
+      await tester.pump();
+
+      expect(
+        find.descendant(of: find.byType(SnackBar), matching: find.text(S.current.identityCheckFailed)),
+        findsOne,
+      );
     });
   });
 }

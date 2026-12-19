@@ -89,8 +89,10 @@ Map<int, Set<String>> _collectSuppressions(Token firstToken, LineInfo lineInfo) 
   return suppressions;
 }
 
+// Sets the exit code instead of calling exit(), so the process still ends with
+// it once the output is written, and a test can run main() in its own process.
 void main() {
-  exit(run(Directory.current, stdout, stderr));
+  exitCode = run(Directory.current, stdout, stderr);
 }
 
 /// Scans `lib/` below [root] and returns the exit code: 0 without a finding,

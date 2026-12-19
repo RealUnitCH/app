@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/lints/pattern_guard.dart';
+import '../../tool/lints/pattern_guard.dart' as guard show main;
 
 List<String> _rules(String path, String src) =>
     scanDartSource(path, src).map((f) => f.rule).toList();
@@ -282,12 +283,99 @@ void f(bool resident) {
       expect(err.toString(), contains('no lib/'));
       expect(out.toString(), isEmpty);
     });
+
+    test('orders findings by path, then by line', () {
+      // Two findings in each of two files; b.dart is written first and holds
+      // its later hit on an earlier line than a.dart's last one.
+      write('lib/b.dart', 'void f(String a) {\n  a.substring(0, 6);\n  register(swissTaxResidence: true);\n}\n');
+      write(
+        'lib/a.dart',
+        'void f(String a) {\n  register(swissTaxResidence: false);\n\n\n  a.substring(0, 8);\n}\n',
+      );
+
+      expect(run(root, out, err), 1);
+      final lines = const LineSplitter()
+          .convert(out.toString())
+          .map((line) => line.split(' • ').first)
+          .toList();
+      expect(lines, ['lib/a.dart:2', 'lib/a.dart:5', 'lib/b.dart:2', 'lib/b.dart:3']);
+      expect(err.toString(), contains('4 violation(s)'));
+    });
+
+    test('main() sets the exit code of run() for the working directory', () {
+      addTearDown(() => exitCode = 0);
+      write('lib/bad.dart', 'void f() => register(swissTaxResidence: true);\n');
+
+      IOOverrides.runZoned(guard.main, getCurrentDirectory: () => root);
+
+      expect(exitCode, 1);
+    });
+  });
+
+  group('dart run tool/lints/pattern_guard.dart', () {
+    final script = File('tool/lints/pattern_guard.dart').absolute.path;
+    final packages = File('.dart_tool/package_config.json').absolute.path;
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('pattern_guard_cli_'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    Future<ProcessResult> guardIn(Directory dir) => Process.run(
+          'dart',
+          ['--packages=$packages', script],
+          workingDirectory: dir.path,
+        );
+
+    void write(String path, String content) {
+      File('${root.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(content);
+    }
+
+    test('exits 0 on a clean tree', () async {
+      write('lib/clean.dart', 'void g() {}\n');
+
+      final result = await guardIn(root);
+
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout, contains('pattern_guard: OK'));
+    });
+
+    test('exits 1 and prints the finding on a tree with a hit', () async {
+      write('lib/bad.dart', 'void f(String a) => a.substring(0, 42);\n');
+
+      final result = await guardIn(root);
+
+      expect(result.exitCode, 1, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout, contains('lib/bad.dart:1 • fixed_index_address_substring •'));
+      expect(result.stderr, contains('1 violation(s)'));
+    });
+
+    test('exits 2 in a directory without lib/', () async {
+      final result = await guardIn(root);
+
+      expect(result.exitCode, 2, reason: '${result.stdout}${result.stderr}');
+      expect(result.stderr, contains('no lib/'));
+    });
   });
 
   group('suppression', () {
     test('valid marker on the line above silences the hit', () {
       final hits = _rules('lib/x.dart', '''
 void f() {
+  // realunit-lint:ignore hardcoded_swiss_tax_residence — test
+  register(swissTaxResidence: true);
+}
+''');
+      expect(hits, isEmpty);
+    });
+
+    test('valid marker below an ordinary comment silences the hit', () {
+      // The marker is the second comment before the same token, reached through
+      // the comment chain rather than as the token's first preceding comment.
+      final hits = _rules('lib/x.dart', '''
+void f() {
+  // The registration form has no residence field yet.
   // realunit-lint:ignore hardcoded_swiss_tax_residence — test
   register(swissTaxResidence: true);
 }
