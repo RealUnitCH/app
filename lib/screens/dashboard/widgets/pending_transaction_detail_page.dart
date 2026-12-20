@@ -12,15 +12,11 @@ class PendingTransactionDetailArgs {
   const PendingTransactionDetailArgs({required this.transaction});
 }
 
-/// Opens the page of a pending transaction. Completes with the id of the buy
-/// quote the customer cancelled there, or with `null` when nothing was
-/// cancelled. The page offers no cancellation yet, so today it completes with
-/// `null`.
-Future<String?> openPendingTransactionDetail(
+void openPendingTransactionDetail(
   BuildContext context,
   TransactionDto transaction,
 ) {
-  return context.pushNamed<String>(
+  context.pushNamed(
     AppRoutes.transactionDetail,
     extra: PendingTransactionDetailArgs(transaction: transaction),
   );
@@ -153,7 +149,14 @@ class PendingTransactionDetailPage extends StatelessWidget {
       }
     }
 
-    return rows;
+    final children = <Widget>[];
+    for (var i = 0; i < rows.length; i++) {
+      children.add(rows[i]);
+      if (i < rows.length - 1) {
+        children.add(const Divider(color: RealUnitColors.neutral200));
+      }
+    }
+    return children;
   }
 }
 
