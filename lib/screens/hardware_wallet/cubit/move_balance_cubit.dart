@@ -498,7 +498,15 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
   /// WalletConnect session of the wallet the user leaves is reset and a live
   /// dApp never gets another account or signer. Completes once [id] is the
   /// open wallet and throws the error of a switch that failed.
+  ///
+  /// A wallet that is already open is not switched again, like the
+  /// dashboard switcher's early return: a switch resets WalletConnect, clears
+  /// the session cache and restarts the sync, which must not hit the dApp
+  /// session of the wallet that stays current.
   Future<void> _switchTo(int id) async {
+    if (_homeBloc.state.openWallet?.id == id) {
+      return;
+    }
     final switched = Completer<void>();
     _homeBloc.add(SwitchWalletEvent(id, completer: switched));
     await switched.future;

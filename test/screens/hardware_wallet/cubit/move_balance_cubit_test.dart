@@ -194,6 +194,8 @@ void main() {
     );
     when(() => appStore.primaryAddress).thenReturn(_softwareAddr);
     when(() => appStore.wallet).thenReturn(bitbox);
+    // No wallet is open, so every move switches.
+    when(() => homeBloc.state).thenReturn(const HomeState());
     // Answers a SwitchWalletEvent like HomeBloc._onSwitchWallet: the wallet
     // service switches, then the completer completes (or fails with the
     // switch). A test of the real HomeBloc below covers the rest of the switch.
@@ -1612,6 +1614,84 @@ void main() {
       expect(realHomeBloc.state.openWallet, same(software));
       expect(cubit.state, isA<MoveBalanceQuoteReady>());
       await cubit.close();
+    });
+
+    test('with the real HomeBloc the open wallet is not switched again, '
+        'and a switch to the other wallet still resets WalletConnect', () async {
+      final walletConnect = _MockWalletConnectService();
+      final settingsService = _MockSettingsService();
+      final history = _MockTransactionHistoryService();
+      final bitboxService = _MockBitboxService();
+      when(() => walletService.hasWallet()).thenReturn(true);
+      when(() => walletService.currentWalletNeedsAddressRecovery()).thenAnswer((_) async => false);
+      when(() => walletService.getCurrentWallet()).thenAnswer((_) async => software);
+      when(() => settingsService.isSoftwareTermsAccepted).thenReturn(true);
+      when(() => settingsService.isTermsAccepted).thenReturn(true);
+      when(() => history.apiBasedSync()).thenAnswer((_) async {});
+      when(() => walletConnect.reset()).thenAnswer((_) async {});
+      when(() => transfer.prepareTransfer(any())).thenAnswer((inv) async {
+        final dto = inv.positionalArguments.single as RealUnitTransferDto;
+        return _softwareQuote(amount: dto.amount, fee: 1);
+      });
+      when(
+        () => transfer.confirmTransfer(
+          any(),
+          confirmedRecipient: any(named: 'confirmedRecipient'),
+          confirmedAmount: any(named: 'confirmedAmount'),
+        ),
+      ).thenAnswer((_) async => '0xhash');
+      when(() => hardware.prepareTransfer(any())).thenAnswer(
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
+          toAddress: _softwareAddr,
+          amount: 5,
+        ),
+      );
+      final realHomeBloc = HomeBloc(
+        walletService,
+        balanceService,
+        history,
+        settingsService,
+        appStore,
+        bitboxService,
+        walletConnectService: walletConnect,
+      );
+      addTearDown(realHomeBloc.close);
+      realHomeBloc.add(const LoadCurrentWalletEvent());
+      await realHomeBloc.stream.firstWhere((s) => s.openWallet == software);
+      MoveBalanceCubit buildWithRealHomeBloc() => MoveBalanceCubit(
+        walletService: walletService,
+        transferService: transfer,
+        hardwareTransferService: hardware,
+        faucetService: faucet,
+        appStore: appStore,
+        homeBloc: realHomeBloc,
+        balanceService: balanceService,
+      );
+
+      // The software wallet is open: prepare and confirm move from it without
+      // a switch, so its dApp session stays.
+      final fromSoftware = buildWithRealHomeBloc();
+      await fromSoftware.load();
+      await fromSoftware.prepareSoftwareToBitbox();
+      await fromSoftware.confirm();
+      expect(
+        fromSoftware.state,
+        const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox),
+      );
+      verifyNever(() => walletService.switchCurrentWallet(any()));
+      verifyNever(() => walletConnect.reset());
+      await fromSoftware.close();
+
+      // The BitBox is not open: the move from it switches and resets.
+      final fromBitbox = buildWithRealHomeBloc();
+      await fromBitbox.load();
+      await fromBitbox.prepareBitboxToSoftware();
+      expect(fromBitbox.state, isA<MoveBalanceQuoteReady>());
+      verify(() => walletService.switchCurrentWallet(2)).called(1);
+      verify(() => walletConnect.reset()).called(1);
+      expect(realHomeBloc.state.openWallet, same(bitbox));
+      await fromBitbox.close();
     });
   });
 
