@@ -106,16 +106,19 @@ void main() {
       addTearDown(clearPendingPaymentDeeplink);
       stashPendingPaymentDeeplink('lightning:LNURL1DP68GURN8GHJ7VF3XGENJVE5UMD');
       final remaining = DebugWallet(2, 'BitBox', _debugAddress);
-      when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => 2);
+      when(
+        () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+      ).thenAnswer((_) async => 2);
       when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
 
       final bloc = build();
       await bloc.stream.firstWhere((s) => s.hasWallet);
 
-      bloc.add(const DeleteCurrentWalletEvent());
+      bloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true));
       await bloc.stream.firstWhere(
         (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
       );
+      verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true)).called(1);
 
       expect(bloc.state.hasWallet, isTrue);
       expect(bloc.state.openWallet, same(remaining));
@@ -127,16 +130,19 @@ void main() {
 
     test('keeps the onboarding state when another wallet remains', () async {
       final remaining = DebugWallet(2, 'BitBox', _debugAddress);
-      when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => 2);
+      when(
+        () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+      ).thenAnswer((_) async => 2);
       when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
 
       final bloc = build();
       await bloc.stream.firstWhere((s) => s.hasWallet);
 
-      bloc.add(const DeleteCurrentWalletEvent());
+      bloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true));
       await bloc.stream.firstWhere(
         (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
       );
+      verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true)).called(1);
 
       verifyNever(() => bitboxService.stopConnectionStatusObserver());
       await bloc.close();
@@ -148,7 +154,9 @@ void main() {
       when(() => deleted.id).thenReturn(1);
       final remaining = SoftwareViewWallet(2, 'Software', _debugAddress);
       when(() => walletService.getCurrentWallet()).thenAnswer((_) async => deleted);
-      when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => 2);
+      when(
+        () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+      ).thenAnswer((_) async => 2);
       when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
 
       final bloc = build();
@@ -157,10 +165,11 @@ void main() {
       await bloc.stream.firstWhere((s) => s.openWallet == deleted);
 
       when(() => bitboxService.detachConnectedDevice()).thenAnswer((_) async {});
-      bloc.add(const DeleteCurrentWalletEvent());
+      bloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true));
       await bloc.stream.firstWhere(
         (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
       );
+      verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true)).called(1);
 
       verify(() => bitboxService.detachConnectedDevice()).called(1);
       verifyNever(() => bitboxService.stopConnectionStatusObserver());
@@ -168,7 +177,7 @@ void main() {
     });
 
     test('returns to onboarding when the last wallet is deleted', () async {
-      when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => null);
+      when(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).thenAnswer((_) async => null);
 
       final bloc = build();
       await bloc.stream.firstWhere((s) => s.hasWallet);
@@ -194,7 +203,7 @@ void main() {
         (s) => s.isLoadingWallet == false && s.hasWallet == false,
       );
 
-      verifyNever(() => walletService.deleteCurrentWallet());
+      verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false));
       verify(() => bitboxService.stopConnectionStatusObserver()).called(1);
       await bloc.close();
     });

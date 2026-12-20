@@ -269,26 +269,37 @@ class SettingsPage extends StatelessWidget {
                       );
                       if (isLogout ?? false) {
                         await Future.delayed(const Duration(milliseconds: 300));
-                        // With a second wallet stored, only the current one
-                        // goes and the PIN keeps protecting the other one.
+                        // Only with the hidden entries, and only with a BitBox
+                        // kept beside the software wallet, does the current
+                        // wallet go alone while the PIN keeps protecting the
+                        // other one. Otherwise the delete is the one of the
+                        // app before the feature, also with older rows left
+                        // on the device.
                         final keepsOtherWallet =
+                            hardwareWalletEntries &&
                             await getIt<WalletService>().hasOtherWallet();
                         if (keepsOtherWallet) {
                           if (context.mounted) {
                             context.read<HomeBloc>().add(
-                              const DeleteCurrentWalletEvent(),
+                              DeleteCurrentWalletEvent(
+                                hardwareWalletEntries: hardwareWalletEntries,
+                              ),
                             );
                           }
                           return;
                         }
                         if (context.mounted) {
-                          await getIt<WalletWipeService>().wipe();
+                          await getIt<WalletWipeService>().wipe(
+                            hardwareWalletEntries: hardwareWalletEntries,
+                          );
                         }
                         if (context.mounted) {
                           await context.read<PinAuthCubit>().reset();
                           if (context.mounted) {
                             context.read<HomeBloc>().add(
-                              const DeleteCurrentWalletEvent(),
+                              DeleteCurrentWalletEvent(
+                                hardwareWalletEntries: hardwareWalletEntries,
+                              ),
                             );
                           }
                         }

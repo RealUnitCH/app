@@ -64,12 +64,20 @@ wallet and no BitBox is stored. A debug wallet never gets a second wallet.
   `transfer` of the shown amount to the software wallet's address on the
   current chain and sends no ETH (`isExpectedHardwareTransferTx`), and the
   confirmation shows the destination address to compare with the device.
-- **Deleting.** Deleting the current wallet while the other one is stored
-  deletes only that row and makes the other one current; the mnemonic key
-  stays while a software row remains and goes with the last software row. The
-  PIN stays. Forgot PIN, and deleting the last wallet, delete every row, every
-  copy of the mnemonic key and the PIN, and reset WalletConnect as described
-  in CONTRIBUTING.md.
+- **Deleting.** Without the hidden entries (every build today) *Delete
+  wallet*, *Forgot PIN* and the cancel of the BitBox address recovery work as
+  before the feature: the current row, every copy of the mnemonic key and,
+  for *Delete wallet* and *Forgot PIN*, the PIN go, WalletConnect is reset as
+  described in CONTRIBUTING.md, and the app returns to onboarding, whatever
+  other rows an older app version left on the device. The same switch
+  (`hardwareWalletEntries`) reaches `DeleteCurrentWalletEvent`,
+  `DiscardUnrecoverableBitboxWalletEvent`, `WalletWipeService.wipe`,
+  `WalletService.deleteCurrentWallet` and `WalletRepository.purgeWallet`.
+  Only with it, and only while the stored rows are exactly one software row
+  and one BitBox row with one of them current (`WalletService.hasOtherWallet`),
+  does deleting the current wallet delete only that row and make the other
+  one current; the mnemonic key then stays while the software row remains,
+  and the PIN stays. Any other set of rows takes the delete above.
 
 ## Features that require signing
 

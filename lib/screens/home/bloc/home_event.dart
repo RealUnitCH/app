@@ -16,7 +16,17 @@ final class LoadCurrentWalletEvent extends HomeEvent {
 }
 
 final class DeleteCurrentWalletEvent extends HomeEvent {
-  const DeleteCurrentWalletEvent();
+  const DeleteCurrentWalletEvent({this.hardwareWalletEntries = false});
+
+  /// Only with the hidden entries of a BitBox beside the software wallet
+  /// (`SettingsPage.hardwareWalletEntries`) may a delete keep that other
+  /// wallet (`WalletService.deleteCurrentWallet`). Without it the delete
+  /// behaves as before the feature: the current wallet goes and the app
+  /// returns to onboarding.
+  final bool hardwareWalletEntries;
+
+  @override
+  List<Object> get props => [hardwareWalletEntries];
 }
 
 final class SwitchWalletEvent extends HomeEvent {
@@ -36,7 +46,13 @@ final class SwitchWalletEvent extends HomeEvent {
 /// address cannot be used (`WalletService.currentWalletNeedsAddressRecovery`).
 /// Any other current wallet stays as it is.
 final class DiscardUnrecoverableBitboxWalletEvent extends HomeEvent {
-  const DiscardUnrecoverableBitboxWalletEvent();
+  const DiscardUnrecoverableBitboxWalletEvent({this.hardwareWalletEntries = false});
+
+  /// Passed on to the delete; see [DeleteCurrentWalletEvent.hardwareWalletEntries].
+  final bool hardwareWalletEntries;
+
+  @override
+  List<Object> get props => [hardwareWalletEntries];
 }
 
 final class LoadWalletEvent extends HomeEvent {

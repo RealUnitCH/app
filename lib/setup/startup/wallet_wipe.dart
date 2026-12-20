@@ -18,12 +18,17 @@ class WalletWipeService {
   final WalletService _walletService;
   final SettingsRepository _settingsRepository;
 
-  Future<void> wipe() async {
+  /// Without [hardwareWalletEntries] (every caller today) the current wallet
+  /// goes as before the feature. With it, a BitBox kept beside the software
+  /// wallet goes too (`WalletService.deleteCurrentWallet` then returns the
+  /// other wallet, which becomes current and is deleted next).
+  Future<void> wipe({bool hardwareWalletEntries = false}) async {
     await _secureStorage.setWalletWipePending();
     // The PIN protects every stored wallet (a BitBox kept beside the software
-    // wallet included), so each of them goes before the PIN.
+    // wallet included), so each of them goes before the PIN. Without the
+    // hidden entries the first delete clears the current id, so this runs once.
     while (_walletService.hasWallet()) {
-      await _walletService.deleteCurrentWallet();
+      await _walletService.deleteCurrentWallet(hardwareWalletEntries: hardwareWalletEntries);
     }
     // All seed-key material, including the hardware keys, whenever no stored
     // wallet holds a seed (also when no wallet id or binding is left, as after

@@ -47,15 +47,22 @@ class WalletRepository {
 
   Future<void> deleteWallet(int id) => _appDatabase.deleteWallet(id);
 
-  /// Full purge for the user-facing delete: removes the encrypted-seed row AND,
-  /// when no software-wallet row remains, every copy of the AES-GCM mnemonic
-  /// key (unbound, PIN/device-bound and biometric), so no recoverable seed
-  /// material remains on device.
+  /// Full purge for the user-facing delete: removes the encrypted-seed row AND
+  /// every copy of the AES-GCM mnemonic key (unbound, PIN/device-bound and
+  /// biometric), so no recoverable seed material remains on device.
   ///
-  /// Deleting a BitBox/debug row (empty seed) never removes that key while
-  /// another wallet row still exists — the software seed would become
-  /// unreadable. The only-row path still drops every copy of the key.
-  Future<void> purgeWallet(int id) async {
+  /// Only with [keepSeedKeyForOtherWallet] (a delete that keeps the BitBox or
+  /// software wallet beside the deleted one, `WalletService.deleteCurrentWallet`)
+  /// is the key kept while a software-wallet row remains, and a BitBox/debug
+  /// row (empty seed) never removes it while another row exists — the
+  /// software seed would become unreadable. Without it the key always goes,
+  /// as before the feature, whatever rows an older app version left behind.
+  Future<void> purgeWallet(int id, {bool keepSeedKeyForOtherWallet = false}) async {
+    if (!keepSeedKeyForOtherWallet) {
+      await _appDatabase.deleteWalletCompletely(id);
+      await _seedKeys.deleteAll();
+      return;
+    }
     final info = await _appDatabase.getWalletById(id);
     await _appDatabase.deleteWalletCompletely(id);
     final remaining = await _appDatabase.listWalletInfos();

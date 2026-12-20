@@ -146,7 +146,11 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
     await _walletConnectService?.reset();
     if (_walletService.hasWallet()) {
-      final remainingId = await _walletService.deleteCurrentWallet();
+      // Without the hidden entries this always returns null: the delete runs
+      // as before the feature, also when older rows are left on the device.
+      final remainingId = await _walletService.deleteCurrentWallet(
+        hardwareWalletEntries: event.hardwareWalletEntries,
+      );
       if (remainingId != null) {
         final wallet = await _walletService.getWalletById(remainingId);
         _appStore.wallet = wallet;
@@ -205,7 +209,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       }
       return;
     }
-    await _onDeleteCurrentWallet(const DeleteCurrentWalletEvent(), emit);
+    await _onDeleteCurrentWallet(
+      DeleteCurrentWalletEvent(hardwareWalletEntries: event.hardwareWalletEntries),
+      emit,
+    );
   }
 
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {

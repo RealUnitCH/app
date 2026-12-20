@@ -8,6 +8,7 @@ import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
+import 'package:realunit_wallet/packages/storage/database.dart' show WalletInfo;
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:web3dart/web3dart.dart';
@@ -195,12 +196,26 @@ class WalletService {
     }
   }
 
-  /// Whether another wallet than the current one is stored, so deleting the
-  /// current wallet leaves one behind.
-  Future<bool> hasOtherWallet() async {
-    final currentId = _settingsRepository.currentWalletId;
-    final infos = await _repository.listWalletInfos();
-    return infos.any((info) => info.id != currentId);
+  /// Whether the current wallet has a BitBox kept beside a software wallet
+  /// ([addBitboxWallet]), so deleting the current wallet with the hidden
+  /// entries on leaves that other wallet behind.
+  ///
+  /// Only exactly one software row and one BitBox row, one of them current,
+  /// count. Other rows an older app version left on the device (an earlier
+  /// delete that kept the row, an onboarding that stored a row per attempt)
+  /// never do: with them the delete removes every wallet as before.
+  Future<bool> hasOtherWallet() async =>
+      _walletBeside(_settingsRepository.currentWalletId, await _repository.listWalletInfos()) !=
+      null;
+
+  /// The id of the wallet kept beside [currentId] (see [hasOtherWallet]), or
+  /// null when the stored rows are not exactly that pair.
+  int? _walletBeside(int? currentId, List<WalletInfo> infos) {
+    if (currentId == null || infos.length != 2) return null;
+    final types = {for (final info in infos) WalletType.values[info.type]};
+    if (!types.containsAll(const {WalletType.software, WalletType.bitbox})) return null;
+    if (!infos.any((info) => info.id == currentId)) return null;
+    return infos.firstWhere((info) => info.id != currentId).id;
   }
 
   /// The BitBox already paired beside the software wallet.
@@ -557,15 +572,22 @@ class WalletService {
   /// Shared delete path of "Delete wallet", "Forgot PIN" (both through
   /// `WalletWipeService.wipe`) and the BitBox recovery cancel.
   ///
-  /// Deletes the current wallet row. When another row remains (a BitBox kept
-  /// beside the software wallet), the mnemonic key is kept if a software row
-  /// still exists, [SettingsRepository.currentWalletId] points at one
-  /// remaining row, and that id is returned. When it was the only row, the
-  /// full purge runs (row, mnemonic key, current id) and this returns null.
-  Future<int?> deleteCurrentWallet() async {
+  /// Without [hardwareWalletEntries] (every build today, see
+  /// `SettingsPage.hardwareWalletEntries`) this is the delete of the app
+  /// before the feature: the current row and every copy of the mnemonic key
+  /// go, the current id is removed and this returns null, whatever other rows
+  /// an older app version left on the device.
+  ///
+  /// With [hardwareWalletEntries], and only while the current wallet has a
+  /// BitBox kept beside a software wallet ([hasOtherWallet]), only the
+  /// current row goes; the mnemonic key stays while the software row remains,
+  /// [SettingsRepository.currentWalletId] points at the other wallet and its
+  /// id is returned. Any other set of rows takes the delete above.
+  Future<int?> deleteCurrentWallet({bool hardwareWalletEntries = false}) async {
     final id = _settingsRepository.currentWalletId!;
-    final infos = await _repository.listWalletInfos();
-    final remaining = [for (final info in infos) if (info.id != id) info];
+    final remainingId = hardwareWalletEntries
+        ? _walletBeside(id, await _repository.listWalletInfos())
+        : null;
     _deleting = true;
     final syncedAddress = _appStore.isWalletLoaded ? _appStore.primaryAddress : null;
     try {
@@ -576,7 +598,7 @@ class WalletService {
       // Full purge (seed row + mnemonic key), not an account-only delete — so
       // no recoverable seed survives delete.
       try {
-        await _repository.purgeWallet(id);
+        await _repository.purgeWallet(id, keepSeedKeyForOtherWallet: remainingId != null);
       } catch (_) {
         // A purge that failed before the wallet row was deleted leaves the
         // wallet in place: keep its balance up to date. A purge that deleted
@@ -586,11 +608,10 @@ class WalletService {
         }
         rethrow;
       }
-      if (remaining.isEmpty) {
+      if (remainingId == null) {
         await _settingsRepository.removeCurrentWalletId();
         return null;
       }
-      final remainingId = remaining.first.id;
       await _settingsRepository.saveCurrentWalletId(remainingId);
       return remainingId;
     } finally {

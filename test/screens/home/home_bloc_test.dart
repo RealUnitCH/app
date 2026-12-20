@@ -588,7 +588,7 @@ void main() {
     group('DeleteCurrentWalletEvent', () {
       test('with wallet present → clears wallet, terms, session cache', () async {
         when(() => walletService.hasWallet()).thenReturn(true);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => null);
+        when(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).thenAnswer((_) async => null);
 
         final bloc = build();
         await bloc.stream.firstWhere((s) => s.hasWallet);
@@ -603,7 +603,7 @@ void main() {
         expect(bloc.state.isLoadingWallet, isFalse);
         verify(() => bitboxService.stopConnectionStatusObserver()).called(1);
         verify(() => sessionCache.clear()).called(1);
-        verify(() => walletService.deleteCurrentWallet()).called(1);
+        verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).called(1);
         verify(() => settingsService.setTermsAccepted(false)).called(1);
       });
 
@@ -622,7 +622,7 @@ void main() {
         verify(() => sessionCache.clear()).called(1);
         // hasWallet() was false on entry → the delete branch is skipped, and
         // termsAccepted is NOT cleared again (it was never true to begin with).
-        verifyNever(() => walletService.deleteCurrentWallet());
+        verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false));
         verifyNever(() => settingsService.setTermsAccepted(false));
       });
 
@@ -650,7 +650,9 @@ void main() {
         stashPendingPaymentDeeplink('lightning:LNURL1DP68GURN8GHJ7VF3XGENJVE5UMD');
         final remaining = DebugWallet(2, 'BitBox', _debugAddress);
         when(() => walletService.hasWallet()).thenReturn(true);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => 2);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+        ).thenAnswer((_) async => 2);
         when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
         when(() => settingsService.isSoftwareTermsAccepted).thenReturn(true);
         when(() => settingsService.isTermsAccepted).thenReturn(true);
@@ -658,7 +660,7 @@ void main() {
         final bloc = build();
         await bloc.stream.firstWhere((s) => s.hasWallet);
 
-        bloc.add(const DeleteCurrentWalletEvent());
+        bloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true));
         await bloc.stream.firstWhere(
           (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
         );
@@ -681,7 +683,9 @@ void main() {
         final remaining = SoftwareViewWallet(2, 'Software', _debugAddress);
         when(() => walletService.hasWallet()).thenReturn(true);
         when(() => walletService.getCurrentWallet()).thenAnswer((_) async => deleted);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => 2);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+        ).thenAnswer((_) async => 2);
         when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
         when(() => settingsService.isSoftwareTermsAccepted).thenReturn(true);
         when(() => settingsService.isTermsAccepted).thenReturn(true);
@@ -692,7 +696,7 @@ void main() {
         await bloc.stream.firstWhere((s) => s.openWallet == deleted);
 
         when(() => bitboxService.detachConnectedDevice()).thenAnswer((_) async {});
-        bloc.add(const DeleteCurrentWalletEvent());
+        bloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true));
         await bloc.stream.firstWhere(
           (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
         );
@@ -776,7 +780,7 @@ void main() {
     group('DiscardUnrecoverableBitboxWalletEvent', () {
       test('keeps a wallet that does not need the BitBox address recovery', () async {
         when(() => walletService.hasWallet()).thenReturn(true);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => null);
+        when(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).thenAnswer((_) async => null);
 
         final bloc = build();
         await bloc.stream.firstWhere((s) => s.hasWallet);
@@ -786,7 +790,7 @@ void main() {
 
         expect(bloc.state.hasWallet, isTrue);
         verify(() => walletService.currentWalletNeedsAddressRecovery()).called(1);
-        verifyNever(() => walletService.deleteCurrentWallet());
+        verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false));
         verifyNever(() => sessionCache.clear());
         verifyNever(() => settingsService.setTermsAccepted(false));
       });
@@ -807,7 +811,7 @@ void main() {
         await bloc.stream.firstWhere((s) => !s.bitboxAddressRecoveryNeeded);
 
         expect(bloc.state.hasWallet, isTrue);
-        verifyNever(() => walletService.deleteCurrentWallet());
+        verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false));
       });
 
       test('keeps the wallet when the check fails', () async {
@@ -823,7 +827,7 @@ void main() {
         await pumpEventQueue();
 
         expect(bloc.state.hasWallet, isTrue);
-        verifyNever(() => walletService.deleteCurrentWallet());
+        verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false));
       });
 
       test('removes a BitBox wallet that needs the address recovery', () async {
@@ -831,7 +835,7 @@ void main() {
         when(
           () => walletService.currentWalletNeedsAddressRecovery(),
         ).thenAnswer((_) async => true);
-        when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async => null);
+        when(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).thenAnswer((_) async => null);
 
         final bloc = build();
         await bloc.stream.firstWhere((s) => s.hasWallet);
@@ -842,8 +846,57 @@ void main() {
         );
 
         expect(bloc.state.bitboxAddressRecoveryNeeded, isFalse);
-        verify(() => walletService.deleteCurrentWallet()).called(1);
+        verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).called(1);
         verify(() => sessionCache.clear()).called(1);
+      });
+
+      // A device can hold a leftover row beside the BitBox to recover. Without
+      // the hidden entries the cancel asks for the delete of the app before
+      // the feature, which keeps no other wallet (WalletService tests cover
+      // that the service then returns null for leftover rows).
+      test('without the hidden entries asks for the delete that keeps no other wallet', () async {
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => true);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: false),
+        ).thenAnswer((_) async => null);
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent());
+        await bloc.stream.firstWhere(
+          (s) => s.isLoadingWallet == false && s.hasWallet == false,
+        );
+
+        verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).called(1);
+        verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true));
+        verify(() => settingsService.setTermsAccepted(false)).called(1);
+      });
+
+      test('with the hidden entries keeps the software wallet beside the BitBox', () async {
+        final remaining = SoftwareViewWallet(2, 'Software', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.currentWalletNeedsAddressRecovery(),
+        ).thenAnswer((_) async => true);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+        ).thenAnswer((_) async => 2);
+        when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DiscardUnrecoverableBitboxWalletEvent(hardwareWalletEntries: true));
+        await bloc.stream.firstWhere(
+          (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
+        );
+
+        verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true)).called(1);
+        verifyNever(() => settingsService.setTermsAccepted(false));
       });
     });
 

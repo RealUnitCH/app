@@ -68,7 +68,10 @@ void main() {
     when(() => settings.saveCurrentWalletId(any())).thenAnswer((_) async => true);
     when(() => settings.removeCurrentWalletId()).thenAnswer((_) async => true);
     when(() => repo.deleteWallet(any())).thenAnswer((_) async {});
-    when(() => repo.purgeWallet(any())).thenAnswer((_) async {});
+    when(() => repo.purgeWallet(
+        any(),
+        keepSeedKeyForOtherWallet: any(named: 'keepSeedKeyForOtherWallet'),
+      )).thenAnswer((_) async {});
     when(() => repo.updateAddress(any(), any())).thenAnswer((_) async {});
     when(() => repo.listWalletInfos()).thenAnswer((_) async => []);
   });
@@ -457,6 +460,55 @@ void main() {
 
         expect(await service.hasOtherWallet(), isTrue);
       });
+
+      test('true with a software wallet beside the current BitBox', () async {
+        when(() => settings.currentWalletId).thenReturn(4);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 3, address: _debugAddress, type: WalletType.software),
+            _info(id: 4, address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+
+        expect(await service.hasOtherWallet(), isTrue);
+      });
+
+      test('false with a leftover software row beside the current software wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(3);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 3, address: _debugAddress, type: WalletType.software),
+            _info(id: 4, address: _debugAddress, type: WalletType.software),
+          ],
+        );
+
+        expect(await service.hasOtherWallet(), isFalse);
+      });
+
+      test('false with more rows than the software and BitBox pair', () async {
+        when(() => settings.currentWalletId).thenReturn(3);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 3, address: _debugAddress, type: WalletType.software),
+            _info(id: 4, address: _debugAddress, type: WalletType.bitbox),
+            _info(id: 5, address: _debugAddress, type: WalletType.software),
+          ],
+        );
+
+        expect(await service.hasOtherWallet(), isFalse);
+      });
+
+      test('false when the current id is none of the stored rows', () async {
+        when(() => settings.currentWalletId).thenReturn(7);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 3, address: _debugAddress, type: WalletType.software),
+            _info(id: 4, address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+
+        expect(await service.hasOtherWallet(), isFalse);
+      });
     });
 
     group('currentWalletNeedsAddressRecovery', () {
@@ -723,7 +775,7 @@ void main() {
         when(() => repo.getUnlockedWalletById(8)).thenAnswer(
           (_) async => _info(id: 8, name: 'Main', seed: _testMnemonic, type: WalletType.software),
         );
-        when(() => repo.purgeWallet(8)).thenAnswer((_) async {
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenAnswer((_) async {
           expect(stored.last, isA<SoftwareViewWallet>(), reason: 'locked before the purge');
         });
 
@@ -735,7 +787,7 @@ void main() {
         await service.deleteCurrentWallet();
 
         expect(stored.last, isA<SoftwareViewWallet>());
-        verify(() => repo.purgeWallet(8)).called(1);
+        verify(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).called(1);
       });
 
       test('stops the balance sync of the loaded wallet before the purge', () async {
@@ -743,7 +795,7 @@ void main() {
         when(() => balanceService.stopSync(any())).thenAnswer((inv) {
           calls.add('stopSync:${inv.positionalArguments.single}');
         });
-        when(() => repo.purgeWallet(8)).thenAnswer((_) async => calls.add('purge'));
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenAnswer((_) async => calls.add('purge'));
         when(() => settings.currentWalletId).thenReturn(8);
         when(() => appStore.isWalletLoaded).thenReturn(true);
         when(() => appStore.wallet).thenReturn(SoftwareViewWallet(8, 'Main', _debugAddress));
@@ -755,7 +807,7 @@ void main() {
       });
 
       test('a failed purge restarts the sync of the wallet that is still there', () async {
-        when(() => repo.purgeWallet(8)).thenThrow(StateError('disk error'));
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenThrow(StateError('disk error'));
         when(() => repo.getWalletInfo(8)).thenAnswer(
           (_) async => _info(id: 8, name: 'Main', seed: 'enc', type: WalletType.software),
         );
@@ -774,7 +826,7 @@ void main() {
 
       test('a purge that failed after deleting the row does not restart the sync', () async {
         // The row is gone; deleting the key afterwards failed.
-        when(() => repo.purgeWallet(8)).thenThrow(StateError('key delete failed'));
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenThrow(StateError('key delete failed'));
         when(() => repo.getWalletInfo(8)).thenAnswer((_) async => null);
         when(() => settings.currentWalletId).thenReturn(8);
         when(() => appStore.isWalletLoaded).thenReturn(true);
@@ -787,7 +839,7 @@ void main() {
       });
 
       test('a failed purge whose wallet row cannot be read does not restart the sync', () async {
-        when(() => repo.purgeWallet(8)).thenThrow(StateError('disk error'));
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenThrow(StateError('disk error'));
         when(() => repo.getWalletInfo(8)).thenThrow(StateError('database closed'));
         when(() => settings.currentWalletId).thenReturn(8);
         when(() => appStore.isWalletLoaded).thenReturn(true);
@@ -808,7 +860,7 @@ void main() {
         await service.deleteCurrentWallet();
 
         verifyNever(() => balanceService.stopSync(any()));
-        verify(() => repo.purgeWallet(8)).called(1);
+        verify(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).called(1);
       });
 
       test('refuses unlocks while the delete runs and leaves the wallet locked', () async {
@@ -825,7 +877,7 @@ void main() {
           (_) async => _info(id: 8, name: 'Main', seed: _testMnemonic, type: WalletType.software),
         );
         final purge = Completer<void>();
-        when(() => repo.purgeWallet(8)).thenAnswer((_) => purge.future);
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenAnswer((_) => purge.future);
 
         final delete = service.deleteCurrentWallet();
         await Future<void>.delayed(Duration.zero);
@@ -858,7 +910,7 @@ void main() {
           return newWallet;
         });
         // The repository hands out the unlocked wallet while the purge runs.
-        when(() => repo.purgeWallet(8)).thenAnswer((_) async {
+        when(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).thenAnswer((_) async {
           stored.add(SoftwareWallet(8, 'Main', _testMnemonic));
         });
 
@@ -879,27 +931,80 @@ void main() {
         // User-facing delete must fully purge (seed row + mnemonic key), not
         // the account-only delete.
         expect(remaining, isNull);
-        verify(() => repo.purgeWallet(8)).called(1);
+        verify(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).called(1);
         verifyNever(() => repo.deleteWallet(any()));
         verify(() => settings.removeCurrentWalletId()).called(1);
       });
 
-      test('when another row remains, points currentWalletId at it and returns that id', () async {
-        when(() => settings.currentWalletId).thenReturn(8);
-        when(() => appStore.isWalletLoaded).thenReturn(false);
-        when(() => repo.listWalletInfos()).thenAnswer(
-          (_) async => [
-            _info(id: 8, type: WalletType.software, address: _debugAddress),
-            _info(id: 9, name: 'Hardware', type: WalletType.bitbox, address: _debugAddress),
-          ],
-        );
+      // Rows an older app version may have left on a device: a software row
+      // of an earlier onboarding attempt, or a BitBox row of an earlier delete.
+      final leftoverSoftware = [
+        _info(id: 8, type: WalletType.software, address: _debugAddress),
+        _info(id: 9, name: 'Old', type: WalletType.software, address: _debugAddress),
+      ];
+      final bitboxBeside = [
+        _info(id: 8, type: WalletType.software, address: _debugAddress),
+        _info(id: 9, name: 'Hardware', type: WalletType.bitbox, address: _debugAddress),
+      ];
 
-        final remaining = await service.deleteCurrentWallet();
+      void expectDevelopDelete(int? remaining) {
+        expect(remaining, isNull);
+        verify(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: false)).called(1);
+        verify(() => settings.removeCurrentWalletId()).called(1);
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      }
 
-        expect(remaining, 9);
-        verify(() => repo.purgeWallet(8)).called(1);
-        verify(() => settings.saveCurrentWalletId(9)).called(1);
-        verifyNever(() => settings.removeCurrentWalletId());
+      group('without the hidden entries', () {
+        for (final (name, rows) in [
+          ('a leftover software row', leftoverSoftware),
+          ('a leftover BitBox row', bitboxBeside),
+        ]) {
+          test('$name: deletes the wallet and its key and keeps no other wallet', () async {
+            when(() => settings.currentWalletId).thenReturn(8);
+            when(() => appStore.isWalletLoaded).thenReturn(false);
+            when(() => repo.listWalletInfos()).thenAnswer((_) async => rows);
+
+            expectDevelopDelete(await service.deleteCurrentWallet());
+            // The delete of the app before the feature reads no other row.
+            verifyNever(() => repo.listWalletInfos());
+          });
+        }
+      });
+
+      group('with the hidden entries', () {
+        test('a leftover software row: deletes as without the entries', () async {
+          when(() => settings.currentWalletId).thenReturn(8);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.listWalletInfos()).thenAnswer((_) async => leftoverSoftware);
+
+          expectDevelopDelete(await service.deleteCurrentWallet(hardwareWalletEntries: true));
+        });
+
+        test('a BitBox beside the software wallet: keeps it and makes it current', () async {
+          when(() => settings.currentWalletId).thenReturn(8);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.listWalletInfos()).thenAnswer((_) async => bitboxBeside);
+
+          final remaining = await service.deleteCurrentWallet(hardwareWalletEntries: true);
+
+          expect(remaining, 9);
+          verify(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: true)).called(1);
+          verify(() => settings.saveCurrentWalletId(9)).called(1);
+          verifyNever(() => settings.removeCurrentWalletId());
+        });
+
+        test('three rows: deletes as without the entries', () async {
+          when(() => settings.currentWalletId).thenReturn(8);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.listWalletInfos()).thenAnswer(
+            (_) async => [
+              ...bitboxBeside,
+              _info(id: 10, name: 'Old', type: WalletType.software, address: _debugAddress),
+            ],
+          );
+
+          expectDevelopDelete(await service.deleteCurrentWallet(hardwareWalletEntries: true));
+        });
       });
     });
 
@@ -1242,7 +1347,10 @@ void main() {
         expect(await service.discardOrphanedSeedKeys(), isTrue);
 
         verify(() => repo.discardOrphanedSeedKeys()).called(1);
-        verifyNever(() => repo.purgeWallet(any()));
+        verifyNever(() => repo.purgeWallet(
+        any(),
+        keepSeedKeyForOtherWallet: any(named: 'keepSeedKeyForOtherWallet'),
+      ));
       });
     });
 
@@ -1253,7 +1361,10 @@ void main() {
         expect(await service.clearSeedKeysWithoutSeedWallet(), isTrue);
 
         verify(() => repo.clearSeedKeysWithoutSeedWallet()).called(1);
-        verifyNever(() => repo.purgeWallet(any()));
+        verifyNever(() => repo.purgeWallet(
+        any(),
+        keepSeedKeyForOtherWallet: any(named: 'keepSeedKeyForOtherWallet'),
+      ));
       });
     });
 

@@ -65,7 +65,12 @@ void main() {
     GetIt.instance.registerSingleton<RealUnitReferralService>(referral);
 
     final wipeService = _MockWalletWipeService();
-    when(() => wipeService.wipe()).thenAnswer((_) async => calls.add('wipe'));
+    when(
+      () => wipeService.wipe(hardwareWalletEntries: any(named: 'hardwareWalletEntries')),
+    ).thenAnswer((invocation) async {
+      final entries = invocation.namedArguments[#hardwareWalletEntries] as bool;
+      calls.add(entries ? 'wipe(entries)' : 'wipe');
+    });
     GetIt.instance.registerSingleton<WalletWipeService>(wipeService);
 
     walletService = MockWalletService();
@@ -87,7 +92,7 @@ void main() {
 
   tearDown(() => GetIt.instance.reset());
 
-  Future<void> pumpSettings(WidgetTester tester) async {
+  Future<void> pumpSettings(WidgetTester tester, {bool hardwareWalletEntries = false}) async {
     tester.view.physicalSize = const Size(1200, 4000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -95,7 +100,10 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (_, _) => const SettingsPage(unavailablePollInterval: Duration.zero),
+          builder: (_, _) => SettingsPage(
+            unavailablePollInterval: Duration.zero,
+            hardwareWalletEntries: hardwareWalletEntries,
+          ),
         ),
       ],
     );
@@ -129,37 +137,68 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Delete wallet deletes the wallet before the PIN', (tester) async {
-    await pumpSettings(tester);
+  Future<void> confirmDelete(WidgetTester tester) async {
     await openDeleteSheet(tester);
-
     await tester.tap(_confirmCheckbox());
     await tester.pump();
     await tester.tap(find.text(S.current.reset));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('Delete wallet deletes the wallet before the PIN', (tester) async {
+    await pumpSettings(tester);
+    await confirmDelete(tester);
 
     expect(calls, ['wipe', 'resetPin']);
     verify(() => homeBloc.add(const DeleteCurrentWalletEvent())).called(1);
   });
 
-  testWidgets('with a BitBox beside the wallet only the current wallet goes, the PIN stays', (
-    tester,
-  ) async {
-    when(() => walletService.hasOtherWallet()).thenAnswer((_) async => true);
-    await pumpSettings(tester);
-    await openDeleteSheet(tester);
+  // `hasOtherWallet` answers for the stored rows. A leftover BitBox row beside
+  // the software wallet has the shape of a kept BitBox (true); a leftover
+  // software row never counts (false, see the WalletService tests).
+  group('without the hidden entries (every build today)', () {
+    for (final (name, other) in [
+      ('a leftover software row', false),
+      ('a leftover BitBox row', true),
+    ]) {
+      testWidgets('$name: deletes everything and the PIN, as before the feature', (tester) async {
+        when(() => walletService.hasOtherWallet()).thenAnswer((_) async => other);
+        await pumpSettings(tester);
+        await confirmDelete(tester);
 
-    await tester.tap(_confirmCheckbox());
-    await tester.pump();
-    await tester.tap(find.text(S.current.reset));
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+        expect(calls, ['wipe', 'resetPin']);
+        verifyNever(() => walletService.hasOtherWallet());
+        verify(() => homeBloc.add(const DeleteCurrentWalletEvent())).called(1);
+      });
+    }
+  });
 
-    expect(calls, isEmpty);
-    verify(() => homeBloc.add(const DeleteCurrentWalletEvent())).called(1);
+  group('with the hidden entries', () {
+    testWidgets('a leftover software row: deletes everything and the PIN', (tester) async {
+      when(() => walletService.hasOtherWallet()).thenAnswer((_) async => false);
+      await pumpSettings(tester, hardwareWalletEntries: true);
+      await confirmDelete(tester);
+
+      expect(calls, ['wipe(entries)', 'resetPin']);
+      verify(
+        () => homeBloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true)),
+      ).called(1);
+    });
+
+    testWidgets('a BitBox beside the wallet: only the current wallet goes, the PIN stays', (
+      tester,
+    ) async {
+      when(() => walletService.hasOtherWallet()).thenAnswer((_) async => true);
+      await pumpSettings(tester, hardwareWalletEntries: true);
+      await confirmDelete(tester);
+
+      expect(calls, isEmpty);
+      verify(
+        () => homeBloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true)),
+      ).called(1);
+    });
   });
 
   testWidgets('closing the sheet deletes nothing', (tester) async {

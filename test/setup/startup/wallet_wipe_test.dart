@@ -64,10 +64,18 @@ void main() {
     storedWallets = 1;
     walletService = _MockWalletService();
     when(() => walletService.hasWallet()).thenAnswer((_) => walletPresent);
-    when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {
+    // Models WalletService.deleteCurrentWallet: only with the hidden entries
+    // does a second stored wallet stay and become current; without them the
+    // current id goes with the first delete, whatever rows are left.
+    when(
+      () => walletService.deleteCurrentWallet(
+        hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+      ),
+    ).thenAnswer((invocation) async {
+      final entries = invocation.namedArguments[#hardwareWalletEntries] as bool;
       events.add('deleteWallet');
       storedWallets--;
-      if (storedWallets > 0) return storedWallets;
+      if (entries && storedWallets > 0) return storedWallets;
       stored.remove(_mnemonicKey);
       walletPresent = false;
       return null;
@@ -106,10 +114,24 @@ void main() {
       );
     });
 
-    test('deletes a BitBox kept beside the software wallet before the PIN', () async {
+    test('without the hidden entries deletes once, as before the feature', () async {
+      // A device with a row an older app version left behind.
       storedWallets = 2;
 
       await service().wipe();
+
+      expect(walletPresent, isFalse);
+      expect(events.where((e) => e == 'deleteWallet'), hasLength(1));
+      verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).called(1);
+      verifyNever(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true));
+      expect(await secureStorage.hasPinHash(), isFalse);
+    });
+
+    test('with the hidden entries deletes a BitBox kept beside the software wallet before the PIN',
+        () async {
+      storedWallets = 2;
+
+      await service().wipe(hardwareWalletEntries: true);
 
       expect(walletPresent, isFalse);
       expect(events.where((e) => e == 'deleteWallet'), hasLength(2));
@@ -148,7 +170,11 @@ void main() {
 
       await service().wipe();
 
-      verifyNever(() => walletService.deleteCurrentWallet());
+      verifyNever(
+        () => walletService.deleteCurrentWallet(
+          hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+        ),
+      );
       verify(() => walletService.clearSeedKeysWithoutSeedWallet()).called(1);
       expect(await secureStorage.isWalletWipePending(), isFalse);
     });
@@ -165,7 +191,11 @@ void main() {
     });
 
     test('a failed wallet delete keeps the PIN and the marker', () async {
-      when(() => walletService.deleteCurrentWallet()).thenThrow(StateError('database busy'));
+      when(
+        () => walletService.deleteCurrentWallet(
+          hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+        ),
+      ).thenThrow(StateError('database busy'));
 
       await expectLater(service().wipe(), throwsA(isA<StateError>()));
 
@@ -219,7 +249,11 @@ void main() {
 
       expect(walletPresent, isTrue);
       expect(await secureStorage.hasPinHash(), isTrue);
-      verifyNever(() => walletService.deleteCurrentWallet());
+      verifyNever(
+        () => walletService.deleteCurrentWallet(
+          hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+        ),
+      );
       verifyNever(() => walletService.discardOrphanedSeedKeys());
       verifyNever(() => walletService.clearSeedKeysWithoutSeedWallet());
       expect(events, isEmpty);
@@ -253,7 +287,11 @@ void main() {
       expect(await secureStorage.hasPinHash(), isTrue);
       verify(() => walletService.discardOrphanedSeedKeys()).called(1);
       verifyNever(() => walletService.clearSeedKeysWithoutSeedWallet());
-      verifyNever(() => walletService.deleteCurrentWallet());
+      verifyNever(
+        () => walletService.deleteCurrentWallet(
+          hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+        ),
+      );
       expect(await secureStorage.isWalletWipePending(), isFalse);
     });
   });
