@@ -64,8 +64,11 @@ class _ReferralEligibilityResumeReloaderState
     super.dispose();
   }
 
+  // Every caller runs while this state is mounted: dispose() cancels the poll
+  // timer and removes the route listener and the lifecycle observer, and the
+  // BlocListener below is unmounted with this state. A lifecycle change re-syncs
+  // the poll first, so a tick never runs while the app is not resumed.
   void _syncPoll([ReferralEligibilityState? state]) {
-    if (!mounted) return;
     final cubitState =
         state ?? context.read<ReferralEligibilityCubit>().state;
     final routeCurrent = ModalRoute.of(context)?.isCurrent == true;
@@ -79,9 +82,7 @@ class _ReferralEligibilityResumeReloaderState
         cubitState.unavailable;
     if (poll) {
       _poll ??= Timer.periodic(widget.unavailablePollInterval, (_) {
-        if (!mounted) return;
         if (ModalRoute.of(context)?.isCurrent != true) return;
-        if (_lifecycle != AppLifecycleState.resumed) return;
         unawaited(context.read<ReferralEligibilityCubit>().reload());
       });
       return;
@@ -91,7 +92,6 @@ class _ReferralEligibilityResumeReloaderState
   }
 
   void _onRoute() {
-    if (!mounted) return;
     _syncPoll();
     if (ModalRoute.of(context)?.isCurrent != true) return;
     unawaited(context.read<ReferralEligibilityCubit>().reload());
@@ -100,7 +100,6 @@ class _ReferralEligibilityResumeReloaderState
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lifecycle = state;
-    if (!mounted) return;
     _syncPoll();
     if (state != AppLifecycleState.resumed) return;
     unawaited(context.read<ReferralEligibilityCubit>().reload());
