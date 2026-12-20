@@ -570,6 +570,7 @@ MAPPING=(
   "520-connect-bitbox-page-wrong-device=screens/hardware_connect_bitbox/goldens/macos/connect_bitbox_page_wrong_device.png"
   "521-hardware-wallet-switch-failed=screens/hardware_wallet/goldens/macos/hardware_wallet_switch_failed.png"
   "522-move-balance-confirming-bitbox=screens/hardware_wallet/goldens/macos/move_balance_confirming_bitbox.png"
+  "523-move-balance-failure-without-register=screens/hardware_wallet/goldens/macos/move_balance_failure_without_register.png"
 )
 
 missing=()

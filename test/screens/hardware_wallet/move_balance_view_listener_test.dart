@@ -192,4 +192,81 @@ void main() {
 
     verify(() => cubit.continueAfterRegistration()).called(1);
   });
+
+  group('quote', () {
+    MoveBalanceQuoteReady quote({required bool ethPaysGas}) => MoveBalanceQuoteReady(
+      direction: ethPaysGas
+          ? MoveBalanceDirection.bitboxToSoftware
+          : MoveBalanceDirection.softwareToBitbox,
+      recipient: '0x0000000000000000000000000000000000000001',
+      amount: 4,
+      networkFeeRealu: ethPaysGas ? 0 : 1,
+      ethPaysGas: ethPaysGas,
+      softwareBalance: 10,
+      bitboxBalance: 4,
+    );
+
+    testWidgets('from the BitBox says ETH pays the gas and shows no REALU fee', (tester) async {
+      await pumpWithState(tester, quote(ethPaysGas: true));
+
+      expect(find.text(S.current.moveBalanceEthPaysGas), findsOneWidget);
+      expect(find.text('${S.current.fee}: 0 REALU'), findsNothing);
+    });
+
+    testWidgets('from the software wallet shows the REALU fee', (tester) async {
+      await pumpWithState(tester, quote(ethPaysGas: false));
+
+      expect(find.text('${S.current.fee}: 1 REALU'), findsOneWidget);
+      expect(find.text(S.current.moveBalanceEthPaysGas), findsNothing);
+    });
+  });
+
+  group('register BitBox address', () {
+    for (final (name, state, offered) in [
+      ('a failed load', const MoveBalanceFailure('Network error'), false),
+      (
+        'a failed prepare from the software wallet',
+        const MoveBalanceFailure('nope', direction: MoveBalanceDirection.softwareToBitbox),
+        false,
+      ),
+      (
+        'a failed move from the software wallet',
+        const MoveBalanceFailure(
+          'relay failed',
+          canRetry: true,
+          direction: MoveBalanceDirection.softwareToBitbox,
+        ),
+        false,
+      ),
+      (
+        'a failed prepare from the BitBox',
+        const MoveBalanceFailure('blocked', direction: MoveBalanceDirection.bitboxToSoftware),
+        true,
+      ),
+      (
+        'a failed broadcast from the BitBox',
+        const MoveBalanceFailure(
+          'broadcast failed',
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+        true,
+      ),
+      (
+        'a local failure from the BitBox side',
+        const MoveBalanceFailure('', reason: MoveBalanceFailureReason.bitboxEmpty),
+        false,
+      ),
+    ]) {
+      testWidgets('${offered ? 'is offered' : 'is not offered'} after $name', (tester) async {
+        await pumpWithState(tester, state);
+
+        expect(
+          find.text(S.current.hardwareWalletRegisterAddress),
+          offered ? findsOneWidget : findsNothing,
+        );
+        expect(find.text(S.current.retry), state.canRetry ? findsOneWidget : findsNothing);
+      });
+    }
+  });
 }

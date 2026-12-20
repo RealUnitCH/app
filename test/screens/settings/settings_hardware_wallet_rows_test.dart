@@ -1,6 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
@@ -15,6 +18,7 @@ import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/settings/settings_page.dart';
 import 'package:realunit_wallet/screens/settings/widgets/settings_section.dart';
+import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 
 import '../../helper/helper.dart';
 
@@ -136,6 +140,89 @@ void main() {
 
     expect(titles(tester), contains(S.current.settingsHardwareWallet));
     expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
+  });
+
+  testWidgets('a software wallet with a BitBox beside it offers only the move row', (
+    tester,
+  ) async {
+    final bitbox = MockBitboxWallet();
+    when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+    when(() => walletService.listWallets()).thenAnswer((_) async => [wallet, bitbox]);
+
+    await pumpSettings(tester);
+
+    expect(titles(tester), contains(S.current.settingsMoveBalance));
+    expect(titles(tester), isNot(contains(S.current.settingsHardwareWallet)));
+  });
+
+  group('the rows open their routes', () {
+    Future<void> pumpRouted(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 4000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => BlocProvider<HomeBloc>.value(
+              value: homeBloc,
+              child: const SettingsPage(
+                unavailablePollInterval: Duration.zero,
+                hardwareWalletEntries: true,
+              ),
+            ),
+            routes: [
+              GoRoute(
+                path: 'hardwareWallet',
+                name: SettingsRoutes.hardwareWalletIntro,
+                builder: (_, _) => const Scaffold(body: Text('route:hardwareWalletIntro')),
+              ),
+              GoRoute(
+                path: 'moveBalance',
+                name: SettingsRoutes.moveBalance,
+                builder: (_, _) => const Scaffold(body: Text('route:moveBalance')),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Hardware-Wallet opens the hardware wallet intro', (tester) async {
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet]);
+      await pumpRouted(tester);
+
+      await tester.tap(find.text(S.current.settingsHardwareWallet));
+      await tester.pumpAndSettle();
+
+      expect(find.text('route:hardwareWalletIntro'), findsOneWidget);
+    });
+
+    testWidgets('Guthaben verschieben opens the move balance page', (tester) async {
+      final bitbox = MockBitboxWallet();
+      when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet, bitbox]);
+      await pumpRouted(tester);
+
+      await tester.tap(find.text(S.current.settingsMoveBalance));
+      await tester.pumpAndSettle();
+
+      expect(find.text('route:moveBalance'), findsOneWidget);
+    });
   });
 
   testWidgets('a BitBox wallet alone does not offer the hardware wallet row', (tester) async {

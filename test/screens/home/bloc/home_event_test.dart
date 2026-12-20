@@ -37,11 +37,19 @@ void main() {
   });
 
   group('DeleteCurrentWalletEvent', () {
-    test('two instances are equal and props are empty', () {
+    test('two instances are equal and props hold the switch, off by default', () {
       final a = DeleteCurrentWalletEvent();
       final b = DeleteCurrentWalletEvent();
       expect(a, equals(b));
-      expect(a.props, isEmpty);
+      expect(a.hashCode, b.hashCode);
+      expect(a.hardwareWalletEntries, isFalse);
+      expect(a.props, [false]);
+    });
+
+    test('the switch is part of equality', () {
+      final on = DeleteCurrentWalletEvent(hardwareWalletEntries: true);
+      expect(on.props, [true]);
+      expect(on, isNot(equals(DeleteCurrentWalletEvent())));
     });
   });
 
@@ -60,15 +68,23 @@ void main() {
   });
 
   group('DiscardUnrecoverableBitboxWalletEvent', () {
-    test('two instances are equal, props are empty, and it is not a delete', () {
+    test('two instances are equal, props hold the switch, and it is not a delete', () {
       final a = DiscardUnrecoverableBitboxWalletEvent();
       final b = DiscardUnrecoverableBitboxWalletEvent();
       expect(a, equals(b));
       expect(a.hashCode, b.hashCode);
-      expect(a.props, isEmpty);
+      expect(a.hardwareWalletEntries, isFalse);
+      expect(a.props, [false]);
       // The conditional discard must never be handled as the unconditional
       // delete of the current wallet.
       expect(a, isNot(equals(DeleteCurrentWalletEvent())));
+    });
+
+    test('the switch is part of equality', () {
+      final on = DiscardUnrecoverableBitboxWalletEvent(hardwareWalletEntries: true);
+      expect(on.props, [true]);
+      expect(on, isNot(equals(DiscardUnrecoverableBitboxWalletEvent())));
+      expect(on, isNot(equals(DeleteCurrentWalletEvent(hardwareWalletEntries: true))));
     });
   });
 

@@ -99,27 +99,22 @@ class MoveBalanceView extends StatelessWidget {
         ),
       ];
     }
-    if (state is MoveBalanceFailure && state.canRetry) {
-      return [
+    // Registering the BitBox address helps only when the BitBox sends: a
+    // failed load or a failed move from the software wallet does not offer it.
+    final offersRegistration =
+        state is MoveBalanceFailure &&
+        state.reason == null &&
+        state.direction == MoveBalanceDirection.bitboxToSoftware;
+    return [
+      if (state is MoveBalanceFailure && state.canRetry)
         AppFilledButton(label: s.retry, onPressed: cubit.confirm),
-        if (state.direction != MoveBalanceDirection.softwareToBitbox)
-          AppFilledButton(
-            label: s.hardwareWalletRegisterAddress,
-            variant: FilledButtonVariant.secondary,
-            onPressed: () => registerBitboxAddress(context),
-          ),
-      ];
-    }
-    if (state is MoveBalanceFailure && state.reason == null) {
-      return [
+      if (offersRegistration)
         AppFilledButton(
           label: s.hardwareWalletRegisterAddress,
           variant: FilledButtonVariant.secondary,
           onPressed: () => registerBitboxAddress(context),
         ),
-      ];
-    }
-    return [];
+    ];
   }
 }
 

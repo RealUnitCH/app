@@ -122,11 +122,14 @@ void main() {
     );
 
     goldenTest(
-      'failure shows the API message',
+      'BitBox to software failure shows the API message and register',
       fileName: 'move_balance_page_failure',
       constraints: phoneConstraints,
       builder: () {
-        const state = MoveBalanceFailure('Recipient is not a registered shareholder');
+        const state = MoveBalanceFailure(
+          'Recipient is not a registered shareholder',
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        );
         when(() => cubit.state).thenReturn(state);
         whenListen(
           cubit,
@@ -205,7 +208,20 @@ void main() {
       fileName: 'move_balance_failure_retry',
       constraints: phoneConstraints,
       builder: () => wrapView(
-        const MoveBalanceFailure('Broadcast failed', canRetry: true),
+        const MoveBalanceFailure(
+          'Broadcast failed',
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+      ),
+    );
+
+    goldenTest(
+      'failure without register (a failed load or software to BitBox)',
+      fileName: 'move_balance_failure_without_register',
+      constraints: phoneConstraints,
+      builder: () => wrapView(
+        const MoveBalanceFailure('Network error. Please try again.'),
       ),
     );
 

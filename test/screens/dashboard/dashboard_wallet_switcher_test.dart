@@ -297,6 +297,20 @@ void main() {
       expect(find.text(S.current.walletSwitcherBitbox), findsNothing);
     });
 
+    testWidgets('a switcher list without an open wallet keeps the plain title', (tester) async {
+      const noWallet = HomeState(hasWallet: true);
+      when(() => homeBloc.state).thenReturn(noWallet);
+      whenListen(homeBloc, homeStates.stream, initialState: noWallet);
+      when(() => walletService.listWallets()).thenAnswer((_) async => [software, bitbox]);
+
+      await pumpDashboard(tester);
+
+      verify(() => walletService.listWallets()).called(1);
+      expect(find.text(S.current.realunitWallet), findsOneWidget);
+      expect(find.text(S.current.walletSwitcherSoftware), findsNothing);
+      expect(find.text(S.current.walletSwitcherBitbox), findsNothing);
+    });
+
     testWidgets('a single software wallet keeps the plain title', (tester) async {
       when(() => walletService.listWallets()).thenAnswer((_) async => [software]);
 

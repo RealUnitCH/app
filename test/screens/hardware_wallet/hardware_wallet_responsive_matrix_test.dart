@@ -314,7 +314,11 @@ void main() {
       testWidgets(cell.id, (tester) async {
         await withTargetPlatform(cell.device.platform, () async {
           stubMoveState(
-            const MoveBalanceFailure('Broadcast failed', canRetry: true),
+            const MoveBalanceFailure(
+              'Broadcast failed',
+              canRetry: true,
+              direction: MoveBalanceDirection.bitboxToSoftware,
+            ),
           );
           await expectStickyActionsTappable(
             tester,
@@ -349,7 +353,12 @@ void main() {
       testWidgets(cell.id, (tester) async {
         await withTargetPlatform(cell.device.platform, () async {
           stubMoveState(
-            const MoveBalanceFailure('', canRetry: false),
+            // Register-only is a failed prepare from the BitBox: only then
+            // does the page offer the BitBox registration.
+            const MoveBalanceFailure(
+              'blocked',
+              direction: MoveBalanceDirection.bitboxToSoftware,
+            ),
           );
           await expectStickyActionsTappable(
             tester,

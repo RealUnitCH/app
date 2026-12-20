@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:convert/convert.dart' as convert;
@@ -168,9 +169,16 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     } on RegistrationRequiredException catch (e) {
       _emitUnlessClosed(MoveBalanceRegistrationRequired(e.message));
     } on ApiException catch (e) {
-      _emitUnlessClosed(MoveBalanceFailure(e.message));
+      _emitUnlessClosed(
+        MoveBalanceFailure(e.message, direction: MoveBalanceDirection.softwareToBitbox),
+      );
     } catch (e) {
-      _emitUnlessClosed(MoveBalanceFailure(ApiException.userFacingMessage(e)));
+      _emitUnlessClosed(
+        MoveBalanceFailure(
+          ApiException.userFacingMessage(e),
+          direction: MoveBalanceDirection.softwareToBitbox,
+        ),
+      );
     } finally {
       _prepareInFlight = false;
     }
@@ -234,6 +242,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
             quote.unsignedTx,
             chainId: asset.chainId,
             tokenAddress: asset.address,
+            tokenDecimals: asset.decimals,
             recipient: _addressOf(software),
             amount: _bitboxBalance,
           )) {
@@ -263,9 +272,16 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     } on InsufficientEthForGasException catch (e) {
       await _handleInsufficientEth(e);
     } on ApiException catch (e) {
-      _emitUnlessClosed(MoveBalanceFailure(e.message));
+      _emitUnlessClosed(
+        MoveBalanceFailure(e.message, direction: MoveBalanceDirection.bitboxToSoftware),
+      );
     } catch (e) {
-      _emitUnlessClosed(MoveBalanceFailure(ApiException.userFacingMessage(e)));
+      _emitUnlessClosed(
+        MoveBalanceFailure(
+          ApiException.userFacingMessage(e),
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+      );
     } finally {
       _prepareInFlight = false;
     }
@@ -432,10 +448,20 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       _emitUnlessClosed(MoveBalanceRegistrationRequired(e.message));
     } on ApiException catch (e) {
       _confirmSent = true;
-      _emitUnlessClosed(MoveBalanceFailure(e.message, canRetry: true));
+      _emitUnlessClosed(
+        MoveBalanceFailure(
+          e.message,
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+      );
     } catch (e) {
       _emitUnlessClosed(
-        MoveBalanceFailure(ApiException.userFacingMessage(e), canRetry: true),
+        MoveBalanceFailure(
+          ApiException.userFacingMessage(e),
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
       );
     } finally {
       _confirmInFlight = false;
@@ -468,10 +494,14 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     }
   }
 
+  /// Switches through [HomeBloc] like the dashboard switcher does, so the
+  /// WalletConnect session of the wallet the user leaves is reset and a live
+  /// dApp never gets another account or signer. Completes once [id] is the
+  /// open wallet and throws the error of a switch that failed.
   Future<void> _switchTo(int id) async {
-    final wallet = await _walletService.switchCurrentWallet(id);
-    _appStore.wallet = wallet;
-    _homeBloc.add(LoadWalletEvent(wallet));
+    final switched = Completer<void>();
+    _homeBloc.add(SwitchWalletEvent(id, completer: switched));
+    await switched.future;
   }
 
   void _restartBalanceSync() {

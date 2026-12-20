@@ -62,8 +62,15 @@ wallet and no BitBox is stored. A debug wallet never gets a second wallet.
   signs the unsigned transaction the API builds on the BitBox. Before the
   device gets it, the app checks that the transaction is exactly a REALU
   `transfer` of the shown amount to the software wallet's address on the
-  current chain and sends no ETH (`isExpectedHardwareTransferTx`), and the
-  confirmation shows the destination address to compare with the device.
+  current chain and sends no ETH (`isExpectedHardwareTransferTx`, which reads
+  the transaction with the decoders of the sell check,
+  `Eip1559UnsignedTxDecoder` and `Erc20TransferCalldataDecoder`, and scales
+  the shares by the token's decimals), and the confirmation shows the
+  destination address to compare with the device. The gas is not capped: the
+  API answer has no gas quote to compare the maximum fee with, so the fee the
+  BitBox displays before the user confirms is the only protection against an
+  excessive fee. Both directions switch the current wallet through
+  `HomeBloc` (`SwitchWalletEvent`), which also resets WalletConnect.
 - **Deleting.** Without the hidden entries (every build today) *Delete
   wallet*, *Forgot PIN* and the cancel of the BitBox address recovery work as
   before the feature: the current row, every copy of the mnemonic key and,

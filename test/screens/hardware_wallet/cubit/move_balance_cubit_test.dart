@@ -6,8 +6,12 @@ import 'package:mocktail/mocktail.dart';
 import 'package:web3dart/crypto.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
+import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
+import 'package:realunit_wallet/packages/service/settings_service.dart';
+import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
+import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_faucet_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
@@ -51,6 +55,14 @@ class _MockPlainWallet extends Mock implements AWallet {}
 class _MockAccount extends Mock implements BitboxWalletAccount {}
 
 class _FakeWallet extends Fake implements AWallet {}
+
+class _MockWalletConnectService extends Mock implements WalletConnectService {}
+
+class _MockSettingsService extends Mock implements SettingsService {}
+
+class _MockTransactionHistoryService extends Mock implements TransactionHistoryService {}
+
+class _MockBitboxService extends Mock implements BitboxService {}
 
 /// Connected at the pre-sign check, then the ceremony itself drops the link.
 class _DropsOnSign extends FakeBitboxCredentials {
@@ -110,7 +122,7 @@ String _transferTx(int amount, {String recipient = _softwareAddr}) {
     chainId: asset.chainId,
     token: asset.address,
     recipient: recipient,
-    amount: amount,
+    amount: BigInt.from(amount) * BigInt.from(10).pow(asset.decimals),
   );
 }
 
@@ -182,7 +194,18 @@ void main() {
     );
     when(() => appStore.primaryAddress).thenReturn(_softwareAddr);
     when(() => appStore.wallet).thenReturn(bitbox);
-    when(() => homeBloc.add(any())).thenReturn(null);
+    // Answers a SwitchWalletEvent like HomeBloc._onSwitchWallet: the wallet
+    // service switches, then the completer completes (or fails with the
+    // switch). A test of the real HomeBloc below covers the rest of the switch.
+    when(() => homeBloc.add(any())).thenAnswer((invocation) {
+      final event = invocation.positionalArguments.single;
+      if (event is SwitchWalletEvent) {
+        walletService.switchCurrentWallet(event.id).then(
+          (_) => event.completer?.complete(),
+          onError: (Object e, StackTrace st) => event.completer?.completeError(e, st),
+        );
+      }
+    });
     when(() => balanceService.updateBalance(any())).thenAnswer((_) async {});
     when(() => balanceService.startSync(any())).thenReturn(null);
   });
@@ -410,7 +433,10 @@ void main() {
       final cubit = build();
       await cubit.load();
       await cubit.prepareSoftwareToBitbox();
-      expect(cubit.state, const MoveBalanceFailure('nope'));
+      expect(
+        cubit.state,
+        const MoveBalanceFailure('nope', direction: MoveBalanceDirection.softwareToBitbox),
+      );
       await cubit.close();
     });
 
@@ -555,7 +581,13 @@ void main() {
       final cubit = build();
       await cubit.load();
       await cubit.prepareSoftwareToBitbox();
-      expect(cubit.state, const MoveBalanceFailure('Exception: transport'));
+      expect(
+        cubit.state,
+        const MoveBalanceFailure(
+          'Exception: transport',
+          direction: MoveBalanceDirection.softwareToBitbox,
+        ),
+      );
       await cubit.close();
     });
 
@@ -931,7 +963,10 @@ void main() {
       final cubit = build();
       await cubit.load();
       await cubit.prepareBitboxToSoftware();
-      expect(cubit.state, const MoveBalanceFailure('blocked'));
+      expect(
+        cubit.state,
+        const MoveBalanceFailure('blocked', direction: MoveBalanceDirection.bitboxToSoftware),
+      );
       await cubit.close();
     });
 
@@ -950,7 +985,14 @@ void main() {
       await cubit.load();
       await cubit.prepareBitboxToSoftware();
       await cubit.confirm();
-      expect(cubit.state, const MoveBalanceFailure('broadcast failed', canRetry: true));
+      expect(
+        cubit.state,
+        const MoveBalanceFailure(
+          'broadcast failed',
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+      );
       await cubit.confirm();
       verify(() => hardware.broadcastTransfer(any())).called(2);
       expect(creds.signCallCount, 1);
@@ -1266,7 +1308,13 @@ void main() {
       final cubit = build();
       await cubit.load();
       await cubit.prepareBitboxToSoftware();
-      expect(cubit.state, const MoveBalanceFailure('Exception: transport'));
+      expect(
+        cubit.state,
+        const MoveBalanceFailure(
+          'Exception: transport',
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+      );
       await cubit.close();
     });
 
@@ -1351,7 +1399,11 @@ void main() {
       await cubit.confirm();
       expect(
         cubit.state,
-        const MoveBalanceFailure('Exception: socket', canRetry: true),
+        const MoveBalanceFailure(
+          'Exception: socket',
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
       );
       await cubit.close();
     });
@@ -1472,6 +1524,128 @@ void main() {
         const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox),
         isNot(const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware)),
       );
+    });
+  });
+
+  group('wallet switch', () {
+    List<HomeEvent> addedEvents() =>
+        verify(() => homeBloc.add(captureAny())).captured.cast<HomeEvent>();
+
+    test('switches through HomeBloc and waits for the switch', () async {
+      when(() => transfer.prepareTransfer(any())).thenAnswer((inv) async {
+        final dto = inv.positionalArguments.single as RealUnitTransferDto;
+        return _softwareQuote(amount: dto.amount, fee: 1);
+      });
+      final cubit = build();
+      await cubit.load();
+      await cubit.prepareSoftwareToBitbox();
+
+      final events = addedEvents();
+      expect(events, [const SwitchWalletEvent(1)]);
+      expect((events.single as SwitchWalletEvent).completer, isNotNull);
+      expect(events.whereType<LoadWalletEvent>(), isEmpty);
+      // HomeBloc sets the open wallet; the cubit does not.
+      verifyNever(() => appStore.wallet = any());
+      expect(cubit.state, isA<MoveBalanceQuoteReady>());
+      await cubit.close();
+    });
+
+    test('a failed switch is a failure of that direction and prepares nothing', () async {
+      when(() => walletService.switchCurrentWallet(1)).thenAnswer(
+        (_) async => throw StateError('switch failed'),
+      );
+      final cubit = build();
+      await cubit.load();
+      await cubit.prepareSoftwareToBitbox();
+
+      expect(cubit.state, isA<MoveBalanceFailure>());
+      expect(
+        (cubit.state as MoveBalanceFailure).direction,
+        MoveBalanceDirection.softwareToBitbox,
+      );
+      verifyNever(() => transfer.prepareTransfer(any()));
+      await cubit.close();
+    });
+
+    test('with the real HomeBloc a switch resets WalletConnect before the move', () async {
+      final walletConnect = _MockWalletConnectService();
+      final settingsService = _MockSettingsService();
+      final history = _MockTransactionHistoryService();
+      final bitboxService = _MockBitboxService();
+      final calls = <String>[];
+      when(() => walletService.hasWallet()).thenReturn(true);
+      when(() => settingsService.isSoftwareTermsAccepted).thenReturn(true);
+      when(() => settingsService.isTermsAccepted).thenReturn(true);
+      when(() => history.apiBasedSync()).thenAnswer((_) async {});
+      when(() => walletConnect.reset()).thenAnswer((_) async => calls.add('walletConnectReset'));
+      when(() => transfer.prepareTransfer(any())).thenAnswer((inv) async {
+        calls.add('prepare');
+        final dto = inv.positionalArguments.single as RealUnitTransferDto;
+        return _softwareQuote(amount: dto.amount, fee: 1);
+      });
+      final realHomeBloc = HomeBloc(
+        walletService,
+        balanceService,
+        history,
+        settingsService,
+        appStore,
+        bitboxService,
+        walletConnectService: walletConnect,
+      );
+      addTearDown(realHomeBloc.close);
+      final cubit = MoveBalanceCubit(
+        walletService: walletService,
+        transferService: transfer,
+        hardwareTransferService: hardware,
+        faucetService: faucet,
+        appStore: appStore,
+        homeBloc: realHomeBloc,
+        balanceService: balanceService,
+      );
+
+      await cubit.load();
+      await cubit.prepareSoftwareToBitbox();
+
+      verify(() => walletService.switchCurrentWallet(1)).called(1);
+      verify(() => appStore.wallet = software).called(1);
+      expect(calls, ['walletConnectReset', 'prepare', 'prepare']);
+      expect(realHomeBloc.state.openWallet, same(software));
+      expect(cubit.state, isA<MoveBalanceQuoteReady>());
+      await cubit.close();
+    });
+  });
+
+  group('failure direction', () {
+    test('a failed load has no direction', () async {
+      when(() => walletService.listWallets()).thenThrow(Exception('db'));
+      final cubit = build();
+      await cubit.load();
+      expect(cubit.state, const MoveBalanceFailure('Exception: db'));
+      await cubit.close();
+    });
+
+    test('a BitBox confirm that fails before the broadcast is of the BitBox direction', () async {
+      when(() => hardware.prepareTransfer(any())).thenAnswer(
+        (_) async => RealUnitHardwareTransferPaymentInfoDto(
+          unsignedTx: _transferTx(5),
+          toAddress: _softwareAddr,
+          amount: 5,
+        ),
+      );
+      when(() => hardware.broadcastTransfer(any())).thenThrow(StateError('rejected'));
+      final cubit = build();
+      await cubit.load();
+      await cubit.prepareBitboxToSoftware();
+      await cubit.confirm();
+      expect(
+        cubit.state,
+        const MoveBalanceFailure(
+          'Bad state: rejected',
+          canRetry: true,
+          direction: MoveBalanceDirection.bitboxToSoftware,
+        ),
+      );
+      await cubit.close();
     });
   });
 }

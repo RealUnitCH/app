@@ -1201,14 +1201,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 525 Visual-Regression Goldens (525 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 527 Visual-Regression Goldens (517 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 525 App-Screenshots dieser Seite sind Goldens aus
+            Die 517 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1248,7 +1248,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 525 Slots aus <code>test/goldens/</code> →
+              und assembliert die 517 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -6188,7 +6188,7 @@
                 <div class="file">test/goldens/screens/hardware_connect_bitbox/</div>
               </div>
               <div class="rhs">
-                <b>3 Screens</b>
+                <b>4 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/hardware_connect_bitbox"
@@ -6199,7 +6199,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Zustände, in denen die Kopplung nicht glatt durchläuft: ein Gerät ohne eingerichtete Wallet, eine fehlgeschlagene Anmeldesignatur und die allgemeine Fehler-Snackbar beim Rückfall in den nicht-verbundenen Zustand.
+            Zustände, in denen die Kopplung nicht glatt durchläuft: ein Gerät ohne eingerichtete Wallet, eine fehlgeschlagene Anmeldesignatur, die allgemeine Fehler-Snackbar beim Rückfall in den nicht-verbundenen Zustand und eine andere als die gespeicherte BitBox.
           </p>
 
           <div class="tests cols-2">
@@ -15225,7 +15225,7 @@
                 <div class="file">lib/screens/hardware_wallet/</div>
               </div>
               <div class="rhs">
-                <b>25 Screens</b>
+                <b>27 Screens</b>
                 <div class="links">
                   <a href="https://github.com/RealUnitCH/app/tree/develop/lib/screens/hardware_wallet"
                     >Code ↗</a
@@ -15331,7 +15331,8 @@
                 />
               </div>
               <div class="desc">
-                Ein Fehlerzustand der Verschieben-Seite. Titel <b>Guthaben verschieben</b>.
+                Fehler beim Verschieben von der BitBox zur Software-Wallet, mit der Meldung der API.
+                Titel <b>Guthaben verschieben</b>. Button <b>BitBox-Adresse registrieren</b>.
               </div>
             </div>
             <div class="test" id="519-hardware-wallet-paired">
@@ -15439,8 +15440,28 @@
                 />
               </div>
               <div class="desc">
-                Fehler mit Retry. Titel <b>Guthaben verschieben</b>.
-                <b>Broadcast failed</b>. Button <b>BitBox-Adresse registrieren</b>.
+                Fehler mit Retry nach dem Senden von der BitBox. Titel <b>Guthaben verschieben</b>.
+                <b>Broadcast failed</b>. Buttons <b>Wiederholen</b> und
+                <b>BitBox-Adresse registrieren</b>.
+              </div>
+            </div>
+            <div class="test" id="523-move-balance-failure-without-register">
+              <div class="head">
+                <a class="name permalink" href="#523-move-balance-failure-without-register">523-move-balance-failure-without-register</a>
+                <button class="copy-link" type="button" data-target="523-move-balance-failure-without-register" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_failure_without_register.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/523-move-balance-failure-without-register.png"
+                  alt="Network error. Please try again."
+                />
+              </div>
+              <div class="desc">
+                Fehler ohne Bezug zur BitBox: das Laden der Seite oder das Vorbereiten von der
+                Software-Wallet zur BitBox ist gescheitert. Titel <b>Guthaben verschieben</b>.
+                <b>Network error. Please try again.</b> Kein Button
+                <b>BitBox-Adresse registrieren</b>.
               </div>
             </div>
             <div class="test" id="504-move-balance-wallets-missing">
