@@ -40,7 +40,7 @@ class _RelayPairing extends Pairing {
   @override
   void register({
     required String method,
-    required Function(String, JsonRpcRequest, [String?, TransportType]) function,
+    required dynamic Function(String, JsonRpcRequest, [String?, TransportType]) function,
     required ProtocolType type,
   }) {
     if (type != ProtocolType.sign) {

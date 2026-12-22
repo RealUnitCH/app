@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/buttons/app_text_button.dart';
 
@@ -156,6 +157,46 @@ void main() {
       ));
 
       expect(find.byIcon(Icons.add), findsOneWidget);
+    });
+
+    for (final state in [FilledButtonState.success, FilledButtonState.error]) {
+      testWidgets('icon variant in ${state.name}: shows label and Icon, and a tap fires onPressed', (
+        tester,
+      ) async {
+        var taps = 0;
+        await tester.pumpWidget(_host(
+          AppFilledButton(
+            label: 'Retry',
+            icon: Icons.refresh,
+            state: state,
+            onPressed: () => taps++,
+          ),
+        ));
+
+        expect(find.text('Retry'), findsOneWidget);
+        expect(find.byIcon(Icons.refresh), findsOneWidget);
+
+        await tester.tap(find.byType(AppFilledButton));
+        await tester.pump();
+        expect(taps, 1);
+      });
+    }
+
+    testWidgets('icon variant in error: draws the red error style with a white icon', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(
+        AppFilledButton(
+          label: 'Retry',
+          icon: Icons.refresh,
+          state: FilledButtonState.error,
+          onPressed: () {},
+        ),
+      ));
+
+      final style = tester.widget<FilledButton>(find.byType(FilledButton)).style!;
+      expect(style.backgroundColor!.resolve({}), RealUnitColors.status.red600);
+      expect(style.iconColor!.resolve({}), RealUnitColors.basic.white);
     });
   });
 }

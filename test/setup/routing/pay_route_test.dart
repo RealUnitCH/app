@@ -101,9 +101,11 @@ void main() {
     (tester) async {
       await pumpRouter(tester);
 
-      routerConfig.pushNamed(
-        AppRoutes.pay,
-        extra: 'lightning:LNURL1DP68GURN8GHJ7VF3XGENJVE5UMD',
+      unawaited(
+        routerConfig.pushNamed(
+          AppRoutes.pay,
+          extra: 'lightning:LNURL1DP68GURN8GHJ7VF3XGENJVE5UMD',
+        ),
       );
       // A single pump is not enough for an imperative pushNamed to land in
       // the tree yet, and pumpAndSettle is unsafe here (PayScanView shows an
@@ -127,7 +129,7 @@ void main() {
     (tester) async {
       await pumpRouter(tester);
 
-      routerConfig.pushNamed(AppRoutes.pay, extra: 42);
+      unawaited(routerConfig.pushNamed(AppRoutes.pay, extra: 42));
       // Same reasoning as the test above: two plain pumps, no pumpAndSettle.
       await tester.pump();
       await tester.pump();
@@ -183,7 +185,7 @@ void main() {
     await pumpRouter(tester);
     when(() => homeBloc.state).thenReturn(HomeState(hasWallet: true, openWallet: _softwareWallet));
 
-    routerConfig.pushNamed(AppRoutes.pay, extra: 'not-a-payment-link');
+    unawaited(routerConfig.pushNamed(AppRoutes.pay, extra: 'not-a-payment-link'));
     await tester.pump();
     await tester.pump();
 
