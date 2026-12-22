@@ -290,20 +290,22 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
   /// The device dropped. Pairing again must reuse this row: a new view wallet
   /// would sit beside it and [WalletService.createBitboxWallet] would make
   /// that new row current.
+  ///
+  /// A connected BitBox that is not the paired one surfaces as the
+  /// [BitboxAddressMismatchException] of [WalletService.existingBitboxWallet]
+  /// (the device is detached first), so the pairing sheet shows
+  /// `BitboxWrongDevice` ("Andere BitBox verbunden"). A paired row that is not
+  /// the one this move loaded throws [StateError].
   Future<BitboxWallet> reattachBitbox() async {
     final bitbox = _bitbox;
     if (bitbox is! BitboxWallet) {
       throw StateError('No paired BitBox');
     }
-    try {
-      final existing = await _walletService.existingBitboxWallet();
-      if (existing.id != bitbox.id) {
-        throw StateError('No paired BitBox');
-      }
-      return existing;
-    } on BitboxAddressMismatchException {
+    final existing = await _walletService.existingBitboxWallet();
+    if (existing.id != bitbox.id) {
       throw StateError('No paired BitBox');
     }
+    return existing;
   }
 
   Future<void> confirm() async {

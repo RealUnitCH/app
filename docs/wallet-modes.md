@@ -40,8 +40,12 @@ its tests stay; a later change reads `AppFeature.hardwareWallet` through
 `isFeatureEnabled` once every build passes `FEATURE_ENV`, and passes the result
 as `hardwareWalletEntries`. Until then a user with one wallet sees the app as
 before. The rules below describe the feature as it works once it is shown; the
-behaviour for a single stored BitBox (the wrong-device screen, detaching the
-device when its wallet is deleted, the checksummed address) applies today.
+behaviour for a single stored BitBox (detaching the device when its wallet is
+deleted, the checksummed address) applies today. The wrong-device screen
+(`BitboxWrongDevice`, "Andere BitBox verbunden") appears only in the hidden
+move-balance reconnect (`MoveBalanceCubit.reattachBitbox`), so it has no effect
+without the hidden entries; the reconnect sheet of sell, buy, KYC and user data
+keeps develop's pairing step.
 
 The device stores at most one software row
 and one BitBox row; `WalletService.addBitboxWallet` is the only path that

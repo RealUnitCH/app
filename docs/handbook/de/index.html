@@ -6231,7 +6231,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Zustände, in denen die Kopplung nicht glatt durchläuft: ein Gerät ohne eingerichtete Wallet, eine fehlgeschlagene Anmeldesignatur, die allgemeine Fehler-Snackbar beim Rückfall in den nicht-verbundenen Zustand und eine andere als die gespeicherte BitBox.
+            Zustände, in denen die Kopplung nicht glatt durchläuft: ein Gerät ohne eingerichtete Wallet, eine fehlgeschlagene Anmeldesignatur, die allgemeine Fehler-Snackbar beim Rückfall in den nicht-verbundenen Zustand und eine andere als die gespeicherte BitBox. Den letzten Fall zeigt nur das erneute Verbinden beim Guthaben-Verschieben, das bis <code>FEATURE_ENV</code> in keinem Build erreichbar ist (Abschnitt H).
           </p>
 
           <div class="tests cols-2">
@@ -6264,7 +6264,7 @@
                 />
               </div>
               <div class="desc">
-                Beim erneuten Verbinden ist eine andere BitBox angeschlossen als die gekoppelte. Titel <b>Andere BitBox verbunden</b>, Text <b>Diese BitBox gehört nicht zur gekoppelten Wallet. Bitte verbinden Sie die BitBox, die Sie mit dieser App gekoppelt haben, und versuchen Sie es erneut.</b> Die App trennt das Gerät und sucht nicht von selbst weiter. <b>Wiederholen</b> startet die Suche erneut, <b>Abbrechen</b> verlässt den Vorgang.
+                Beim erneuten Verbinden während <b>Guthaben verschieben</b> ist eine andere BitBox angeschlossen als die gekoppelte. Nur dieser Weg zeigt den Screen; er ist heute in keinem Build sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>). Das erneute Verbinden bei Verkauf, Kauf, KYC und Nutzerdaten bleibt wie bisher. Titel <b>Andere BitBox verbunden</b>, Text <b>Diese BitBox gehört nicht zur gekoppelten Wallet. Bitte verbinden Sie die BitBox, die Sie mit dieser App gekoppelt haben, und versuchen Sie es erneut.</b> Die App trennt das Gerät und sucht nicht von selbst weiter. <b>Wiederholen</b> startet die Suche erneut, <b>Abbrechen</b> verlässt den Vorgang.
               </div>
             </div>
             <div class="test" id="145-connect-bitbox-page-signature-failed">

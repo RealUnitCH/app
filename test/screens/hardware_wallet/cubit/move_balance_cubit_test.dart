@@ -1451,14 +1451,18 @@ void main() {
     });
 
     test(
-      'throws StateError when existingBitboxWallet throws BitboxAddressMismatchException',
+      'rethrows the BitboxAddressMismatchException of existingBitboxWallet for the wrong-device '
+      'screen',
       () async {
         when(() => walletService.existingBitboxWallet()).thenThrow(
           const BitboxAddressMismatchException(),
         );
         final cubit = build();
         await cubit.load();
-        await expectLater(cubit.reattachBitbox(), throwsA(isA<StateError>()));
+        await expectLater(
+          cubit.reattachBitbox(),
+          throwsA(isA<BitboxAddressMismatchException>()),
+        );
         await cubit.close();
       },
     );
