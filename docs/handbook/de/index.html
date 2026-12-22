@@ -1198,14 +1198,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 491 Visual-Regression Goldens (491 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 493 Visual-Regression Goldens (493 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 491 App-Screenshots dieser Seite sind Goldens aus
+            Die 493 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1245,7 +1245,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 491 Slots aus <code>test/goldens/</code> →
+              und assembliert die 493 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -9869,7 +9869,9 @@
           <p class="spec-intro">
             <b>Bezahlen</b>, <b>Senden</b>, <b>Promo-Code</b> und <b>Empfehlungen</b>
             bleiben ausgeblendet, bis sie zentral freigeschaltet werden oder ein Tester
-            sie unter Insider Funktionen einschaltet. Hat ein Gerät eine zentrale
+            sie unter Insider Funktionen einschaltet. <b>Bezahlen</b> fehlt in beiden
+            Fällen, sobald die API das Bezahlen für das Wohnsitzland des Kontos ablehnt.
+            Hat ein Gerät eine zentrale
             Freischaltung einmal gesehen, bleibt sie auf diesem Gerät an, auch wenn eine
             spätere Abfrage sie nicht mehr liefert oder fehlschlägt. Solange eine Funktion
             nicht zentral freigeschaltet ist, lässt sie sich unter Insider Funktionen
@@ -9878,7 +9880,8 @@
             an, ist nicht bedienbar und zeigt «zentral freigeschaltet». Siebenmal auf die
             Versionsnummer tippen schaltet auf diesem Gerät alle vier ein, die noch nicht
             zentral an sind. OpenCryptoPay-Zahlungslinks funktionieren ohne den
-            Bezahlen-Button.
+            Bezahlen-Button; lehnt die API das Bezahlen für das Konto ab, zeigt ein
+            Zahlungslink diese Ablehnung (siehe 500).
           </p>
 
           <!-- Single column on purpose: the explainer block below carries a
@@ -9903,7 +9906,8 @@
                   <li>Es erscheint die Bestätigung «Insider-Funktionen freigeschaltet».</li>
                   <li>
                     Normaler Pfad nach zentraler Freischaltung: <b>Bezahlen</b> erscheint
-                    im Dashboard; <b>Senden</b> auf Empfangen und Wallet-Adresse; der
+                    im Dashboard, ausser die API lehnt das Bezahlen für das Wohnsitzland des
+                    Kontos ab; <b>Senden</b> auf Empfangen und Wallet-Adresse; der
                     <b>Promo-Code</b>-Schritt in der Registrierung; <b>Empfehlungen</b>,
                     wenn die Person berechtigt ist.
                   </li>
@@ -9916,7 +9920,8 @@
                   aber nicht gegen eine spätere zentrale Freischaltung. Ist sie zentral
                   freigeschaltet, bleibt der Schalter an und lässt sich nicht mehr
                   ausmachen. OpenCryptoPay-Zahlungslinks funktionieren unabhängig vom
-                  Bezahlen-Button — der Deeplink bleibt bewusst immer offen. Tippen auf
+                  Bezahlen-Button — der Deeplink bleibt bewusst offen; nur wenn die API das
+                  Bezahlen für das Konto ablehnt, zeigt er diese Ablehnung. Tippen auf
                   die Versionsnummer hat keine Wirkung mehr, wenn die Insider-Einstellungen
                   schon sichtbar sind und alle vier Funktionen bereits an sind. Sind nur
                   die zentralen Flags gesetzt, bleibt der siebenmalige Tap der
@@ -9961,7 +9966,8 @@
               </div>
               <div class="desc">
                 Dashboard mit freigeschalteter Insider-Ansicht: neben <b>Kaufen</b> und
-                <b>Verkaufen</b> erscheint zusätzlich <b>Bezahlen</b>.
+                <b>Verkaufen</b> erscheint zusätzlich <b>Bezahlen</b>, weil die API das Bezahlen
+                für das Wohnsitzland des Kontos nicht ablehnt.
                 Golden-Quelle: <code>dashboard_insider_unlocked.png</code> aus
                 <code>dashboard_golden_test.dart</code>.
               </div>
@@ -10327,6 +10333,27 @@
                 Golden-Quelle: <code>pay_info_page_pay_unavailable.png</code>.
               </div>
             </div>
+            <div class="test" id="500-pay-info-pay-not-allowed">
+              <div class="head">
+                <a class="name permalink" href="#500-pay-info-pay-not-allowed">500-pay-info-pay-not-allowed</a>
+                <button class="copy-link" type="button" data-target="500-pay-info-pay-not-allowed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">pay_info_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/500-pay-info-pay-not-allowed.png"
+                  alt="Bevor Sie bezahlen — Bezahlen für das Wohnsitzland nicht verfügbar"
+                />
+              </div>
+              <div class="desc">
+                Dieselbe Seite <b>Bevor Sie bezahlen</b>, wenn die API für das Konto meldet,
+                dass es nicht bezahlen darf (Wohnsitzland nicht für das Bezahlen freigeschaltet).
+                Sichtbar ist nur der Satz <b>Bezahlen ist für Ihr Wohnsitzland nicht verfügbar.</b>
+                So endet auch ein Zahlungslink, der die App öffnet; im Dashboard fehlt der
+                Button <b>Bezahlen</b>. Es gibt kein Weiter und keinen Scanner.
+                Golden-Quelle: <code>pay_info_page_pay_not_allowed.png</code>.
+              </div>
+            </div>
             <div class="test" id="301-pay-quote-ready">
               <div class="head">
                 <a class="name permalink" href="#301-pay-quote-ready">301-pay-quote-ready</a>
@@ -10413,6 +10440,24 @@
               <div class="desc">
                 Bereites Angebot. Titel <b>Zahlung bestätigen</b>: der gespeicherte EUR-Beleg erscheint, weil
                 EUR gewählt ist.
+              </div>
+            </div>
+            <div class="test" id="499-pay-quote-page-country-not-allowed">
+              <div class="head">
+                <a class="name permalink" href="#499-pay-quote-page-country-not-allowed">499-pay-quote-page-country-not-allowed</a>
+                <button class="copy-link" type="button" data-target="499-pay-quote-page-country-not-allowed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">pay_quote_golden_test.dart</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/499-pay-quote-page-country-not-allowed.png"
+                  alt="Bezahlen für das Wohnsitzland nicht verfügbar"
+                />
+              </div>
+              <div class="desc">
+                Dieselbe Bestätigungsseite. Die Meldung lautet <b>Bezahlen ist für Ihr Wohnsitzland nicht verfügbar.</b>
+                Die API meldet den Code <code>PAY_COUNTRY_NOT_ALLOWED</code>, wenn das Wohnsitzland des Kontos nicht für das Bezahlen
+                freigeschaltet ist; im Dashboard fehlt dann auch der Button <b>Bezahlen</b>.
               </div>
             </div>
             <div class="test" id="332-pay-process-page-awaiting-settlement">

@@ -545,6 +545,8 @@ MAPPING=(
   "495-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
   "496-sell-bitbox-try-later=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later.png"
   "497-sell-bitbox-try-later-deposit=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png"
+  "499-pay-quote-page-country-not-allowed=screens/pay/goldens/macos/pay_quote_page_country_not_allowed.png"
+  "500-pay-info-pay-not-allowed=screens/pay/goldens/macos/pay_info_page_pay_not_allowed.png"
 )
 
 missing=()
