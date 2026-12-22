@@ -1198,14 +1198,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 491 Visual-Regression Goldens (491 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 492 Visual-Regression Goldens (492 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 491 App-Screenshots dieser Seite sind Goldens aus
+            Die 492 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1245,7 +1245,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 491 Slots aus <code>test/goldens/</code> →
+              und assembliert die 492 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -3047,7 +3047,7 @@
                 <div class="file">test/goldens/screens/sell/</div>
               </div>
               <div class="rhs">
-                <b>6 Screens</b>
+                <b>7 Screens</b>
               </div>
             </div>
           </summary>
@@ -3167,6 +3167,25 @@
                 Antwort enthält eine andere Anteilszahl, deshalb öffnet der Verkauf
                 nicht. Über dem blauen Button steht:
                 „Der Verkauf wurde nicht geöffnet. Die Anteilszahl entspricht nicht den eingegebenen Anteilen.“
+              </div>
+            </div>
+            <div class="test" id="498-sell-invalid-amount-format">
+              <div class="head">
+                <a class="name permalink" href="#498-sell-invalid-amount-format">498-sell-invalid-amount-format</a>
+                <button class="copy-link" type="button" data-target="498-sell-invalid-amount-format" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/sell/goldens/macos/sell_invalid_amount_format.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/498-sell-invalid-amount-format.png"
+                  alt="Verkaufen — Hinweis Betrag nicht lesbar"
+                />
+              </div>
+              <div class="desc">
+                Im Feld <b>Sie erhalten</b> steht ein Betrag, den die App nicht lesen kann, zum Beispiel
+                <b>1.000,000</b>. Die Anteilszahl bleibt leer, und unter dem Feld steht <b>Betrag nicht
+                lesbar</b> mit «Bitte geben Sie den Betrag zum Beispiel als 1000 oder 1000,50 ein.».
+                Tausendertrennzeichen wie <b>1.000</b>, <b>1'000</b> oder <b>1.000,50</b> liest die App selbst.
               </div>
             </div>
           </div>
