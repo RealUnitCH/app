@@ -433,6 +433,8 @@
   "sellBitboxSwapTitle": "Swap REALU → ZCHF",
   "sellBitboxSwapTo": "You receive",
   "sellBitboxTransactionMismatch": "These transactions do not match the sale you confirmed. Nothing was signed. Please start the sale again.",
+  "sellBitboxTryLaterDescription": "An earlier sale is still being processed. Please try again in a few minutes.",
+  "sellBitboxTryLaterTitle": "Earlier sale in progress",
   "sellBitboxWaitingForEth": "Requesting gas funds",
   "sellBitboxWaitingForEthDescription": "A small amount of ETH is being sent to your wallet to cover transaction fees. This may take a few minutes.",
   "sellConfirmAuthorizationEnvelopeRejected": "The sale was not sent. The authorization is not in the format this app accepts.",
