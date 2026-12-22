@@ -1,8 +1,18 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
+import 'package:realunit_wallet/screens/dashboard/cubits/pending_transaction_detail/pending_transaction_detail_cubit.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 
 import '../../../helper/helper.dart';
+import '../../../helper/pending_transaction_cancel_host.dart';
+
+class _MockDetailCubit extends MockCubit<PendingTransactionDetailState>
+    implements PendingTransactionDetailCubit {}
 
 void main() {
   // This test does not commit a PNG; the regenerate workflow writes it.
@@ -32,6 +42,7 @@ void main() {
   );
 
   final buyWaitingForPayment = TransactionDto(
+    uid: 'Q7B2K9',
     type: TransactionType.buy,
     inputAmount: 5000,
     inputAsset: 'CHF',
@@ -110,6 +121,8 @@ void main() {
       expect(find.text('Warte auf REALU'), findsNothing);
       expect(find.text('Betrag in REALU'), findsOneWidget);
       expect(find.text('ca. 50.00'), findsOneWidget);
+      // The cancel action waits for the FEATURE_ENV wiring.
+      expect(find.text('Angebot stornieren'), findsNothing);
     },
     builder: () => wrapForGolden(
       PendingTransactionDetailPage(
@@ -117,4 +130,104 @@ void main() {
       ),
     ),
   );
+
+  // The baselines below show the cancel action, its confirm sheet and its
+  // messages in PendingTransactionCancelHost: no page mounts the action until
+  // the FEATURE_ENV wiring of AppFeature.cancelBuyQuote.
+  late _MockDetailCubit detailCubit;
+
+  setUp(() {
+    detailCubit = _MockDetailCubit();
+    when(() => detailCubit.state).thenReturn(const PendingTransactionDetailInitial());
+  });
+
+  Widget cancelHost() => BlocProvider<PendingTransactionDetailCubit>.value(
+    value: detailCubit,
+    child: PendingTransactionCancelHost(
+      quoteId: buyWaitingForPayment.quoteReference!,
+    ),
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'cancel quote confirm sheet over the cancel action',
+    fileName: 'pending_transaction_detail_cancel_confirm_sheet',
+    constraints: phoneConstraints,
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      await tester.tap(find.text('Angebot stornieren'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CancelQuoteConfirmSheet), findsOneWidget);
+      expect(find.text('Dieses ausstehende Kaufangebot stornieren?'), findsOneWidget);
+      expect(find.text('Angebot behalten'), findsOneWidget);
+    },
+    builder: () => wrapForGolden(cancelHost()),
+  );
+
+  // This test does not commit a PNG; the regenerate workflow writes it.
+  goldenTest(
+    'pending buy transaction detail while the quote is being cancelled',
+    fileName: 'pending_transaction_detail_cancelling',
+    constraints: phoneConstraints,
+    // The loading button hosts a CupertinoActivityIndicator; freeze it on the
+    // first frame instead of letting pumpAndSettle time out.
+    pumpBeforeTest: pumpOnce,
+    builder: () {
+      when(() => detailCubit.state).thenReturn(const PendingTransactionDetailLoading());
+      return wrapForGolden(cancelHost());
+    },
+  );
+
+  // One baseline per failure sentence. `unknown` is the fallback for every
+  // answer without a known refusal (network, timeout, other status).
+  const failures = <(CancelQuoteFailureReason, String, String, String)>[
+    (
+      CancelQuoteFailureReason.unknown,
+      'pending buy transaction detail when the quote could not be cancelled',
+      'pending_transaction_detail_cancel_failed',
+      'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
+    ),
+    (
+      CancelQuoteFailureReason.alreadyClosed,
+      'pending buy transaction detail when the quote is already paid or cancelled',
+      'pending_transaction_detail_cancel_already_closed',
+      'Dieses Angebot kann nicht mehr storniert werden. Es wurde bereits bezahlt oder storniert.',
+    ),
+    (
+      CancelQuoteFailureReason.notEligible,
+      'pending buy transaction detail when the quote cannot be cancelled in the app',
+      'pending_transaction_detail_cancel_not_eligible',
+      'Dieses Angebot kann in der App nicht storniert werden.',
+    ),
+    (
+      CancelQuoteFailureReason.notFound,
+      'pending buy transaction detail when the quote is not found',
+      'pending_transaction_detail_cancel_not_found',
+      'Dieses Angebot wurde nicht gefunden.',
+    ),
+  ];
+
+  for (final (reason, description, fileName, sentence) in failures) {
+    // This test does not commit a PNG; the regenerate workflow writes it.
+    goldenTest(
+      description,
+      fileName: fileName,
+      constraints: phoneConstraints,
+      pumpBeforeTest: (tester) async {
+        await tester.pump(); // deliver the whenListen emission to the listener
+        await tester.pumpAndSettle(); // run the SnackBar entrance to completion
+        expect(find.text(sentence), findsOneWidget);
+      },
+      builder: () {
+        whenListen(
+          detailCubit,
+          Stream<PendingTransactionDetailState>.value(
+            PendingTransactionDetailFailure(reason: reason),
+          ),
+          initialState: const PendingTransactionDetailInitial(),
+        );
+        return wrapForGolden(cancelHost());
+      },
+    );
+  }
 }

@@ -4225,6 +4225,102 @@
                 Die Seite eines offenen Kaufs, dessen Banküberweisung noch nicht eingegangen ist, zeigt den Titel <b>Kauf</b>, den Betrag <b>5000.00 CHF</b>, den Status <b>Warte auf Zahlung</b> und das Feld <b>Betrag in REALU</b> mit <b>ca. 50.00</b>. Bei einem offenen Verkauf steht an derselben Stelle <b>Warte auf REALU</b>.
               </div>
             </div>
+            <div class="test" id="498-pending-transaction-detail-cancel-confirm-sheet">
+              <div class="head">
+                <a class="name permalink" href="#498-pending-transaction-detail-cancel-confirm-sheet">498-pending-transaction-detail-cancel-confirm-sheet</a>
+                <button class="copy-link" type="button" data-target="498-pending-transaction-detail-cancel-confirm-sheet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/498-pending-transaction-detail-cancel-confirm-sheet.png"
+                  alt="Rückfrage vor dem Stornieren eines Kaufangebots"
+                />
+              </div>
+              <div class="desc">
+                Noch nicht in der App sichtbar: Die Seite eines offenen Kaufs zeigt den Button <b>Angebot stornieren</b> erst, wenn die Funktion freigeschaltet ist. Diese und die folgenden Aufnahmen zeigen den Button mit dem Titel <b>Kauf</b> allein. Ein Tipp auf <b>Angebot stornieren</b> öffnet die Rückfrage <b>Dieses ausstehende Kaufangebot stornieren?</b> mit den Buttons <b>Angebot stornieren</b> und <b>Angebot behalten</b>. Erst <b>Angebot stornieren</b> in dieser Rückfrage storniert das Angebot. <b>Angebot behalten</b> oder ein Tipp neben die Rückfrage schliesst sie, und das Angebot bleibt bestehen.
+              </div>
+            </div>
+            <div class="test" id="499-pending-transaction-detail-cancelling">
+              <div class="head">
+                <a class="name permalink" href="#499-pending-transaction-detail-cancelling">499-pending-transaction-detail-cancelling</a>
+                <button class="copy-link" type="button" data-target="499-pending-transaction-detail-cancelling" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/499-pending-transaction-detail-cancelling.png"
+                  alt="Offener Kauf, dessen Angebot gerade storniert wird"
+                />
+              </div>
+              <div class="desc">
+                Noch nicht in der App sichtbar. Nach der Bestätigung zeigt der Button neben <b>Angebot stornieren</b> einen drehenden Ladeindikator, bis der Zahlungsdienst geantwortet hat, längstens 20 Sekunden. In dieser Zeit lässt sich die Seite nicht verlassen. Nach der Stornierung schliesst sich die Seite.
+              </div>
+            </div>
+            <div class="test" id="500-pending-transaction-detail-cancel-failed">
+              <div class="head">
+                <a class="name permalink" href="#500-pending-transaction-detail-cancel-failed">500-pending-transaction-detail-cancel-failed</a>
+                <button class="copy-link" type="button" data-target="500-pending-transaction-detail-cancel-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/500-pending-transaction-detail-cancel-failed.png"
+                  alt="Fehlermeldung, wenn das Angebot nicht storniert werden konnte"
+                />
+              </div>
+              <div class="desc">
+                Noch nicht in der App sichtbar. Scheitert die Stornierung aus einem anderen Grund als den drei folgenden, etwa ohne Verbindung oder ohne Antwort des Zahlungsdienstes innerhalb von 20 Sekunden, erscheint am unteren Rand die Meldung <b>Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.</b> Die Seite bleibt offen, und der Button <b>Angebot stornieren</b> ist wieder verfügbar.
+              </div>
+            </div>
+            <div class="test" id="501-pending-transaction-detail-cancel-already-closed">
+              <div class="head">
+                <a class="name permalink" href="#501-pending-transaction-detail-cancel-already-closed">501-pending-transaction-detail-cancel-already-closed</a>
+                <button class="copy-link" type="button" data-target="501-pending-transaction-detail-cancel-already-closed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_closed.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/501-pending-transaction-detail-cancel-already-closed.png"
+                  alt="Meldung, wenn das Angebot bereits bezahlt oder storniert ist"
+                />
+              </div>
+              <div class="desc">
+                Noch nicht in der App sichtbar. Ist die Zahlung schon eingegangen oder wurde das Angebot schon storniert, zum Beispiel durch einen früheren Versuch, dessen Antwort nicht mehr ankam, lehnt der Zahlungsdienst die Stornierung ab, und am unteren Rand erscheint <b>Dieses Angebot kann nicht mehr storniert werden. Es wurde bereits bezahlt oder storniert.</b> Die App unterscheidet die beiden Fälle nicht, solange der Zahlungsdienst sie nicht mit einem eigenen Fehlercode meldet. Die Seite bleibt offen.
+              </div>
+            </div>
+            <div class="test" id="503-pending-transaction-detail-cancel-not-eligible">
+              <div class="head">
+                <a class="name permalink" href="#503-pending-transaction-detail-cancel-not-eligible">503-pending-transaction-detail-cancel-not-eligible</a>
+                <button class="copy-link" type="button" data-target="503-pending-transaction-detail-cancel-not-eligible" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_eligible.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/503-pending-transaction-detail-cancel-not-eligible.png"
+                  alt="Meldung, wenn das Angebot in der App nicht storniert werden kann"
+                />
+              </div>
+              <div class="desc">
+                Noch nicht in der App sichtbar. Ist das Angebot kein Kauf von REALU per Banküberweisung, lehnt der Zahlungsdienst die Stornierung ab, und am unteren Rand erscheint <b>Dieses Angebot kann in der App nicht storniert werden.</b> Die Seite bleibt offen.
+              </div>
+            </div>
+            <div class="test" id="504-pending-transaction-detail-cancel-not-found">
+              <div class="head">
+                <a class="name permalink" href="#504-pending-transaction-detail-cancel-not-found">504-pending-transaction-detail-cancel-not-found</a>
+                <button class="copy-link" type="button" data-target="504-pending-transaction-detail-cancel-not-found" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_found.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/504-pending-transaction-detail-cancel-not-found.png"
+                  alt="Meldung, wenn das Angebot nicht gefunden wird"
+                />
+              </div>
+              <div class="desc">
+                Noch nicht in der App sichtbar. Findet der Zahlungsdienst das Angebot für dieses Konto nicht, erscheint am unteren Rand <b>Dieses Angebot wurde nicht gefunden.</b> Die Seite bleibt offen.
+              </div>
+            </div>
             <div class="test" id="93-dashboard-recent-transactions">
               <div class="head">
                 <a class="name permalink" href="#93-dashboard-recent-transactions">93-dashboard-recent-transactions</a>

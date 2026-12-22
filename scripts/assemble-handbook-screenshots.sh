@@ -545,6 +545,12 @@ MAPPING=(
   "495-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
   "496-sell-bitbox-try-later=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later.png"
   "497-sell-bitbox-try-later-deposit=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png"
+  "498-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
+  "499-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
+  "500-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
+  "501-pending-transaction-detail-cancel-already-closed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_closed.png"
+  "503-pending-transaction-detail-cancel-not-eligible=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_eligible.png"
+  "504-pending-transaction-detail-cancel-not-found=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_found.png"
 )
 
 missing=()

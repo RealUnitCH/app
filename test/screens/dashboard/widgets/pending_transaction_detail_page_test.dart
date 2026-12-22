@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/transactions/dto/transactions_dto.dart';
+import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_cancel_action.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_detail_page.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/pending_transaction_row.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
@@ -74,6 +75,106 @@ void main() {
 
       expect(find.text('Warte auf Zahlung'), findsOneWidget);
       expect(find.text('Warte auf REALU'), findsNothing);
+    });
+
+    testWidgets('a swap is titled Tausch', (tester) async {
+      await tester.pumpApp(
+        const PendingTransactionDetailPage(
+          args: PendingTransactionDetailArgs(
+            transaction: TransactionDto(type: TransactionType.swap),
+          ),
+        ),
+        locale: const Locale('de'),
+      );
+
+      expect(find.widgetWithText(AppBar, 'Tausch'), findsOneWidget);
+    });
+
+    testWidgets('a referral payout is titled Empfehlungsprämie', (tester) async {
+      await tester.pumpApp(
+        const PendingTransactionDetailPage(
+          args: PendingTransactionDetailArgs(
+            transaction: TransactionDto(type: TransactionType.referral),
+          ),
+        ),
+        locale: const Locale('de'),
+      );
+
+      expect(find.widgetWithText(AppBar, 'Empfehlungsprämie'), findsOneWidget);
+    });
+
+    testWidgets('a transaction without a type is titled In Bearbeitung', (tester) async {
+      await tester.pumpApp(
+        const PendingTransactionDetailPage(
+          args: PendingTransactionDetailArgs(transaction: TransactionDto()),
+        ),
+        locale: const Locale('de'),
+      );
+
+      expect(find.widgetWithText(AppBar, 'In Bearbeitung'), findsOneWidget);
+    });
+
+    testWidgets(
+      'without a complete input the output is the headline and the input amount the field',
+      (tester) async {
+        await tester.pumpApp(
+          const PendingTransactionDetailPage(
+            args: PendingTransactionDetailArgs(
+              transaction: TransactionDto(
+                type: TransactionType.buy,
+                outputAmount: 50,
+                outputAsset: 'REALU',
+                state: TransactionState.processing,
+              ),
+            ),
+          ),
+          locale: const Locale('de'),
+        );
+
+        expect(find.text('50.00 REALU'), findsOneWidget);
+        expect(find.textContaining('Betrag in'), findsNothing);
+      },
+    );
+
+    // The cancel action waits for the FEATURE_ENV wiring of
+    // AppFeature.cancelBuyQuote: until then no pending transaction, not even
+    // a buy quote that waits for the payment, offers it.
+    group('Angebot stornieren', () {
+      for (final (description, transaction) in const [
+        (
+          'by its order',
+          TransactionDto(
+            id: 7,
+            uid: 'tx-uid',
+            orderUid: 'order-uid',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+        (
+          'by its uid',
+          TransactionDto(
+            uid: 'quote-uid',
+            type: TransactionType.buy,
+            state: TransactionState.waitingForPayment,
+          ),
+        ),
+      ]) {
+        testWidgets('is not shown for a buy quote that waits for the payment, $description', (
+          tester,
+        ) async {
+          await tester.pumpApp(
+            PendingTransactionDetailPage(
+              args: PendingTransactionDetailArgs(transaction: transaction),
+            ),
+            locale: const Locale('de'),
+          );
+
+          expect(find.text('Warte auf Zahlung'), findsOneWidget);
+          expect(find.text('Angebot stornieren'), findsNothing);
+          expect(find.byType(PendingTransactionCancelAction), findsNothing);
+        });
+      }
     });
 
     testWidgets(
