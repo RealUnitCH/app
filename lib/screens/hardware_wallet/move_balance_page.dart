@@ -199,7 +199,6 @@ class _MoveBalanceBody extends StatelessWidget {
     MoveBalanceFailureReason.softwareEmpty => s.moveBalanceSoftwareEmpty,
     MoveBalanceFailureReason.bitboxEmpty => s.moveBalanceBitboxEmpty,
     MoveBalanceFailureReason.feeExceedsBalance => s.moveBalanceFeeExceedsBalance,
-    MoveBalanceFailureReason.noQuote => s.moveBalanceNoQuote,
     MoveBalanceFailureReason.quoteMismatch => s.moveBalanceQuoteMismatch,
     null => state.message,
   };

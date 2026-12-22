@@ -557,7 +557,6 @@ MAPPING=(
   "507-move-balance-software-empty=screens/hardware_wallet/goldens/macos/move_balance_software_empty.png"
   "508-move-balance-bitbox-empty=screens/hardware_wallet/goldens/macos/move_balance_bitbox_empty.png"
   "509-move-balance-fee-exceeds=screens/hardware_wallet/goldens/macos/move_balance_fee_exceeds.png"
-  "510-move-balance-no-quote=screens/hardware_wallet/goldens/macos/move_balance_no_quote.png"
   "511-move-balance-quote-mismatch=screens/hardware_wallet/goldens/macos/move_balance_quote_mismatch.png"
   "512-move-balance-success=screens/hardware_wallet/goldens/macos/move_balance_success.png"
   "513-move-balance-registration-required=screens/hardware_wallet/goldens/macos/move_balance_registration_required.png"

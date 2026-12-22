@@ -287,18 +287,6 @@ void main() {
     );
 
     goldenTest(
-      'no quote',
-      fileName: 'move_balance_no_quote',
-      constraints: phoneConstraints,
-      builder: () => wrapView(
-        const MoveBalanceFailure(
-          '',
-          reason: MoveBalanceFailureReason.noQuote,
-        ),
-      ),
-    );
-
-    goldenTest(
       'quote mismatch',
       fileName: 'move_balance_quote_mismatch',
       constraints: phoneConstraints,

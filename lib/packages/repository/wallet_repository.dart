@@ -53,25 +53,19 @@ class WalletRepository {
   ///
   /// Only with [keepSeedKeyForOtherWallet] (a delete that keeps the BitBox or
   /// software wallet beside the deleted one, `WalletService.deleteCurrentWallet`)
-  /// is the key kept while a software-wallet row remains, and a BitBox/debug
-  /// row (empty seed) never removes it while another row exists — the
-  /// software seed would become unreadable. Without it the key always goes,
-  /// as before the feature, whatever rows an older app version left behind.
+  /// is the key kept while a software-wallet row remains — the software seed
+  /// would become unreadable. Without it the key always goes, as before the
+  /// feature, whatever rows an older app version left behind.
   Future<void> purgeWallet(int id, {bool keepSeedKeyForOtherWallet = false}) async {
     if (!keepSeedKeyForOtherWallet) {
       await _appDatabase.deleteWalletCompletely(id);
       await _seedKeys.deleteAll();
       return;
     }
-    final info = await _appDatabase.getWalletById(id);
     await _appDatabase.deleteWalletCompletely(id);
     final remaining = await _appDatabase.listWalletInfos();
     final softwareRemains = remaining.any((row) => row.seed.isNotEmpty);
     if (softwareRemains) {
-      return;
-    }
-    final deletedHadEmptySeed = info == null || info.seed.isEmpty;
-    if (remaining.isNotEmpty && deletedHadEmptySeed) {
       return;
     }
     await _seedKeys.deleteAll();

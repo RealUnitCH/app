@@ -40,10 +40,10 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
   int _softwareBalance = 0;
   int _bitboxBalance = 0;
 
-  RealUnitTransferPaymentInfoDto? _softwareQuote;
-  RealUnitHardwareTransferPaymentInfoDto? _hardwareQuote;
+  /// The quoted move [confirm] carries out: its direction and its quote are
+  /// one value, so a direction without its quote cannot exist.
+  _PendingMove? _pending;
   BroadcastTransactionRequestDto? _signedHardwareTx;
-  MoveBalanceDirection? _direction;
   bool _prepareInFlight = false;
 
   bool _confirmInFlight = false;
@@ -81,12 +81,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       final software = _software;
       final bitbox = _bitbox;
       if (software == null || bitbox == null) {
-        emit(
-          const MoveBalanceFailure(
-            '',
-            reason: MoveBalanceFailureReason.walletsMissing,
-          ),
-        );
+        emit(const MoveBalanceFailure('', reason: MoveBalanceFailureReason.walletsMissing));
         return;
       }
       _softwareBalance = await _freshShares(software);
@@ -94,12 +89,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       if (isClosed) {
         return;
       }
-      emit(
-        MoveBalanceInitial(
-          softwareBalance: _softwareBalance,
-          bitboxBalance: _bitboxBalance,
-        ),
-      );
+      emit(MoveBalanceInitial(softwareBalance: _softwareBalance, bitboxBalance: _bitboxBalance));
     } catch (e) {
       if (isClosed) {
         return;
@@ -115,12 +105,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     final software = _software;
     final bitbox = _bitbox;
     if (software == null || bitbox == null) {
-      emit(
-        const MoveBalanceFailure(
-          '',
-          reason: MoveBalanceFailureReason.walletsMissing,
-        ),
-      );
+      emit(const MoveBalanceFailure('', reason: MoveBalanceFailureReason.walletsMissing));
       return;
     }
     _prepareInFlight = true;
@@ -133,10 +118,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         return;
       }
       final probe = await _transferService.prepareTransfer(
-        RealUnitTransferDto(
-          toAddress: _addressOf(bitbox),
-          amount: 1,
-        ),
+        RealUnitTransferDto(toAddress: _addressOf(bitbox), amount: 1),
       );
       if (probe.amount != 1) {
         _emitLocalFailure(MoveBalanceFailureReason.quoteMismatch);
@@ -148,14 +130,11 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       }
       final target = _softwareBalance - probe.networkFeeRealu;
       if (target == 1) {
-        _acceptSoftwareQuote(probe, _addressOf(bitbox));
+        _acceptSoftwareQuote(probe, software: software, bitbox: bitbox);
         return;
       }
       final quote = await _transferService.prepareTransfer(
-        RealUnitTransferDto(
-          toAddress: _addressOf(bitbox),
-          amount: target,
-        ),
+        RealUnitTransferDto(toAddress: _addressOf(bitbox), amount: target),
       );
       if (quote.amount != target) {
         _emitLocalFailure(MoveBalanceFailureReason.quoteMismatch);
@@ -165,7 +144,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         _emitLocalFailure(MoveBalanceFailureReason.feeExceedsBalance);
         return;
       }
-      _acceptSoftwareQuote(quote, _addressOf(bitbox));
+      _acceptSoftwareQuote(quote, software: software, bitbox: bitbox);
     } on RegistrationRequiredException catch (e) {
       _emitUnlessClosed(MoveBalanceRegistrationRequired(e.message));
     } on ApiException catch (e) {
@@ -191,12 +170,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     final software = _software;
     final bitbox = _bitbox;
     if (software == null || bitbox == null) {
-      emit(
-        const MoveBalanceFailure(
-          '',
-          reason: MoveBalanceFailureReason.walletsMissing,
-        ),
-      );
+      emit(const MoveBalanceFailure('', reason: MoveBalanceFailureReason.walletsMissing));
       return;
     }
     _prepareInFlight = true;
@@ -208,7 +182,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         return;
       }
       if (_bitboxBalance < 1) {
-        if (_softwareQuote != null) {
+        if (_pending is _SoftwareToBitboxMove) {
           return;
         }
         _emitLocalFailure(MoveBalanceFailureReason.bitboxEmpty);
@@ -224,10 +198,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         return;
       }
       final quote = await _hardwareTransferService.prepareTransfer(
-        RealUnitHardwareTransferRequestDto(
-          toAddress: _addressOf(software),
-          amount: _bitboxBalance,
-        ),
+        RealUnitHardwareTransferRequestDto(toAddress: _addressOf(software), amount: _bitboxBalance),
       );
       if (isClosed) {
         return;
@@ -249,9 +220,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         _emitLocalFailure(MoveBalanceFailureReason.quoteMismatch);
         return;
       }
-      _direction = MoveBalanceDirection.bitboxToSoftware;
-      _hardwareQuote = quote;
-      _softwareQuote = null;
+      _pending = _BitboxToSoftwareMove(quote);
       _signedHardwareTx = null;
       _confirmSent = false;
       emit(
@@ -318,18 +287,18 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     if (state is MoveBalanceSuccess) {
       return;
     }
-    final direction = _direction;
-    if (direction == MoveBalanceDirection.softwareToBitbox) {
-      await _confirmSoftwareToBitbox();
-      return;
-    }
-    if (direction == MoveBalanceDirection.bitboxToSoftware) {
-      await _confirmBitboxToSoftware();
+    switch (_pending) {
+      case final _SoftwareToBitboxMove move:
+        await _confirmSoftwareToBitbox(move);
+      case final _BitboxToSoftwareMove move:
+        await _confirmBitboxToSoftware(move);
+      case null:
+        return;
     }
   }
 
   Future<void> retryAfterConnection() async {
-    if (_hardwareQuote != null || _signedHardwareTx != null) {
+    if (_pending is _BitboxToSoftwareMove || _signedHardwareTx != null) {
       await confirm();
       return;
     }
@@ -347,23 +316,8 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     await load();
   }
 
-  Future<void> _confirmSoftwareToBitbox() async {
-    final quote = _softwareQuote;
-    final bitbox = _bitbox;
-    final software = _software;
-    if (quote == null || bitbox == null || software == null) {
-      // coverage:ignore-start
-      // Direction is assigned only together with the quote, after both
-      // wallets are loaded. Kept so a broken assignment reports noQuote.
-      emit(
-        const MoveBalanceFailure(
-          '',
-          reason: MoveBalanceFailureReason.noQuote,
-        ),
-      );
-      return;
-      // coverage:ignore-end
-    }
+  Future<void> _confirmSoftwareToBitbox(_SoftwareToBitboxMove move) async {
+    final _SoftwareToBitboxMove(:quote, :software, :bitbox) = move;
     _confirmInFlight = true;
     try {
       emit(const MoveBalanceConfirming(MoveBalanceDirection.softwareToBitbox));
@@ -375,19 +329,13 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
         confirmedAmount: quote.amount,
       );
       _restartBalanceSync();
-      _emitUnlessClosed(
-        const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox),
-      );
+      _emitUnlessClosed(const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox));
     } on TransferAlreadyConfirmedException {
       _restartBalanceSync();
-      _emitUnlessClosed(
-        const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox),
-      );
+      _emitUnlessClosed(const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox));
     } on TransferReceiptTimeoutException {
       _restartBalanceSync();
-      _emitUnlessClosed(
-        const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox),
-      );
+      _emitUnlessClosed(const MoveBalanceSuccess(MoveBalanceDirection.softwareToBitbox));
     } on RegistrationRequiredException catch (e) {
       _emitUnlessClosed(MoveBalanceRegistrationRequired(e.message));
     } on ApiException catch (e) {
@@ -411,20 +359,8 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     }
   }
 
-  Future<void> _confirmBitboxToSoftware() async {
-    final quote = _hardwareQuote;
-    if (quote == null) {
-      // coverage:ignore-start
-      // The BitBox direction is assigned only together with this quote.
-      emit(
-        const MoveBalanceFailure(
-          '',
-          reason: MoveBalanceFailureReason.noQuote,
-        ),
-      );
-      return;
-      // coverage:ignore-end
-    }
+  Future<void> _confirmBitboxToSoftware(_BitboxToSoftwareMove move) async {
+    final quote = move.quote;
     _confirmInFlight = true;
     try {
       emit(const MoveBalanceConfirming(MoveBalanceDirection.bitboxToSoftware));
@@ -441,9 +377,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
       _confirmSent = true;
       await _hardwareTransferService.broadcastTransfer(signed);
       _restartBalanceSync();
-      _emitUnlessClosed(
-        const MoveBalanceSuccess(MoveBalanceDirection.bitboxToSoftware),
-      );
+      _emitUnlessClosed(const MoveBalanceSuccess(MoveBalanceDirection.bitboxToSoftware));
     } on BitboxNotConnectedException {
       _emitUnlessClosed(const MoveBalanceDisconnected());
     } on RegistrationRequiredException catch (e) {
@@ -471,14 +405,10 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
   }
 
   bool _blocksOtherPrepare() =>
-      _prepareInFlight ||
-      _confirmInFlight ||
-      (_confirmSent && (_softwareQuote != null || _hardwareQuote != null));
+      _prepareInFlight || _confirmInFlight || (_confirmSent && _pending != null);
 
   void _dropPendingMove() {
-    _direction = null;
-    _softwareQuote = null;
-    _hardwareQuote = null;
+    _pending = null;
     _signedHardwareTx = null;
   }
 
@@ -526,8 +456,7 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     _balanceService.startSync(_appStore.primaryAddress);
   }
 
-  Future<int> _freshShares(AWallet wallet) =>
-      _balanceService.freshShareBalance(_addressOf(wallet));
+  Future<int> _freshShares(AWallet wallet) => _balanceService.freshShareBalance(_addressOf(wallet));
 
   String _addressOf(AWallet wallet) => wallet.currentAccount.primaryAddress.address.hex;
 
@@ -555,19 +484,21 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     );
   }
 
-  void _acceptSoftwareQuote(RealUnitTransferPaymentInfoDto quote, String recipient) {
+  void _acceptSoftwareQuote(
+    RealUnitTransferPaymentInfoDto quote, {
+    required AWallet software,
+    required AWallet bitbox,
+  }) {
     if (isClosed) {
       return;
     }
-    _direction = MoveBalanceDirection.softwareToBitbox;
-    _softwareQuote = quote;
-    _hardwareQuote = null;
+    _pending = _SoftwareToBitboxMove(quote, software: software, bitbox: bitbox);
     _signedHardwareTx = null;
     _confirmSent = false;
     emit(
       MoveBalanceQuoteReady(
         direction: MoveBalanceDirection.softwareToBitbox,
-        recipient: recipient,
+        recipient: _addressOf(bitbox),
         amount: quote.amount,
         networkFeeRealu: quote.networkFeeRealu,
         ethPaysGas: false,
@@ -587,4 +518,25 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     }
     emit(next);
   }
+}
+
+/// A quoted move waiting for [MoveBalanceCubit.confirm].
+sealed class _PendingMove {
+  const _PendingMove();
+}
+
+/// Software wallet to BitBox: the quote and the two wallets it was made for.
+final class _SoftwareToBitboxMove extends _PendingMove {
+  const _SoftwareToBitboxMove(this.quote, {required this.software, required this.bitbox});
+
+  final RealUnitTransferPaymentInfoDto quote;
+  final AWallet software;
+  final AWallet bitbox;
+}
+
+/// BitBox to software wallet: the unsigned transaction the BitBox signs.
+final class _BitboxToSoftwareMove extends _PendingMove {
+  const _BitboxToSoftwareMove(this.quote);
+
+  final RealUnitHardwareTransferPaymentInfoDto quote;
 }

@@ -7,7 +7,6 @@ enum MoveBalanceFailureReason {
   softwareEmpty,
   bitboxEmpty,
   feeExceedsBalance,
-  noQuote,
   quoteMismatch,
 }
 
