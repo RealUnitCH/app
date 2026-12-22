@@ -33,13 +33,13 @@ class PendingTransactionDetailCubit extends Cubit<PendingTransactionDetailState>
   }
 
   /// The reason of a failed `PUT /v1/realunit/buy/:id/deactivate`, from the
-  /// API's status code. Its two 409 answers differ only in their text:
-  /// `Transaction request is already completed` and `... already deactivated`.
+  /// API's status code alone. The API's two 409 answers (already completed,
+  /// already deactivated) carry no distinct error code, and the app does not
+  /// read the API's text, so both are [CancelQuoteFailureReason.alreadyClosed].
   static CancelQuoteFailureReason failureReasonOf(Object error) {
     if (error is! ApiException) return CancelQuoteFailureReason.unknown;
     return switch (error.statusCode) {
-      409 when error.message.toLowerCase().contains('completed') => CancelQuoteFailureReason.alreadyPaid,
-      409 => CancelQuoteFailureReason.alreadyCancelled,
+      409 => CancelQuoteFailureReason.alreadyClosed,
       400 => CancelQuoteFailureReason.notEligible,
       403 || 404 => CancelQuoteFailureReason.notFound,
       _ => CancelQuoteFailureReason.unknown,

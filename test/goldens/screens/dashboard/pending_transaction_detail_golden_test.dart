@@ -188,16 +188,10 @@ void main() {
       'Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.',
     ),
     (
-      CancelQuoteFailureReason.alreadyPaid,
-      'pending buy transaction detail when the quote is already paid',
-      'pending_transaction_detail_cancel_already_paid',
-      'Dieses Angebot ist bereits bezahlt und kann nicht mehr storniert werden.',
-    ),
-    (
-      CancelQuoteFailureReason.alreadyCancelled,
-      'pending buy transaction detail when the quote is already cancelled',
-      'pending_transaction_detail_cancel_already_cancelled',
-      'Dieses Angebot wurde bereits storniert.',
+      CancelQuoteFailureReason.alreadyClosed,
+      'pending buy transaction detail when the quote is already paid or cancelled',
+      'pending_transaction_detail_cancel_already_closed',
+      'Dieses Angebot kann nicht mehr storniert werden. Es wurde bereits bezahlt oder storniert.',
     ),
     (
       CancelQuoteFailureReason.notEligible,

@@ -38,7 +38,7 @@ Column meaning:
   `PayInfoPage` until a software wallet has seen that intro, then
   `PayScanPage`. The shop-map link stays on the scanner.
   `PayProcessPage` is `332` and `334`.
-  `PayResultSheet` is `420`. Slots `498`–`504` are
+  `PayResultSheet` is `420`. Slots `498`–`501`, `503` and `504` are
   `PendingTransactionCancelAction` and `CancelQuoteConfirmSheet` in a test
   host, not yet mounted on any route; the wiring PR moves them into the
   `PendingTransactionDetailPage` row. `KycPageManager`

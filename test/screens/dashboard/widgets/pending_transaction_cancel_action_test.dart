@@ -185,7 +185,7 @@ void main() {
           code: 'UNKNOWN',
           message: 'Transaction request is already completed',
         ),
-        'Dieses Angebot ist bereits bezahlt und kann nicht mehr storniert werden.',
+        'Dieses Angebot kann nicht mehr storniert werden. Es wurde bereits bezahlt oder storniert.',
       ),
       '409 already deactivated': (
         const ApiException(
@@ -193,7 +193,7 @@ void main() {
           code: 'UNKNOWN',
           message: 'Transaction request is already deactivated',
         ),
-        'Dieses Angebot wurde bereits storniert.',
+        'Dieses Angebot kann nicht mehr storniert werden. Es wurde bereits bezahlt oder storniert.',
       ),
       '400 not a REALU bank-buy quote': (
         const ApiException(statusCode: 400, code: 'UNKNOWN', message: 'Not a REALU bank-buy quote'),
@@ -209,12 +209,16 @@ void main() {
       ),
     };
 
-    test('every failure reason is covered by one answer with its own sentence', () {
+    test('every failure reason is covered and each reason has its own sentence', () {
       final reasons = failures.values
           .map((f) => PendingTransactionDetailCubit.failureReasonOf(f.$1))
           .toSet();
       expect(reasons, CancelQuoteFailureReason.values.toSet());
-      expect(failures.values.map((f) => f.$2).toSet(), hasLength(failures.length));
+      // The two 409 answers share one reason and therefore one sentence.
+      expect(
+        failures.values.map((f) => f.$2).toSet(),
+        hasLength(CancelQuoteFailureReason.values.length),
+      );
     });
 
     for (final MapEntry(key: answer, value: (error, sentence)) in failures.entries) {

@@ -33,8 +33,7 @@ class PendingTransactionCancelAction extends StatelessWidget {
         if (state is PendingTransactionDetailFailure) {
           final s = S.of(context);
           final text = switch (state.reason) {
-            CancelQuoteFailureReason.alreadyPaid => s.pendingTransactionDeactivateAlreadyPaid,
-            CancelQuoteFailureReason.alreadyCancelled => s.pendingTransactionDeactivateAlreadyCancelled,
+            CancelQuoteFailureReason.alreadyClosed => s.pendingTransactionDeactivateAlreadyClosed,
             CancelQuoteFailureReason.notEligible => s.pendingTransactionDeactivateNotEligible,
             CancelQuoteFailureReason.notFound => s.pendingTransactionDeactivateNotFound,
             CancelQuoteFailureReason.unknown => s.pendingTransactionDeactivateFailed,

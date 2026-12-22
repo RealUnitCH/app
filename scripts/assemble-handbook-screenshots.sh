@@ -548,8 +548,7 @@ MAPPING=(
   "498-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
   "499-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
   "500-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
-  "501-pending-transaction-detail-cancel-already-paid=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_paid.png"
-  "502-pending-transaction-detail-cancel-already-cancelled=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_cancelled.png"
+  "501-pending-transaction-detail-cancel-already-closed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_closed.png"
   "503-pending-transaction-detail-cancel-not-eligible=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_eligible.png"
   "504-pending-transaction-detail-cancel-not-found=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_found.png"
 )

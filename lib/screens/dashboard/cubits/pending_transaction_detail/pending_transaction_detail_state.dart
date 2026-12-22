@@ -3,12 +3,10 @@ part of 'pending_transaction_detail_cubit.dart';
 /// Why the API refused or the call failed. The page shows one localized
 /// sentence per reason and never the API's own text.
 enum CancelQuoteFailureReason {
-  /// 409: the payment arrived first, the quote is completed.
-  alreadyPaid,
-
-  /// 409: the quote was cancelled before, for example by an earlier attempt
-  /// whose answer did not arrive.
-  alreadyCancelled,
+  /// 409: the quote is already paid (the payment arrived first) or already
+  /// cancelled (for example by an earlier attempt whose answer did not
+  /// arrive). The API does not yet tell the two apart by an error code.
+  alreadyClosed,
 
   /// 400: the quote is not a REALU bank-buy quote.
   notEligible,

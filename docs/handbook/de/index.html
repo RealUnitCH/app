@@ -4273,36 +4273,20 @@
                 Noch nicht in der App sichtbar. Scheitert die Stornierung aus einem anderen Grund als den vier folgenden, etwa ohne Verbindung oder ohne Antwort des Zahlungsdienstes innerhalb von 20 Sekunden, erscheint am unteren Rand die Meldung <b>Das Angebot konnte nicht storniert werden. Bitte versuchen Sie es erneut.</b> Die Seite bleibt offen, und der Button <b>Angebot stornieren</b> ist wieder verfügbar.
               </div>
             </div>
-            <div class="test" id="501-pending-transaction-detail-cancel-already-paid">
+            <div class="test" id="501-pending-transaction-detail-cancel-already-closed">
               <div class="head">
-                <a class="name permalink" href="#501-pending-transaction-detail-cancel-already-paid">501-pending-transaction-detail-cancel-already-paid</a>
-                <button class="copy-link" type="button" data-target="501-pending-transaction-detail-cancel-already-paid" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_paid.png</span>
+                <a class="name permalink" href="#501-pending-transaction-detail-cancel-already-closed">501-pending-transaction-detail-cancel-already-closed</a>
+                <button class="copy-link" type="button" data-target="501-pending-transaction-detail-cancel-already-closed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_closed.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/501-pending-transaction-detail-cancel-already-paid.png"
-                  alt="Meldung, wenn das Angebot bereits bezahlt ist"
+                  src="../screenshots/501-pending-transaction-detail-cancel-already-closed.png"
+                  alt="Meldung, wenn das Angebot bereits bezahlt oder storniert ist"
                 />
               </div>
               <div class="desc">
-                Noch nicht in der App sichtbar. Ist die Zahlung schon eingegangen, bevor die Stornierung ankommt, lehnt der Zahlungsdienst sie ab, und am unteren Rand erscheint <b>Dieses Angebot ist bereits bezahlt und kann nicht mehr storniert werden.</b> Die Seite bleibt offen.
-              </div>
-            </div>
-            <div class="test" id="502-pending-transaction-detail-cancel-already-cancelled">
-              <div class="head">
-                <a class="name permalink" href="#502-pending-transaction-detail-cancel-already-cancelled">502-pending-transaction-detail-cancel-already-cancelled</a>
-                <button class="copy-link" type="button" data-target="502-pending-transaction-detail-cancel-already-cancelled" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
-                <span class="src">screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_cancelled.png</span>
-              </div>
-              <div class="img">
-                <img
-                  src="../screenshots/502-pending-transaction-detail-cancel-already-cancelled.png"
-                  alt="Meldung, wenn das Angebot bereits storniert ist"
-                />
-              </div>
-              <div class="desc">
-                Noch nicht in der App sichtbar. Wurde das Angebot schon storniert, zum Beispiel durch einen früheren Versuch, dessen Antwort nicht mehr ankam, erscheint am unteren Rand <b>Dieses Angebot wurde bereits storniert.</b> Die Seite bleibt offen.
+                Noch nicht in der App sichtbar. Ist die Zahlung schon eingegangen oder wurde das Angebot schon storniert, zum Beispiel durch einen früheren Versuch, dessen Antwort nicht mehr ankam, lehnt der Zahlungsdienst die Stornierung ab, und am unteren Rand erscheint <b>Dieses Angebot kann nicht mehr storniert werden. Es wurde bereits bezahlt oder storniert.</b> Die App unterscheidet die beiden Fälle nicht, solange der Zahlungsdienst sie nicht mit einem eigenen Fehlercode meldet. Die Seite bleibt offen.
               </div>
             </div>
             <div class="test" id="503-pending-transaction-detail-cancel-not-eligible">

@@ -38,7 +38,8 @@ void main() {
 
     // The refusals of PUT /v1/realunit/buy/:id/deactivate as the API sends
     // them (RealUnitBuyService.deactivateOwnQuote), and the failures without
-    // an API answer.
+    // an API answer. Both 409 answers map to one reason: the API gives them no
+    // distinct error code, and the app does not read the API's text.
     final refusals = <String, (Object, CancelQuoteFailureReason)>{
       '409 already completed': (
         const ApiException(
@@ -46,7 +47,7 @@ void main() {
           code: 'UNKNOWN',
           message: 'Transaction request is already completed',
         ),
-        CancelQuoteFailureReason.alreadyPaid,
+        CancelQuoteFailureReason.alreadyClosed,
       ),
       '409 already deactivated': (
         const ApiException(
@@ -54,11 +55,11 @@ void main() {
           code: 'UNKNOWN',
           message: 'Transaction request is already deactivated',
         ),
-        CancelQuoteFailureReason.alreadyCancelled,
+        CancelQuoteFailureReason.alreadyClosed,
       ),
       '409 without a message': (
         const ApiException(statusCode: 409, code: 'UNKNOWN', message: ''),
-        CancelQuoteFailureReason.alreadyCancelled,
+        CancelQuoteFailureReason.alreadyClosed,
       ),
       '400 not a REALU bank-buy quote': (
         const ApiException(statusCode: 400, code: 'UNKNOWN', message: 'Not a REALU bank-buy quote'),
@@ -156,8 +157,8 @@ void main() {
 
     test('two failures with different reasons are different states', () {
       expect(
-        const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.alreadyPaid),
-        isNot(const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.alreadyCancelled)),
+        const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.alreadyClosed),
+        isNot(const PendingTransactionDetailFailure(reason: CancelQuoteFailureReason.notFound)),
       );
     });
   });
