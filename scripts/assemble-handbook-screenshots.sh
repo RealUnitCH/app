@@ -543,11 +543,13 @@ MAPPING=(
   "493-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
   "494-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
   "495-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
-  "496-payment-quote-breakdown=widgets/goldens/macos/payment_quote_breakdown.png"
-  "497-payment-quote-breakdown-hidden=widgets/goldens/macos/payment_quote_breakdown_hidden.png"
-  "498-payment-quote-breakdown-no-merchant=widgets/goldens/macos/payment_quote_breakdown_no_merchant.png"
-  "499-payment-quote-breakdown-no-fee=widgets/goldens/macos/payment_quote_breakdown_no_fee.png"
-  "500-payment-quote-breakdown-eur=widgets/goldens/macos/payment_quote_breakdown_eur.png"
+  "496-sell-bitbox-try-later=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later.png"
+  "497-sell-bitbox-try-later-deposit=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png"
+  "498-payment-quote-breakdown=widgets/goldens/macos/payment_quote_breakdown.png"
+  "499-payment-quote-breakdown-hidden=widgets/goldens/macos/payment_quote_breakdown_hidden.png"
+  "500-payment-quote-breakdown-no-merchant=widgets/goldens/macos/payment_quote_breakdown_no_merchant.png"
+  "501-payment-quote-breakdown-no-fee=widgets/goldens/macos/payment_quote_breakdown_no_fee.png"
+  "502-payment-quote-breakdown-eur=widgets/goldens/macos/payment_quote_breakdown_eur.png"
 )
 
 missing=()

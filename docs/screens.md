@@ -65,7 +65,7 @@ Column meaning:
 | Dashboard & trading | `BuyPage` | `buy` | `/buy` | `44`, `45`, `46`, `47`, `48`, `103`, `104`, `105`, `106`, `107`, `108`, `109`, `110`, `111`, `112`, `113`, `304`, `305`, `306`, `307` |
 | Dashboard & trading | `BuyPaymentDetailsPage` | `buyPaymentDetails` | `/buyPaymentDetails` | `53`, `114`, `115`, `116`, `117` |
 | Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362`, `427`, `428` |
-| Dashboard & trading | `SellBitboxPage` | `sellBitbox` | `/sellBitbox` | `126`, `127`, `128`, `129`, `130`, `131`, `132`, `133`, `134`, `135`, `136`, `363`, `364`, `365`, `366` |
+| Dashboard & trading | `SellBitboxPage` | `sellBitbox` | `/sellBitbox` | `126`, `127`, `128`, `129`, `130`, `131`, `132`, `133`, `134`, `135`, `136`, `363`, `364`, `365`, `366`, `496`, `497` |
 | Dashboard & trading | `SellBankAccountSelectionPage` | — | — | `121`, `122` |
 | Dashboard & trading | `ReceivePage` | `receive` | `/receive` | `101`, `102`, `296`, `297` |
 | Dashboard & trading | `PayInfoPage` | `pay` | `/pay` | `300`, `425` |
@@ -151,13 +151,13 @@ Column meaning:
 | Shared widgets | `PhoneNumberField` | — | — | `268`, `479`, `480` |
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
-| Shared widgets | `PaymentQuoteBreakdown` | — | — | `496`, `497`, `498`, `499`, `500` |
+| Shared widgets | `PaymentQuoteBreakdown` | — | — | `498`, `499`, `500`, `501`, `502` |
 
 102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
 four shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`,
 `PaymentQuoteBreakdown`), which are not screens; the three Golden baselines under
 `test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
-`PaymentQuoteBreakdown` (slots `496`–`500`, under `test/goldens/widgets/`) is
+`PaymentQuoteBreakdown` (slots `498`–`502`, under `test/goldens/widgets/`) is
 not mounted by any screen yet; the payment detail page shows it once the
 `FEATURE_ENV` wiring gates it.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook
