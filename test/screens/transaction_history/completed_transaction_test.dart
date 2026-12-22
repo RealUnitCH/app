@@ -6,6 +6,7 @@ import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/transaction_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
 import 'package:realunit_wallet/packages/utils/default_assets.dart';
 import 'package:realunit_wallet/screens/transaction_history/completed_transaction.dart';
@@ -135,7 +136,9 @@ void main() {
     test('returns the stored history row and does not write', () async {
       const storedId = '0xABCDEF';
       final stored = _storedRow(txId: storedId);
-      final decoy = _storedRow(txId: '0x9999999999999999999999999999999999999999');
+      final decoy = _storedRow(
+        txId: '0x9999999999999999999999999999999999999999',
+      );
       when(() => history.apiBasedSync()).thenAnswer((_) async {});
       when(
         () => repository.findTxIdIgnoreCase('0xabcdef'),
@@ -169,71 +172,77 @@ void main() {
       verifyNeverWrites();
     });
 
-    test('returns the in-memory fallback on a miss and does not write', () async {
-      when(() => history.apiBasedSync()).thenAnswer((_) async {});
-      when(
-        () => repository.findTxIdIgnoreCase('0xpay'),
-      ).thenAnswer((_) async => null);
+    test(
+      'returns the in-memory fallback on a miss and does not write',
+      () async {
+        when(() => history.apiBasedSync()).thenAnswer((_) async {});
+        when(
+          () => repository.findTxIdIgnoreCase('0xpay'),
+        ).thenAnswer((_) async => null);
 
-      final request = CompletedTransactionRequest(
-        txHash: '  0xpay  ',
-        amount: BigInt.from(7),
-        receiverAddress: _receiver,
-        category: TransferCategory.transferOut,
-      );
+        final request = CompletedTransactionRequest(
+          txHash: '  0xpay  ',
+          amount: BigInt.from(7),
+          receiverAddress: _receiver,
+          category: TransferCategory.transferOut,
+        );
 
-      final result = await resolveCompletedTransaction(
-        request,
-        history: history,
-        repository: repository,
-        appStore: appStore,
-        now: _now,
-      );
+        final result = await resolveCompletedTransaction(
+          request,
+          history: history,
+          repository: repository,
+          appStore: appStore,
+          now: _now,
+        );
 
-      expect(result.transaction.height, 0);
-      expect(result.transaction.txId, '0xpay');
-      expect(result.transaction.amount, request.amount);
-      expect(result.transaction.category, request.category);
-      expect(result.transaction.receiverAddress, request.receiverAddress);
-      expect(result.transaction.senderAddress, _wallet);
-      expect(result.transaction.asset, realUnitAsset);
-      expect(result.transaction.timestamp, _now);
-      expect(result.walletAddress, _wallet);
-      verify(() => history.apiBasedSync()).called(1);
-      verifyNever(() => repository.allTransactions);
-      verifyNeverWrites();
-    });
+        expect(result.transaction.height, 0);
+        expect(result.transaction.txId, '0xpay');
+        expect(result.transaction.amount, request.amount);
+        expect(result.transaction.category, request.category);
+        expect(result.transaction.receiverAddress, request.receiverAddress);
+        expect(result.transaction.senderAddress, _wallet);
+        expect(result.transaction.asset, realUnitAsset);
+        expect(result.transaction.timestamp, _now);
+        expect(result.walletAddress, _wallet);
+        verify(() => history.apiBasedSync()).called(1);
+        verifyNever(() => repository.allTransactions);
+        verifyNeverWrites();
+      },
+    );
 
-    test('does not throw when apiBasedSync throws and still returns fallback', () async {
-      when(() => history.apiBasedSync()).thenThrow(Exception('sync failed'));
-      when(
-        () => repository.findTxIdIgnoreCase('0xpay'),
-      ).thenAnswer((_) async => null);
+    test(
+      'does not throw when apiBasedSync throws and still returns fallback',
+      () async {
+        when(() => history.apiBasedSync()).thenThrow(Exception('sync failed'));
+        when(
+          () => repository.findTxIdIgnoreCase('0xpay'),
+        ).thenAnswer((_) async => null);
 
-      final request = CompletedTransactionRequest(
-        txHash: '0xpay',
-        amount: BigInt.from(7),
-        receiverAddress: _receiver,
-        category: TransferCategory.transferOut,
-      );
+        final request = CompletedTransactionRequest(
+          txHash: '0xpay',
+          amount: BigInt.from(7),
+          receiverAddress: _receiver,
+          category: TransferCategory.transferOut,
+        );
 
-      final result = await resolveCompletedTransaction(
-        request,
-        history: history,
-        repository: repository,
-        appStore: appStore,
-        now: _now,
-      );
+        final result = await resolveCompletedTransaction(
+          request,
+          history: history,
+          repository: repository,
+          appStore: appStore,
+          now: _now,
+        );
 
-      expect(result.transaction.height, 0);
-      expect(result.transaction.txId, '0xpay');
-      expect(result.transaction.amount, request.amount);
-      expect(result.transaction.category, request.category);
-      expect(result.transaction.timestamp, _now);
-      verify(() => repository.findTxIdIgnoreCase('0xpay')).called(1);
-      verifyNever(() => repository.allTransactions);
-      verifyNeverWrites();
-    });
+        expect(result.transaction.height, 0);
+        expect(result.transaction.txId, '0xpay');
+        expect(result.transaction.amount, request.amount);
+        expect(result.transaction.category, request.category);
+        expect(result.transaction.timestamp, _now);
+        verify(() => repository.findTxIdIgnoreCase('0xpay')).called(1);
+        verifyNever(() => repository.allTransactions);
+        verifyNeverWrites();
+      },
+    );
 
     for (final hash in <String?>[null, '', 'confirmed']) {
       test(
@@ -270,4 +279,323 @@ void main() {
       );
     }
   });
+
+  group('attachPayQuote', () {
+    late _MockRepository repository;
+
+    const quote = PayQuoteDto(
+      merchantName: 'Café Zürich',
+      billChf: 2,
+      shares: 2,
+      proceedsChf: 2,
+      feeChf: 0.05,
+      feeRealu: 0.04,
+    );
+
+    setUpAll(() {
+      registerFallbackValue(_FakeTransaction());
+      registerFallbackValue(_FakeDfxTransaction());
+      registerFallbackValue(() async {});
+    });
+
+    setUp(() {
+      repository = _MockRepository();
+      when(() => repository.withPayQuoteLock(any(), any())).thenAnswer(
+        (inv) => (inv.positionalArguments[1] as Future<void> Function())(),
+      );
+      when(
+        () => repository.updateTransactionDataIgnoreCase(any(), any()),
+      ).thenAnswer((_) async => true);
+      when(
+        () => repository.writePendingPayQuote(any(), any()),
+      ).thenAnswer((_) async {});
+    });
+
+    void expectNoRowWritten() {
+      verifyNever(() => repository.insertTransaction(any()));
+      verifyNever(() => repository.insertDfxTransaction(any()));
+      verifyNever(() => repository.updateTransaction(any()));
+      verifyNever(() => repository.updateDfxTransaction(any()));
+    }
+
+    test(
+      'stores the quote only in the data of the row the history wrote',
+      () async {
+        final tx = buildFallbackTransaction(
+          asset: realUnitAsset,
+          walletAddress: _wallet,
+          txHash: '0xpay',
+          amount: BigInt.from(2),
+          receiverAddress: _receiver,
+          category: TransferCategory.payment,
+          timestamp: _now,
+        );
+
+        final booked = await attachPayQuote(tx, quote, repository: repository);
+
+        expect(booked, isNot(isA<DfxTransaction>()));
+        expect(booked.data, quote.encode());
+        verify(
+          () => repository.updateTransactionDataIgnoreCase(
+            '0xpay',
+            quote.encode(),
+          ),
+        ).called(1);
+        verifyNever(() => repository.writePendingPayQuote(any(), any()));
+        expectNoRowWritten();
+      },
+    );
+
+    test(
+      'keeps the quote pending and writes no row before the history lists the payment',
+      () async {
+        when(
+          () => repository.updateTransactionDataIgnoreCase(any(), any()),
+        ).thenAnswer((_) async => false);
+        final tx = buildFallbackTransaction(
+          asset: realUnitAsset,
+          walletAddress: _wallet,
+          txHash: '0xPay',
+          amount: BigInt.from(2),
+          receiverAddress: _receiver,
+          category: TransferCategory.payment,
+          timestamp: _now,
+        );
+
+        final booked = await attachPayQuote(tx, quote, repository: repository);
+
+        expect(booked.data, quote.encode());
+        verify(
+          () => repository.writePendingPayQuote('0xPay', quote.encode()),
+        ).called(1);
+        expectNoRowWritten();
+      },
+    );
+
+    test('keeps the DFX legs of the returned booking', () async {
+      final tx = DfxTransaction(
+        dfxId: 7,
+        rate: 1.2,
+        inputTxId: '0xin',
+        outputTxId: '0xout',
+        inputAmount: 2,
+        inputAsset: 'CHF',
+        outputAmount: 2,
+        outputAsset: 'ZCHF',
+        height: 4,
+        txId: '0xpay',
+        chainId: realUnitAsset.chainId,
+        senderAddress: _wallet,
+        receiverAddress: _receiver,
+        amount: BigInt.from(3),
+        asset: realUnitAsset,
+        type: TransactionTypes.tokenTransfer,
+        category: TransferCategory.payment,
+        note: 'dfx',
+        data: null,
+        timestamp: _now,
+      );
+
+      final booked = await attachPayQuote(tx, quote, repository: repository);
+
+      expect(booked, isA<DfxTransaction>());
+      final dfx = booked as DfxTransaction;
+      expect(dfx.dfxId, 7);
+      expect(dfx.rate, 1.2);
+      expect(dfx.inputTxId, '0xin');
+      expect(dfx.outputTxId, '0xout');
+      expect(dfx.inputAmount, 2);
+      expect(dfx.outputAmount, 2);
+      expect(dfx.data, quote.encode());
+      verify(
+        () => repository.updateTransactionDataIgnoreCase('0xpay', quote.encode()),
+      ).called(1);
+      expectNoRowWritten();
+    });
+
+    test(
+      'returns the quote without writing when the hash is unusable',
+      () async {
+        final tx = buildFallbackTransaction(
+          asset: realUnitAsset,
+          walletAddress: _wallet,
+          txHash: 'confirmed',
+          amount: BigInt.from(2),
+          receiverAddress: _receiver,
+          category: TransferCategory.payment,
+          timestamp: _now,
+        );
+
+        final booked = await attachPayQuote(tx, quote, repository: repository);
+
+        expect(booked.txId, '');
+        expect(booked.data, quote.encode());
+        verifyNever(
+          () => repository.updateTransactionDataIgnoreCase(any(), any()),
+        );
+        verifyNever(() => repository.writePendingPayQuote(any(), any()));
+        expectNoRowWritten();
+      },
+    );
+
+    test('still returns the quote when persistence throws', () async {
+      when(
+        () => repository.updateTransactionDataIgnoreCase(any(), any()),
+      ).thenThrow(Exception('db'));
+      final tx = buildFallbackTransaction(
+        asset: realUnitAsset,
+        walletAddress: _wallet,
+        txHash: '0xpay',
+        amount: BigInt.from(2),
+        receiverAddress: _receiver,
+        category: TransferCategory.payment,
+        timestamp: _now,
+      );
+
+      final booked = await attachPayQuote(tx, quote, repository: repository);
+
+      expect(booked.data, quote.encode());
+    });
+
+    test('keeps the history event of a row that shares its hash', () async {
+      final tx = Transaction(
+        height: 0,
+        txId: '0xpay#evt-2',
+        eventId: 'evt-2',
+        chainId: realUnitAsset.chainId,
+        senderAddress: _wallet,
+        receiverAddress: _receiver,
+        amount: BigInt.from(2),
+        asset: realUnitAsset,
+        type: TransactionTypes.tokenTransfer,
+        category: TransferCategory.payment,
+        note: '',
+        data: null,
+        timestamp: _now,
+      );
+
+      final booked = await attachPayQuote(tx, quote, repository: repository);
+
+      expect(booked.eventId, 'evt-2');
+      // The quote goes onto the row of that event, not onto the hash row.
+      verify(
+        () => repository.updateTransactionDataIgnoreCase(
+          '0xpay#evt-2',
+          quote.encode(),
+        ),
+      ).called(1);
+      expect(transactionWithData(_dfxWithEvent(), 'x').eventId, 'evt-9');
+    });
+
+    test(
+      'leaves the payment unchanged when the quote cannot be encoded',
+      () async {
+        const broken = PayQuoteDto(
+          merchantName: null,
+          billChf: double.nan,
+          shares: 2,
+          proceedsChf: 2,
+          feeChf: null,
+          feeRealu: null,
+        );
+        final tx = buildFallbackTransaction(
+          asset: realUnitAsset,
+          walletAddress: _wallet,
+          txHash: '0xpay',
+          amount: BigInt.from(2),
+          receiverAddress: _receiver,
+          category: TransferCategory.payment,
+          timestamp: _now,
+        );
+
+        final booked = await attachPayQuote(tx, broken, repository: repository);
+
+        expect(booked, same(tx));
+        verifyNever(
+          () => repository.updateTransactionDataIgnoreCase(any(), any()),
+        );
+        verifyNever(() => repository.writePendingPayQuote(any(), any()));
+        expectNoRowWritten();
+      },
+    );
+
+    test('stores the quote under the lock of the on-chain hash', () async {
+      final tx = buildFallbackTransaction(
+        asset: realUnitAsset,
+        walletAddress: _wallet,
+        txHash: '0xPay',
+        amount: BigInt.from(2),
+        receiverAddress: _receiver,
+        category: TransferCategory.payment,
+        timestamp: _now,
+      );
+
+      await attachPayQuote(tx, quote, repository: repository);
+
+      verify(() => repository.withPayQuoteLock('0xPay', any())).called(1);
+    });
+  });
+
+  group('displayedPayQuote', () {
+    const quote = PayQuoteDto(
+      merchantName: null,
+      billChf: 2,
+      shares: 2,
+      proceedsChf: 2.4,
+      feeChf: 0.05,
+      feeRealu: 0.04,
+    );
+
+    Transaction row({
+      int amount = 2,
+      TransferCategory? category = TransferCategory.payment,
+      String? data,
+    }) => Transaction(
+      height: 0,
+      txId: '0xpay',
+      chainId: realUnitAsset.chainId,
+      senderAddress: _wallet,
+      receiverAddress: _receiver,
+      amount: BigInt.from(amount),
+      asset: realUnitAsset,
+      type: TransactionTypes.tokenTransfer,
+      category: category,
+      note: '',
+      data: data ?? quote.encode(),
+      timestamp: _now,
+    );
+
+    test('shows the quote of a payment whose amount is the quoted shares', () {
+      expect(displayedPayQuote(row())?.shares, 2);
+    });
+
+    test('hides a quote on a payment of another amount', () {
+      expect(displayedPayQuote(row(amount: 7)), isNull);
+    });
+
+    test(
+      'hides a quote on a row that is no payment and ignores a non-quote',
+      () {
+        expect(displayedPayQuote(row(category: TransferCategory.sale)), isNull);
+        expect(displayedPayQuote(row(category: null)), isNull);
+        expect(displayedPayQuote(row(data: '246.50')), isNull);
+      },
+    );
+  });
 }
+
+DfxTransaction _dfxWithEvent() => DfxTransaction(
+  dfxId: 9,
+  height: 0,
+  txId: '0xsale#evt-9',
+  eventId: 'evt-9',
+  chainId: realUnitAsset.chainId,
+  senderAddress: _wallet,
+  receiverAddress: _receiver,
+  amount: BigInt.from(1),
+  asset: realUnitAsset,
+  type: TransactionTypes.tokenTransfer,
+  note: '',
+  data: null,
+  timestamp: _now,
+);

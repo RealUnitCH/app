@@ -8,17 +8,71 @@ import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/repository/asset_repository.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/storage/dfx_transaction_storage.dart';
+import 'package:realunit_wallet/packages/storage/key_value_cache.dart';
 import 'package:realunit_wallet/packages/storage/transaction_storage.dart';
 
 /// Serializes inserts of the same hash (any casing) in this isolate so two
 /// parallel syncs cannot insert `0xAbC` and `0xabc` as two UNIQUE rows.
 final Map<String, Future<void>> _insertTxLocks = {};
 
+/// One holder per on-chain hash (any casing) in this isolate; see
+/// [TransactionRepository.withPayQuoteLock].
+final Map<String, Future<void>> _payQuoteLocks = {};
+
 class TransactionRepository {
   final AppDatabase _appDatabase;
   final AssetRepository _assetRepository;
 
   const TransactionRepository(this._appDatabase, this._assetRepository);
+
+  /// Runs [action] alone among the callers for the same on-chain [txHash]. The
+  /// history sync reads and rewrites the rows of a hash and the payment flow
+  /// stores its quote on that hash; each holds this lock for its whole
+  /// read-and-write, so neither overwrites what the other just wrote.
+  Future<void> withPayQuoteLock(String txHash, Future<void> Function() action) async {
+    final key = txHash.toLowerCase();
+    while (true) {
+      final pending = _payQuoteLocks[key];
+      if (pending == null) break;
+      await pending;
+    }
+    final done = Completer<void>();
+    _payQuoteLocks[key] = done.future;
+    try {
+      await action();
+    } finally {
+      done.complete();
+      if (identical(_payQuoteLocks[key], done.future)) {
+        _payQuoteLocks.remove(key);
+      }
+    }
+  }
+
+  static String _pendingPayQuoteKey(String txHash) => 'pendingPayQuote:${txHash.toLowerCase()}';
+
+  /// Keeps the confirmation quote of a payment whose row the history has not
+  /// written yet, so the payment flow never writes a row of its own. The
+  /// history sync takes it over under [withPayQuoteLock] when it writes the
+  /// rows of [txHash].
+  Future<void> writePendingPayQuote(String txHash, String data) =>
+      _appDatabase.writeCacheEntry(_pendingPayQuoteKey(txHash), data);
+
+  /// The pending quote of [txHash] (any casing), or null.
+  Future<String?> pendingPayQuote(String txHash) async =>
+      (await _appDatabase.readCacheEntry(_pendingPayQuoteKey(txHash)))?.value;
+
+  Future<void> deletePendingPayQuote(String txHash) =>
+      _appDatabase.deleteCacheEntry(_pendingPayQuoteKey(txHash));
+
+  /// Writes only the booking text of the stored row [txId] (any casing) and
+  /// leaves every other column as the history wrote it. False when no row
+  /// matches.
+  Future<bool> updateTransactionDataIgnoreCase(String txId, String data) async {
+    final stored = await findTxIdIgnoreCase(txId);
+    if (stored == null) return false;
+    await _appDatabase.updateTransaction(stored, data: data);
+    return true;
+  }
 
   Future<int> getLatestHeight() async =>
       (await _appDatabase.getLatestTransactions(limit: 1)).firstOrNull?.height ?? 0;
@@ -143,6 +197,14 @@ class TransactionRepository {
   /// Stored `txId` when [txId] matches ignoring case, otherwise null.
   Future<String?> findTxIdIgnoreCase(String txId) =>
       _appDatabase.getTransactionIgnoreCase(txId).then((row) => row?.txId);
+
+  /// Stored booking text when [txId] matches ignoring case, otherwise null.
+  /// An empty column is null so a missing quote is not kept.
+  Future<String?> transactionDataIgnoreCase(String txId) async {
+    final data = (await _appDatabase.getTransactionIgnoreCase(txId))?.data;
+    if (data == null || data.isEmpty) return null;
+    return data;
+  }
 
   /// True when the stored row is already a prize (Offerte Punkt 2).
   /// Account history must not rewrite it as a buy and drop frozen CHF.

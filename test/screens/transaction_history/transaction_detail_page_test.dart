@@ -11,6 +11,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/dfx_transaction.dart';
 import 'package:realunit_wallet/models/transaction.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/utils/default_assets.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/transaction_row.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
@@ -23,12 +24,13 @@ import 'package:realunit_wallet/styles/language.dart';
 import 'package:realunit_wallet/styles/themes.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/frozen_chf_label.dart';
+import 'package:realunit_wallet/widgets/payment_quote_breakdown.dart';
+import 'package:realunit_wallet/widgets/transaction_date_label.dart';
 
 class _MockReceiptCubit extends MockCubit<TransactionHistoryReceiptState>
     implements TransactionHistoryReceiptCubit {}
 
-class _MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState>
-    implements SettingsBloc {}
+class _MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState> implements SettingsBloc {}
 
 Transaction _tx({
   TransferCategory? category,
@@ -78,6 +80,34 @@ DfxTransaction _dfxTx({
   note: '',
   data: null,
   timestamp: DateTime.utc(2026, 8, 24, 10),
+);
+
+// A payment whose amount equals the quoted shares, so `displayedPayQuote`
+// returns the quote: the case the later wiring shows a breakdown for.
+Transaction _paymentWithQuote() => Transaction(
+  height: 0,
+  txId: 'tx-payment-detail',
+  chainId: realUnitAsset.chainId,
+  senderAddress: '0x1111111111111111111111111111111111111111',
+  receiverAddress: '0x3333333333333333333333333333333333333333',
+  amount: BigInt.from(3),
+  asset: realUnitAsset,
+  type: TransactionTypes.tokenTransfer,
+  category: TransferCategory.payment,
+  note: '',
+  data: const PayQuoteDto(
+    merchantName: 'Café Zürich',
+    billChf: 2,
+    shares: 3,
+    proceedsChf: 3.6,
+    feeChf: 0.05,
+    feeRealu: 0.05 / 1.2,
+    billEur: 2.14,
+    feeEur: 0.0535,
+    roundingEur: 1.6050000000000002,
+    totalEur: 3.852,
+  ).encode(),
+  timestamp: DateTime.utc(2026, 5, 14, 11, 5),
 );
 
 Transaction _referral() => Transaction(
@@ -336,6 +366,71 @@ void main() {
       verifyNever(() => receiptCubit.generateExchangeReceipt(any()));
     },
   );
+
+  // Until the feature configuration wiring mounts PaymentQuoteBreakdown behind
+  // a feature switch, a stored quote changes nothing on this page: no
+  // recipient, no quote rows, and the header stays left-aligned.
+  for (final hideAmounts in [false, true]) {
+    testWidgets(
+      'a payment with a stored quote shows no breakdown and the unchanged header '
+      '(hideAmounts: $hideAmounts)',
+      (tester) async {
+        final state = SettingsState(
+          language: Language.de,
+          currency: Currency.eur,
+          hideAmounts: hideAmounts,
+        );
+        when(() => settings.state).thenReturn(state);
+        whenListen(settings, const Stream<SettingsState>.empty(), initialState: state);
+
+        await pumpDetail(tester, _paymentWithQuote());
+
+        expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+        expect(find.text(hideAmounts ? '- ***.**' : '- 3 REALU'), findsOneWidget);
+        expect(find.byType(PaymentQuoteBreakdown), findsNothing);
+        expect(find.text('Empfänger'), findsNothing);
+        expect(find.text('Café Zürich'), findsNothing);
+        expect(find.text('Geforderter Betrag'), findsNothing);
+        expect(find.text('Ethereum Transaction Fee'), findsNothing);
+        expect(find.text('Aufrundung auf ganze REALU'), findsNothing);
+        expect(find.text('Total'), findsNothing);
+        expect(find.textContaining('CHF'), findsNothing);
+        expect(find.textContaining('EUR'), findsNothing);
+        expect(find.text('RealUnit-Verkauf'), findsOneWidget);
+        expect(find.text('Zahlungsbeleg'), findsOneWidget);
+
+        // The header of a payment is laid out like every other detail page.
+        final paymentDate = tester.widget<Text>(
+          find.text(transactionDateLabel(DateTime.utc(2026, 5, 14, 11, 5))),
+        );
+        expect(paymentDate.textAlign, isNull);
+        final paymentDateLeft = tester.getTopLeft(
+          find.text(transactionDateLabel(DateTime.utc(2026, 5, 14, 11, 5))),
+        );
+
+        await pumpDetail(tester, _tx(category: TransferCategory.sale));
+        final saleDateLeft = tester.getTopLeft(
+          find.text(transactionDateLabel(DateTime.utc(2026, 8, 24, 10))),
+        );
+        expect(paymentDateLeft.dx, saleDateLeft.dx);
+      },
+    );
+  }
+
+  testWidgets('payment without a breakdown does not show the requested amount', (
+    tester,
+  ) async {
+    await pumpDetail(tester, _tx(category: TransferCategory.payment));
+
+    expect(find.text('Geforderter Betrag'), findsNothing);
+    expect(find.text('Verkauf und Zahlung'), findsOneWidget);
+  });
+
+  testWidgets('sale does not show the requested amount', (tester) async {
+    await pumpDetail(tester, _tx(category: TransferCategory.sale));
+
+    expect(find.text('Geforderter Betrag'), findsNothing);
+  });
 
   testWidgets(
     'sale DfxTransaction names the sale proceeds and the payout, without sender or tx id',

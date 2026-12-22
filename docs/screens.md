@@ -151,11 +151,15 @@ Column meaning:
 | Shared widgets | `PhoneNumberField` | — | — | `268`, `479`, `480` |
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
+| Shared widgets | `PaymentQuoteBreakdown` | — | — | `498`, `499`, `500`, `501`, `502` |
 
 102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
-three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
-which are not screens; the three Golden baselines under
+four shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`,
+`PaymentQuoteBreakdown`), which are not screens; the three Golden baselines under
 `test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
+`PaymentQuoteBreakdown` (slots `498`–`502`, under `test/goldens/widgets/`) is
+not mounted by any screen yet; the payment detail page shows it once the
+`FEATURE_ENV` wiring gates it.
 Referral surfaces have Golden baselines (`276`–`292`); the handbook
 documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget

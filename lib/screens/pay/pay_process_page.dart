@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/pay/swap_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_pay_service.dart';
 import 'package:realunit_wallet/screens/pay/cubits/pay_process/pay_process_cubit.dart';
@@ -17,11 +18,15 @@ class PayProcessPage extends StatelessWidget {
   final String quoteId;
   final SwapPaymentInfo swap;
 
+  /// The confirmation figures, stored on the completed payment.
+  final PayQuoteDto? quote;
+
   const PayProcessPage({
     super.key,
     required this.paymentLinkId,
     required this.quoteId,
     required this.swap,
+    this.quote,
   });
 
   @override
@@ -36,7 +41,7 @@ class PayProcessPage extends StatelessWidget {
       ),
       child: RouteAnimationGate(
         onSettled: (c) => c.read<PayProcessCubit>().start(),
-        child: const PayProcessView(),
+        child: PayProcessView(quote: quote),
       ),
     );
   }
@@ -54,10 +59,14 @@ class PayProcessCompleted {
 class PayProcessView extends StatelessWidget {
   const PayProcessView({
     super.key,
+    this.quote,
     this.resolveCompleted = resolveCompletedTransaction,
+    this.attachQuote = attachPayQuote,
   });
 
+  final PayQuoteDto? quote;
   final CompletedTransactionResolver resolveCompleted;
+  final PayQuoteAttacher attachQuote;
 
   @override
   Widget build(BuildContext context) {
@@ -85,10 +94,14 @@ class PayProcessView extends StatelessWidget {
               category: TransferCategory.payment,
             ),
           );
+          final paid = quote;
+          final transaction = paid == null
+              ? completed.transaction
+              : await attachQuote(completed.transaction, paid);
           if (context.mounted) {
             Navigator.of(context).pop(
               PayProcessCompleted(
-                transaction: completed.transaction,
+                transaction: transaction,
                 walletAddress: completed.walletAddress,
               ),
             );

@@ -255,6 +255,17 @@ void main() {
       expect(await repo.findTxIdIgnoreCase('0xdef'), isNull);
     });
 
+    test('transactionDataIgnoreCase returns stored text and ignores case', () async {
+      await repo.insertTransaction(
+        buildTokenTransfer(txId: '0xAbC', height: 1, data: '{"kind":"payQuote"}'),
+      );
+      await repo.insertTransaction(buildTokenTransfer(txId: '0xempty', height: 2));
+
+      expect(await repo.transactionDataIgnoreCase('0xabc'), '{"kind":"payQuote"}');
+      expect(await repo.transactionDataIgnoreCase('0xempty'), isNull);
+      expect(await repo.transactionDataIgnoreCase('0xmissing'), isNull);
+    });
+
     test('isReferralPayoutIgnoreCase is true only for stored prize rows', () async {
       await repo.insertTransaction(
         buildTokenTransfer(
@@ -526,6 +537,32 @@ void main() {
       expect(fetched.inputTxId, 'input-2');
       expect(fetched.outputTxId, 'output-2');
       expect(fetched.note, 'updated');
+    });
+
+    test('updateTransactionDataIgnoreCase writes only the data of the stored row', () async {
+      await repo.insertTransaction(buildTokenTransfer(txId: '0xAbC', height: 3));
+
+      expect(await repo.updateTransactionDataIgnoreCase('0xabc', '{"kind":"payQuote"}'), isTrue);
+      expect(await repo.updateTransactionDataIgnoreCase('0xmissing', 'x'), isFalse);
+
+      final row = (await repo.allTransactions).single;
+      expect(row.txId, '0xAbC');
+      expect(row.height, 3);
+      expect(row.data, '{"kind":"payQuote"}');
+      expect(await repo.allTransactions, hasLength(1));
+    });
+
+    test('a pending pay quote is kept per hash in any casing until it is deleted', () async {
+      expect(await repo.pendingPayQuote('0xAbC'), isNull);
+
+      await repo.writePendingPayQuote('0xAbC', 'quote-1');
+      expect(await repo.pendingPayQuote('0xabc'), 'quote-1');
+      await repo.writePendingPayQuote('0xabc', 'quote-2');
+      expect(await repo.pendingPayQuote('0xABC'), 'quote-2');
+      expect(await repo.allTransactions, isEmpty);
+
+      await repo.deletePendingPayQuote('0xABC');
+      expect(await repo.pendingPayQuote('0xAbC'), isNull);
     });
 
     test(

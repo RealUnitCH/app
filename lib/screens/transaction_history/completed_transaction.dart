@@ -1,7 +1,9 @@
 import 'package:realunit_wallet/models/asset.dart';
+import 'package:realunit_wallet/models/dfx_transaction.dart';
 import 'package:realunit_wallet/models/transaction.dart';
 import 'package:realunit_wallet/packages/repository/transaction_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/history/dto/pay_quote_dto.dart';
 import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
 import 'package:realunit_wallet/setup/di.dart';
 
@@ -39,6 +41,92 @@ Transaction buildFallbackTransaction({
   );
 }
 
+/// Same row, with [data] replaced. A DFX payment keeps its off-chain legs.
+Transaction transactionWithData(Transaction source, String? data) {
+  if (source is DfxTransaction) {
+    return DfxTransaction(
+      dfxId: source.dfxId,
+      rate: source.rate,
+      inputTxId: source.inputTxId,
+      outputTxId: source.outputTxId,
+      inputAmount: source.inputAmount,
+      inputAsset: source.inputAsset,
+      outputAmount: source.outputAmount,
+      outputAsset: source.outputAsset,
+      height: source.height,
+      txId: source.txId,
+      eventId: source.eventId,
+      chainId: source.chainId,
+      senderAddress: source.senderAddress,
+      receiverAddress: source.receiverAddress,
+      amount: source.amount,
+      asset: source.asset,
+      type: source.type,
+      category: source.category,
+      note: source.note,
+      data: data,
+      timestamp: source.timestamp,
+    );
+  }
+  return Transaction(
+    height: source.height,
+    txId: source.txId,
+    eventId: source.eventId,
+    chainId: source.chainId,
+    senderAddress: source.senderAddress,
+    receiverAddress: source.receiverAddress,
+    amount: source.amount,
+    asset: source.asset,
+    type: source.type,
+    category: source.category,
+    note: source.note,
+    data: data,
+    timestamp: source.timestamp,
+  );
+}
+
+typedef PayQuoteAttacher = Future<Transaction> Function(Transaction transaction, PayQuoteDto quote);
+
+/// Stores the confirmation quote of the completed payment without adding a
+/// row: on the row the history already wrote, otherwise as a pending quote of
+/// the on-chain hash that the next history sync puts on the row it writes.
+/// Without a usable hash the in-memory booking is still returned with the
+/// quote. Nothing shows the stored quote yet; it is kept so that a later
+/// change can show it on the payment detail.
+Future<Transaction> attachPayQuote(
+  Transaction transaction,
+  PayQuoteDto quote, {
+  TransactionRepository? repository,
+}) async {
+  final String encoded;
+  try {
+    encoded = quote.encode();
+  } catch (_) {
+    return transaction;
+  }
+  final booked = transactionWithData(transaction, encoded);
+  if (usableTxHash(booked.txId) == null) return booked;
+  try {
+    final repo = repository ?? getIt<TransactionRepository>();
+    await repo.withPayQuoteLock(booked.onChainTxHash, () async {
+      if (await repo.updateTransactionDataIgnoreCase(booked.txId, encoded)) return;
+      await repo.writePendingPayQuote(booked.onChainTxHash, encoded);
+    });
+  } catch (_) {}
+  return booked;
+}
+
+/// The stored quote of a payment row when it is the quote of this payment. A
+/// shared hash can leave a quote on the row of another payment of that hash
+/// while its owner is not known; that row does not show it.
+PayQuoteDto? displayedPayQuote(Transaction transaction) {
+  if (transaction.category != TransferCategory.payment) return null;
+  final quote = PayQuoteDto.tryParse(transaction.data);
+  if (quote == null) return null;
+  if (!quote.matchesAmount(transaction.amount, transaction.asset.decimals)) return null;
+  return quote;
+}
+
 class CompletedTransactionRequest {
   final String? txHash;
   final BigInt amount;
@@ -61,9 +149,10 @@ class CompletedTransaction {
   });
 }
 
-typedef CompletedTransactionResolver = Future<CompletedTransaction> Function(
-  CompletedTransactionRequest request,
-);
+typedef CompletedTransactionResolver =
+    Future<CompletedTransaction> Function(
+      CompletedTransactionRequest request,
+    );
 
 Future<CompletedTransaction> resolveCompletedTransaction(
   CompletedTransactionRequest request, {
