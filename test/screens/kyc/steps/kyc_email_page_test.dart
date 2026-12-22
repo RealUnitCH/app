@@ -119,6 +119,33 @@ void main() {
       final buttonWidget = tester.widget<FilledButton>(find.bySubtype<FilledButton>());
       expect(buttonWidget.onPressed, isNull);
     });
+
+    group('next', () {
+      setUp(() {
+        when(() => kycEmailStepCubit.registerEmail(any())).thenAnswer((_) async {});
+      });
+
+      testWidgets('a valid address is registered without surrounding spaces', (tester) async {
+        await tester.pumpApp(buildSubject(const KycEmailView()));
+
+        await tester.enterText(find.byType(TextFormField), '  max@mustermann.ch ');
+        await tester.tap(find.byType(FilledButton));
+        await tester.pump();
+
+        verify(() => kycEmailStepCubit.registerEmail('max@mustermann.ch')).called(1);
+      });
+
+      testWidgets('an invalid address shows the error and is not registered', (tester) async {
+        await tester.pumpApp(buildSubject(const KycEmailView()));
+
+        await tester.enterText(find.byType(TextFormField), 'max');
+        await tester.tap(find.byType(FilledButton));
+        await tester.pump();
+
+        expect(find.text(S.current.registerEmailInvalid), findsOne);
+        verifyNever(() => kycEmailStepCubit.registerEmail(any()));
+      });
+    });
   });
 
   group('$BlocListener', () {

@@ -137,6 +137,47 @@ void main() {
       expect(tester.widget<NumberPad>(find.byType(NumberPad)).inputEnabled, isFalse);
     });
 
+    group('temporary lock countdown', () {
+      // The page compares DateTime.now() with lockedUntil on each tick of its
+      // one-second timer; the ticks run on the test's fake clock. A lock far in
+      // the future or already in the past keeps the result independent of how
+      // much wall-clock time the test takes.
+      Future<void> pumpLockedUntil(WidgetTester tester, DateTime lockedUntil) async {
+        when(() => verifyPinCubit.onLockExpired()).thenAnswer((_) async {});
+        whenListen(
+          verifyPinCubit,
+          Stream<VerifyPinState>.value(
+            VerifyPinTemporarilyLocked(failedAttempts: 9, lockedUntil: lockedUntil),
+          ),
+          initialState: const VerifyPinState(),
+        );
+        await tester.pumpApp(buildSubject(VerifyPinView(onAuthenticated: onAuthenticated)));
+        await tester.pump(); // the lock reaches the listener and starts the countdown
+      }
+
+      testWidgets('while the lock lasts, the ticks never unlock the PIN', (tester) async {
+        await pumpLockedUntil(tester, DateTime.now().add(const Duration(days: 1)));
+
+        await tester.pump(const Duration(seconds: 5));
+
+        verifyNever(() => verifyPinCubit.onLockExpired());
+      });
+
+      testWidgets('once the lock has ended, the next tick unlocks the PIN exactly once', (
+        tester,
+      ) async {
+        await pumpLockedUntil(tester, DateTime.now().subtract(const Duration(days: 1)));
+        verifyNever(() => verifyPinCubit.onLockExpired());
+
+        await tester.pump(const Duration(seconds: 1));
+        verify(() => verifyPinCubit.onLockExpired()).called(1);
+
+        // The countdown stopped: later ticks do not unlock again.
+        await tester.pump(const Duration(seconds: 5));
+        verifyNever(() => verifyPinCubit.onLockExpired());
+      });
+    });
+
     testWidgets('permanently locked in a gate flow shows the button-free lockout message', (
       tester,
     ) async {

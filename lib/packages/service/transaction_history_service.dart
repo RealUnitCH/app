@@ -262,8 +262,4 @@ class TransactionHistoryService extends DFXAuthService {
 
 extension ToEpiAddress on String {
   String get asHexEip55 => EthereumAddress.fromHex(this).hexEip55;
-
-  String get asShortTxId {
-    return '${substring(0, 10)}...${substring(length - 10)}';
-  }
 }

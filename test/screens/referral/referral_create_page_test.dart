@@ -16,6 +16,7 @@ import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.
 import 'package:realunit_wallet/screens/referral/cubit/referral_cubit.dart';
 import 'package:realunit_wallet/screens/referral/referral_create_page.dart';
 import 'package:realunit_wallet/screens/referral/referral_error_message.dart';
+import 'package:realunit_wallet/screens/referral/widgets/referral_loading_status.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/styles/themes.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
@@ -957,6 +958,37 @@ void main() {
       );
     },
   );
+
+  for (final loading in const [ReferralLoading(), ReferralInitial()]) {
+    testWidgets('shows only the loading status while ${loading.runtimeType}', (tester) async {
+      when(() => cubit.state).thenReturn(loading);
+      whenListen(cubit, const Stream<ReferralState>.empty(), initialState: loading);
+
+      await pumpCreateView(tester);
+
+      expect(find.byType(ReferralLoadingStatus), findsOneWidget);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(find.text('Persönlich'), findsNothing);
+    });
+  }
+
+  testWidgets('tapping the mode that is already selected changes nothing', (tester) async {
+    when(() => cubit.state).thenReturn(const ReferralCreateReady(summary: _summary));
+    whenListen(
+      cubit,
+      const Stream<ReferralState>.empty(),
+      initialState: const ReferralCreateReady(summary: _summary),
+    );
+
+    await pumpCreateView(tester);
+    await tester.pump();
+    await tester.tap(find.text('Persönlich'));
+    await tester.pump();
+
+    expect(find.byType(TextFormField), findsOneWidget);
+    verifyNever(() => cubit.showPersonalCreate());
+    verifyNever(() => cubit.createImpersonalInvite());
+  });
 
   testWidgets(
     'impersonal pill hides the name field and shows the impersonal description',

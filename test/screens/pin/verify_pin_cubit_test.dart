@@ -76,6 +76,15 @@ void main() {
       );
 
       blocTest<VerifyPinCubit, VerifyPinState>(
+        'addDigit ignored once the pin is complete',
+        build: build,
+        seed: () => VerifyPinState(pin: '1' * pinLength),
+        act: (cubit) => cubit.addDigit(2),
+        expect: () => <VerifyPinState>[],
+        verify: (_) => verifyNever(() => secureStorage.verifyPin(any())),
+      );
+
+      blocTest<VerifyPinCubit, VerifyPinState>(
         'deleteDigit removes the last character',
         build: build,
         seed: () => const VerifyPinState(pin: '123'),

@@ -200,6 +200,49 @@ void main() {
       expect(find.text('shop-map'), findsOneWidget);
     });
 
+    testWidgets('a locations tap that arrives after the page is gone is dropped', (tester) async {
+      final router = GoRouter(
+        initialLocation: '/scan',
+        routes: [
+          GoRoute(path: '/scan', builder: (_, _) => buildSubject()),
+          GoRoute(
+            path: '/payLocations',
+            name: AppRoutes.payLocations,
+            builder: (_, _) => const Text('shop-map'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+        ),
+      );
+      await tester.pump();
+      final link = tester.widget<GestureDetector>(
+        find
+            .ancestor(
+              of: find.text(S.current.payInfoLocationsLink),
+              matching: find.byType(GestureDetector),
+            )
+            .first,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      link.onTap!();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('shop-map'), findsNothing);
+    });
+
     testWidgets('onDetect forwards a scanned raw value to the cubit', (tester) async {
       when(() => scanCubit.onCodeDetected(any())).thenReturn(null);
 

@@ -42,7 +42,10 @@ Map<String, dynamic> _eip7702Json() => {
       'depositAddress': '0xdeposit_full_address_with_long_string',
     };
 
-SellPaymentInfo _info() => SellPaymentInfo(
+SellPaymentInfo _info({
+  String depositAddress = '0xdeposit_full_address_with_long_string',
+}) =>
+    SellPaymentInfo(
       id: 42,
       eip7702: Eip7702Data.fromJson(_eip7702Json()),
       amount: 100,
@@ -51,7 +54,7 @@ SellPaymentInfo _info() => SellPaymentInfo(
       beneficiary: const BeneficiaryDto(iban: 'CH...'),
       estimatedAmount: 99.5,
       currency: Currency.chf,
-      depositAddress: '0xdeposit_full_address_with_long_string',
+      depositAddress: depositAddress,
       tokenAddress: '0xtoken',
       chainId: 1,
       ethBalance: 0.1,
@@ -137,6 +140,27 @@ void main() {
       // Address truncation: first 6 chars + '…' + last 4 chars.
       // '0xdeposit_full_address_with_long_string' → '0xdepo…ring'.
       expect(find.text('0xdepo…ring'), findsOneWidget);
+    });
+
+    testWidgets('AwaitingDepositConfirm: shows a deposit address of 12 characters in full',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      when(() => cubit.state).thenReturn(
+        SellBitboxAwaitingDepositConfirm(
+          const BroadcastTransactionRequestDto(
+            unsignedTx: '0xtx', r: '0xr', s: '0xs', v: 27,
+          ),
+          '0xdeposit',
+        ),
+      );
+
+      await tester.pumpApp(_hostDeposit(cubit, _info(depositAddress: '0xdeposit123')));
+
+      expect(find.text('0xdeposit123'), findsOneWidget);
+      expect(find.textContaining('…'), findsNothing);
     });
 
     testWidgets('Depositing: shows a CupertinoActivityIndicator', (tester) async {

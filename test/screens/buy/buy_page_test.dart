@@ -235,6 +235,41 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('a settings currency the converter already uses asks for no new conversion', (
+      tester,
+    ) async {
+      final brokerbot = GetIt.instance<DfxBrokerbotService>() as MockDfxBrokerbotService;
+      when(() => brokerbot.getBuyShares(any(), any())).thenAnswer(
+        (_) async => BrokerbotBuySharesDto(
+          shares: 217,
+          pricePerShare: 1.38,
+          availableShares: 50000,
+        ),
+      );
+      final settings = StreamController<SettingsState>.broadcast();
+      addTearDown(settings.close);
+      whenListen(settingsBloc, settings.stream, initialState: const SettingsState());
+
+      await tester.pumpApp(wrapBuyPage(const BuyPage()));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      final converter = BlocProvider.of<BuyConverterCubit>(tester.element(find.byType(BuyView)));
+      clearInteractions(brokerbot);
+      // The converter switched to EUR on its own, as its currency picker does.
+      unawaited(converter.onCurrencyChanged(Currency.eur));
+      await tester.pump();
+      verify(() => brokerbot.getBuyShares(any(), Currency.eur)).called(1);
+
+      const eur = SettingsState(currency: Currency.eur);
+      when(() => settingsBloc.state).thenReturn(eur);
+      settings.add(eur);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(converter.state.currency, Currency.eur);
+      verifyNever(() => brokerbot.getBuyShares(any(), Currency.eur));
+    });
   });
 
   group('$BuyView', () {
@@ -377,6 +412,38 @@ void main() {
           currency: any(named: 'currency'),
         ),
       );
+    });
+
+    testWidgets('a currency change still converting neither fills the fields nor asks for a quote', (
+      tester,
+    ) async {
+      const start = BuyConverterState(currency: Currency.chf, fiatText: '300', sharesText: '217');
+      const converting = BuyConverterState(
+        currency: Currency.eur,
+        fiatText: '400',
+        sharesText: '290',
+        payableText: '400.00',
+        loading: true,
+      );
+      when(() => converterCubit.state).thenReturn(start);
+      whenListen(
+        converterCubit,
+        Stream<BuyConverterState>.fromIterable([converting]),
+        initialState: start,
+      );
+
+      await tester.pumpApp(buildSubject(const BuyView()));
+      await tester.pump();
+
+      verify(() => buyPaymentInfoCubit.clear()).called(1);
+      verifyNever(
+        () => buyPaymentInfoCubit.getPaymentInfo(
+          amount: any(named: 'amount'),
+          currency: any(named: 'currency'),
+        ),
+      );
+      final amount = tester.widget<TextField>(find.byType(TextField).first);
+      expect(amount.controller!.text, isNot('400'));
     });
 
     testWidgets('clears the quote when conversion finishes before fetching the new quote', (

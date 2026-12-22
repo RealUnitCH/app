@@ -197,7 +197,7 @@ class _PayScanViewState extends State<PayScanView> {
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   if (!context.mounted) return;
-                  context.pushNamed(AppRoutes.payLocations);
+                  unawaited(context.pushNamed(AppRoutes.payLocations));
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
