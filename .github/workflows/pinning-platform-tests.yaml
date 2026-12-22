@@ -1,0 +1,210 @@
+name: Pinning platform tests
+
+# Runs the on-device pinning test (integration_test/pinned_api_client_platform_test.dart)
+# on an iOS simulator and an Android emulator, so the DFX API certificate
+# pinning is checked on the platform TLS stacks, not only on the host VM.
+# Throwaway certificates are created per run by scripts/pinning-test-pki.sh;
+# the TLS server runs inside the app on loopback. No secrets, no network
+# access to the API. Both jobs run the test in tool/pinning_probe, a minimal
+# app with copies of only the pinning library and this test (kept in sync by
+# tool/pinning_probe/sync.sh), so a run builds the probe and not the whole
+# wallet. The probe resolves `http` at the exact version of the app's
+# pubspec.lock, so a bump of it is tested on the device as well.
+#
+# Path-filtered: pull requests run the Android job when the pinning code, its
+# tests or this workflow change. The iOS job runs only on manual dispatch
+# (`gh workflow run pinning-platform-tests.yaml --ref <branch>`): a cold macOS
+# runner needs more than the 10 minutes a pull request run may take (see
+# docs/testing.md, CI).
+on:
+  pull_request:
+    branches-ignore: [main, staging]
+    paths:
+      - 'lib/packages/service/dfx/pinning/**'
+      - 'lib/packages/service/dfx/api_client.dart'
+      - 'integration_test/pinned_api_client_platform_test.dart'
+      - 'test/packages/service/dfx/pinning/**'
+      - 'scripts/pinning-test-pki.sh'
+      - 'tool/pinning_probe/**'
+      # A bump of the http package or another dependency can change the
+      # client behaviour; re-run the on-device test for it.
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/pinning-platform-tests.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinning-platform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # TEST_FILE is relative to PROBE_DIR (both jobs); PKI_FILE to the repository root.
+  TEST_FILE: integration_test/pinned_api_client_platform_test.dart
+  PKI_FILE: build/pinning-test-pki.json
+  PROBE_DIR: tool/pinning_probe
+
+jobs:
+  ios:
+    name: Pinning on iOS simulator
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      # Boots while Flutter and the dependencies are set up; the test step
+      # waits for the boot to finish.
+      - name: Start an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          UDID="$(xcrun simctl list devices available --json | /usr/bin/python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          def key(runtime):
+              parts = runtime.split('iOS-', 1)[-1].split('-')
+              return tuple(int(p) if p.isdigit() else -1 for p in parts)
+          candidates = [(r, d['udid']) for r, ds in devices.items() if 'iOS-' in r
+                        for d in ds if d.get('name', '').startswith('iPhone') and d.get('isAvailable')]
+          if not candidates:
+              sys.exit('no available iPhone simulator')
+          candidates.sort(key=lambda c: key(c[0]), reverse=True)
+          print(candidates[0][1])
+          ")"
+          echo "Booting simulator $UDID"
+          xcrun simctl boot "$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      # The probe carries copies of the pinning library and of the test; they
+      # must match the app and must not import the app package.
+      - name: Check the pinning probe copies
+        run: bash tool/pinning_probe/sync.sh --check
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
+      # Builds only the probe, not the whole wallet. The iOS runner of the
+      # probe is generated here and not kept in the repository.
+      - name: Create the iOS runner of the probe
+        working-directory: ${{ env.PROBE_DIR }}
+        run: flutter create --platforms=ios --org swiss.realunit --project-name pinning_probe --no-pub .
+      - name: Use the app's http version in the probe
+        run: bash tool/pinning_probe/use-app-http.sh
+      - name: Analyze the probe
+        working-directory: ${{ env.PROBE_DIR }}
+        run: |
+          flutter pub get
+          flutter analyze lib integration_test
+      - name: Create throwaway certificates
+        run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+      - name: Run the pinning test
+        timeout-minutes: 25
+        working-directory: ${{ env.PROBE_DIR }}
+        # On a simulator, flutter test can launch the app before it reads the
+        # simulator log and then wait forever for the VM service line it
+        # missed (flutter/flutter#181771, fixed after Flutter 3.41). Each
+        # attempt therefore has its own limit, and a hung attempt is tried
+        # again. macOS has no timeout command: the perl wrapper runs the
+        # command in its own process group and ends the whole group at the
+        # limit (exit 142), so no child keeps the step waiting.
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/pinning-test.log"
+          limited='
+            my $limit = shift;
+            my $pid = fork;
+            die "fork: $!" unless defined $pid;
+            if ($pid == 0) { setpgrp(0, 0); exec @ARGV or die "exec: $!"; }
+            $SIG{ALRM} = sub { kill "TERM", -$pid; sleep 5; kill "KILL", -$pid; exit 142 };
+            alarm $limit;
+            waitpid($pid, 0);
+            exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+          '
+          echo "::notice title=iOS pinning test environment::$(xcodebuild -version | tr '\n' ' ')/ $(xcrun simctl list devices booted | grep -m1 -i iphone | sed 's/^ *//')"
+          attempt=0
+          for limit in 900 480 480; do
+            attempt=$((attempt + 1))
+            status=0
+            perl -e "$limited" "$limit" \
+              flutter test "$TEST_FILE" -d "${{ steps.sim.outputs.udid }}" --dart-define-from-file="$GITHUB_WORKSPACE/$PKI_FILE" \
+              2>&1 | tee -a "$log" || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "::notice title=iOS pinning test::passed in attempt $attempt"
+              exit 0
+            fi
+            if [ "$status" -ne 142 ]; then
+              break
+            fi
+            echo "::warning title=iOS pinning test::attempt $attempt stopped after ${limit}s without a result"
+          done
+          # Logs need a sign-in on GitHub; annotations do not.
+          echo "::error title=iOS pinning test output::$(tail -n 40 "$log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit 1
+
+  android:
+    name: Pinning on Android emulator
+    runs-on: ubuntu-latest
+    # Pull request runs stay under 10 minutes (docs/testing.md, CI): the job
+    # builds only the probe, and the emulator boots while Flutter is set up.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      # Here and not only in the iOS job, so every pull request run checks
+      # that the probe copies match the app and do not import the app package.
+      - name: Check the pinning probe copies
+        run: bash tool/pinning_probe/sync.sh --check
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The organisation only allows listed actions; android-actions/setup-android
+      # is on that list (release.yaml uses it), so the emulator is created and
+      # booted with the SDK tools directly.
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      # Boots in the background while Flutter and the probe are set up; the
+      # test step waits for the boot to finish.
+      - name: Start the emulator
+        run: |
+          set -euo pipefail
+          image="system-images;android-34;google_apis;x86_64"
+          sdkmanager --install "platform-tools" "emulator" "$image" > /dev/null
+          echo no | avdmanager create avd --force --name pinning --package "$image" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd pinning -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: "3.41.6"
+          channel: "stable"
+          cache: true
+      # The Android runner of the probe is generated here and not kept in the
+      # repository.
+      - name: Create the Android runner of the probe
+        working-directory: ${{ env.PROBE_DIR }}
+        run: flutter create --platforms=android --org swiss.realunit --project-name pinning_probe --no-pub .
+      - name: Use the app's http version in the probe
+        run: bash tool/pinning_probe/use-app-http.sh
+      - name: Create throwaway certificates
+        run: bash scripts/pinning-test-pki.sh "$PKI_FILE"
+      - name: Wait for the emulator
+        run: |
+          set -euo pipefail
+          adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Run the pinning test on the emulator
+        working-directory: ${{ env.PROBE_DIR }}
+        run: flutter test "$TEST_FILE" -d emulator-5554 --dart-define-from-file="$GITHUB_WORKSPACE/$PKI_FILE"
+      - name: Stop the emulator
+        if: always()
+        run: adb emu kill || true
