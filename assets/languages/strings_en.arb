@@ -37,6 +37,7 @@
   "buyPrimaryEmailRequiredCaptureDescription": "This purchase requires a primary email address on your account. Please add one to continue.",
   "buyRealu": "Buy RealUnit stock tokens",
   "buyRealUnit": "Buy RealUnit",
+  "buyRepeatPurchaseHint": "Tip: For every further purchase, including regular ones, start a new purchase in the app. The purpose of payment applies to this purchase only. Do not set up a standing order with it.",
   "cancel": "Cancel",
   "changeAddress": "Change address",
   "changeInReview": "Change in review",

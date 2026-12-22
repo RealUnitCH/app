@@ -3029,7 +3029,14 @@
                 Zahlungsdetails-Seite nach dem verbindlichen Kauf. Sie weist auf die
                 zusätzlich per E-Mail zugestellte Zahlungsanweisung hin, betont den
                 wichtigen Verwendungszweck und zeigt Referenz sowie die vollständige
-                Bankverbindung (IBAN/BIC/Empfänger). Der Golden endet beim
+                Bankverbindung (IBAN/BIC/Empfänger). Zwischen dem Hinweis zum
+                Verwendungszweck und der Tabelle steht der Tipp
+                <b>„Tipp: Für jeden weiteren Kauf, auch für regelmässige Käufe,
+                starten Sie in der App einen neuen Kauf. Der Verwendungszweck gilt
+                nur für diesen Kauf. Richten Sie damit keinen Dauerauftrag ein.“</b>
+                Jeder Kauf erhält einen eigenen Verwendungszweck; ein Dauerauftrag
+                mit denselben Angaben würde keinem Kauf zugeordnet. Ohne
+                Verwendungszweck (117) entfällt der Tipp. Der Golden endet beim
                 Adressblock; QR-Code-Reiter und der Abschluss über <b>Zurück zum
                 Hauptbereich</b> sind in Spec 39 vollständig dokumentiert.
               </div>
@@ -5236,7 +5243,7 @@
                 />
               </div>
               <div class="desc">
-                Die <b>Zahlungsdetails</b> bei vorhandenem QR-Code: die Umschaltleiste <b>Details / QR-Code</b> ist sichtbar und der Reiter <b>Details</b> ist aktiv. Darunter steht die Tabelle mit Betrag, Verwendungszweck, IBAN, BIC und Empfängerangaben zum Kopieren.
+                Die <b>Zahlungsdetails</b> bei vorhandenem QR-Code: über der Karte stehen der Hinweis zum Verwendungszweck und der Tipp zu weiteren Käufen (siehe 53); die Umschaltleiste <b>Details / QR-Code</b> ist sichtbar und der Reiter <b>Details</b> ist aktiv. Darunter steht die Tabelle mit Betrag, Verwendungszweck, IBAN, BIC und Empfängerangaben zum Kopieren.
               </div>
             </div>
             <div class="test" id="115-buy-payment-details-qr-code-tab">
@@ -5252,7 +5259,7 @@
                 />
               </div>
               <div class="desc">
-                Auf der Zahlungsdetails-Seite ist der Reiter <b>QR-Code</b> gewählt: die App zeigt einen <b>generierten QR-Code</b> (aus den Swiss-QR-Zahlungsdaten). Damit kann der Nutzer die Überweisung im E-Banking bequem einscannen.
+                Auf der Zahlungsdetails-Seite ist der Reiter <b>QR-Code</b> gewählt: die App zeigt einen <b>generierten QR-Code</b> (aus den Swiss-QR-Zahlungsdaten). Damit lässt sich die Überweisung im E-Banking bequem einscannen. Über dem Reiter stehen der Hinweis zum Verwendungszweck und der Tipp zu weiteren Käufen (siehe 53).
               </div>
             </div>
             <div class="test" id="116-buy-payment-details-qr-code-tab-svg">
@@ -5268,7 +5275,7 @@
                 />
               </div>
               <div class="desc">
-                Ebenfalls der Reiter <b>QR-Code</b>, hier jedoch die Variante, bei der der Server den QR-Code als <b>fertige SVG-Grafik</b> liefert und die App diese direkt anzeigt. Inhaltlich derselbe Zweck wie der generierte QR-Code; der Golden verwendet ein Platzhalter-SVG.
+                Ebenfalls der Reiter <b>QR-Code</b>, hier jedoch die Variante, bei der der Server den QR-Code als <b>fertige SVG-Grafik</b> liefert und die App diese direkt anzeigt. Inhaltlich derselbe Zweck wie der generierte QR-Code; der Golden verwendet ein Platzhalter-SVG. Auch hier steht der Tipp zu weiteren Käufen über dem Reiter (siehe 53).
               </div>
             </div>
             <div class="test" id="117-buy-payment-details-no-purpose">
@@ -5284,7 +5291,7 @@
                 />
               </div>
               <div class="desc">
-                Die Zahlungsdetails <b>ohne Verwendungszweck</b>: da kein Verwendungszweck vorliegt, wird die entsprechende Zeile in der Tabelle weggelassen. Ohne QR-Code fehlt zudem die Umschaltleiste, es ist nur die Detail-Tabelle sichtbar.
+                Die Zahlungsdetails <b>ohne Verwendungszweck</b>: da kein Verwendungszweck vorliegt, wird die entsprechende Zeile in der Tabelle weggelassen, und der Tipp zu weiteren Käufen (siehe 53) entfällt. Ohne QR-Code fehlt zudem die Umschaltleiste, es ist nur die Detail-Tabelle sichtbar.
               </div>
             </div>
           </div>
