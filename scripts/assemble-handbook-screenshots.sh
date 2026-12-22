@@ -543,7 +543,9 @@ MAPPING=(
   "493-settings-edit-address-page-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_refused.png"
   "494-settings-edit-address-page-submit-refused=screens/settings_user_data/goldens/macos/settings_edit_address_page_submit_refused.png"
   "495-transaction-history-page-shared-transaction=screens/transaction_history/goldens/macos/transaction_history_page_shared_transaction.png"
-  "496-sell-invalid-amount-format=screens/sell/goldens/macos/sell_invalid_amount_format.png"
+  "496-sell-bitbox-try-later=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later.png"
+  "497-sell-bitbox-try-later-deposit=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png"
+  "498-sell-invalid-amount-format=screens/sell/goldens/macos/sell_invalid_amount_format.png"
 )
 
 missing=()
