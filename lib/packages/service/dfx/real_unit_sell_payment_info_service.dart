@@ -15,6 +15,7 @@ import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/rea
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_sell_payment_info_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/real_unit_unsigned_transactions_request_dto.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/dto/sell_deposit_conflict_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/payment/sell/sell_payment_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/sell_quote_amount.dart';
 import 'package:realunit_wallet/packages/wallet/delegation_signer.dart';
@@ -173,11 +174,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
       headers: {'Content-Type': 'application/json'},
     );
     if (response.statusCode != 200 && response.statusCode != 201) {
-      final errorJson = jsonDecode(response.body) as Map<String, dynamic>;
-      throw ApiException.fromJson(
-        errorJson,
-        httpStatusCode: response.statusCode,
-      );
+      _throwSellFlowError(response.body, response.statusCode);
     }
     final json = jsonDecode(response.body) as Map<String, dynamic>;
     return RealUnitUnsignedTransactionsRequestDto.fromJson(json);
@@ -194,11 +191,7 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
       body: jsonEncode(dto.toJson()),
     );
     if (response.statusCode != 200 && response.statusCode != 201) {
-      final errorJson = jsonDecode(response.body) as Map<String, dynamic>;
-      throw ApiException.fromJson(
-        errorJson,
-        httpStatusCode: response.statusCode,
-      );
+      _throwSellFlowError(response.body, response.statusCode);
     }
     final responseDto = BroadcastTransactionResponseDto.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
@@ -212,6 +205,38 @@ class RealUnitSellPaymentInfoService extends DFXAuthService {
     String txHash,
   ) async {
     await _sendConfirm(paymentInfo.id, RealUnitSellConfirmDto(txHash: txHash));
+  }
+
+  /// Confirms the earlier transaction request a [SellDepositPendingException]
+  /// named, with the deposit hash the API returned in that 409.
+  Future<void> confirmEarlierSellRequest(int transactionRequestId, String txHash) async {
+    await _sendConfirm(transactionRequestId, RealUnitSellConfirmDto(txHash: txHash));
+  }
+
+  // A 409 of unsigned-transactions or broadcast is the API's refusal while a
+  // deposit of an earlier request of the route is unconfirmed: it becomes a
+  // [SellDepositPendingException], also when its body cannot be read.
+  Never _throwSellFlowError(String body, int statusCode) {
+    if (statusCode == 409) {
+      var conflict = const SellDepositConflictDto();
+      try {
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic>) {
+          conflict = SellDepositConflictDto.fromJson(decoded);
+        }
+      } on FormatException {
+        // No JSON body: still the refusal, with nothing to confirm.
+      } on TypeError {
+        // A field of another type: still the refusal, with nothing to confirm.
+      }
+      throw SellDepositPendingException(
+        message: conflict.message ?? '',
+        transactionRequestId: conflict.transactionRequestId,
+        txHash: conflict.txHash,
+      );
+    }
+    final errorJson = jsonDecode(body) as Map<String, dynamic>;
+    throw ApiException.fromJson(errorJson, httpStatusCode: statusCode);
   }
 
   Future<void> _sendConfirm(int id, RealUnitSellConfirmDto dto) async {
