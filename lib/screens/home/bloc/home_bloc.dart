@@ -107,7 +107,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     // switching to a different persisted row.
     final AWallet wallet;
     try {
-      wallet = await _walletService.switchCurrentWallet(event.id);
+      wallet = await _walletService.switchCurrentWallet(event.id, mayStore: event.mayStore);
     } catch (e, st) {
       developer.log('Wallet switch failed', error: e, stackTrace: st);
       event.completer?.completeError(e, st);

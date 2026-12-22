@@ -1201,14 +1201,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 529 Visual-Regression Goldens (519 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 529 Visual-Regression Goldens (529 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 519 App-Screenshots dieser Seite sind Goldens aus
+            Die 529 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1248,7 +1248,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 519 Slots aus <code>test/goldens/</code> →
+              und assembliert die 529 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -1705,7 +1705,7 @@
                 Rechtsdokumente, Verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
                 Wallet-Sicherung, Wallet zurücksetzen. Die Zeilen <b>Hardware-Wallet</b> und
                 <b>Guthaben verschieben</b> sind ausgeblendet, bis jeder Build <code>FEATURE_ENV</code>
-                übergibt (Abschnitt H, 515 und ab 518). Aktive Auswahlen (Sprache, Währung,
+                übergibt (Abschnitt H, 516 und 517, Ablauf ab 520). Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
                 (Re-Display der BIP-39-Recovery-Phrase) — bei einer BitBox ist sie
@@ -15398,9 +15398,12 @@
               </div>
               <div class="desc">
                 <b>BitBox-Adresse registrieren</b> wechselt zur BitBox und öffnet die Registrierung. Gelingt der
-                Wechsel nicht (die Wallet-Liste ist nicht lesbar, der Wechsel scheitert oder dauert zu lange),
-                erscheint die Snackbar <b>Die BitBox-Wallet konnte nicht geöffnet werden. Bitte versuchen Sie es
-                erneut.</b> Die Software-Wallet bleibt die aktuelle.
+                Wechsel nicht (die Wallet-Liste ist nicht lesbar, der Wechsel scheitert oder hat die BitBox nach
+                20 Sekunden noch nicht als aktuelle Wallet gespeichert), erscheint die Snackbar <b>Die
+                BitBox-Wallet konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.</b> Die Software-Wallet
+                bleibt die aktuelle: ein abgebrochener Wechsel speichert die BitBox auch später nicht. Ist die
+                BitBox einmal gespeichert, wartet die Seite, bis der Wechsel fertig ist, und öffnet dann die
+                Registrierung.
               </div>
             </div>
             <div class="test" id="502-move-balance-quote-fee">
@@ -15699,7 +15702,7 @@
               </div>
               <div class="desc">
                 Settings einer Software-Wallet ohne BitBox daneben, mit der Zeile <b>Hardware-Wallet</b>
-                (Ablauf ab 518). Heute in keinem Build sichtbar (ausgeblendet bis
+                (Ablauf ab 520). Heute in keinem Build sichtbar (ausgeblendet bis
                 <code>FEATURE_ENV</code>).
               </div>
             </div>

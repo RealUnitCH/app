@@ -72,14 +72,15 @@ void main() {
     return result;
   }
 
-  testWidgets('by default the pairing reuses the stored BitBox, never a new row', (tester) async {
-    when(() => walletService.existingBitboxWallet()).thenAnswer((_) async => bitbox);
+  testWidgets('by default the pairing takes develop\'s step, never the BitBox beside', (
+    tester,
+  ) async {
     final result = await openSheet(tester);
 
     final page = tester.widget<ConnectBitboxPage>(find.byType(ConnectBitboxPage));
-    expect(await page.acquireWallet!(), same(bitbox));
-    verify(() => walletService.existingBitboxWallet()).called(1);
-    verifyNever(() => walletService.createBitboxWallet(any()));
+    // A null step makes ConnectBitboxCubit call createBitboxWallet, as on develop.
+    expect(page.acquireWallet, isNull);
+    verifyNever(() => walletService.existingBitboxWallet());
     verifyNever(() => walletService.addBitboxWallet(any()));
 
     page.onFinish(bitbox);

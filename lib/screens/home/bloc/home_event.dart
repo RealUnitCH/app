@@ -30,13 +30,19 @@ final class DeleteCurrentWalletEvent extends HomeEvent {
 }
 
 final class SwitchWalletEvent extends HomeEvent {
-  const SwitchWalletEvent(this.id, {this.completer});
+  const SwitchWalletEvent(this.id, {this.completer, this.mayStore});
 
   final int id;
 
   /// Completes once [id] is the open wallet, or with the error of a switch
   /// that failed, so a caller can tell the user. Not part of [props].
   final Completer<void>? completer;
+
+  /// Asked right before [id] is stored as the current wallet (see
+  /// `WalletService.switchCurrentWallet`); false cancels the switch, so a
+  /// caller that gave up waiting never sees the wallet change later. Not part
+  /// of [props].
+  final bool Function()? mayStore;
 
   @override
   List<Object> get props => [id];

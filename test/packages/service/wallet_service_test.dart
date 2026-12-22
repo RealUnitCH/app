@@ -14,6 +14,7 @@ import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/database.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_switch_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 
 class _MockWalletRepository extends Mock implements WalletRepository {}
@@ -1122,22 +1123,27 @@ void main() {
     });
 
     group('existingBitboxWallet', () {
-      test('returns the paired BitBox and does not create a row or make it current', () async {
+      const otherAddress = '0x0000000000000000000000000000000000000002';
+
+      setUp(() {
+        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
+      });
+
+      void expectNoWrite() {
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+        // A software row is never read, so no mnemonic is decrypted.
+        verifyNever(() => repo.getUnlockedWalletById(any()));
+      }
+
+      test('returns the BitBox beside the current software wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
         when(() => repo.listWalletInfos()).thenAnswer(
           (_) async => [
             _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
             _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
           ],
         );
-        when(() => repo.getWalletInfo(1)).thenAnswer(
-          (_) async =>
-              _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
-        );
-        when(() => repo.getWalletInfo(2)).thenAnswer(
-          (_) async =>
-              _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
-        );
-        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
         when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
 
         final wallet = await service.existingBitboxWallet();
@@ -1145,48 +1151,154 @@ void main() {
         expect(wallet, isA<BitboxWallet>());
         expect(wallet.id, 2);
         verify(() => bitbox.getEthAddress()).called(1);
-        verifyNever(() => repo.createViewWallet(any(), any(), any()));
-        verifyNever(() => settings.saveCurrentWalletId(any()));
         verifyNever(() => bitbox.detachConnectedDevice());
+        expectNoWrite();
+      });
+
+      test('returns the current BitBox, not a leftover BitBox row with another address listed '
+          'first', () async {
+        when(() => settings.currentWalletId).thenReturn(2);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 5, name: 'Old', address: otherAddress, type: WalletType.bitbox),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
+
+        final wallet = await service.existingBitboxWallet();
+
+        expect(wallet.id, 2);
+        verifyNever(() => bitbox.detachConnectedDevice());
+        expectNoWrite();
+      });
+
+      test('returns the current BitBox, not a leftover BitBox row with the same address', () async {
+        when(() => settings.currentWalletId).thenReturn(2);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 5, name: 'Old', address: _debugAddress, type: WalletType.bitbox),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
+
+        final wallet = await service.existingBitboxWallet();
+
+        expect(wallet.id, 2);
+        expectNoWrite();
+      });
+
+      test('returns the current BitBox beside a leftover legacy software row without '
+          'decrypting it', () async {
+        when(() => settings.currentWalletId).thenReturn(2);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 1, name: 'Legacy', seed: 'encrypted', type: WalletType.software),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
+
+        final wallet = await service.existingBitboxWallet();
+
+        expect(wallet.id, 2);
+        verifyNever(() => repo.getWalletInfo(any()));
+        expectNoWrite();
+      });
+
+      test('a leftover software row beside the pair leaves no BitBox beside the software '
+          'wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+            _info(id: 3, name: 'Legacy', seed: 'encrypted', type: WalletType.software),
+          ],
+        );
+
+        await expectLater(service.existingBitboxWallet(), throwsA(isA<StateError>()));
+        verifyNever(() => bitbox.getEthAddress());
+        expectNoWrite();
+      });
+
+      test('a leftover BitBox row beside the pair leaves no BitBox beside the software '
+          'wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
+            _info(id: 5, name: 'Old', address: otherAddress, type: WalletType.bitbox),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+
+        await expectLater(service.existingBitboxWallet(), throwsA(isA<StateError>()));
+        verifyNever(() => bitbox.getEthAddress());
+        verifyNever(() => bitbox.detachConnectedDevice());
+        expectNoWrite();
       });
 
       test('throws when no BitBox row exists', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
         when(() => repo.listWalletInfos()).thenAnswer(
           (_) async => [
             _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
           ],
         );
-        when(() => repo.getWalletInfo(1)).thenAnswer(
-          (_) async =>
-              _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
+
+        await expectLater(service.existingBitboxWallet(), throwsA(isA<StateError>()));
+        verifyNever(() => bitbox.getEthAddress());
+        expectNoWrite();
+      });
+
+      test('throws without a current wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(null);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
         );
 
-        expect(
-          () => service.existingBitboxWallet(),
-          throwsA(isA<StateError>()),
-        );
+        await expectLater(service.existingBitboxWallet(), throwsA(isA<StateError>()));
         verifyNever(() => bitbox.getEthAddress());
-        verifyNever(() => repo.createViewWallet(any(), any(), any()));
-        verifyNever(() => settings.saveCurrentWalletId(any()));
+        expectNoWrite();
+      });
+
+      test('throws when the current id has no row', () async {
+        when(() => settings.currentWalletId).thenReturn(9);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+
+        await expectLater(service.existingBitboxWallet(), throwsA(isA<StateError>()));
+        verifyNever(() => bitbox.getEthAddress());
+      });
+
+      test('throws when the current wallet is a debug wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 1, name: 'Debug', address: _debugAddress, type: WalletType.debug),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+
+        await expectLater(service.existingBitboxWallet(), throwsA(isA<StateError>()));
+        verifyNever(() => bitbox.getEthAddress());
       });
 
       test('refuses the stored row when the connected device address differs', () async {
-        const otherAddress = '0x0000000000000000000000000000000000000002';
+        when(() => settings.currentWalletId).thenReturn(1);
         when(() => repo.listWalletInfos()).thenAnswer(
           (_) async => [
             _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
             _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
           ],
         );
-        when(() => repo.getWalletInfo(1)).thenAnswer(
-          (_) async =>
-              _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
-        );
-        when(() => repo.getWalletInfo(2)).thenAnswer(
-          (_) async =>
-              _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
-        );
-        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
         when(() => bitbox.getEthAddress()).thenAnswer((_) async => otherAddress);
         when(() => bitbox.detachConnectedDevice()).thenAnswer((_) async {});
 
@@ -1194,8 +1306,7 @@ void main() {
           service.existingBitboxWallet(),
           throwsA(isA<BitboxAddressMismatchException>()),
         );
-        verifyNever(() => repo.createViewWallet(any(), any(), any()));
-        verifyNever(() => settings.saveCurrentWalletId(any()));
+        expectNoWrite();
         verify(() => bitbox.detachConnectedDevice()).called(1);
       });
     });
@@ -1337,6 +1448,70 @@ void main() {
 
         verifyNever(() => settings.saveCurrentWalletId(any()));
         verifyNever(() => session.clear());
+      });
+
+      group('mayStore', () {
+        setUp(() {
+          final session = _MockSessionCache();
+          when(() => session.clear()).thenAnswer((_) async {});
+          when(() => appStore.sessionCache).thenReturn(session);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.getWalletInfo(3)).thenAnswer(
+            (_) async =>
+                _info(id: 3, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          );
+          when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
+        });
+
+        test('false stores nothing and throws WalletSwitchCancelledException', () async {
+          var asked = 0;
+
+          await expectLater(
+            service.switchCurrentWallet(
+              3,
+              mayStore: () {
+                asked++;
+                return false;
+              },
+            ),
+            throwsA(isA<WalletSwitchCancelledException>()),
+          );
+
+          expect(asked, 1);
+          verifyNever(() => settings.saveCurrentWalletId(any()));
+        });
+
+        test('true stores the id once it was asked', () async {
+          var asked = 0;
+          when(() => settings.saveCurrentWalletId(3)).thenAnswer((_) async {
+            expect(asked, 1);
+            return true;
+          });
+
+          final switched = await service.switchCurrentWallet(
+            3,
+            mayStore: () {
+              asked++;
+              return true;
+            },
+          );
+
+          expect(switched.id, 3);
+          verify(() => settings.saveCurrentWalletId(3)).called(1);
+        });
+
+        test('is not asked when the row cannot be read', () async {
+          when(() => repo.getWalletInfo(3)).thenThrow(StateError('db'));
+          var asked = 0;
+
+          await expectLater(
+            service.switchCurrentWallet(3, mayStore: () => ++asked > 0),
+            throwsStateError,
+          );
+
+          expect(asked, 0);
+          verifyNever(() => settings.saveCurrentWalletId(any()));
+        });
       });
     });
 

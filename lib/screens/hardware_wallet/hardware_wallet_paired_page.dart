@@ -51,9 +51,13 @@ class HardwareWalletPairedPage extends StatelessWidget {
 const registerBitboxSwitchTimeout = Duration(seconds: 20);
 
 /// Makes the paired BitBox the current wallet and opens KYC for it. A list
-/// that cannot be read, a switch that fails or one that does not finish within
-/// [timeout] shows [S.hardwareWalletSwitchFailed] instead of leaving the
-/// button without an answer.
+/// that cannot be read, a switch that fails or one that has not stored the
+/// BitBox as the current wallet within [timeout] shows
+/// [S.hardwareWalletSwitchFailed] instead of leaving the button without an
+/// answer; the software wallet then stays current, because a timed-out switch
+/// is withdrawn ([SwitchWalletEvent.mayStore]) and cannot store the BitBox
+/// later. Once the BitBox is stored the switch is no longer timed out: the
+/// page waits for it to finish and opens KYC.
 Future<void> registerBitboxAddress(
   BuildContext context, {
   Duration timeout = registerBitboxSwitchTimeout,
@@ -72,8 +76,32 @@ Future<void> registerBitboxAddress(
       throw StateError('No paired BitBox');
     }
     final switched = Completer<void>();
-    homeBloc.add(SwitchWalletEvent(bitbox.id, completer: switched));
-    await switched.future.timeout(timeout);
+    var withdrawn = false;
+    var stored = false;
+    homeBloc.add(
+      SwitchWalletEvent(
+        bitbox.id,
+        completer: switched,
+        // Runs synchronously right before the id is stored, so it and the
+        // timeout below never interleave.
+        mayStore: () {
+          if (withdrawn) return false;
+          stored = true;
+          return true;
+        },
+      ),
+    );
+    try {
+      await switched.future.timeout(timeout);
+    } on TimeoutException {
+      if (!stored) {
+        withdrawn = true;
+        // The withdrawn switch fails later; nobody waits for it any more.
+        switched.future.ignore();
+        rethrow;
+      }
+      await switched.future;
+    }
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

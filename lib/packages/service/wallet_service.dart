@@ -10,6 +10,7 @@ import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/storage/database.dart' show WalletInfo;
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_switch_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:web3dart/web3dart.dart';
 
@@ -218,30 +219,42 @@ class WalletService {
     return infos.firstWhere((info) => info.id != currentId).id;
   }
 
-  /// The BitBox already paired beside the software wallet.
+  /// The paired BitBox of the current wallet: the current row when it is a
+  /// BitBox, otherwise the BitBox kept beside the current software wallet
+  /// ([hasOtherWallet]: exactly one software row and one BitBox row). Rows an
+  /// older app version left on the device never count, and no software row is
+  /// read, so no mnemonic is decrypted.
   /// Does not create a row and does not change the current wallet.
   /// Throws [StateError] with message `No paired BitBox` when none exists.
   /// Throws [BitboxAddressMismatchException] when the connected device's
   /// address is not the stored one; the device is detached first.
   Future<BitboxWallet> existingBitboxWallet() async {
-    final wallets = await listWallets();
-    BitboxWallet? found;
-    for (final wallet in wallets) {
-      if (wallet is BitboxWallet) {
-        found = wallet;
-        break;
-      }
-    }
+    final found = await _pairedBitboxInfo();
     if (found == null) {
       throw StateError('No paired BitBox');
     }
     final derived = await _bitboxService.getEthAddress();
-    final stored = found.currentAccount.primaryAddress.address.hex;
-    if (!_isValidEthAddress(derived) || derived.toLowerCase() != stored.toLowerCase()) {
+    if (!_isValidEthAddress(derived) || derived.toLowerCase() != found.address.toLowerCase()) {
       await _bitboxService.detachConnectedDevice();
       throw const BitboxAddressMismatchException();
     }
-    return found;
+    return BitboxWallet(found.id, found.name, found.address, _bitboxService);
+  }
+
+  /// The row [existingBitboxWallet] resolves, or null.
+  Future<WalletInfo?> _pairedBitboxInfo() async {
+    final currentId = _settingsRepository.currentWalletId;
+    if (currentId == null) return null;
+    final infos = await _repository.listWalletInfos();
+    final current = infos.where((info) => info.id == currentId).firstOrNull;
+    if (current == null) return null;
+    final currentType = WalletType.values[current.type];
+    if (currentType == WalletType.bitbox) return current;
+    if (currentType != WalletType.software) return null;
+    final besideId = _walletBeside(currentId, infos);
+    if (besideId == null) return null;
+    final beside = infos.firstWhere((info) => info.id == besideId);
+    return WalletType.values[beside.type] == WalletType.bitbox ? beside : null;
   }
 
   /// Every persisted row as an [AWallet], via the same switch as
@@ -269,13 +282,18 @@ class WalletService {
   /// Makes [id] the current wallet. Locks an in-memory [SoftwareWallet] the
   /// same way [lockCurrentWallet] does, then clears the session cache so the
   /// next authenticated call signs as the new address.
-  Future<AWallet> switchCurrentWallet(int id) async {
+  ///
+  /// [mayStore] is called synchronously right before [id] is stored; when it
+  /// returns false nothing is stored and a [WalletSwitchCancelledException] is
+  /// thrown, so the current wallet stays as it was.
+  Future<AWallet> switchCurrentWallet(int id, {bool Function()? mayStore}) async {
     // The mnemonic of the wallet the user leaves must not stay in memory.
     forceLockCurrentWallet();
     // Read the row first: a row that cannot be read leaves the current
     // wallet as it was instead of pointing it at a wallet nobody loaded.
     final wallet = await getWalletById(id);
     await _appStore.sessionCache.clear();
+    if (mayStore != null && !mayStore()) throw const WalletSwitchCancelledException();
     await setCurrentWallet(id);
     return wallet;
   }
