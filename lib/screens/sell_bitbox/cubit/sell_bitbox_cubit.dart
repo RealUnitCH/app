@@ -27,6 +27,9 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
 
   Timer? _ethPollingTimer;
   bool _started = false;
+  // Earlier transaction requests this flow confirmed after a 409. A second 409
+  // that names one of them is not confirmed again: the seller retries later.
+  final Set<int> _confirmedEarlierRequests = {};
 
   SellBitboxCubit({
     required SellPaymentInfo paymentInfo,
@@ -115,6 +118,11 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
         testnet: apiConfig.networkMode.isTestnet,
       );
       emit(SellBitboxAwaitingSwapConfirm(transactions.swap, transactions.deposit));
+    } on SellDepositPendingException catch (e) {
+      // Nothing of this request was signed or sent: confirm the earlier
+      // request and ask for the unsigned transactions again.
+      if (await _confirmEarlierRequest(e)) return proceedToSwap();
+      emit(SellBitboxTryLater());
     } on SellUnsignedTxMismatchException catch (e) {
       emit(SellBitboxTransactionMismatch(e.reason));
     } catch (e) {
@@ -161,6 +169,11 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
         depositState.signedSwapTransaction,
       );
       await _broadcastDepositAndConfirm(depositState.signedSwapTransaction, signedDeposit);
+    } on SellDepositPendingException catch (e) {
+      // The swap broadcast was refused, so nothing of this request was sent:
+      // start again from fresh unsigned transactions.
+      if (await _confirmEarlierRequest(e)) return proceedToSwap();
+      emit(SellBitboxTryLater());
     } on BitboxNotConnectedException {
       emit(SellBitboxBitboxRequired());
     } catch (e) {
@@ -191,6 +204,20 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
     } else {
       try {
         txHash = await _sellService.broadcastTransaction(_paymentInfo.id, signedDeposit);
+      } on SellDepositPendingException catch (e) {
+        // This request's swap is already out, so the sell starts again at its
+        // deposit with the same signed bytes: a fresh pair would sell the
+        // shares a second time.
+        if (await _confirmEarlierRequest(e)) {
+          return _broadcastDepositAndConfirm(signedSwap, signedDeposit);
+        }
+        emit(
+          SellBitboxTryLater(
+            signedSwapTransaction: signedSwap,
+            signedDepositTransaction: signedDeposit,
+          ),
+        );
+        return;
       } catch (e) {
         // The tx may or may not be on-chain; retry re-sends the same signed bytes — never re-sign.
         emit(SellBitboxDepositRetry(signedSwap, signedDeposit, ApiException.userFacingMessage(e)));
@@ -212,6 +239,43 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
         ),
       );
     }
+  }
+
+  /// The seller's retry from [SellBitboxTryLater]: the deposit again with the
+  /// same signed bytes when this request's swap is already out, otherwise the
+  /// unsigned transactions again.
+  Future<void> retryLater() async {
+    final tryLaterState = state;
+    if (tryLaterState is! SellBitboxTryLater) return;
+
+    final signedSwap = tryLaterState.signedSwapTransaction;
+    final signedDeposit = tryLaterState.signedDepositTransaction;
+    if (signedSwap != null && signedDeposit != null) {
+      emit(SellBitboxRetryingDeposit());
+      await _broadcastDepositAndConfirm(signedSwap, signedDeposit);
+    } else {
+      await proceedToSwap();
+    }
+  }
+
+  /// Confirms the earlier request of a 409 with the deposit hash the API
+  /// named. False when the 409 has no hash, the request was already
+  /// confirmed by this flow, or the confirm fails: the seller retries later.
+  Future<bool> _confirmEarlierRequest(SellDepositPendingException e) async {
+    final requestId = e.transactionRequestId;
+    final txHash = e.txHash;
+    if (requestId == null || txHash == null) return false;
+    if (_confirmedEarlierRequests.contains(requestId)) return false;
+
+    try {
+      await _sellService.confirmEarlierSellRequest(requestId, txHash);
+    } on AlreadyConfirmedException {
+      // An earlier confirm of that request landed; it is confirmed.
+    } catch (_) {
+      return false;
+    }
+    _confirmedEarlierRequests.add(requestId);
+    return true;
   }
 
   Future<BroadcastTransactionRequestDto> _signTransaction(
