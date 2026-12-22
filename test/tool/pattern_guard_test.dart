@@ -141,6 +141,22 @@ void f(bool resident) {
       );
       expect(hits, isNot(contains('fixed_index_address_substring')));
     });
+
+    test('silent when only the end index is a literal (start is a variable)', () {
+      final hits = _rules(
+        'lib/x.dart',
+        'void f(String a, int i) => a.substring(i, 10);',
+      );
+      expect(hits, isNot(contains('fixed_index_address_substring')));
+    });
+
+    test('fires on a call inside a named argument', () {
+      final hits = _rules('lib/x.dart', '''
+void g({required String x}) {}
+void f(String a) => g(x: a.substring(0, 10));
+''');
+      expect(hits, contains('fixed_index_address_substring'));
+    });
   });
 
   group('cross_flow_brokerbot_endpoint', () {
