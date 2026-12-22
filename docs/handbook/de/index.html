@@ -1198,14 +1198,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 489 Visual-Regression Goldens (489 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 491 Visual-Regression Goldens (491 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 489 App-Screenshots dieser Seite sind Goldens aus
+            Die 491 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1245,7 +1245,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 489 Slots aus <code>test/goldens/</code> →
+              und assembliert die 491 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -5927,7 +5927,7 @@
                 <div class="file">test/goldens/screens/sell_bitbox/</div>
               </div>
               <div class="rhs">
-                <b>2 Screens</b>
+                <b>4 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/sell_bitbox"
@@ -5938,7 +5938,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text.
+            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text. Ist die Einzahlung eines früheren Verkaufs noch offen und nennt die API keinen Hash, schlägt deren Bestätigung fehl oder kommt derselbe frühere Verkauf erneut, bittet der Assistent, es später erneut zu versuchen.
           </p>
 
           <div class="tests cols-2">
@@ -5972,6 +5972,38 @@
               </div>
               <div class="desc">
                 Fehler-Variante, wenn die Einzahlung bereits on-chain ist und nur die Bestätigung fehlt: rotes Fehler-Symbol mit der Überschrift <b>Bestätigung ausstehend</b> und darunter der Fehlermeldung (im Golden <b>confirm failed</b>); ohne Meldung erscheint der Standardtext, dass die ZCHF-Einzahlung gesendet, aber noch nicht bei DFX bestätigt wurde. Der <b>Wiederholen</b>-Button setzt am Bestätigungsschritt wieder an.
+              </div>
+            </div>
+            <div class="test" id="496-sell-bitbox-try-later">
+              <div class="head">
+                <a class="name permalink" href="#496-sell-bitbox-try-later">496-sell-bitbox-try-later</a>
+                <button class="copy-link" type="button" data-target="496-sell-bitbox-try-later" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/sell_bitbox/goldens/macos/sell_bitbox_try_later.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/496-sell-bitbox-try-later.png"
+                  alt="Früherer Verkauf in Bearbeitung, Wiederholen"
+                />
+              </div>
+              <div class="desc">
+                Die API lehnt den Verkauf ab, weil die Einzahlung eines früheren Verkaufs noch nicht bestätigt ist, und nennt keinen Transaktions-Hash, mit dem die App sie bestätigen könnte. Statt eines Fehlers zeigt der Assistent bei Schritt 2 ein blaues Uhr-Symbol mit der Überschrift <b>Früherer Verkauf in Bearbeitung</b> und dem Text <b>Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.</b> Der <b>Wiederholen</b>-Button fordert die Transaktionen erneut an. Nennt die API den Hash, bestätigt die App den früheren Verkauf selbst; gelingt das, startet sie neu und diese Ansicht erscheint nicht. Schlägt die Bestätigung fehl oder kommt derselbe frühere Verkauf danach erneut, erscheint diese Ansicht.
+              </div>
+            </div>
+            <div class="test" id="497-sell-bitbox-try-later-deposit">
+              <div class="head">
+                <a class="name permalink" href="#497-sell-bitbox-try-later-deposit">497-sell-bitbox-try-later-deposit</a>
+                <button class="copy-link" type="button" data-target="497-sell-bitbox-try-later-deposit" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/497-sell-bitbox-try-later-deposit.png"
+                  alt="Früherer Verkauf in Bearbeitung beim Einzahlungsschritt"
+                />
+              </div>
+              <div class="desc">
+                Dieselbe Ansicht <b>Früherer Verkauf in Bearbeitung</b>, wenn die Ablehnung erst beim Senden der ZCHF-Einzahlung kommt, nachdem der Tausch dieses Verkaufs schon gesendet wurde; der Fortschrittsbalken steht auf Schritt 3. <b>Wiederholen</b> sendet dieselbe, bereits signierte Einzahlung erneut, ohne neue BitBox-Bestätigung und ohne zweiten Tausch.
               </div>
             </div>
           </div>
