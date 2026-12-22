@@ -1201,14 +1201,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 527 Visual-Regression Goldens (517 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 529 Visual-Regression Goldens (519 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 517 App-Screenshots dieser Seite sind Goldens aus
+            Die 519 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1248,7 +1248,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>macos-15</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 517 Slots aus <code>test/goldens/</code> →
+              und assembliert die 519 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -5932,7 +5932,7 @@
                 <div class="file">test/goldens/screens/sell_bitbox/</div>
               </div>
               <div class="rhs">
-                <b>2 Screens</b>
+                <b>4 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/sell_bitbox"
@@ -5943,7 +5943,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text.
+            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text. Ist die Einzahlung eines früheren Verkaufs noch offen und nennt die API keinen Hash, schlägt deren Bestätigung fehl oder kommt derselbe frühere Verkauf erneut, bittet der Assistent, es später erneut zu versuchen.
           </p>
 
           <div class="tests cols-2">
@@ -5977,6 +5977,38 @@
               </div>
               <div class="desc">
                 Fehler-Variante, wenn die Einzahlung bereits on-chain ist und nur die Bestätigung fehlt: rotes Fehler-Symbol mit der Überschrift <b>Bestätigung ausstehend</b> und darunter der Fehlermeldung (im Golden <b>confirm failed</b>); ohne Meldung erscheint der Standardtext, dass die ZCHF-Einzahlung gesendet, aber noch nicht bei DFX bestätigt wurde. Der <b>Wiederholen</b>-Button setzt am Bestätigungsschritt wieder an.
+              </div>
+            </div>
+            <div class="test" id="496-sell-bitbox-try-later">
+              <div class="head">
+                <a class="name permalink" href="#496-sell-bitbox-try-later">496-sell-bitbox-try-later</a>
+                <button class="copy-link" type="button" data-target="496-sell-bitbox-try-later" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/sell_bitbox/goldens/macos/sell_bitbox_try_later.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/496-sell-bitbox-try-later.png"
+                  alt="Früherer Verkauf in Bearbeitung, Wiederholen"
+                />
+              </div>
+              <div class="desc">
+                Die API lehnt den Verkauf ab, weil die Einzahlung eines früheren Verkaufs noch nicht bestätigt ist, und nennt keinen Transaktions-Hash, mit dem die App sie bestätigen könnte. Statt eines Fehlers zeigt der Assistent bei Schritt 2 ein blaues Uhr-Symbol mit der Überschrift <b>Früherer Verkauf in Bearbeitung</b> und dem Text <b>Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.</b> Der <b>Wiederholen</b>-Button fordert die Transaktionen erneut an. Nennt die API den Hash, bestätigt die App den früheren Verkauf selbst; gelingt das, startet sie neu und diese Ansicht erscheint nicht. Schlägt die Bestätigung fehl oder kommt derselbe frühere Verkauf danach erneut, erscheint diese Ansicht.
+              </div>
+            </div>
+            <div class="test" id="497-sell-bitbox-try-later-deposit">
+              <div class="head">
+                <a class="name permalink" href="#497-sell-bitbox-try-later-deposit">497-sell-bitbox-try-later-deposit</a>
+                <button class="copy-link" type="button" data-target="497-sell-bitbox-try-later-deposit" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/497-sell-bitbox-try-later-deposit.png"
+                  alt="Früherer Verkauf in Bearbeitung beim Einzahlungsschritt"
+                />
+              </div>
+              <div class="desc">
+                Dieselbe Ansicht <b>Früherer Verkauf in Bearbeitung</b>, wenn die Ablehnung erst beim Senden der ZCHF-Einzahlung kommt, nachdem der Tausch dieses Verkaufs schon gesendet wurde; der Fortschrittsbalken steht auf Schritt 3. <b>Wiederholen</b> sendet dieselbe, bereits signierte Einzahlung erneut, ohne neue BitBox-Bestätigung und ohne zweiten Tausch.
               </div>
             </div>
           </div>
@@ -6219,15 +6251,15 @@
                 Der Sonderfall <b>BitBox noch nicht eingerichtet</b>: Das Gerät ist gekoppelt, hat aber noch keine Wallet. Der Text bittet, über die BitBox-App eine Wallet einzurichten oder wiederherzustellen. <b>Wiederholen</b> prüft den Gerätestatus erneut, <b>Abbrechen</b> verlässt den Vorgang.
               </div>
             </div>
-            <div class="test" id="520-connect-bitbox-page-wrong-device">
+            <div class="test" id="522-connect-bitbox-page-wrong-device">
               <div class="head">
-                <a class="name permalink" href="#520-connect-bitbox-page-wrong-device">520-connect-bitbox-page-wrong-device</a>
-                <button class="copy-link" type="button" data-target="520-connect-bitbox-page-wrong-device" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#522-connect-bitbox-page-wrong-device">522-connect-bitbox-page-wrong-device</a>
+                <button class="copy-link" type="button" data-target="522-connect-bitbox-page-wrong-device" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">screens/hardware_connect_bitbox/goldens/macos/connect_bitbox_page_wrong_device.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/520-connect-bitbox-page-wrong-device.png"
+                  src="../screenshots/522-connect-bitbox-page-wrong-device.png"
                   alt="Andere BitBox verbunden"
                 />
               </div>
@@ -15251,15 +15283,15 @@
             </p>
           </div>
           <div class="tests cols-2">
-            <div class="test" id="518-hardware-wallet-intro">
+            <div class="test" id="520-hardware-wallet-intro">
               <div class="head">
-                <a class="name permalink" href="#518-hardware-wallet-intro">518-hardware-wallet-intro</a>
-                <button class="copy-link" type="button" data-target="518-hardware-wallet-intro" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#520-hardware-wallet-intro">520-hardware-wallet-intro</a>
+                <button class="copy-link" type="button" data-target="520-hardware-wallet-intro" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_intro_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/518-hardware-wallet-intro.png"
+                  src="../screenshots/520-hardware-wallet-intro.png"
                   alt="REALU auf der BitBox02"
                 />
               </div>
@@ -15268,15 +15300,15 @@
                 <b>REALU auf die Hardware-Wallet verschieben</b> öffnet nur die nächste Seite.
               </div>
             </div>
-            <div class="test" id="496-hardware-wallet-buy">
+            <div class="test" id="498-hardware-wallet-buy">
               <div class="head">
-                <a class="name permalink" href="#496-hardware-wallet-buy">496-hardware-wallet-buy</a>
-                <button class="copy-link" type="button" data-target="496-hardware-wallet-buy" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#498-hardware-wallet-buy">498-hardware-wallet-buy</a>
+                <button class="copy-link" type="button" data-target="498-hardware-wallet-buy" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_buy_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/496-hardware-wallet-buy.png"
+                  src="../screenshots/498-hardware-wallet-buy.png"
                   alt="Passendes Gerät"
                 />
               </div>
@@ -15285,15 +15317,15 @@
                 <b>Ich habe ein passendes Gerät</b>.
               </div>
             </div>
-            <div class="test" id="497-hardware-wallet-setup">
+            <div class="test" id="499-hardware-wallet-setup">
               <div class="head">
-                <a class="name permalink" href="#497-hardware-wallet-setup">497-hardware-wallet-setup</a>
-                <button class="copy-link" type="button" data-target="497-hardware-wallet-setup" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#499-hardware-wallet-setup">499-hardware-wallet-setup</a>
+                <button class="copy-link" type="button" data-target="499-hardware-wallet-setup" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_setup_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/497-hardware-wallet-setup.png"
+                  src="../screenshots/499-hardware-wallet-setup.png"
                   alt="Wallet in der BitBox-App"
                 />
               </div>
@@ -15302,15 +15334,15 @@
                 <b>BitBox ist eingerichtet</b>.
               </div>
             </div>
-            <div class="test" id="498-move-balance">
+            <div class="test" id="500-move-balance">
               <div class="head">
-                <a class="name permalink" href="#498-move-balance">498-move-balance</a>
-                <button class="copy-link" type="button" data-target="498-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#500-move-balance">500-move-balance</a>
+                <button class="copy-link" type="button" data-target="500-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/498-move-balance.png"
+                  src="../screenshots/500-move-balance.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15318,15 +15350,15 @@
                 Beide Richtungen. Titel <b>Guthaben verschieben</b>.
               </div>
             </div>
-            <div class="test" id="499-move-balance-failure">
+            <div class="test" id="501-move-balance-failure">
               <div class="head">
-                <a class="name permalink" href="#499-move-balance-failure">499-move-balance-failure</a>
-                <button class="copy-link" type="button" data-target="499-move-balance-failure" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#501-move-balance-failure">501-move-balance-failure</a>
+                <button class="copy-link" type="button" data-target="501-move-balance-failure" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_page_failure.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/499-move-balance-failure.png"
+                  src="../screenshots/501-move-balance-failure.png"
                   alt="Guthaben verschieben, Fehler"
                 />
               </div>
@@ -15335,15 +15367,15 @@
                 Titel <b>Guthaben verschieben</b>. Button <b>BitBox-Adresse registrieren</b>.
               </div>
             </div>
-            <div class="test" id="519-hardware-wallet-paired">
+            <div class="test" id="521-hardware-wallet-paired">
               <div class="head">
-                <a class="name permalink" href="#519-hardware-wallet-paired">519-hardware-wallet-paired</a>
-                <button class="copy-link" type="button" data-target="519-hardware-wallet-paired" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#521-hardware-wallet-paired">521-hardware-wallet-paired</a>
+                <button class="copy-link" type="button" data-target="521-hardware-wallet-paired" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_paired_page.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/519-hardware-wallet-paired.png"
+                  src="../screenshots/521-hardware-wallet-paired.png"
                   alt="BitBox gekoppelt"
                 />
               </div>
@@ -15352,15 +15384,15 @@
                 <b>Beide Wallets sind vorhanden. Die Software-Wallet bleibt die aktuelle.</b>
               </div>
             </div>
-            <div class="test" id="521-hardware-wallet-switch-failed">
+            <div class="test" id="523-hardware-wallet-switch-failed">
               <div class="head">
-                <a class="name permalink" href="#521-hardware-wallet-switch-failed">521-hardware-wallet-switch-failed</a>
-                <button class="copy-link" type="button" data-target="521-hardware-wallet-switch-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#523-hardware-wallet-switch-failed">523-hardware-wallet-switch-failed</a>
+                <button class="copy-link" type="button" data-target="523-hardware-wallet-switch-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">hardware_wallet_switch_failed.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/521-hardware-wallet-switch-failed.png"
+                  src="../screenshots/523-hardware-wallet-switch-failed.png"
                   alt="BitBox-Wallet konnte nicht geöffnet werden"
                 />
               </div>
@@ -15371,15 +15403,15 @@
                 erneut.</b> Die Software-Wallet bleibt die aktuelle.
               </div>
             </div>
-            <div class="test" id="500-move-balance-quote-fee">
+            <div class="test" id="502-move-balance-quote-fee">
               <div class="head">
-                <a class="name permalink" href="#500-move-balance-quote-fee">500-move-balance-quote-fee</a>
-                <button class="copy-link" type="button" data-target="500-move-balance-quote-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#502-move-balance-quote-fee">502-move-balance-quote-fee</a>
+                <button class="copy-link" type="button" data-target="502-move-balance-quote-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_quote_fee.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/500-move-balance-quote-fee.png"
+                  src="../screenshots/502-move-balance-quote-fee.png"
                   alt="Guthaben verschieben, Gebühr"
                 />
               </div>
@@ -15390,15 +15422,15 @@
                 Button <b>Bestätigen</b>.
               </div>
             </div>
-            <div class="test" id="501-move-balance-quote-eth">
+            <div class="test" id="503-move-balance-quote-eth">
               <div class="head">
-                <a class="name permalink" href="#501-move-balance-quote-eth">501-move-balance-quote-eth</a>
-                <button class="copy-link" type="button" data-target="501-move-balance-quote-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#503-move-balance-quote-eth">503-move-balance-quote-eth</a>
+                <button class="copy-link" type="button" data-target="503-move-balance-quote-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_quote_eth.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/501-move-balance-quote-eth.png"
+                  src="../screenshots/503-move-balance-quote-eth.png"
                   alt="Die Gebühr zahlen Sie in ETH."
                 />
               </div>
@@ -15410,15 +15442,15 @@
                 <b>Betrag</b> 4 REALU. <b>Die Gebühr zahlen Sie in ETH.</b> Button <b>Bestätigen</b>.
               </div>
             </div>
-            <div class="test" id="502-move-balance-need-eth">
+            <div class="test" id="504-move-balance-need-eth">
               <div class="head">
-                <a class="name permalink" href="#502-move-balance-need-eth">502-move-balance-need-eth</a>
-                <button class="copy-link" type="button" data-target="502-move-balance-need-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#504-move-balance-need-eth">504-move-balance-need-eth</a>
+                <button class="copy-link" type="button" data-target="504-move-balance-need-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_need_eth.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/502-move-balance-need-eth.png"
+                  src="../screenshots/504-move-balance-need-eth.png"
                   alt="Insufficient ETH for gas: need 0.01, have 0"
                 />
               </div>
@@ -15427,15 +15459,15 @@
                 <b>Insufficient ETH for gas: need 0.01, have 0</b>.
               </div>
             </div>
-            <div class="test" id="503-move-balance-failure-retry">
+            <div class="test" id="505-move-balance-failure-retry">
               <div class="head">
-                <a class="name permalink" href="#503-move-balance-failure-retry">503-move-balance-failure-retry</a>
-                <button class="copy-link" type="button" data-target="503-move-balance-failure-retry" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#505-move-balance-failure-retry">505-move-balance-failure-retry</a>
+                <button class="copy-link" type="button" data-target="505-move-balance-failure-retry" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_failure_retry.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/503-move-balance-failure-retry.png"
+                  src="../screenshots/505-move-balance-failure-retry.png"
                   alt="Broadcast failed"
                 />
               </div>
@@ -15445,15 +15477,15 @@
                 <b>BitBox-Adresse registrieren</b>.
               </div>
             </div>
-            <div class="test" id="523-move-balance-failure-without-register">
+            <div class="test" id="525-move-balance-failure-without-register">
               <div class="head">
-                <a class="name permalink" href="#523-move-balance-failure-without-register">523-move-balance-failure-without-register</a>
-                <button class="copy-link" type="button" data-target="523-move-balance-failure-without-register" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#525-move-balance-failure-without-register">525-move-balance-failure-without-register</a>
+                <button class="copy-link" type="button" data-target="525-move-balance-failure-without-register" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_failure_without_register.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/523-move-balance-failure-without-register.png"
+                  src="../screenshots/525-move-balance-failure-without-register.png"
                   alt="Network error. Please try again."
                 />
               </div>
@@ -15464,15 +15496,15 @@
                 <b>BitBox-Adresse registrieren</b>.
               </div>
             </div>
-            <div class="test" id="504-move-balance-wallets-missing">
+            <div class="test" id="506-move-balance-wallets-missing">
               <div class="head">
-                <a class="name permalink" href="#504-move-balance-wallets-missing">504-move-balance-wallets-missing</a>
-                <button class="copy-link" type="button" data-target="504-move-balance-wallets-missing" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#506-move-balance-wallets-missing">506-move-balance-wallets-missing</a>
+                <button class="copy-link" type="button" data-target="506-move-balance-wallets-missing" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_wallets_missing.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/504-move-balance-wallets-missing.png"
+                  src="../screenshots/506-move-balance-wallets-missing.png"
                   alt="Beide Wallets sind erforderlich."
                 />
               </div>
@@ -15481,15 +15513,15 @@
                 <b>Beide Wallets sind erforderlich.</b>
               </div>
             </div>
-            <div class="test" id="505-move-balance-software-empty">
+            <div class="test" id="507-move-balance-software-empty">
               <div class="head">
-                <a class="name permalink" href="#505-move-balance-software-empty">505-move-balance-software-empty</a>
-                <button class="copy-link" type="button" data-target="505-move-balance-software-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#507-move-balance-software-empty">507-move-balance-software-empty</a>
+                <button class="copy-link" type="button" data-target="507-move-balance-software-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_software_empty.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/505-move-balance-software-empty.png"
+                  src="../screenshots/507-move-balance-software-empty.png"
                   alt="Die Software-Wallet hat kein REALU."
                 />
               </div>
@@ -15498,15 +15530,15 @@
                 <b>Die Software-Wallet hat kein REALU.</b>
               </div>
             </div>
-            <div class="test" id="506-move-balance-bitbox-empty">
+            <div class="test" id="508-move-balance-bitbox-empty">
               <div class="head">
-                <a class="name permalink" href="#506-move-balance-bitbox-empty">506-move-balance-bitbox-empty</a>
-                <button class="copy-link" type="button" data-target="506-move-balance-bitbox-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#508-move-balance-bitbox-empty">508-move-balance-bitbox-empty</a>
+                <button class="copy-link" type="button" data-target="508-move-balance-bitbox-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_bitbox_empty.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/506-move-balance-bitbox-empty.png"
+                  src="../screenshots/508-move-balance-bitbox-empty.png"
                   alt="Die BitBox hat kein REALU."
                 />
               </div>
@@ -15515,15 +15547,15 @@
                 <b>Die BitBox hat kein REALU.</b>
               </div>
             </div>
-            <div class="test" id="507-move-balance-fee-exceeds">
+            <div class="test" id="509-move-balance-fee-exceeds">
               <div class="head">
-                <a class="name permalink" href="#507-move-balance-fee-exceeds">507-move-balance-fee-exceeds</a>
-                <button class="copy-link" type="button" data-target="507-move-balance-fee-exceeds" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#509-move-balance-fee-exceeds">509-move-balance-fee-exceeds</a>
+                <button class="copy-link" type="button" data-target="509-move-balance-fee-exceeds" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_fee_exceeds.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/507-move-balance-fee-exceeds.png"
+                  src="../screenshots/509-move-balance-fee-exceeds.png"
                   alt="Das Guthaben reicht nicht für die Netzwerkgebühr."
                 />
               </div>
@@ -15532,15 +15564,15 @@
                 <b>Das Guthaben reicht nicht für die Netzwerkgebühr.</b>
               </div>
             </div>
-            <div class="test" id="508-move-balance-no-quote">
+            <div class="test" id="510-move-balance-no-quote">
               <div class="head">
-                <a class="name permalink" href="#508-move-balance-no-quote">508-move-balance-no-quote</a>
-                <button class="copy-link" type="button" data-target="508-move-balance-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#510-move-balance-no-quote">510-move-balance-no-quote</a>
+                <button class="copy-link" type="button" data-target="510-move-balance-no-quote" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_no_quote.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/508-move-balance-no-quote.png"
+                  src="../screenshots/510-move-balance-no-quote.png"
                   alt="Es liegt keine vorbereitete Überweisung vor."
                 />
               </div>
@@ -15549,15 +15581,15 @@
                 <b>Es liegt keine vorbereitete Überweisung vor.</b>
               </div>
             </div>
-            <div class="test" id="509-move-balance-quote-mismatch">
+            <div class="test" id="511-move-balance-quote-mismatch">
               <div class="head">
-                <a class="name permalink" href="#509-move-balance-quote-mismatch">509-move-balance-quote-mismatch</a>
-                <button class="copy-link" type="button" data-target="509-move-balance-quote-mismatch" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#511-move-balance-quote-mismatch">511-move-balance-quote-mismatch</a>
+                <button class="copy-link" type="button" data-target="511-move-balance-quote-mismatch" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_quote_mismatch.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/509-move-balance-quote-mismatch.png"
+                  src="../screenshots/511-move-balance-quote-mismatch.png"
                   alt="Der angebotene Betrag stimmt nicht mit dem angefragten Betrag überein."
                 />
               </div>
@@ -15566,15 +15598,15 @@
                 <b>Der angebotene Betrag stimmt nicht mit dem angefragten Betrag überein.</b>
               </div>
             </div>
-            <div class="test" id="510-move-balance-success">
+            <div class="test" id="512-move-balance-success">
               <div class="head">
-                <a class="name permalink" href="#510-move-balance-success">510-move-balance-success</a>
-                <button class="copy-link" type="button" data-target="510-move-balance-success" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#512-move-balance-success">512-move-balance-success</a>
+                <button class="copy-link" type="button" data-target="512-move-balance-success" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_success.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/510-move-balance-success.png"
+                  src="../screenshots/512-move-balance-success.png"
                   alt="Die Anteile wurden verschoben."
                 />
               </div>
@@ -15583,15 +15615,15 @@
                 <b>Die Anteile wurden verschoben.</b>
               </div>
             </div>
-            <div class="test" id="511-move-balance-registration-required">
+            <div class="test" id="513-move-balance-registration-required">
               <div class="head">
-                <a class="name permalink" href="#511-move-balance-registration-required">511-move-balance-registration-required</a>
-                <button class="copy-link" type="button" data-target="511-move-balance-registration-required" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#513-move-balance-registration-required">513-move-balance-registration-required</a>
+                <button class="copy-link" type="button" data-target="513-move-balance-registration-required" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_registration_required.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/511-move-balance-registration-required.png"
+                  src="../screenshots/513-move-balance-registration-required.png"
                   alt="Bitte schliessen Sie zuerst die Registrierung der aktuellen Wallet ab"
                 />
               </div>
@@ -15602,15 +15634,15 @@
                 Seite wieder beide Richtungen.
               </div>
             </div>
-            <div class="test" id="512-move-balance-loading">
+            <div class="test" id="514-move-balance-loading">
               <div class="head">
-                <a class="name permalink" href="#512-move-balance-loading">512-move-balance-loading</a>
-                <button class="copy-link" type="button" data-target="512-move-balance-loading" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#514-move-balance-loading">514-move-balance-loading</a>
+                <button class="copy-link" type="button" data-target="514-move-balance-loading" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_loading.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/512-move-balance-loading.png"
+                  src="../screenshots/514-move-balance-loading.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15618,15 +15650,15 @@
                 Laden. Titel <b>Guthaben verschieben</b>. Nur der Activity-Indicator im Body.
               </div>
             </div>
-            <div class="test" id="513-move-balance-confirming">
+            <div class="test" id="515-move-balance-confirming">
               <div class="head">
-                <a class="name permalink" href="#513-move-balance-confirming">513-move-balance-confirming</a>
-                <button class="copy-link" type="button" data-target="513-move-balance-confirming" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#515-move-balance-confirming">515-move-balance-confirming</a>
+                <button class="copy-link" type="button" data-target="515-move-balance-confirming" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_confirming.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/513-move-balance-confirming.png"
+                  src="../screenshots/515-move-balance-confirming.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15635,15 +15667,15 @@
                 Activity-Indicator und <b>Die Anteile werden an die BitBox überwiesen.</b>
               </div>
             </div>
-            <div class="test" id="522-move-balance-confirming-bitbox">
+            <div class="test" id="524-move-balance-confirming-bitbox">
               <div class="head">
-                <a class="name permalink" href="#522-move-balance-confirming-bitbox">522-move-balance-confirming-bitbox</a>
-                <button class="copy-link" type="button" data-target="522-move-balance-confirming-bitbox" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#524-move-balance-confirming-bitbox">524-move-balance-confirming-bitbox</a>
+                <button class="copy-link" type="button" data-target="524-move-balance-confirming-bitbox" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_confirming_bitbox.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/522-move-balance-confirming-bitbox.png"
+                  src="../screenshots/524-move-balance-confirming-bitbox.png"
                   alt="Bitte bestätigen Sie die Überweisung auf Ihrer BitBox."
                 />
               </div>
@@ -15653,15 +15685,15 @@
                 Die BitBox zeigt die Überweisung zur Bestätigung an.
               </div>
             </div>
-            <div class="test" id="514-settings-hardware-wallet">
+            <div class="test" id="516-settings-hardware-wallet">
               <div class="head">
-                <a class="name permalink" href="#514-settings-hardware-wallet">514-settings-hardware-wallet</a>
-                <button class="copy-link" type="button" data-target="514-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#516-settings-hardware-wallet">516-settings-hardware-wallet</a>
+                <button class="copy-link" type="button" data-target="516-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">settings_hardware_wallet_row.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/514-settings-hardware-wallet.png"
+                  src="../screenshots/516-settings-hardware-wallet.png"
                   alt="Hardware-Wallet"
                 />
               </div>
@@ -15671,15 +15703,15 @@
                 <code>FEATURE_ENV</code>).
               </div>
             </div>
-            <div class="test" id="515-settings-move-balance">
+            <div class="test" id="517-settings-move-balance">
               <div class="head">
-                <a class="name permalink" href="#515-settings-move-balance">515-settings-move-balance</a>
-                <button class="copy-link" type="button" data-target="515-settings-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#517-settings-move-balance">517-settings-move-balance</a>
+                <button class="copy-link" type="button" data-target="517-settings-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">settings_move_balance_row.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/515-settings-move-balance.png"
+                  src="../screenshots/517-settings-move-balance.png"
                   alt="Guthaben verschieben"
                 />
               </div>
@@ -15688,15 +15720,15 @@
                 Build sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>).
               </div>
             </div>
-            <div class="test" id="516-dashboard-wallet-switcher">
+            <div class="test" id="518-dashboard-wallet-switcher">
               <div class="head">
-                <a class="name permalink" href="#516-dashboard-wallet-switcher">516-dashboard-wallet-switcher</a>
-                <button class="copy-link" type="button" data-target="516-dashboard-wallet-switcher" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#518-dashboard-wallet-switcher">518-dashboard-wallet-switcher</a>
+                <button class="copy-link" type="button" data-target="518-dashboard-wallet-switcher" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">dashboard_wallet_switcher.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/516-dashboard-wallet-switcher.png"
+                  src="../screenshots/518-dashboard-wallet-switcher.png"
                   alt="Software-Wallet BitBox"
                 />
               </div>
@@ -15705,15 +15737,15 @@
                 sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>).
               </div>
             </div>
-            <div class="test" id="517-move-balance-failure-retry-software">
+            <div class="test" id="519-move-balance-failure-retry-software">
               <div class="head">
-                <a class="name permalink" href="#517-move-balance-failure-retry-software">517-move-balance-failure-retry-software</a>
-                <button class="copy-link" type="button" data-target="517-move-balance-failure-retry-software" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <a class="name permalink" href="#519-move-balance-failure-retry-software">519-move-balance-failure-retry-software</a>
+                <button class="copy-link" type="button" data-target="519-move-balance-failure-retry-software" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
                 <span class="src">move_balance_failure_retry_software.png</span>
               </div>
               <div class="img">
                 <img
-                  src="../screenshots/517-move-balance-failure-retry-software.png"
+                  src="../screenshots/519-move-balance-failure-retry-software.png"
                   alt="Broadcast failed"
                 />
               </div>

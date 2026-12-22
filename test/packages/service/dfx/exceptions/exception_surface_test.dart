@@ -56,6 +56,8 @@ void main() {
       const SeedKeyHardwareException(SeedKeyHardwareFailure.cancelled, 'test'),
       const AlreadyConfirmedException(code: 'TEST', message: 'test'),
       const SellDelegationMissingException(),
+      const SellDepositPendingException(),
+      const SellDepositPendingException(transactionRequestId: 7, txHash: '0xtest', message: 'test'),
       const SellShareCountMismatchException(),
       const SellUnsignedTxMismatchException('test'),
       const DelegationEnvelopeMismatchException('test'),

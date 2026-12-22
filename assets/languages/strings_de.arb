@@ -469,6 +469,8 @@
   "sellBitboxSwapTitle": "REALU → ZCHF tauschen",
   "sellBitboxSwapTo": "Sie erhalten",
   "sellBitboxTransactionMismatch": "Diese Transaktionen entsprechen nicht dem bestätigten Verkauf. Es wurde nichts signiert. Bitte starten Sie den Verkauf erneut.",
+  "sellBitboxTryLaterDescription": "Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.",
+  "sellBitboxTryLaterTitle": "Früherer Verkauf in Bearbeitung",
   "sellBitboxWaitingForEth": "Gasgebühren werden angefordert",
   "sellBitboxWaitingForEthDescription": "Ein kleiner ETH-Betrag wird an Ihr Wallet gesendet, um die Transaktionsgebühren zu decken. Dies kann einige Minuten dauern.",
   "sellConfirmAuthorizationEnvelopeRejected": "Der Verkauf wurde nicht gesendet. Die Freigabe hat nicht das Format, das diese App akzeptiert.",
