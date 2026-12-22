@@ -174,6 +174,67 @@ void main() {
       verify(() => seedKeys.deleteAll()).called(1); // every key copy removed
     });
 
+    test('listWalletInfos returns every persisted row', () async {
+      final softwareId = await repo.createWallet(walletName, WalletType.software, seed, address);
+      final bitboxId = await repo.createViewWallet('BitBox', WalletType.bitbox, address);
+
+      final infos = await repo.listWalletInfos();
+      expect(infos.map((row) => row.id), containsAll([softwareId, bitboxId]));
+    });
+
+    // Without keepSeedKeyForOtherWallet (every delete without the hidden
+    // entries) the key goes as before the feature, also beside rows an older
+    // app version left behind.
+    test('purgeWallet deletes the mnemonic key beside a leftover software row', () async {
+      final first = await repo.createWallet(walletName, WalletType.software, seed, address);
+      final leftover = await repo.createWallet('Second', WalletType.software, seed, address);
+
+      await repo.purgeWallet(first);
+
+      expect(await db.getWalletById(first), isNull);
+      expect(await db.getWalletById(leftover), isNotNull);
+      verify(() => seedKeys.deleteAll()).called(1);
+    });
+
+    test('purgeWallet deletes the mnemonic key beside a leftover BitBox row', () async {
+      final software = await repo.createWallet(walletName, WalletType.software, seed, address);
+      await repo.createViewWallet('BitBox', WalletType.bitbox, address);
+
+      await repo.purgeWallet(software);
+
+      verify(() => seedKeys.deleteAll()).called(1);
+    });
+
+    test('keepSeedKeyForOtherWallet keeps the mnemonic key when another software row remains',
+        () async {
+      final first = await repo.createWallet(walletName, WalletType.software, seed, address);
+      await repo.createWallet('Second', WalletType.software, seed, address);
+
+      await repo.purgeWallet(first, keepSeedKeyForOtherWallet: true);
+
+      verifyNever(() => seedKeys.deleteAll());
+    });
+
+    test('keepSeedKeyForOtherWallet keeps the key when a BitBox row beside software goes',
+        () async {
+      await repo.createWallet(walletName, WalletType.software, seed, address);
+      final bitboxId = await repo.createViewWallet('BitBox', WalletType.bitbox, address);
+
+      await repo.purgeWallet(bitboxId, keepSeedKeyForOtherWallet: true);
+
+      verifyNever(() => seedKeys.deleteAll());
+    });
+
+    test('keepSeedKeyForOtherWallet deletes the key with the software row beside a BitBox',
+        () async {
+      final software = await repo.createWallet(walletName, WalletType.software, seed, address);
+      await repo.createViewWallet('BitBox', WalletType.bitbox, address);
+
+      await repo.purgeWallet(software, keepSeedKeyForOtherWallet: true);
+
+      verify(() => seedKeys.deleteAll()).called(1);
+    });
+
     test('deleteWallet (account-only) leaves the seed row and mnemonic key intact', () async {
       // Onboarding-regenerate contract: the account-only primitive must NOT
       // wipe the seed row or the AES key.

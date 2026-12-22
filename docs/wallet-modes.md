@@ -21,6 +21,75 @@ enum WalletType { software, bitbox, debug }
 | `bitbox` | yes (on the hardware device) | requires confirmation on the connected unlocked BitBox | full app — register, link wallet, trade |
 | `debug` | no (address only, plus a stored signature attestation) | **cannot sign** — `DebugWalletAccount.signMessage` throws `UnsupportedError` | read-only browsing of a known address, plus any flow that the API accepts without a fresh signature (`AlreadyRegistered` only when no approved name still has to be signed) |
 
+## A BitBox beside the software wallet
+
+A software wallet may keep one BitBox beside it. The feature switch
+`AppFeature.hardwareWallet` is declared in the environment files under
+`lib/packages/config/features/`, but no code reads it yet: no build passes
+`FEATURE_ENV`, so the switch does not gate the feature (CONTRIBUTING.md,
+*Deviations of today's code from the model*).
+
+**The entries are hidden until `FEATURE_ENV` is wired.** No build shows the
+Settings rows *Hardware-Wallet* and *Guthaben verschieben* or the dashboard
+wallet switcher: `SettingsPage` and `DashboardPage` mount them only with
+`hardwareWalletEntries: true`, which the router never passes, and without it
+they read no wallet list. No screen leads to the five routes of the feature
+(`SettingsRoutes.hardwareWalletIntro`, `hardwareWalletBuy`,
+`hardwareWalletSetup`, `hardwareWalletPaired`, `moveBalance`). The code and
+its tests stay; a later change reads `AppFeature.hardwareWallet` through
+`isFeatureEnabled` once every build passes `FEATURE_ENV`, and passes the result
+as `hardwareWalletEntries`. Until then a user with one wallet sees the app as
+before. The rules below describe the feature as it works once it is shown; the
+behaviour for a single stored BitBox (detaching the device when its wallet is
+deleted, the checksummed address) applies today. The wrong-device screen
+(`BitboxWrongDevice`, "Andere BitBox verbunden") appears only in the hidden
+move-balance reconnect (`MoveBalanceCubit.reattachBitbox`), so it has no effect
+without the hidden entries; the reconnect sheet of sell, buy, KYC and user data
+keeps develop's pairing step.
+
+The device stores at most one software row
+and one BitBox row; `WalletService.addBitboxWallet` is the only path that
+stores the second row, and it refuses unless the current wallet is a software
+wallet and no BitBox is stored. A debug wallet never gets a second wallet.
+
+- **One current wallet.** `SettingsRepository.currentWalletId` names the
+  wallet every flow uses. `walletType`, and with it every signing gate above,
+  is always the type of the current wallet. The dashboard switcher and the
+  move-balance flow change it only through `WalletService.switchCurrentWallet`,
+  which locks the software wallet's mnemonic in memory and clears the session
+  cache (auth token and stored sign-in signature), so the next API call signs
+  in as the new address. A sign-in answer that arrives after a switch is
+  dropped, never stored for the other wallet. Dashboard blocs are rebuilt per
+  address, so balances and history never show the other wallet's data.
+- **Moving shares.** Software to BitBox uses the software wallet's transfer
+  (the EIP-7702 delegation it signs in the background). BitBox to software
+  signs the unsigned transaction the API builds on the BitBox. Before the
+  device gets it, the app checks that the transaction is exactly a REALU
+  `transfer` of the shown amount to the software wallet's address on the
+  current chain and sends no ETH (`isExpectedHardwareTransferTx`, which reads
+  the transaction with the decoders of the sell check,
+  `Eip1559UnsignedTxDecoder` and `Erc20TransferCalldataDecoder`, and scales
+  the shares by the token's decimals), and the confirmation shows the
+  destination address to compare with the device. The gas is not capped: the
+  API answer has no gas quote to compare the maximum fee with, so the fee the
+  BitBox displays before the user confirms is the only protection against an
+  excessive fee. Both directions switch the current wallet through
+  `HomeBloc` (`SwitchWalletEvent`), which also resets WalletConnect.
+- **Deleting.** Without the hidden entries (every build today) *Delete
+  wallet*, *Forgot PIN* and the cancel of the BitBox address recovery work as
+  before the feature: the current row, every copy of the mnemonic key and,
+  for *Delete wallet* and *Forgot PIN*, the PIN go, WalletConnect is reset as
+  described in CONTRIBUTING.md, and the app returns to onboarding, whatever
+  other rows an older app version left on the device. The same switch
+  (`hardwareWalletEntries`) reaches `DeleteCurrentWalletEvent`,
+  `DiscardUnrecoverableBitboxWalletEvent`, `WalletWipeService.wipe`,
+  `WalletService.deleteCurrentWallet` and `WalletRepository.purgeWallet`.
+  Only with it, and only while the stored rows are exactly one software row
+  and one BitBox row with one of them current (`WalletService.hasOtherWallet`),
+  does deleting the current wallet delete only that row and make the other
+  one current; the mnemonic key then stays while the software row remains,
+  and the PIN stays. Any other set of rows takes the delete above.
+
 ## Features that require signing
 
 The RealUnit registration flow signs an EIP-712 envelope so the backend can

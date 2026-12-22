@@ -58,7 +58,7 @@ Column meaning:
 | PIN & lock | `VerifyPinPage` | `pinGate` | `/pinGate` | `17`, `76`, `77`, `78`, `79`, `80`, `81`, `82`, `83`, `84`, `85`, `88` |
 | PIN & lock | `SetupPinPage` | `setupPin` | `/setupPin` | `08`, `09`, `10`, `73`, `74`, `75` |
 | PIN & lock | `VerifyPinPage` | `verifyPin` | `/verifyPin` | `86`, `87`, `339` |
-| Dashboard & trading | `DashboardPage` | `dashboard` | `/dashboard` | `35`, `89`, `90`, `91`, `92`, `93`, `94`, `269`, `289`, `291`, `292`, `308`, `309`, `310`, `311`, `312`, `313`, `314`, `315`, `316`, `317`, `318`, `319`, `320`, `321`, `322`, `340`, `341`, `342`, `387`, `388`, `396` |
+| Dashboard & trading | `DashboardPage` | `dashboard` | `/dashboard` | `35`, `89`, `90`, `91`, `92`, `93`, `94`, `269`, `289`, `291`, `292`, `308`, `309`, `310`, `311`, `312`, `313`, `314`, `315`, `316`, `317`, `318`, `319`, `320`, `321`, `322`, `340`, `341`, `342`, `387`, `388`, `396`, `518` |
 | Dashboard & trading | `TransactionHistoryPage` | `transactionHistory` | `/dashboard/transactionHistory` | `36`, `95`, `96`, `97`, `98`, `99`, `100`, `288`, `384`, `385`, `386` |
 | Dashboard & trading | `PendingTransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `397`, `398`, `421` |
 | Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422` |
@@ -81,7 +81,7 @@ Column meaning:
 | Dashboard & trading | `PayResultSheet` | — | — | `420` |
 | Dashboard & trading | `WalletConnectScanPage` | `walletConnectScan` | `/walletConnect` | `458`, `459`, `460`, `461` |
 | Dashboard & trading | `WalletConnectSessionPage` | `walletConnectSession` | `/walletConnect/session` | `462`, `463`, `464`, `465`, `466`, `467`, `468`, `469`, `470`, `471`, `472`, `473`, `474` |
-| Dashboard & trading | `ConnectBitboxPage` | — | — | `137`, `138`, `139`, `140`, `141`, `142`, `143`, `144`, `145`, `146` |
+| Dashboard & trading | `ConnectBitboxPage` | — | — | `137`, `138`, `139`, `140`, `141`, `142`, `143`, `144`, `145`, `146`, `522` |
 | Dashboard & trading | `BitboxAddressRecoveryPage` | `bitboxAddressRecovery` | `/bitboxAddressRecovery` | `147` |
 | Dashboard & trading | `WebViewPage` | `webView` | `/webView` | `394`, `395` |
 | Legal | `LegalDisclaimerPage` | `legalDisclaimer` | `/legalDisclaimer` | `242` |
@@ -91,7 +91,7 @@ Column meaning:
 | Legal | `LegalDfxStep` | — | — | `31` |
 | Legal | `LegalAktionariatStep` | — | — | `30` |
 | Legal | `LegalDocumentsStep` | — | — | `29` |
-| Settings | `SettingsPage` | `settings` | `/settings` | `12`, `24`, `211`, `212`, `285`, `293`, `299`, `376` |
+| Settings | `SettingsPage` | `settings` | `/settings` | `12`, `24`, `211`, `212`, `285`, `293`, `299`, `376`, `516`, `517` |
 | Settings | `SettingsAktionariatDocumentsPage` | `settingsAktionariatDocuments` | `/settings/aktionariatDocuments` | `21` |
 | Settings | `SettingsContactPage` | `settingsContact` | `/settings/contact` | `23` |
 | Settings | `SettingsCurrenciesPage` | `settingsCurrencies` | `/settings/currencies` | `14`, `215`, `216` |
@@ -115,6 +115,11 @@ Column meaning:
 | Settings | `SettingsEditLoadingPage` | — | — | `239` |
 | Settings | `SettingsEditPendingPage` | — | — | `240` |
 | Settings | `SettingsEditFailurePage` | — | — | `241` |
+| Settings | `HardwareWalletIntroPage` | `settingsHardwareWalletIntro` | `/settings/hardwareWallet` | `520` |
+| Settings | `HardwareWalletBuyPage` | `settingsHardwareWalletBuy` | `/settings/hardwareWallet/buy` | `498` |
+| Settings | `HardwareWalletSetupPage` | `settingsHardwareWalletSetup` | `/settings/hardwareWallet/setup` | `499` |
+| Settings | `HardwareWalletPairedPage` | `settingsHardwareWalletPaired` | `/settings/hardwareWallet/paired` | `521`, `523` |
+| Settings | `MoveBalancePage` | `settingsMoveBalance` | `/settings/moveBalance` | `500`, `501`, `502`, `503`, `504`, `505`, `506`, `507`, `508`, `509`, `511`, `512`, `513`, `514`, `515`, `519`, `524`, `525` |
 | Support | `SupportPage` | `support` | `/support` | `246` |
 | Support | `SupportEmailCapturePage` | `supportEmailCapture` | `/support/email` | `247`, `248`, `249` |
 | Support | `SupportTicketsPage` | `supportTickets` | `/support/tickets` | `253`, `254`, `255`, `256` |
@@ -152,7 +157,7 @@ Column meaning:
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
-102 screens — 56 routed (`GoRoute`) + 46 non-routed. The table also carries
+107 screens — 61 routed (`GoRoute`) + 46 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
 which are not screens; the three Golden baselines under
 `test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
@@ -160,7 +165,12 @@ Referral surfaces have Golden baselines (`276`–`292`); the handbook
 documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget
 row. OpenCryptoPay pay rounding cards `300`–`302` are documented in
-`#spec-81`.
+`#spec-81`. The BitBox kept beside the software wallet (`#spec-hw`) has slots
+`498`–`525` (no `510`): the five `HardwareWallet*` / `MoveBalancePage` routes,
+the hidden Settings rows `516` and `517` on `SettingsPage`, the dashboard wallet
+switcher `518` on `DashboardPage` and the wrong-device state `522` on
+`ConnectBitboxPage`. No screen links to the five routes until `FEATURE_ENV` is
+wired, so none of these surfaces is visible in a build today.
 
 ## Notes
 

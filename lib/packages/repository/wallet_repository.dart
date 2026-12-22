@@ -28,6 +28,8 @@ class WalletRepository {
   /// cost just to render the dashboard — the cached address is enough.
   Future<WalletInfo?> getWalletInfo(int id) => _appDatabase.getWalletById(id);
 
+  Future<List<WalletInfo>> listWalletInfos() => _appDatabase.listWalletInfos();
+
   /// Backfills the address column for legacy software-wallet rows that were
   /// created before address-caching landed. After this runs once, subsequent
   /// loads of the same row stay on the fast view-wallet path.
@@ -48,8 +50,24 @@ class WalletRepository {
   /// Full purge for the user-facing delete: removes the encrypted-seed row AND
   /// every copy of the AES-GCM mnemonic key (unbound, PIN/device-bound and
   /// biometric), so no recoverable seed material remains on device.
-  Future<void> purgeWallet(int id) async {
+  ///
+  /// Only with [keepSeedKeyForOtherWallet] (a delete that keeps the BitBox or
+  /// software wallet beside the deleted one, `WalletService.deleteCurrentWallet`)
+  /// is the key kept while a software-wallet row remains — the software seed
+  /// would become unreadable. Without it the key always goes, as before the
+  /// feature, whatever rows an older app version left behind.
+  Future<void> purgeWallet(int id, {bool keepSeedKeyForOtherWallet = false}) async {
+    if (!keepSeedKeyForOtherWallet) {
+      await _appDatabase.deleteWalletCompletely(id);
+      await _seedKeys.deleteAll();
+      return;
+    }
     await _appDatabase.deleteWalletCompletely(id);
+    final remaining = await _appDatabase.listWalletInfos();
+    final softwareRemains = remaining.any((row) => row.seed.isNotEmpty);
+    if (softwareRemains) {
+      return;
+    }
     await _seedKeys.deleteAll();
   }
 

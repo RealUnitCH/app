@@ -5,6 +5,7 @@ import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/utils/device_info.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
@@ -204,6 +205,11 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
       _releasePendingInit();
       if (isClosed) return;
       emit(BitboxNotConnected());
+    } on BitboxAddressMismatchException catch (e) {
+      developer.log(e.toString(), name: '$ConnectBitboxCubit');
+      _releasePendingInit();
+      if (isClosed) return;
+      emit(BitboxWrongDevice());
     } catch (e) {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       _releasePendingInit();
@@ -266,6 +272,10 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       if (isClosed) return;
       emit(BitboxNotConnected());
+    } on BitboxAddressMismatchException catch (e) {
+      developer.log(e.toString(), name: '$ConnectBitboxCubit');
+      if (isClosed) return;
+      emit(BitboxWrongDevice());
     } catch (e) {
       developer.log(e.toString(), name: '$ConnectBitboxCubit');
       if (isClosed) return;
@@ -312,6 +322,15 @@ class ConnectBitboxCubit extends Cubit<BitboxConnectionState> {
     if (currentState is! BitboxSignatureFailed) return;
     if (isClosed) return;
     emit(BitboxConnected(currentState.wallet));
+  }
+
+  /// Starts the device search again after a [BitboxWrongDevice], once the
+  /// user has connected the paired BitBox.
+  void searchAgain() {
+    if (state is! BitboxWrongDevice || isClosed) return;
+    emit(BitboxNotConnected());
+    _checkForTimer?.cancel();
+    _checkForTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => checkForBitbox());
   }
 
   void finishSetup() {

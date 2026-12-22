@@ -20,6 +20,7 @@ import 'package:realunit_wallet/packages/service/dfx/sell_unsigned_tx_check.dart
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/signing_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_switch_cancelled_exception.dart';
 import 'package:realunit_wallet/setup/startup/startup_exceptions.dart';
 
 // Guard against a recurring failure mode: an Exception subclass without a
@@ -34,11 +35,14 @@ void main() {
     final exceptions = <Object>[
       const BitboxNotConnectedException(),
       const BitboxAddressUnavailableException(),
+      const BitboxAddressMismatchException(),
       const SigningCancelledException(),
       const WalletAlreadyExistsException(),
+      const WalletSwitchCancelledException(),
       const ApiException(code: 'TEST', message: 'test'),
       const UpgradeRequiredException(minSupportedVersion: '1.3.0'),
       const RegistrationRejectedException(code: 'TEST', message: 'test'),
+      const InsufficientEthForGasException(message: 'test'),
       const RegistrationDateUnavailableException(message: 'test'),
       const RegistrationRequiredException(code: 'TEST', message: 'test'),
       const KycLevelRequiredException(
