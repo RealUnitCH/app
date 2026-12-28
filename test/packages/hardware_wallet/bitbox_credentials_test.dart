@@ -32,6 +32,11 @@ void main() {
     when(() => manager.devices).thenAnswer((_) async => <BitboxDevice>[
           _FakeBitboxDevice(),
         ]);
+    // Every sign first asks the device for its address; the device is the
+    // wallet's own unless a test says otherwise. Mixed case: the comparison
+    // must not depend on the casing.
+    when(() => manager.getETHAddress(any(), any()))
+        .thenAnswer((_) async => '0x000000000000000000000000000000000000dEaD');
   });
 
   BitboxCredentials connected() =>
@@ -459,6 +464,90 @@ void main() {
       ]);
 
       expect(order, ['A', 'B', 'C']);
+    });
+
+    group('another BitBox than the wallet\'s', () {
+      final signs = <String, Future<Object> Function(BitboxCredentials)>{
+        'signToSignature': (c) => c.signToSignature(Uint8List.fromList([0xDE, 0xAD]), chainId: 1),
+        'signPersonalMessage': (c) => c.signPersonalMessage(Uint8List.fromList([1, 2, 3])),
+        'signTypedDataV4': (c) => c.signTypedDataV4(1, '{"primaryType":"Foo"}'),
+      };
+
+      void verifyNothingSigned() {
+        verifyNever(() => manager.signETHRLPTransaction(any(), any(), any(), any()));
+        verifyNever(() => manager.signETHMessage(any(), any(), any()));
+        verifyNever(() => manager.signETHTypedMessage(any(), any(), any()));
+      }
+
+      for (final MapEntry(key: name, value: sign) in signs.entries) {
+        test('$name signs nothing and detaches the device', () async {
+          when(() => manager.getETHAddress(any(), any()))
+              .thenAnswer((_) async => '0x000000000000000000000000000000000000bEEF');
+
+          final c = connected();
+          await expectLater(sign(c), throwsA(isA<BitboxNotConnectedException>()));
+
+          expect(c.isConnected, isFalse);
+          verify(() => manager.getETHAddress(1, "m/44'/60'/0'/0/0")).called(1);
+          verifyNothingSigned();
+        });
+      }
+
+      test('a device that never reports an address signs nothing', () async {
+        when(() => manager.getETHAddress(any(), any())).thenAnswer((_) async => '');
+
+        final c = connected();
+        await expectLater(
+          c.signTypedDataV4(1, '{"primaryType":"Foo"}'),
+          throwsA(isA<BitboxNotConnectedException>()),
+        );
+
+        expect(c.isConnected, isFalse);
+        verify(() => manager.getETHAddress(any(), any())).called(3);
+        verifyNothingSigned();
+      });
+
+      test('a device that reports its address on the second read signs', () async {
+        var reads = 0;
+        when(() => manager.getETHAddress(any(), any())).thenAnswer(
+          (_) async => ++reads == 1 ? '' : '0x000000000000000000000000000000000000dead',
+        );
+        when(() => manager.signETHTypedMessage(any(), any(), any()))
+            .thenAnswer((_) async => Uint8List.fromList([0x42]));
+
+        expect(await connected().signTypedDataV4(1, '{"primaryType":"Foo"}'), '0x42');
+        expect(reads, 2);
+      });
+
+      test('a swap of the device between two signs is noticed at the second one', () async {
+        var device = '0x000000000000000000000000000000000000dead';
+        when(() => manager.getETHAddress(any(), any())).thenAnswer((_) async => device);
+        when(() => manager.signETHTypedMessage(any(), any(), any()))
+            .thenAnswer((_) async => Uint8List.fromList([0x42]));
+
+        final c = connected();
+        await c.signTypedDataV4(1, '{"primaryType":"Foo"}');
+        device = '0x000000000000000000000000000000000000bEEF';
+        await expectLater(
+          c.signTypedDataV4(1, '{"primaryType":"Foo"}'),
+          throwsA(isA<BitboxNotConnectedException>()),
+        );
+
+        verify(() => manager.signETHTypedMessage(any(), any(), any())).called(1);
+      });
+
+      test('a device lost during the address read is a disconnect', () async {
+        when(() => manager.getETHAddress(any(), any())).thenThrow(Exception('plugin: BLE drop'));
+        when(() => manager.devices).thenAnswer((_) async => <BitboxDevice>[]);
+
+        final c = connected();
+        await expectLater(
+          c.signTypedDataV4(1, '{"primaryType":"Foo"}'),
+          throwsA(isA<BitboxNotConnectedException>()),
+        );
+        expect(c.isConnected, isFalse);
+        verifyNothingSigned();
+      });
     });
 
     test('sign on cleared credentials throws BitboxNotConnectedException, not NoSuchMethod',

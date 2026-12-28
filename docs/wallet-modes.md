@@ -41,7 +41,8 @@ its tests stay; a later change reads `AppFeature.hardwareWallet` through
 as `hardwareWalletEntries`. Until then a user with one wallet sees the app as
 before. The rules below describe the feature as it works once it is shown; the
 behaviour for a single stored BitBox (detaching the device when its wallet is
-deleted, the checksummed address) applies today. The wrong-device screen
+deleted, the checksummed address, the address check before every signature)
+applies today. The wrong-device screen
 (`BitboxWrongDevice`, "Andere BitBox verbunden") appears only in the hidden
 move-balance reconnect (`MoveBalanceCubit.reattachBitbox`), so it has no effect
 without the hidden entries; the reconnect sheet of sell, buy, KYC and user data
@@ -57,7 +58,10 @@ same BitBox again returns the stored row, so an interrupted pairing can be
 repeated. A BitBox row without a usable address (stored by an older app
 version) counts as not stored unless it is the current one; without another
 BitBox the pairing gives it its address. A debug
-wallet never gets a second wallet.
+wallet never gets a second wallet. A software row whose seed key is gone (an
+earlier delete removed the key and an older app version kept the row) is no
+wallet beside a BitBox either: it is not listed, no shares move to it, and
+deleting the BitBox leads to onboarding, not to that row.
 
 - **One current wallet.** `SettingsRepository.currentWalletId` names the
   wallet every flow uses. `walletType`, and with it every signing gate above,
@@ -69,6 +73,10 @@ wallet never gets a second wallet.
   is dropped, never used for the other wallet, and an unlock that is still
   running cannot bring the left wallet back. Dashboard blocs are rebuilt per
   address, so balances and history never show the other wallet's data.
+- **Only the wallet's own BitBox signs.** The device is asked for its address
+  right before every signature (`BitboxCredentials`). Another BitBox signs
+  nothing: it is detached from the wallet and the flow asks for the BitBox
+  again, on every path that signs, also with the entries hidden.
 - **Moving shares.** Software to BitBox uses the software wallet's transfer
   (the EIP-7702 delegation it signs in the background). BitBox to software
   signs the unsigned transaction the API builds on the BitBox. Before the

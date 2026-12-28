@@ -91,6 +91,7 @@ void main() {
         _row(2, WalletType.bitbox, _bitboxAddress),
       ],
     );
+    when(() => repo.hasSeedKey()).thenAnswer((_) async => true);
     when(
       () => repo.getWalletInfo(1),
     ).thenAnswer((_) async => _row(1, WalletType.software, _softwareAddress));

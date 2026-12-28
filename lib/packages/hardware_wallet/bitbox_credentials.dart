@@ -26,6 +26,9 @@ class BitboxCredentials extends CredentialsWithKnownAddress {
   /// trips on a genuine hang.
   static const signQueueTimeout = Duration(minutes: 5);
 
+  static const _addressReadAttempts = 3;
+  static const _addressReadRetryDelay = Duration(milliseconds: 200);
+
   final String _address;
 
   BitboxManager? bitboxManager;
@@ -126,6 +129,7 @@ class BitboxCredentials extends CredentialsWithKnownAddress {
         throw const BitboxNotConnectedException();
       }
 
+      await _ensureOwnDevice(manager, path);
       if (isEIP1559) payload = payload.sublist(1);
       final sig = await _runOrThrowDisconnect(
         manager,
@@ -179,6 +183,7 @@ class BitboxCredentials extends CredentialsWithKnownAddress {
       if (manager == null || path == null) {
         throw const BitboxNotConnectedException();
       }
+      await _ensureOwnDevice(manager, path);
       return await _runOrThrowDisconnect(
         manager,
         () => manager.signETHMessage(chainId ?? 1, path, payload),
@@ -201,6 +206,7 @@ class BitboxCredentials extends CredentialsWithKnownAddress {
       if (manager == null || path == null) {
         throw const BitboxNotConnectedException();
       }
+      await _ensureOwnDevice(manager, path);
 
       final signatureBytes = await _runOrThrowDisconnect(
         manager,
@@ -212,6 +218,28 @@ class BitboxCredentials extends CredentialsWithKnownAddress {
       );
       return '0x${convert.hex.encode(signatureBytes)}';
     });
+  }
+
+  /// Lets a sign through only on the BitBox these credentials belong to.
+  ///
+  /// `BitboxService` attaches whichever device connects to every credentials
+  /// instance before anyone read its address, so a second BitBox could sign
+  /// for a wallet it does not hold. The device is asked for its address inside
+  /// the queue slot, right before each sign. Another address, or none after
+  /// [_addressReadAttempts] reads, detaches the device from these credentials
+  /// and throws [BitboxNotConnectedException], which every sign flow answers
+  /// with its reconnect step.
+  Future<void> _ensureOwnDevice(BitboxManager manager, String path) async {
+    var deviceAddress = '';
+    for (var attempt = 0; attempt < _addressReadAttempts && deviceAddress.isEmpty; attempt++) {
+      // The SDK reports a device that is not ready yet as an empty address.
+      if (attempt > 0) await Future<void>.delayed(_addressReadRetryDelay);
+      deviceAddress = await _runOrThrowDisconnect(manager, () => manager.getETHAddress(1, path));
+    }
+    if (deviceAddress.toLowerCase() == _address.toLowerCase()) return;
+    developer.log('sign refused: not the BitBox of this wallet', name: '$BitboxCredentials');
+    clearBitbox();
+    throw const BitboxNotConnectedException();
   }
 
   /// Wraps a sign call so a BLE/USB drop mid-operation surfaces as

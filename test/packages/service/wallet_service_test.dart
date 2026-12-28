@@ -75,6 +75,7 @@ void main() {
       )).thenAnswer((_) async {});
     when(() => repo.updateAddress(any(), any())).thenAnswer((_) async {});
     when(() => repo.listWalletInfos()).thenAnswer((_) async => []);
+    when(() => repo.hasSeedKey()).thenAnswer((_) async => true);
   });
 
   group('$WalletService', () {
@@ -1587,6 +1588,75 @@ void main() {
 
         expect((await service.addBitboxWallet('BitBox')).id, 3);
         verify(() => repo.updateAddress(3, hardware.address)).called(1);
+      });
+    });
+
+    // An older app version kept the row of a software wallet whose key a later
+    // delete removed; the BitBox was set up fresh afterwards.
+    group('a BitBox beside a software row without its seed key', () {
+      setUp(() {
+        when(() => repo.hasSeedKey()).thenAnswer((_) async => false);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 1, name: 'Old', address: '0x0000000000000000000000000000000000000002', type: WalletType.software),
+            _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+          ],
+        );
+        when(() => repo.getWalletInfo(2)).thenAnswer(
+          (_) async =>
+              _info(id: 2, name: 'Hardware', address: _debugAddress, type: WalletType.bitbox),
+        );
+        when(() => settings.currentWalletId).thenReturn(2);
+        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(_debugAddress));
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+      });
+
+      test('the software row is no wallet beside it and is not listed', () async {
+        expect(await service.hasOtherWallet(), isFalse);
+        expect((await service.listWallets()).map((wallet) => wallet.id), [2]);
+      });
+
+      test('the delete of the BitBox leaves no current wallet', () async {
+        expect(await service.deleteCurrentWallet(hardwareWalletEntries: true), isNull);
+
+        verify(() => repo.purgeWallet(2, keepSeedKeyForOtherWallet: false)).called(1);
+        verify(() => settings.removeCurrentWalletId()).called(1);
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('the reconnect still finds the current BitBox', () async {
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => _debugAddress);
+
+        expect((await service.existingBitboxWallet()).id, 2);
+      });
+
+      test('with the key the same rows are a pair', () async {
+        when(() => repo.hasSeedKey()).thenAnswer((_) async => true);
+
+        expect(await service.hasOtherWallet(), isTrue);
+      });
+
+      test('a current software wallet counts whatever the key says', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
+
+        expect(await service.hasOtherWallet(), isTrue);
+        verifyNever(() => repo.hasSeedKey());
+      });
+
+      test('a key that cannot be read deletes nothing', () async {
+        when(() => repo.hasSeedKey()).thenThrow(Exception('keychain'));
+
+        await expectLater(
+          service.deleteCurrentWallet(hardwareWalletEntries: true),
+          throwsException,
+        );
+
+        verifyNever(
+          () => repo.purgeWallet(
+            any(),
+            keepSeedKeyForOtherWallet: any(named: 'keepSeedKeyForOtherWallet'),
+          ),
+        );
       });
     });
 

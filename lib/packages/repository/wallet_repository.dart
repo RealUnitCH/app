@@ -71,6 +71,10 @@ class WalletRepository {
     await _seedKeys.deleteAll();
   }
 
+  /// Whether the key that decrypts the stored seeds still exists. A software
+  /// row beside no key is what a delete in an older app version left behind.
+  Future<bool> hasSeedKey() => _seedKeys.hasSeedKey();
+
   /// Whether a seed-key binding is stored although no wallet holds a seed
   /// (left over by an iOS reinstall or a restored device backup). Reads only.
   Future<bool> hasOrphanedSeedKeys() async =>

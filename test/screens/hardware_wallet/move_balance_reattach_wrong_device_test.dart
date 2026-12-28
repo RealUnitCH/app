@@ -83,6 +83,7 @@ void main() {
     final appStore = _MockAppStore();
 
     when(() => settings.currentWalletId).thenReturn(2);
+    when(() => repo.hasSeedKey()).thenAnswer((_) async => true);
     when(() => repo.listWalletInfos()).thenAnswer(
       (_) async => [
         _row(1, WalletType.software, _softwareAddress),

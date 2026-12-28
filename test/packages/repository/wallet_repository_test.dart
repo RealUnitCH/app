@@ -182,6 +182,13 @@ void main() {
       expect(infos.map((row) => row.id), containsAll([softwareId, bitboxId]));
     });
 
+    test('hasSeedKey reports whether the seed key still exists', () async {
+      for (final exists in [true, false]) {
+        when(() => seedKeys.hasSeedKey()).thenAnswer((_) async => exists);
+        expect(await repo.hasSeedKey(), exists);
+      }
+    });
+
     // Without keepSeedKeyForOtherWallet (every delete without the hidden
     // entries) the key goes as before the feature, also beside rows an older
     // app version left behind.
