@@ -313,6 +313,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     } else {
       await _deleteCurrentWallet(delete, emit);
     }
+    // No wallet is open here, so the delete does not know it was a BitBox. The
+    // detach comes last: nothing may delay the delete after the check above.
+    await _bitboxService.detachConnectedDevice();
   }
 
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {

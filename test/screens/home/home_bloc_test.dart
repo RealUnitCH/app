@@ -79,6 +79,7 @@ void main() {
     settingsService = _MockSettingsService();
     appStore = _MockAppStore();
     bitboxService = _MockBitboxService();
+    when(() => bitboxService.detachConnectedDevice()).thenAnswer((_) async {});
     sessionCache = _MockSessionCache();
 
     // Sensible defaults so the auto-fired CheckWalletExistsEvent doesn't crash
@@ -1048,8 +1049,12 @@ void main() {
           (s) => s.isLoadingWallet == false && s.hasWallet == false,
         );
 
+        await pumpEventQueue();
+        verifyInOrder([
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: false),
+          () => bitboxService.detachConnectedDevice(),
+        ]);
         expect(bloc.state.bitboxAddressRecoveryNeeded, isFalse);
-        verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: false)).called(1);
         verify(() => sessionCache.clear()).called(1);
       });
 

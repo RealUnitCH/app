@@ -103,7 +103,8 @@ wallet of the pair forgets the paired address.
   `HomeBloc` (`SwitchWalletEvent`), which also resets WalletConnect.
 - **Deleting.** Without the hidden entries (every build today) *Delete
   wallet*, *Forgot PIN* and the cancel of the BitBox address recovery work as
-  before the feature: the current row, every copy of the mnemonic key and,
+  before the feature, except that the BitBox of a deleted wallet is detached:
+  the current row, every copy of the mnemonic key and,
   for *Delete wallet* and *Forgot PIN*, the PIN go, WalletConnect is reset as
   described in CONTRIBUTING.md, and the app returns to onboarding, whatever
   other rows an older app version left on the device. The same switch

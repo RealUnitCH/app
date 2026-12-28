@@ -56,6 +56,7 @@ void main() {
     settingsService = _MockSettingsService();
     appStore = _MockAppStore();
     bitboxService = _MockBitboxService();
+    when(() => bitboxService.detachConnectedDevice()).thenAnswer((_) async {});
     sessionCache = _MockSessionCache();
 
     when(() => walletService.hasWallet()).thenReturn(true);
