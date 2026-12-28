@@ -9,6 +9,7 @@ dart run tool/generate_release_info.dart   # generate release_info.dart (writes 
 flutter pub run build_runner build          # generate code (drift, etc.)
 flutter test                                # run all tests
 flutter analyze                             # lint check
+dart run tool/lints/pattern_guard.dart      # High-Pattern Guard (recurring defect shapes in lib/)
 ```
 
 After changing ARB files, always regenerate: `dart run tool/generate_localization.dart`

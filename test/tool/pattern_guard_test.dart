@@ -18,12 +18,12 @@ void main() {
   test('Analyze job runs the fatal High-Pattern Guard after code generation', () {
     final workflow = File('.github/workflows/pull-request.yaml').readAsStringSync();
     final analyzeStart = workflow.indexOf('  analyze:\n');
-    final buildStart = workflow.indexOf('\n  build:\n', analyzeStart);
+    final unitTestsStart = workflow.indexOf('\n  unit-tests:\n', analyzeStart);
 
     expect(analyzeStart, greaterThanOrEqualTo(0));
-    expect(buildStart, greaterThan(analyzeStart));
+    expect(unitTestsStart, greaterThan(analyzeStart));
 
-    final analyzeJob = workflow.substring(analyzeStart, buildStart);
+    final analyzeJob = workflow.substring(analyzeStart, unitTestsStart);
     final codeGeneration = analyzeJob.indexOf(
       '- run: flutter pub run build_runner build',
     );
@@ -37,30 +37,28 @@ void main() {
     expect(analyzeJob, isNot(contains('continue-on-error: true')));
   });
 
-  test('Analyze & Test job runs the fatal High-Pattern Guard after code generation', () {
+  test('the required Analyze & Test check fails unless Analyze passed', () {
+    // Branch protection does not require `Analyze` itself, so a guard finding
+    // blocks the merge only through this collector job.
     final workflow = File('.github/workflows/pull-request.yaml').readAsStringSync();
-    final buildStart = workflow.indexOf('  build:\n');
+    final buildStart = workflow.indexOf('\n  build:\n');
     final coverageFloorStart = workflow.indexOf('\n  coverage-floor:\n', buildStart);
 
     expect(buildStart, greaterThanOrEqualTo(0));
     expect(coverageFloorStart, greaterThan(buildStart));
 
     final buildJob = workflow.substring(buildStart, coverageFloorStart);
-    final codeGeneration = buildJob.indexOf(
-      '- run: flutter pub run build_runner build',
-    );
-    final guard = buildJob.indexOf('''- name: High-Pattern Guard
-        run: dart run tool/lints/pattern_guard.dart''');
-    final flutterAnalyze = buildJob.indexOf('- run: flutter analyze\n');
-
-    expect(codeGeneration, greaterThanOrEqualTo(0));
-    expect(guard, greaterThan(codeGeneration));
-    expect(flutterAnalyze, greaterThan(guard));
-    // The job may soften other steps (the pub get retry); the guard step itself
-    // must stay fatal.
+    expect(buildJob, contains('name: Analyze & Test\n'));
+    expect(buildJob, contains('needs: [analyze, unit-tests]\n'));
+    expect(buildJob, contains(r'if: ${{ always() }}'));
     expect(
-      buildJob.substring(guard, flutterAnalyze),
-      isNot(contains('continue-on-error')),
+      buildJob,
+      matches(
+        RegExp(
+          r'if \[ "\$\{\{ needs\.analyze\.result \}\}" != "success" \]; then\n'
+          r'[^\n]*\n\s+exit 1\n',
+        ),
+      ),
     );
   });
 

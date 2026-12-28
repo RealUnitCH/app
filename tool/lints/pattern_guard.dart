@@ -2,17 +2,18 @@
 // HIGH-severity defect shapes the Big Brother audit (#657) surfaced and that
 // PR #663 named as `custom_lint` follow-ups. `custom_lint` itself cannot be
 // added today: its current release pins `analyzer: ^8`, while this repo
-// overrides `analyzer: ^10` for the strict-inference gate, so the two cannot
-// co-resolve. This guard reaches the same goal with the `analyzer` package the
+// overrides `analyzer: ^10` (see pubspec.yaml), so the two cannot co-resolve.
+// This guard reaches the same goal with the `analyzer` package the
 // repo already depends on — purely syntactic (`parseString`, no element model),
 // so it stays fast and version-tolerant.
 //
 // Run:   dart run tool/lints/pattern_guard.dart (exit 0: clean, 1: a finding,
 //        2: no lib/ below the working directory)
-// CI:    the `High-Pattern Guard` step in the `Analyze` and the `Analyze & Test`
-//        jobs of .github/workflows/pull-request.yaml, before `flutter analyze`,
-//        and the same command in the `analyze` job of .github/a38.json; each
-//        fails on any hit without a valid suppression.
+// CI:    the `High-Pattern Guard` step in the `Analyze` job of
+//        .github/workflows/pull-request.yaml, before `flutter analyze` (the
+//        required check `Analyze & Test` fails unless `Analyze` passed), and
+//        the same command in the `analyze` job of .github/a38.json; each fails
+//        on any hit without a valid suppression.
 //
 // Suppressing a site (use sparingly): place this exact line comment on the
 // finding line or the line directly above it. Use the exact rule id, a literal
