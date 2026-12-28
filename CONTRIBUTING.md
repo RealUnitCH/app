@@ -226,7 +226,15 @@ equal to its `defects`; one that names `blocks_merge`, the field used before,
 does not count. The newest well-formed second review comment that covers the
 current head returns a Ready pull request to draft when its `merge_blockers` is
 1 or more; a newer well-formed second review with `merge_blockers` 0 clears
-that. The merger does not click Approve and run workflows.
+that.
+
+On a pull request from a fork whose author needs two reviews, a second review
+without defects uses schema `a38-review/v1` instead: `defects` 0 and neither
+`merge_blockers` nor `blocks_merge`. At the pinned revision, the last check
+before the guard approves held fork runs does not read `merge_blockers`, so with
+schema `a38-review/v2` those runs stay held and the guard does not set Ready.
+
+The merger does not click Approve and run workflows.
 Do not ask a maintainer to approve workflow runs. Post the light A38 report
 on the current head. Every new head needs a new report, and its run must start
 after the defect-free first review comment that names exactly that head: the
