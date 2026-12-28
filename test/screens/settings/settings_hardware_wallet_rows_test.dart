@@ -254,6 +254,22 @@ void main() {
       expect(find.text('route:hardwareWalletIntro'), findsOneWidget);
     });
 
+    testWidgets('a pairing left after the BitBox was stored shows the move row', (tester) async {
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet]);
+      await pumpRouted(tester);
+      await tester.tap(find.text(S.current.settingsHardwareWallet));
+      await tester.pumpAndSettle();
+
+      final bitbox = MockBitboxWallet();
+      when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+      when(() => walletService.listWallets()).thenAnswer((_) async => [wallet, bitbox]);
+      Navigator.of(tester.element(find.text('route:hardwareWalletIntro'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text(S.current.settingsMoveBalance), findsOneWidget);
+      expect(find.text(S.current.settingsHardwareWallet), findsNothing);
+    });
+
     testWidgets('Guthaben verschieben opens the move balance page', (tester) async {
       final bitbox = MockBitboxWallet();
       when(() => bitbox.walletType).thenReturn(WalletType.bitbox);

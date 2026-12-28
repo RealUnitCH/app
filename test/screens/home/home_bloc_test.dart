@@ -876,6 +876,21 @@ void main() {
         });
       });
 
+      test('a switch whose wallet cannot be opened answers the caller with the error', () async {
+        final target = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => target);
+        when(() => balanceService.startSync(any())).thenThrow(StateError('no address'));
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        final completer = Completer<void>();
+        bloc.add(SwitchWalletEvent(2, completer: completer));
+
+        await expectLater(completer.future, throwsStateError);
+        await bloc.close();
+      });
+
       test('completes the caller once the wallet is deleted', () async {
         final remaining = DebugWallet(2, 'BitBox', _debugAddress);
         when(() => walletService.hasWallet()).thenReturn(true);

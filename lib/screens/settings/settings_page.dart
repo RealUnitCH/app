@@ -29,7 +29,7 @@ bool showSettingsNetworkRow({required bool networkOptionsEnabled}) =>
     networkOptionsEnabled;
 
 // A stored balance does not hide this row. Only a software wallet that is the
-// only stored one can get a BitBox beside it (`WalletService.addBitboxWallet`),
+// only listed one can get a BitBox beside it (`WalletService.addBitboxWallet`),
 // so a paired, a BitBox or a debug wallet never sees it, and neither does a
 // wallet beside a row an older app version left on the device.
 bool showHardwareWalletRow({
@@ -74,7 +74,8 @@ class SettingsPage extends StatelessWidget {
                 bloc: getIt<SettingsBloc>(),
                 builder: (context, state) =>
                     BlocBuilder<ReferralEligibilityCubit, ReferralEligibilityState>(
-                      builder: (context, eligibility) {
+                      builder: (context, eligibility) => StatefulBuilder(
+                        builder: (context, readFlagsAgain) {
                         // The stored wallets are read again whenever another
                         // wallet opens, e.g. after one of two was deleted here.
                         if (hardwareWalletEntries) {
@@ -208,9 +209,12 @@ class SettingsPage extends StatelessWidget {
                                 color: RealUnitColors.realUnitBlue,
                               ),
                               trailing: _forwardIcon,
-                              onTap: () => context.pushNamed(
-                                SettingsRoutes.hardwareWalletIntro,
-                              ),
+                              onTap: () async {
+                                await context.pushNamed(SettingsRoutes.hardwareWalletIntro);
+                                // A pairing the user left may have stored the
+                                // BitBox already.
+                                if (context.mounted) readFlagsAgain(() {});
+                              },
                             ),
                           if (flags != null && flags.pair)
                             SettingOption(
@@ -250,7 +254,8 @@ class SettingsPage extends StatelessWidget {
                           );
                         },
                         );
-                      },
+                        },
+                      ),
                     ),
               ),
               const Padding(

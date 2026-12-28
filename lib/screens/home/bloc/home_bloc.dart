@@ -119,8 +119,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     } catch (e, st) {
       developer.log('WalletConnect reset after a wallet switch failed', error: e, stackTrace: st);
     }
-    _openInPlace(wallet, emit);
-    event.completer?.complete();
+    try {
+      _openInPlace(wallet, emit);
+      event.completer?.complete();
+    } catch (e, st) {
+      developer.log('Opening the switched wallet failed', error: e, stackTrace: st);
+      event.completer?.completeError(e, st);
+    }
   }
 
   /// Opens the stored [wallet] in place of the one the user leaves and starts

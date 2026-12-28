@@ -462,6 +462,31 @@ void main() {
         expect(await service.hasOtherWallet(), isTrue);
       });
 
+      test('false with a BitBox without a usable address beside the current wallet', () async {
+        when(() => settings.currentWalletId).thenReturn(3);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 3, address: _debugAddress, type: WalletType.software),
+            _info(id: 4, address: '', type: WalletType.bitbox),
+          ],
+        );
+
+        expect(await service.hasOtherWallet(), isFalse);
+      });
+
+      test('true with a software wallet beside a current BitBox without a usable address',
+          () async {
+        when(() => settings.currentWalletId).thenReturn(4);
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 3, address: _debugAddress, type: WalletType.software),
+            _info(id: 4, address: '', type: WalletType.bitbox),
+          ],
+        );
+
+        expect(await service.hasOtherWallet(), isTrue);
+      });
+
       test('true with a software wallet beside the current BitBox', () async {
         when(() => settings.currentWalletId).thenReturn(4);
         when(() => repo.listWalletInfos()).thenAnswer(
@@ -1129,19 +1154,48 @@ void main() {
         verifyNever(() => repo.createViewWallet(any(), any(), any()));
       });
 
-      test('refuses a second BitBox beside the software wallet', () async {
+      void storeBitboxBeside(String address) {
         when(() => repo.listWalletInfos()).thenAnswer(
           (_) async => [
             _info(id: 1, name: 'Main', address: softwareAddress, type: WalletType.software),
-            _info(id: 2, name: 'BitBox', address: _debugAddress, type: WalletType.bitbox),
+            _info(id: 2, name: 'Stored', address: address, type: WalletType.bitbox),
           ],
         );
+      }
+
+      test('refuses another BitBox beside the pair', () async {
+        storeBitboxBeside(_debugAddress);
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => deviceAddressLower);
 
         await expectLater(
           () => service.addBitboxWallet('BitBox'),
           throwsA(isA<WalletAlreadyExistsException>()),
         );
-        verifyNever(() => bitbox.getEthAddress());
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => repo.updateAddress(any(), any()));
+      });
+
+      test('returns the stored row when the same BitBox is paired again', () async {
+        storeBitboxBeside(deviceAddressEip55);
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => deviceAddressLower);
+
+        final wallet = await service.addBitboxWallet('BitBox');
+
+        expect(wallet.id, 2);
+        expect(wallet.name, 'Stored');
+        verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        verifyNever(() => repo.updateAddress(any(), any()));
+        verifyNever(() => settings.saveCurrentWalletId(any()));
+      });
+
+      test('gives a stored BitBox row without a usable address its address', () async {
+        storeBitboxBeside('');
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => deviceAddressLower);
+
+        final wallet = await service.addBitboxWallet('BitBox');
+
+        expect(wallet.id, 2);
+        verify(() => repo.updateAddress(2, deviceAddressEip55)).called(1);
         verifyNever(() => repo.createViewWallet(any(), any(), any()));
       });
 
@@ -1433,6 +1487,24 @@ void main() {
         expect(wallets.single.id, 1);
         expect(wallets.single.currentAccount.primaryAddress.address.hexEip55, derived);
         verify(() => repo.updateAddress(1, derived)).called(1);
+      });
+
+      test('leaves out a BitBox row without a usable address', () async {
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [
+            _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
+            _info(id: 2, name: 'Hardware', address: '', type: WalletType.bitbox),
+          ],
+        );
+        when(() => repo.getWalletInfo(1)).thenAnswer(
+          (_) async =>
+              _info(id: 1, name: 'Main', address: _debugAddress, type: WalletType.software),
+        );
+
+        final wallets = await service.listWallets();
+
+        expect(wallets.single.id, 1);
+        verifyNever(() => repo.getWalletInfo(2));
       });
 
       test('empty table returns an empty list', () async {
