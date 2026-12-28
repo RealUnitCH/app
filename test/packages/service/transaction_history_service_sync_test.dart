@@ -65,6 +65,17 @@ class _RacingRepository extends TransactionRepository {
   }
 }
 
+/// Fails the insert of every row that is stored apart from its hash row.
+class _FailingApartInsertRepository extends TransactionRepository {
+  _FailingApartInsertRepository(super.db, super.assets);
+
+  @override
+  Future<int> insertTransaction(Transaction transaction) {
+    if (transaction.txId.contains('#')) throw StateError('insert failed');
+    return super.insertTransaction(transaction);
+  }
+}
+
 const _wallet = '0x000000000000000000000000000000000000beef';
 const _other = '0x0000000000000000000000000000000000001234';
 
@@ -173,6 +184,7 @@ void main() {
     when(
       () => txRepo.transactionDataIgnoreCase(any()),
     ).thenAnswer((_) async => null);
+    when(() => txRepo.eventIdIgnoreCase(any())).thenAnswer((_) async => null);
     when(() => txRepo.pendingPayQuote(any())).thenAnswer((_) async => null);
     when(() => txRepo.deletePendingPayQuote(any())).thenAnswer((_) async {});
     when(() => txRepo.withPayQuoteLock(any(), any())).thenAnswer(
@@ -1037,6 +1049,7 @@ void main() {
       List<Map<String, dynamic>> events, {
       List<Map<String, dynamic>> dfx = const <Map<String, dynamic>>[],
       List<Map<String, dynamic>> payouts = const <Map<String, dynamic>>[],
+      TransactionRepository? repository,
     }) {
       final client = MockClient((request) async {
         if (request.url.path.endsWith('/history')) {
@@ -1048,7 +1061,7 @@ void main() {
         return http.Response(jsonEncode(dfx), 200);
       });
       when(() => appStore.httpClient).thenReturn(RealUnitApiClient(client));
-      return TransactionHistoryService(appStore, walletService, repo);
+      return TransactionHistoryService(appStore, walletService, repository ?? repo);
     }
 
     Future<void> seed({
@@ -1538,6 +1551,86 @@ void main() {
         expect(displayedPayQuote(hashRow), isNull);
         expect(PayQuoteDto.tryParse(apartRow.data), isNull);
         expect(displayedPayQuote(apartRow), isNull);
+      },
+    );
+
+    test(
+      'a partial page never copies the quote onto the second payment of that hash',
+      () async {
+        await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+        final both = [
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ];
+
+        Future<void> expectQuoteOnHashRowOnly() async {
+          final rows = await repo.allTransactions;
+          expect(rowsFor(rows, dupHash), hasLength(2));
+          final hashRow = rows.singleWhere((row) => row.txId == dupHash);
+          final apartRow = rows.singleWhere(
+            (row) => row.txId == '$dupHash#$idLarge',
+          );
+          expect(hashRow.eventId, idSmall);
+          expect(hashRow.data, _storedQuote.encode());
+          expect(PayQuoteDto.tryParse(apartRow.data), isNull);
+        }
+
+        await serviceFor(both).apiBasedSync();
+        await expectQuoteOnHashRowOnly();
+        await serviceFor([both.last]).apiBasedSync();
+        await expectQuoteOnHashRowOnly();
+        await serviceFor(both).apiBasedSync();
+        await expectQuoteOnHashRowOnly();
+      },
+    );
+
+    test(
+      'a sync that stops while the quote moves to its payment does not lose it',
+      () async {
+        await seed(txId: dupHash, amount: 2, data: _storedQuote.encode());
+        final events = [
+          _historyEntry(
+            id: idSmall,
+            txHash: dupHash,
+            value: '5',
+            category: 'sale',
+          ),
+          _historyEntry(
+            id: idLarge,
+            txHash: dupHash,
+            value: '2',
+            category: 'payment',
+          ),
+        ];
+
+        await expectLater(
+          serviceFor(
+            events,
+            repository: _FailingApartInsertRepository(db, AssetRepository(db)),
+          ).apiBasedSync(),
+          throwsStateError,
+        );
+        expect((await repo.allTransactions).single.data, _storedQuote.encode());
+
+        await serviceFor(events).apiBasedSync();
+
+        final rows = await repo.allTransactions;
+        final sale = rows.singleWhere((row) => row.txId == dupHash);
+        final payment = rows.singleWhere(
+          (row) => row.txId == '$dupHash#$idLarge',
+        );
+        expect(PayQuoteDto.tryParse(sale.data), isNull);
+        expect(payment.data, _storedQuote.encode());
       },
     );
 

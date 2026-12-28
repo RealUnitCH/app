@@ -206,6 +206,10 @@ class TransactionRepository {
     return data;
   }
 
+  /// History event the stored row [txId] (any casing) was written for, or null.
+  Future<String?> eventIdIgnoreCase(String txId) async =>
+      (await _appDatabase.getTransactionIgnoreCase(txId))?.eventId;
+
   /// True when the stored row is already a prize (Offerte Punkt 2).
   /// Account history must not rewrite it as a buy and drop frozen CHF.
   Future<bool> isReferralPayoutIgnoreCase(String txId) async {

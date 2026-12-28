@@ -266,6 +266,17 @@ void main() {
       expect(await repo.transactionDataIgnoreCase('0xmissing'), isNull);
     });
 
+    test('eventIdIgnoreCase returns the stored event and ignores case', () async {
+      await repo.insertTransaction(
+        buildTokenTransfer(txId: '0xAbC', height: 1, eventId: 'history-1'),
+      );
+      await repo.insertTransaction(buildTokenTransfer(txId: '0xnoevent', height: 2));
+
+      expect(await repo.eventIdIgnoreCase('0xabc'), 'history-1');
+      expect(await repo.eventIdIgnoreCase('0xnoevent'), isNull);
+      expect(await repo.eventIdIgnoreCase('0xmissing'), isNull);
+    });
+
     test('isReferralPayoutIgnoreCase is true only for stored prize rows', () async {
       await repo.insertTransaction(
         buildTokenTransfer(

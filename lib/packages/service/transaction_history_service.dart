@@ -85,10 +85,20 @@ class TransactionHistoryService extends DFXAuthService {
     final pending = await _transactionRepository.pendingPayQuote(hash);
     final pendingQuote = PayQuoteDto.tryParse(pending) == null ? null : pending;
     final hashQuote = await _payQuoteData(hash) ?? pendingQuote;
-    final quoteOwner = hashQuote == null ? null : _payQuoteOwner(group, hashQuote);
+    final quoteOwner = hashQuote == null || await _hashRowEventMissing(hash, group)
+        ? null
+        : _payQuoteOwner(group, hashQuote);
     var placedPending = false;
 
-    for (final entry in group) {
+    // When the quote moves from the hash row to a row of its own payment, that
+    // payment is written first: a sync that stops in between leaves the quote
+    // on both rows instead of on none.
+    final quoteTarget = quoteOwner?.id != null && !identical(quoteOwner, canonical)
+        ? quoteOwner
+        : null;
+    final ordered = [?quoteTarget, ...group.where((entry) => !identical(entry, quoteTarget))];
+
+    for (final entry in ordered) {
       final transfer = entry.transfer;
       if (transfer == null) continue;
 
@@ -187,6 +197,14 @@ class TransactionHistoryService extends DFXAuthService {
     final stored = await _transactionRepository.transactionDataIgnoreCase(txId);
     if (PayQuoteDto.tryParse(stored) == null) return null;
     return stored;
+  }
+
+  /// True when the hash row was written for an event that this history page
+  /// does not list. The quote may belong to that event, so it stays where it is
+  /// until a page lists the event again.
+  Future<bool> _hashRowEventMissing(String hash, List<HistoryEventDto> group) async {
+    final eventId = await _transactionRepository.eventIdIgnoreCase(hash);
+    return eventId != null && group.every((entry) => entry.id != eventId);
   }
 
   static bool _isPayment(HistoryEventDto entry) =>

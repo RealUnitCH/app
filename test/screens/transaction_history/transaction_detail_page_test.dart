@@ -367,9 +367,9 @@ void main() {
     },
   );
 
-  // Until the feature configuration wiring mounts PaymentQuoteBreakdown behind
-  // a feature switch, a stored quote changes nothing on this page: no
-  // recipient, no quote rows, and the header stays left-aligned.
+  // Until a later change mounts PaymentQuoteBreakdown, a stored quote changes
+  // nothing on this page: no recipient, no quote rows, and the header stays
+  // left-aligned.
   for (final hideAmounts in [false, true]) {
     testWidgets(
       'a payment with a stored quote shows no breakdown and the unchanged header '
