@@ -53,15 +53,14 @@ env:
 jobs:
   # Time budget: the target is a pull request green within 10 minutes from
   # start, and no job may run longer than 12 minutes, so a hanging job fails
-  # early. A macOS runner that GitHub assigns late is outside that budget
-  # (see `docs/testing.md`, CI).
+  # early (see `docs/testing.md`, CI).
   # The job graph that keeps it there:
   #   analyze ───────────────┐
   #   unit-tests ×4 (ubuntu) ─┴─►  build (Analyze & Test)  ─►  coverage-floor
-  #   golden-shards ×5 (macos-26-intel)  ─►  golden-tests (Visual Regression)
+  #   golden-shards ×5 (ubuntu-24.04)  ─►  golden-tests (Visual Regression)
   #   bitbox-audit                     (ubuntu, parallel, informational)
-  # Unit and widget tests need no render determinism and run on ubuntu; only
-  # the pixel goldens need the pinned macOS image. `scripts/ci-test-shard.sh`
+  # Unit and widget tests need no render determinism and run on
+  # `ubuntu-latest`; the pixel goldens need the pinned image. `scripts/ci-test-shard.sh`
   # deals the test files out so each file runs in exactly one shard; every
   # shard uploads the list it ran, and the collector jobs compare the union
   # with all test files and merge the coverage. The check names stay
@@ -118,10 +117,10 @@ jobs:
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
       # Excludes the `golden` tag: the pixel goldens under `test/goldens/`
-      # run on the pinned `macos-26-intel` image in `golden-shards` (render
+      # run on the pinned `ubuntu-24.04` image in `golden-shards` (render
       # determinism, see `docs/visual-regression-tests.md`). The shard list
-      # already leaves out the `*_golden_test.dart` files, which do not load
-      # off macOS; the tag filter keeps any golden test elsewhere out too.
+      # already leaves out the `*_golden_test.dart` files; the tag filter
+      # keeps any golden test elsewhere out too.
       - name: Run unit and widget tests
         run: |
           set -euo pipefail
@@ -434,10 +433,11 @@ jobs:
           set -euo pipefail
           bash scripts/check-coverage-visibility.sh coverage/lcov.info .coverage-visibility-allowlist
 
-  # Visual regression tests on a GitHub-hosted macOS runner. Goldens live
+  # Visual regression tests on a GitHub-hosted Ubuntu runner. Goldens live
   # under `test/goldens/` and are validated pixel-for-pixel against committed
-  # baselines under `test/goldens/screens/**/goldens/macos/`. The pinned
-  # `macos-26-intel` image is the authoritative render target — its baselines are
+  # baselines under `test/goldens/**/goldens/macos/` (the folder keeps the name
+  # of the former render host, see `test/flutter_test_config.dart`). The pinned
+  # `ubuntu-24.04` image is the authoritative render target — its baselines are
   # committed, and PRs that drift from them fail this job. Bootstrap and
   # re-generation is documented in `docs/visual-regression-tests.md`.
   #
@@ -456,16 +456,15 @@ jobs:
   # code from forks, only ever runs on fresh GitHub-hosted machines.
   golden-shards:
     name: Visual Regression (${{ matrix.shard }}/${{ strategy.job-total }})
-    # Pinned image instead of `macos-latest`: an image bump changes Skia or
-    # CoreText slightly and would drift every baseline at once. Move this
+    # Pinned image instead of `ubuntu-latest`: an image bump can change the
+    # rendering slightly and would drift every baseline at once. Move this
     # label only together with `golden-regenerate.yaml` and a regeneration.
-    # The Intel image, not the arm64 `macos-15`: GitHub has been short of
-    # hosted macOS arm64 runners since November 2026 and cancelled this job
-    # without ever assigning one ("The job was not acquired by Runner of type
-    # hosted even after multiple attempts"), which fails the required check.
-    # It can go back to arm64 when GitHub's capacity is restored
-    # (`docs/visual-regression-tests.md`).
-    runs-on: macos-26-intel
+    # Ubuntu, not macOS: GitHub has been short of hosted macOS runners since
+    # November 2026 and cancelled this job without ever assigning one ("The
+    # job was not acquired by Runner of type hosted even after multiple
+    # attempts"), which fails the required check. How to go back is in
+    # `docs/visual-regression-tests.md`.
+    runs-on: ubuntu-24.04
     # Some baselines render timestamps in the runner's local time. GitHub
     # runners default to UTC; the baselines are rendered in Europe/Zurich.
     # Keep this in sync with `golden-regenerate.yaml`.
@@ -476,11 +475,7 @@ jobs:
       fail-fast: false
       matrix:
         # The shard count is the length of this list (`strategy.job-total`).
-        # Five: with four, a shard took more than 10 minutes on the Intel
-        # runners. Not more: GitHub runs at most five macOS jobs of an
-        # organization at once on its Free, Pro and Team plans, so a sixth
-        # shard would wait for one of the others. Keep it in step with
-        # `GOLDEN_SHARDS`.
+        # Keep it in step with `GOLDEN_SHARDS`.
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v6
@@ -499,7 +494,6 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/ci-test-shard.sh golden ${{ matrix.shard }} ${{ strategy.job-total }} > shard-files.txt
-          # macOS ships bash 3.2, which has no `mapfile`.
           files=()
           while IFS= read -r f; do files+=("$f"); done < shard-files.txt
           echo "${#files[@]} test files in this shard"

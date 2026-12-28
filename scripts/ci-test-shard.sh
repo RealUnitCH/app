@@ -10,7 +10,7 @@
 #
 # Every `*_test.dart` under `test/` belongs to exactly one set:
 # `golden` is every `*_golden_test.dart` under `test/goldens/` (the pixel
-# goldens, which need the pinned macOS image); `unit` is every other
+# goldens, which need the pinned render image); `unit` is every other
 # `*_test.dart` under `test/`, including the plain tests that live next to the
 # goldens. Files are sorted and dealt out round-robin, so each file lands in
 # exactly one shard of its set. `index` counts from 1.
@@ -31,7 +31,7 @@
 # missing or empty lists, an empty set, an overlapping or incomplete
 # partition) and requires each to fail with its own message.
 #
-# Runs under bash 3.2 (macOS runners): no `mapfile`, no associative arrays.
+# Runs under bash 3.2 (macOS): no `mapfile`, no associative arrays.
 # `CI_TEST_SHARD_ROOT` overrides the repository root (used by `self-test`).
 set -euo pipefail
 

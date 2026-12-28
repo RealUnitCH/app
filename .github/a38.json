@@ -44,7 +44,7 @@
     {
       "workflow": ".github/workflows/pull-request.yaml",
       "job": "golden-shards",
-      "reason": "Pixel baselines run in shards on the pinned GitHub-hosted macOS image. This public repository does not measure that work locally."
+      "reason": "Pixel baselines run in shards on the pinned GitHub-hosted Ubuntu image. This public repository does not measure that work locally."
     },
     {
       "workflow": ".github/workflows/pull-request.yaml",

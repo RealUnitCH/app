@@ -1,14 +1,14 @@
 name: Golden Regenerate
 
 # On-demand visual-regression baseline regeneration on the pinned
-# GitHub-hosted `macos-26-intel` image. Replaces the previous pattern of
+# GitHub-hosted `ubuntu-24.04` image. Replaces the previous pattern of
 # introducing/removing a temporary `golden-bootstrap.yaml` per regen cycle.
 #
 # Usage:
 #   gh workflow run golden-regenerate.yaml --ref <feature-branch>
 #
 # The workflow checks out the dispatched ref, runs `flutter test
-# test/goldens --update-goldens` on `macos-26-intel`, then commits the regenerated PNGs
+# test/goldens --update-goldens` on `ubuntu-24.04`, then commits the regenerated PNGs
 # back to that same ref as `github-actions[bot]`. If the ref is protected
 # (e.g. `develop`/`main`), the push fails cleanly — by design, no force-push
 # or bypass. In that case the regenerated baselines are still uploaded as a
@@ -47,14 +47,14 @@ jobs:
     name: Regenerate golden baselines
     # Same pinned image as `golden-shards` in `pull-request.yaml`. Move this
     # label only together with that job and a regeneration.
-    runs-on: macos-26-intel
+    runs-on: ubuntu-24.04
     # Same time zone as `golden-shards`: some baselines render timestamps in
     # the runner's local time, and GitHub runners default to UTC.
     env:
       TZ: Europe/Zurich
     # The whole golden workload of all `golden-shards` in one job plus
     # a commit+push. It is a manual maintenance run, not pull request CI, so
-    # it keeps a longer limit; the Intel runners need it.
+    # it keeps a longer limit.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -103,7 +103,7 @@ jobs:
             echo "No baseline changes detected — nothing to commit."
             exit 0
           fi
-          git commit -m "test(goldens): regenerate baselines on macos-26-intel"
+          git commit -m "test(goldens): regenerate baselines on ubuntu-24.04"
           # Protected branches (develop/main): fails by design — no force-push,
           # no bypass. Feature branches: after the ref: fix above this should
           # normally succeed. If the branch still moves between checkout and
