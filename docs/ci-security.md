@@ -60,15 +60,16 @@ What the jobs with credentials or a write token install (`release.yaml`,
 | Node.js (mail previews) | exact version (`20.20.2`) | version only |
 | npm packages (mail previews) | `package-lock.json`, `npm ci --ignore-scripts` | lockfile integrity hashes |
 | cloudflared | exact version | SHA-256 |
-| macOS runners | `macos-26` (release, store metadata, signing renewal), `macos-15` (goldens) | image label |
+| macOS runners | `macos-26` (release, store metadata, signing renewal) | image label |
+| Golden render image | `ubuntu-24.04` | image label |
 
 These stay floating on purpose:
 
-- The Linux runner images (`ubuntu-latest`, and `ubuntu-24.04-arm` for the
-  handbook jobs) and the base tools the jobs take from them: git, OpenSSH,
+- The Linux runner images (`ubuntu-latest`, `ubuntu-24.04` for the golden
+  jobs, and `ubuntu-24.04-arm` for the handbook jobs) and the base tools the jobs take from them: git, OpenSSH,
   curl, the Android SDK and the docker CLI.
-- The tools the jobs take from the macOS runner images (`macos-26`,
-  `macos-15`): Xcode and CocoaPods. The image label in the table above
+- The tools the jobs take from the macOS runner images (`macos-26`):
+  Xcode and CocoaPods. The image label in the table above
   fixes the image line; GitHub maintains and patches these images.
   Everything else listed above is installed by version.
 - Android `platform-tools` (`release.yaml`): `sdkmanager` offers only the

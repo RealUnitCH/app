@@ -65,7 +65,7 @@ name: Tier 3 — Handbook flows
 #
 # Why no pixel-diff here:
 #   Pixel drift on the page renders is owned by the Visual Regression job
-#   in `pull-request.yaml` (alchemist Goldens on the pinned `macos-15`
+#   in `pull-request.yaml` (alchemist Goldens on the pinned `ubuntu-24.04`
 #   image). Tier-3 catches the regressions Goldens cannot see — broken
 #   tap routing, missing navigation, locale/`Intl` problems, iOS-build
 #   and `simctl install` failures. The per-flow `assertVisible` /
