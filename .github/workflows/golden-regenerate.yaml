@@ -54,8 +54,8 @@ jobs:
       TZ: Europe/Zurich
     # The whole golden workload of all `golden-shards` in one job plus
     # a commit+push. It is a manual maintenance run, not pull request CI, so
-    # it keeps the longer limit.
-    timeout-minutes: 30
+    # it keeps a longer limit; the Intel runners need it.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -94,7 +94,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Narrow add: only the baseline PNG tree. The `**/goldens/**`
-          # pattern matches the symmetric artifact path on line 92 — and
+          # pattern matches the path of the fallback artifact below — and
           # excludes alchemist's transient `failures/` directories, which
           # alchemist writes one level up (`<feature>/failures/...`), not
           # inside `goldens/`.

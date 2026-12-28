@@ -24,7 +24,8 @@
 # checks that the `unit` and `golden` filters do not overlap and together
 # match the plain `find test -name '*_test.dart'`, which catches an edit of one
 # filter that loses or duplicates files; it is a consistency check of the
-# three filters, not an independent proof. It then deals the repository out
+# three filters, not an independent proof. It also refuses a golden test in a
+# file of the `unit` set, where the tag filter would skip it. It then deals the repository out
 # for every shard count from 1 to 8 and verifies the result, and runs every
 # refusal (bad counts, unknown kind or command, lost, repeated or extra files,
 # missing or empty lists, an empty set, an overlapping or incomplete
@@ -124,6 +125,18 @@ partition() {
   rm -rf "$tmp"
 }
 
+# check_golden_names: no file of the unit set holds a golden test. The unit
+# shards exclude the `golden` tag, so such a test would run in no shard.
+check_golden_names() {
+  local file found=""
+  while IFS= read -r file; do
+    if grep -Eq '(goldenTest|matchesGoldenFile)[[:space:]]*\(' "$root/$file"; then
+      found="$found $file"
+    fi
+  done < <(all_files unit)
+  [ -z "$found" ] || die "golden tests outside test/goldens/**/*_golden_test.dart run in no shard:$found"
+}
+
 # expect_fail <what> <message> <command>...: the command (or function, run in
 # a subshell) must fail and print <message>.
 expect_fail() {
@@ -142,6 +155,8 @@ self_test() {
   # 1. The real repository: disjoint sets that hold every test file, and
   #    every shard count from 1 to 8 deals each file out exactly once.
   partition
+  check_golden_names
+  echo "ok: no golden test outside the golden set"
   local kind total i tmp
   tmp="$(mktemp -d)"
   for kind in unit golden; do
@@ -230,6 +245,13 @@ self_test() {
     check_partition "$tmp/p-every" "$tmp/p-golden" "$tmp/p-every"
   expect_fail "a file in neither set" "do not hold every test file" \
     check_partition "$tmp/p-unit" "$tmp/empty" "$tmp/p-every"
+
+  # 5. A golden test in a file whose name puts it in the unit set.
+  echo "  goldenTest('x', fileName: 'x');" > "$fake/test/a/two_test.dart"
+  local repo_root="$root"
+  root="$fake"
+  expect_fail "a golden test in the unit set" "run in no shard: test/a/two_test.dart" check_golden_names
+  root="$repo_root"
   rm -rf "$tmp"
   echo "self-test passed"
 }

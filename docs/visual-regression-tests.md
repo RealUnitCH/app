@@ -190,8 +190,8 @@ minutes, are free.
 the arm64 label `macos-15`. The goldens moved there in December 2026 because
 GitHub has been short of hosted macOS arm64 runners since November 2026
 ([actions/runner-images#15291](https://github.com/actions/runner-images/issues/15291)):
-jobs with an arm64 label were cancelled without ever getting a runner, and the
-required `Visual Regression` check failed on every pull request. When GitHub's
+jobs with an arm64 label were often cancelled without ever getting a runner,
+which fails the required `Visual Regression` check. When GitHub's
 arm64 capacity is restored, the label can go back as described in "Runner
 image changes".
 
