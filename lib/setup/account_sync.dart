@@ -45,6 +45,12 @@ class AccountSync {
   /// open does not leave an explicit refusal of the API unknown.
   static const _retryDelays = [Duration(seconds: 2), Duration(seconds: 5)];
 
+  /// Only a software wallet is fetched again after a failure: it is the only
+  /// one that can pay, and it signs the auth message without the user. On a
+  /// BitBox every attempt without a cached signature asks on the device again,
+  /// also right after the user cancelled it there.
+  static bool _mayFetchAgain(AWallet? wallet) => wallet?.walletType == WalletType.software;
+
   int _generation = 0;
   int? _fetchingGeneration;
 
@@ -82,7 +88,7 @@ class AccountSync {
   /// session.
   void onResumed() {
     final open = _currentWallet();
-    if (open == null || _fetchingGeneration == _generation) return;
+    if (!_mayFetchAgain(open) || _fetchingGeneration == _generation) return;
     if (_settings.state.payAccess != AccountPayAccess.unknown) return;
     onOpened(open);
   }
@@ -124,7 +130,7 @@ class AccountSync {
         // Account defaults are display state; boot must not fail if /v2/user is
         // unavailable. After the last retry the pay access stays unknown, which
         // offers pay as before the capability existed.
-        if (attempt >= _retryDelays.length) return;
+        if (attempt >= _retryDelays.length || !_mayFetchAgain(captured)) return;
       }
       await Future<void>.delayed(_retryDelays[attempt]);
       if (!_isCurrent(generation, captured)) return;

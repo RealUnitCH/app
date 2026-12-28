@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/kyc/kyc_level.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/user/dto/user_dto.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/signing_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/setup/account_sync.dart';
@@ -16,7 +17,12 @@ class _MockSettingsBloc extends MockBloc<SettingsEvent, SettingsState> implement
 
 class _MockKycService extends Mock implements DfxKycService {}
 
-class _MockWallet extends Mock implements AWallet {}
+class _MockWallet extends Mock implements AWallet {
+  _MockWallet([this.walletType = WalletType.software]);
+
+  @override
+  final WalletType walletType;
+}
 
 UserDto _user({Currency? currency, bool? canPayWithRealUnit}) => UserDto(
   kyc: const UserKycDto(hash: 'h', level: KycLevel.level0, dataComplete: false),
@@ -123,6 +129,26 @@ void main() {
         verify(
           () => settings.add(const ApplyAccountPayAccessEvent(true)),
         ).called(1);
+      });
+    });
+
+    test('a sign-in cancelled on the BitBox is not asked for again', () {
+      fakeAsync((async) {
+        final bitbox = _MockWallet(WalletType.bitbox);
+        current = bitbox;
+        when(() => settings.state).thenReturn(const SettingsState());
+        when(
+          () => kyc.getUser(),
+        ).thenAnswer((_) async => throw const SigningCancelledException());
+
+        final sync = build();
+        sync.onOpened(bitbox);
+        async.elapse(const Duration(minutes: 1));
+        sync.onResumed();
+        async.elapse(const Duration(minutes: 1));
+
+        verify(() => kyc.getUser()).called(1);
+        verifyNever(() => settings.add(any()));
       });
     });
 
