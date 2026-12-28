@@ -58,8 +58,9 @@ wallet and no BitBox is stored. A debug wallet never gets a second wallet.
   move-balance flow change it only through `WalletService.switchCurrentWallet`,
   which locks the software wallet's mnemonic in memory and clears the session
   cache (auth token and stored sign-in signature), so the next API call signs
-  in as the new address. A sign-in answer that arrives after a switch is
-  dropped, never stored for the other wallet. Dashboard blocs are rebuilt per
+  in as the new address. A sign-in answer that arrives during or after a switch
+  is dropped, never used for the other wallet, and an unlock that is still
+  running cannot bring the left wallet back. Dashboard blocs are rebuilt per
   address, so balances and history never show the other wallet's data.
 - **Moving shares.** Software to BitBox uses the software wallet's transfer
   (the EIP-7702 delegation it signs in the background). BitBox to software

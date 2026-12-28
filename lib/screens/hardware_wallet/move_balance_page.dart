@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -23,15 +25,19 @@ class MoveBalancePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => MoveBalanceCubit(
-      walletService: getIt<WalletService>(),
-      transferService: getIt<RealUnitTransferService>(),
-      hardwareTransferService: getIt<RealUnitHardwareTransferService>(),
-      faucetService: getIt<DfxFaucetService>(),
-      appStore: getIt<AppStore>(),
-      homeBloc: context.read<HomeBloc>(),
-      balanceService: getIt<BalanceService>(),
-    )..load(),
+    create: (_) {
+      final cubit = MoveBalanceCubit(
+        walletService: getIt<WalletService>(),
+        transferService: getIt<RealUnitTransferService>(),
+        hardwareTransferService: getIt<RealUnitHardwareTransferService>(),
+        faucetService: getIt<DfxFaucetService>(),
+        appStore: getIt<AppStore>(),
+        homeBloc: context.read<HomeBloc>(),
+        balanceService: getIt<BalanceService>(),
+      );
+      unawaited(cubit.load());
+      return cubit;
+    },
     child: const MoveBalanceView(),
   );
 }

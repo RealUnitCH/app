@@ -91,7 +91,7 @@ class BalanceService {
         if (generation == _syncGeneration) _accountMissing = false;
 
         final balanceString = RealUnitAccountBalanceDto.fromJson(
-          jsonDecode(response.body),
+          jsonDecode(response.body) as Map<String, dynamic>,
         ).balance;
 
         if (balanceString != null) {
@@ -123,7 +123,7 @@ class BalanceService {
 
     if (response.statusCode == 200) {
       final balanceString = RealUnitAccountBalanceDto.fromJson(
-        jsonDecode(response.body),
+        jsonDecode(response.body) as Map<String, dynamic>,
       ).balance;
       if (balanceString == null) {
         throw const FormatException('Account response has no balance');

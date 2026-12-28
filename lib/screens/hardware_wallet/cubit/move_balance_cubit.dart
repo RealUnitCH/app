@@ -448,10 +448,10 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
     final software = _software;
     final bitbox = _bitbox;
     if (software != null) {
-      _balanceService.updateBalance(_addressOf(software));
+      unawaited(_balanceService.updateBalance(_addressOf(software)));
     }
     if (bitbox != null) {
-      _balanceService.updateBalance(_addressOf(bitbox));
+      unawaited(_balanceService.updateBalance(_addressOf(bitbox)));
     }
     _balanceService.startSync(_appStore.primaryAddress);
   }

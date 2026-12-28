@@ -113,5 +113,5 @@ Future<void> registerBitboxAddress(
   if (!context.mounted) {
     return;
   }
-  context.pushNamed(AppRoutes.kyc);
+  unawaited(context.pushNamed(AppRoutes.kyc));
 }

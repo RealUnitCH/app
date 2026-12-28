@@ -9,6 +9,7 @@ import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
+import 'package:realunit_wallet/packages/service/session_cache.dart';
 import 'package:realunit_wallet/packages/service/settings_service.dart';
 import 'package:realunit_wallet/packages/service/transaction_history_service.dart';
 import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dart';
@@ -43,6 +44,8 @@ class _MockHardwareTransferService extends Mock implements RealUnitHardwareTrans
 class _MockFaucet extends Mock implements DfxFaucetService {}
 
 class _MockAppStore extends Mock implements AppStore {}
+
+class _MockSessionCache extends Mock implements SessionCache {}
 
 class _MockHomeBloc extends Mock implements HomeBloc {}
 
@@ -193,6 +196,7 @@ void main() {
       const ApiConfig(networkMode: NetworkMode.mainnet),
     );
     when(() => appStore.primaryAddress).thenReturn(_softwareAddr);
+    when(() => appStore.sessionCache).thenReturn(_MockSessionCache());
     when(() => appStore.wallet).thenReturn(bitbox);
     // No wallet is open, so every move switches.
     when(() => homeBloc.state).thenReturn(const HomeState());

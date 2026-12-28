@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
+import 'package:realunit_wallet/packages/repository/cache_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/session_cache.dart';
@@ -30,6 +31,8 @@ class _MockAppStore extends Mock implements AppStore {}
 class _MockBitboxService extends Mock implements BitboxService {}
 
 class _MockSessionCache extends Mock implements SessionCache {}
+
+class _MockCacheRepository extends Mock implements CacheRepository {}
 
 class _MockBitboxWallet extends Mock implements BitboxWallet {}
 
@@ -565,6 +568,61 @@ void main() {
         await bloc.close();
       });
 
+      test('a sign-in of the left wallet that ends during the switch leaves no token behind',
+          () async {
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        final session = SessionCache(_MockCacheRepository());
+        final walletConnectService = _MockWalletConnectService();
+        when(() => appStore.sessionCache).thenReturn(session);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+        // The switch has cleared the session; the left wallet is still in the
+        // AppStore, so its sign-in stores the token it just got.
+        when(() => walletConnectService.reset()).thenAnswer((_) async {
+          session.setAuthToken('token-of-the-left-wallet');
+        });
+
+        final bloc = HomeBloc(
+          walletService,
+          balanceService,
+          transactionHistoryService,
+          settingsService,
+          appStore,
+          bitboxService,
+          walletConnectService: walletConnectService,
+        );
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await done.future;
+
+        verify(() => walletConnectService.reset()).called(1);
+        expect(session.authToken, isNull);
+        await bloc.close();
+      });
+
+      test('drops a pending unlock before the new wallet is set and its token after', () async {
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await done.future;
+
+        verifyInOrder([
+          () => walletService.switchCurrentWallet(2),
+          () => walletService.forceLockCurrentWallet(),
+          () => appStore.wallet = second,
+          () => sessionCache.clearAuthToken(),
+        ]);
+        await bloc.close();
+      });
+
       test('a failed switch without a caller is logged, not thrown', () async {
         when(() => walletService.hasWallet()).thenReturn(true);
         when(() => walletService.switchCurrentWallet(2)).thenThrow(StateError('db'));
@@ -703,6 +761,31 @@ void main() {
 
         verify(() => bitboxService.detachConnectedDevice()).called(1);
         verifyNever(() => bitboxService.stopConnectionStatusObserver());
+        await bloc.close();
+      });
+
+      test('a sign-in of the deleted wallet that ends late leaves no token for the other wallet',
+          () async {
+        final remaining = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+        ).thenAnswer((_) async => 2);
+        when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        bloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true));
+        await bloc.stream.firstWhere((s) => s.openWallet == remaining);
+
+        verifyInOrder([
+          () => sessionCache.clear(),
+          () => walletService.getWalletById(2),
+          () => walletService.forceLockCurrentWallet(),
+          () => appStore.wallet = remaining,
+          () => sessionCache.clearAuthToken(),
+        ]);
         await bloc.close();
       });
 

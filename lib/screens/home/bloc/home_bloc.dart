@@ -119,7 +119,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     } catch (e, st) {
       developer.log('WalletConnect reset after a wallet switch failed', error: e, stackTrace: st);
     }
-    _appStore.wallet = wallet;
+    _replaceOpenWallet(wallet);
     emit(
       state.copyWith(
         openWallet: wallet,
@@ -131,6 +131,18 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
+  }
+
+  /// Opens [wallet] in place of the wallet the user leaves. Until this call the
+  /// left wallet is still the one in [AppStore], so an unlock or a sign-in of it
+  /// can start or finish after the switch or the delete cleared the state it
+  /// began with. Synchronous on purpose: the pending unlock is dropped before
+  /// the change, so it cannot write the left wallet back, and a token that
+  /// arrived for the left wallet never authenticates [wallet].
+  void _replaceOpenWallet(AWallet wallet) {
+    _walletService.forceLockCurrentWallet();
+    _appStore.wallet = wallet;
+    _appStore.sessionCache.clearAuthToken();
   }
 
   Future<void> _onDeleteCurrentWallet(
@@ -153,7 +165,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       );
       if (remainingId != null) {
         final wallet = await _walletService.getWalletById(remainingId);
-        _appStore.wallet = wallet;
+        _replaceOpenWallet(wallet);
         emit(
           state.copyWith(
             hasWallet: true,
