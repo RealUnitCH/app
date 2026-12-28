@@ -42,13 +42,16 @@ class HardwareWalletSetupPage extends StatelessWidget {
   Future<void> _openConnect(BuildContext context) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ConnectBitboxPage(
-          acquireWallet: () => getIt<WalletService>().addBitboxWallet('BitBox'),
-          onFinish: (_) {
-            if (context.mounted) {
-              context.goNamed(SettingsRoutes.hardwareWalletPaired);
-            }
-          },
+        // The pairing brings no Scaffold of its own: elsewhere it is a sheet.
+        builder: (_) => Scaffold(
+          body: ConnectBitboxPage(
+            acquireWallet: () => getIt<WalletService>().addBitboxWallet('BitBox'),
+            onFinish: (_) {
+              if (context.mounted) {
+                context.goNamed(SettingsRoutes.hardwareWalletPaired);
+              }
+            },
+          ),
         ),
       ),
     );

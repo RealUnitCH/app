@@ -615,22 +615,25 @@ class WalletService {
       forceLockCurrentWallet();
       // Full purge (seed row + mnemonic key), not an account-only delete — so
       // no recoverable seed survives delete.
+      //
+      // The wallet that stays becomes the current one first: an app that is
+      // killed during the purge must not start again with the id of a deleted
+      // row while the other wallet's row and key are still there.
+      if (remainingId != null) await _settingsRepository.saveCurrentWalletId(remainingId);
       try {
         await _repository.purgeWallet(id, keepSeedKeyForOtherWallet: remainingId != null);
       } catch (_) {
         // A purge that failed before the wallet row was deleted leaves the
-        // wallet in place: keep its balance up to date. A purge that deleted
-        // the row and failed later leaves no wallet to sync.
-        if (syncedAddress != null && await _isWalletStored(id)) {
-          _balanceService.startSync(syncedAddress);
+        // wallet in place: it stays the current one and its balance is kept up
+        // to date. A purge that deleted the row and failed later leaves no
+        // wallet to sync.
+        if ((syncedAddress != null || remainingId != null) && await _isWalletStored(id)) {
+          if (remainingId != null) await _settingsRepository.saveCurrentWalletId(id);
+          if (syncedAddress != null) _balanceService.startSync(syncedAddress);
         }
         rethrow;
       }
-      if (remainingId == null) {
-        await _settingsRepository.removeCurrentWalletId();
-        return null;
-      }
-      await _settingsRepository.saveCurrentWalletId(remainingId);
+      if (remainingId == null) await _settingsRepository.removeCurrentWalletId();
       return remainingId;
     } finally {
       _deleting = false;

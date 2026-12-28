@@ -140,6 +140,7 @@ class TransactionHistoryService extends DFXAuthService {
   }
 
   Future<void> _syncReferralPayouts() async {
+    final walletAddress = appStore.primaryAddress;
     final http.Response response;
     try {
       final uri = buildUri(host, '/v1/realunit/referral/payouts');
@@ -151,13 +152,15 @@ class TransactionHistoryService extends DFXAuthService {
       return;
     }
     if (response.statusCode != 200) return;
+    // The wallet was switched during the request: whose payouts these are is
+    // no longer certain. The next sync reads them again.
+    if (appStore.primaryAddress != walletAddress) return;
 
     final decoded = jsonDecode(response.body);
     final rows = referralJsonList(decoded);
     if (rows.isEmpty) return;
 
     final asset = appStore.apiConfig.asset;
-    final walletAddress = appStore.primaryAddress;
     final seenIds = <int>{};
     final seenHashes = <String>{};
     Object? parseError;

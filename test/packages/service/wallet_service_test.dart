@@ -989,9 +989,52 @@ void main() {
           final remaining = await service.deleteCurrentWallet(hardwareWalletEntries: true);
 
           expect(remaining, 9);
-          verify(() => repo.purgeWallet(8, keepSeedKeyForOtherWallet: true)).called(1);
-          verify(() => settings.saveCurrentWalletId(9)).called(1);
+          // The remaining wallet is current before the row goes, so an app
+          // killed in between starts with a wallet that exists.
+          verifyInOrder([
+            () => settings.saveCurrentWalletId(9),
+            () => repo.purgeWallet(8, keepSeedKeyForOtherWallet: true),
+          ]);
+          verifyNever(() => settings.saveCurrentWalletId(8));
           verifyNever(() => settings.removeCurrentWalletId());
+        });
+
+        test('a failed purge that kept the row keeps the wallet current', () async {
+          when(() => settings.currentWalletId).thenReturn(8);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.listWalletInfos()).thenAnswer((_) async => bitboxBeside);
+          when(
+            () => repo.purgeWallet(8, keepSeedKeyForOtherWallet: true),
+          ).thenThrow(StateError('disk error'));
+          when(() => repo.getWalletInfo(8)).thenAnswer((_) async => bitboxBeside.first);
+
+          await expectLater(
+            service.deleteCurrentWallet(hardwareWalletEntries: true),
+            throwsStateError,
+          );
+
+          verifyInOrder([
+            () => settings.saveCurrentWalletId(9),
+            () => settings.saveCurrentWalletId(8),
+          ]);
+        });
+
+        test('a failed purge that deleted the row leaves the other wallet current', () async {
+          when(() => settings.currentWalletId).thenReturn(8);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.listWalletInfos()).thenAnswer((_) async => bitboxBeside);
+          when(
+            () => repo.purgeWallet(8, keepSeedKeyForOtherWallet: true),
+          ).thenThrow(StateError('key delete failed'));
+          when(() => repo.getWalletInfo(8)).thenAnswer((_) async => null);
+
+          await expectLater(
+            service.deleteCurrentWallet(hardwareWalletEntries: true),
+            throwsStateError,
+          );
+
+          verify(() => settings.saveCurrentWalletId(9)).called(1);
+          verifyNever(() => settings.saveCurrentWalletId(8));
         });
 
         test('three rows: deletes as without the entries', () async {

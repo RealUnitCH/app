@@ -54,13 +54,7 @@ class MoveBalanceView extends StatelessWidget {
         child: BlocConsumer<MoveBalanceCubit, MoveBalanceState>(
           listener: (context, state) async {
             if (state is MoveBalanceDisconnected) {
-              final reconnected = await showBitboxReconnectSheet(
-                context,
-                acquireWallet: context.read<MoveBalanceCubit>().reattachBitbox,
-              );
-              if (reconnected && context.mounted) {
-                await context.read<MoveBalanceCubit>().retryAfterConnection();
-              }
+              await _reconnect(context);
               return;
             }
             if (state is MoveBalanceRegistrationRequired) {
@@ -90,6 +84,18 @@ class MoveBalanceView extends StatelessWidget {
     );
   }
 
+  /// Pairs the BitBox again and, when that finished, goes on with the move.
+  Future<void> _reconnect(BuildContext context) async {
+    final cubit = context.read<MoveBalanceCubit>();
+    final reconnected = await showBitboxReconnectSheet(
+      context,
+      acquireWallet: cubit.reattachBitbox,
+    );
+    if (reconnected && context.mounted) {
+      await cubit.retryAfterConnection();
+    }
+  }
+
   List<Widget> _actions(BuildContext context, MoveBalanceState state, S s) {
     final cubit = context.read<MoveBalanceCubit>();
     if (state is MoveBalanceQuoteReady) {
@@ -103,6 +109,13 @@ class MoveBalanceView extends StatelessWidget {
           label: s.retry,
           onPressed: cubit.retryPrepareBitboxToSoftware,
         ),
+      ];
+    }
+    // The reconnect sheet opens by itself; this opens it again after the user
+    // closed it.
+    if (state is MoveBalanceDisconnected) {
+      return [
+        AppFilledButton(label: s.bitboxReconnect, onPressed: () => _reconnect(context)),
       ];
     }
     // Registering the BitBox address helps only when the BitBox sends: a
@@ -192,6 +205,10 @@ class _MoveBalanceBody extends StatelessWidget {
         ],
         if (current is MoveBalanceFailure) Text(_failureText(current, s)),
         if (current is MoveBalanceNeedEth) Text(current.message),
+        if (current is MoveBalanceDisconnected) ...[
+          Text(s.bitboxDisconnectedTitle, style: Theme.of(context).textTheme.titleMedium),
+          Text(s.bitboxDisconnectedDescription),
+        ],
         // Like the send flow, the app names the step in its own words; KYC
         // opens on top of this page right away.
         if (current is MoveBalanceRegistrationRequired) Text(s.moveBalanceRegistrationRequired),

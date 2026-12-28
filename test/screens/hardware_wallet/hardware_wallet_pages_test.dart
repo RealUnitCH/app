@@ -193,6 +193,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       final page = tester.widget<ConnectBitboxPage>(find.byType(ConnectBitboxPage));
+      // Pushed as a page, the pairing needs a Scaffold around it.
+      expect(
+        find.ancestor(of: find.byType(ConnectBitboxPage), matching: find.byType(Scaffold)),
+        findsOneWidget,
+      );
       expect(await page.acquireWallet!(), same(bitbox));
       verify(() => walletService.addBitboxWallet('BitBox')).called(1);
       verifyNever(() => walletService.createBitboxWallet(any()));

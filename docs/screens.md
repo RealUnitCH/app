@@ -119,7 +119,7 @@ Column meaning:
 | Settings | `HardwareWalletBuyPage` | `settingsHardwareWalletBuy` | `/settings/hardwareWallet/buy` | `512` |
 | Settings | `HardwareWalletSetupPage` | `settingsHardwareWalletSetup` | `/settings/hardwareWallet/setup` | `513` |
 | Settings | `HardwareWalletPairedPage` | `settingsHardwareWalletPaired` | `/settings/hardwareWallet/paired` | `534`, `536` |
-| Settings | `MoveBalancePage` | `settingsMoveBalance` | `/settings/moveBalance` | `514`, `515`, `516`, `517`, `518`, `519`, `520`, `521`, `522`, `523`, `524`, `525`, `526`, `527`, `528`, `532`, `537`, `538` |
+| Settings | `MoveBalancePage` | `settingsMoveBalance` | `/settings/moveBalance` | `514`, `515`, `516`, `517`, `518`, `519`, `520`, `521`, `522`, `523`, `524`, `525`, `526`, `527`, `528`, `532`, `537`, `538`, `539` |
 | Support | `SupportPage` | `support` | `/support` | `246` |
 | Support | `SupportEmailCapturePage` | `supportEmailCapture` | `/support/email` | `247`, `248`, `249` |
 | Support | `SupportTicketsPage` | `supportTickets` | `/support/tickets` | `253`, `254`, `255`, `256` |
@@ -166,7 +166,7 @@ documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget
 row. OpenCryptoPay pay rounding cards `300`–`302` are documented in
 `#spec-81`. The BitBox kept beside the software wallet (`#spec-hw`) has slots
-`512`–`538`: the five `HardwareWallet*` / `MoveBalancePage` routes,
+`512`–`539`: the five `HardwareWallet*` / `MoveBalancePage` routes,
 the hidden Settings rows `529` and `530` on `SettingsPage`, the dashboard wallet
 switcher `531` on `DashboardPage` and the wrong-device state `535` on
 `ConnectBitboxPage`. No screen links to the five routes until `FEATURE_ENV` is

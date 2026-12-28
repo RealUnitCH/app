@@ -204,6 +204,13 @@ void main() {
     );
 
     goldenTest(
+      'BitBox not connected after the reconnect sheet was closed',
+      fileName: 'move_balance_disconnected',
+      constraints: phoneConstraints,
+      builder: () => wrapView(const MoveBalanceDisconnected()),
+    );
+
+    goldenTest(
       'failure with retry and register',
       fileName: 'move_balance_failure_retry',
       constraints: phoneConstraints,

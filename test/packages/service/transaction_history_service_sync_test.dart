@@ -464,6 +464,28 @@ void main() {
       expect(captured.data, '246.50');
     });
 
+    test('drops the payouts when the wallet was switched during the request', () async {
+      sessionCache.setAuthToken('jwt-1');
+      var requested = false;
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/history')) {
+          return http.Response(jsonEncode(_accountHistory([])), 200);
+        }
+        if (request.url.path.contains('/referral/payouts')) {
+          requested = true;
+          when(() => appStore.primaryAddress).thenReturn(_other);
+          return http.Response(jsonEncode([_settledPayout(txHash: '0xpayout')]), 200);
+        }
+        return http.Response('[]', 200);
+      });
+
+      await build(client).apiBasedSync();
+
+      expect(requested, isTrue);
+      verifyNever(() => txRepo.insertTransaction(any()));
+      verifyNever(() => txRepo.updateTransaction(any()));
+    });
+
     test('truncates a fractional REALU prize and never rounds up', () async {
       sessionCache.setAuthToken('jwt-1');
       final client = MockClient((request) async {

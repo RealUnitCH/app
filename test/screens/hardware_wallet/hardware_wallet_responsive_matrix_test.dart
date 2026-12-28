@@ -309,6 +309,23 @@ void main() {
     }
   });
 
+  group('MoveBalanceView disconnected responsive matrix (full device × textScale)', () {
+    for (final cell in kFullResponsiveMatrix) {
+      testWidgets(cell.id, (tester) async {
+        await withTargetPlatform(cell.device.platform, () async {
+          stubMoveState(const MoveBalanceDisconnected());
+          await expectStickyActionsTappable(
+            tester,
+            page: moveBalancePage,
+            within: find.byType(MoveBalanceView),
+            cell: cell,
+            label: cell.label,
+          );
+        });
+      });
+    }
+  });
+
   group('MoveBalanceView failure retry responsive matrix (full device × textScale)', () {
     for (final cell in kFullResponsiveMatrix) {
       testWidgets(cell.id, (tester) async {

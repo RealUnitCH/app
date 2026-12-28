@@ -132,7 +132,8 @@ void main() {
     expect(find.byType(ConnectBitboxPage), findsNothing);
   });
 
-  testWidgets('a reconnect sheet closed without pairing does not retry', (tester) async {
+  testWidgets('a reconnect sheet closed without pairing does not retry, '
+      'and the page offers to open it again', (tester) async {
     await pumpView(tester);
 
     await emit(tester, const MoveBalanceDisconnected());
@@ -140,6 +141,19 @@ void main() {
     await tester.pumpAndSettle();
 
     verifyNever(() => cubit.retryAfterConnection());
+    expect(find.byType(ConnectBitboxPage), findsNothing);
+    expect(find.text(S.current.bitboxDisconnectedTitle), findsOneWidget);
+    expect(find.text(S.current.bitboxDisconnectedDescription), findsOneWidget);
+
+    await tester.tap(find.text(S.current.bitboxReconnect));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester
+        .widget<ConnectBitboxPage>(find.byType(ConnectBitboxPage))
+        .onFinish(MockBitboxWallet());
+    await tester.pumpAndSettle();
+
+    verify(() => cubit.retryAfterConnection()).called(1);
   });
 
   Future<void> pumpWithState(WidgetTester tester, MoveBalanceState state) async {
