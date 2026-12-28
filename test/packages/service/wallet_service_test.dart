@@ -1514,6 +1514,62 @@ void main() {
       });
     });
 
+    // A pair the screens show must be a pair for the delete too: otherwise the
+    // delete of the BitBox would take the software wallet's key along.
+    group('a pair beside a BitBox row without a usable address', () {
+      final software = _info(id: 1, address: _debugAddress, type: WalletType.software);
+      final hardware = _info(
+        id: 2,
+        name: 'Hardware',
+        address: '0x0000000000000000000000000000000000000002',
+        type: WalletType.bitbox,
+      );
+      final unusable = _info(id: 3, address: '', type: WalletType.bitbox);
+
+      setUp(() {
+        when(() => repo.listWalletInfos()).thenAnswer((_) async => [unusable, software, hardware]);
+        when(() => repo.getWalletInfo(1)).thenAnswer((_) async => software);
+        when(() => repo.getWalletInfo(2)).thenAnswer((_) async => hardware);
+        when(() => bitbox.getCredentials(any())).thenReturn(BitboxCredentials(hardware.address));
+        when(() => appStore.isWalletLoaded).thenReturn(false);
+      });
+
+      test('is listed as the pair', () async {
+        expect((await service.listWallets()).map((wallet) => wallet.id), [1, 2]);
+      });
+
+      for (final (current, other) in [(1, 2), (2, 1)]) {
+        test('deleting row $current keeps row $other and the seed key', () async {
+          when(() => settings.currentWalletId).thenReturn(current);
+
+          expect(await service.hasOtherWallet(), isTrue);
+          expect(await service.deleteCurrentWallet(hardwareWalletEntries: true), other);
+          verify(() => repo.purgeWallet(current, keepSeedKeyForOtherWallet: true)).called(1);
+          verify(() => settings.saveCurrentWalletId(other)).called(1);
+        });
+      }
+
+      test('reconnects and pairs the usable BitBox', () async {
+        when(() => settings.currentWalletId).thenReturn(1);
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => hardware.address);
+
+        expect((await service.existingBitboxWallet()).id, 2);
+        expect((await service.addBitboxWallet('BitBox')).id, 2);
+        verifyNever(() => repo.updateAddress(any(), any()));
+      });
+
+      test('two unusable rows alone still take a pairing', () async {
+        when(() => repo.listWalletInfos()).thenAnswer(
+          (_) async => [unusable, _info(id: 4, address: '', type: WalletType.bitbox), software],
+        );
+        when(() => settings.currentWalletId).thenReturn(1);
+        when(() => bitbox.getEthAddress()).thenAnswer((_) async => hardware.address);
+
+        expect((await service.addBitboxWallet('BitBox')).id, 3);
+        verify(() => repo.updateAddress(3, hardware.address)).called(1);
+      });
+    });
+
     group('switchCurrentWallet', () {
       test('locks an unlocked SoftwareWallet, clears the session, and returns the new row',
           () async {

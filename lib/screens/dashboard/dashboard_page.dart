@@ -50,6 +50,7 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<List<AWallet>>? _wallets;
   int? _walletsOpenWalletId;
   var _hasWalletsFuture = false;
+  var _wasOnTop = true;
 
   @override
   Widget build(BuildContext context) {
@@ -58,12 +59,17 @@ class _DashboardPageState extends State<DashboardPage> {
     final address = openWallet?.currentAccount.primaryAddress.address.hex;
     final openWalletId = openWallet?.id;
     // Replace the list future when the open wallet id changes so a deleted row cannot stay cached.
+    // A pairing on the pages above keeps the open wallet, so the list is also read again when
+    // the dashboard is back on top.
     // A hidden switcher reads no wallet list: the future stays null and the plain title shows.
-    if (widget.hardwareWalletEntries &&
-        (!_hasWalletsFuture || _walletsOpenWalletId != openWalletId)) {
-      _wallets = getIt<WalletService>().listWallets();
-      _walletsOpenWalletId = openWalletId;
-      _hasWalletsFuture = true;
+    if (widget.hardwareWalletEntries) {
+      final onTop = ModalRoute.isCurrentOf(context) ?? true;
+      if (!_hasWalletsFuture || _walletsOpenWalletId != openWalletId || (onTop && !_wasOnTop)) {
+        _wallets = getIt<WalletService>().listWallets();
+        _walletsOpenWalletId = openWalletId;
+        _hasWalletsFuture = true;
+      }
+      _wasOnTop = onTop;
     }
 
     return FutureBuilder<List<AWallet>>(

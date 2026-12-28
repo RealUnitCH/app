@@ -287,6 +287,29 @@ void main() {
       expect(find.text(S.current.walletSwitcherBitbox), findsOneWidget);
     });
 
+    testWidgets('shows after a BitBox was paired on a page above the dashboard', (tester) async {
+      when(() => walletService.listWallets()).thenAnswer((_) async => [software]);
+      await pumpDashboard(tester);
+      expect(find.text(S.current.realunitWallet), findsOneWidget);
+
+      final navigator = Navigator.of(tester.element(find.byType(DashboardPage)));
+      unawaited(
+        navigator.push(MaterialPageRoute<void>(builder: (_) => const Text('pairing'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('pairing'), findsOneWidget);
+
+      // The pairing stores the BitBox and keeps the software wallet open.
+      when(() => walletService.listWallets()).thenAnswer((_) async => [software, bitbox]);
+      navigator.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(S.current.walletSwitcherSoftware), findsOneWidget);
+      expect(find.text(S.current.walletSwitcherBitbox), findsOneWidget);
+    });
+
     testWidgets('a list that cannot be read keeps the plain title', (tester) async {
       when(() => walletService.listWallets()).thenAnswer((_) async => throw StateError('db'));
 

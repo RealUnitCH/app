@@ -50,11 +50,13 @@ keeps develop's pairing step.
 The feature stores at most one software row
 and one BitBox row; `WalletService.addBitboxWallet` is the only path that
 stores the second row, and it refuses unless the current wallet is a software
-wallet and the only stored one: beside a row an older app version left on the
-device the BitBox would not count as the second wallet of a pair. Pairing the
+wallet and, apart from the BitBox of an earlier pairing, the only stored one:
+beside a row an older app version left on the device the BitBox would not count
+as the second wallet of a pair. Pairing the
 same BitBox again returns the stored row, so an interrupted pairing can be
 repeated. A BitBox row without a usable address (stored by an older app
-version) counts as not paired; the pairing gives it its address. A debug
+version) counts as not stored unless it is the current one; without another
+BitBox the pairing gives it its address. A debug
 wallet never gets a second wallet.
 
 - **One current wallet.** `SettingsRepository.currentWalletId` names the

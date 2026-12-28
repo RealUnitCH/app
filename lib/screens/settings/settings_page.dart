@@ -74,12 +74,14 @@ class SettingsPage extends StatelessWidget {
                 bloc: getIt<SettingsBloc>(),
                 builder: (context, state) =>
                     BlocBuilder<ReferralEligibilityCubit, ReferralEligibilityState>(
-                      builder: (context, eligibility) => StatefulBuilder(
-                        builder: (context, readFlagsAgain) {
+                      builder: (context, eligibility) {
                         // The stored wallets are read again whenever another
-                        // wallet opens, e.g. after one of two was deleted here.
+                        // wallet opens, e.g. after one of two was deleted here,
+                        // and when this page is back on top, e.g. after a
+                        // pairing the user left once the BitBox was stored.
                         if (hardwareWalletEntries) {
                           context.select<HomeBloc, AWallet?>((bloc) => bloc.state.openWallet);
+                          ModalRoute.isCurrentOf(context);
                         }
                         return FutureBuilder<_HardwareWalletFlags>(
                         // Hidden entries read no wallet list at all.
@@ -209,12 +211,9 @@ class SettingsPage extends StatelessWidget {
                                 color: RealUnitColors.realUnitBlue,
                               ),
                               trailing: _forwardIcon,
-                              onTap: () async {
-                                await context.pushNamed(SettingsRoutes.hardwareWalletIntro);
-                                // A pairing the user left may have stored the
-                                // BitBox already.
-                                if (context.mounted) readFlagsAgain(() {});
-                              },
+                              onTap: () => context.pushNamed(
+                                SettingsRoutes.hardwareWalletIntro,
+                              ),
                             ),
                           if (flags != null && flags.pair)
                             SettingOption(
@@ -254,8 +253,7 @@ class SettingsPage extends StatelessWidget {
                           );
                         },
                         );
-                        },
-                      ),
+                      },
                     ),
               ),
               const Padding(

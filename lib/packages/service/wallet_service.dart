@@ -160,9 +160,9 @@ class WalletService {
   /// which keeps refusing to run while a wallet exists.
   ///
   /// Requires a current software wallet that is the only stored row, apart
-  /// from the BitBox of an earlier pairing; it checks this before it talks to
-  /// the device, otherwise it throws a [WalletAlreadyExistsException] and
-  /// writes nothing. A BitBox beside a row an older app version left behind
+  /// from the BitBox of an earlier pairing and BitBox rows without a usable
+  /// address; it checks this before it talks to the device, otherwise it
+  /// throws a [WalletAlreadyExistsException] and writes nothing. A BitBox beside a row an older app version left behind
   /// would not be a pair ([hasOtherWallet]): deleting it would then take the
   /// software wallet's key along.
   ///
@@ -205,14 +205,15 @@ class WalletService {
     final infos = await _repository.listWalletInfos();
     final current = infos.where((info) => info.id == currentId).firstOrNull;
     final others = infos.where((info) => info.id != currentId).toList();
+    final usable = others.where((info) => !_isUnusableBitbox(info)).toList();
     if (current == null ||
         WalletType.values[current.type] != WalletType.software ||
         current.address.toLowerCase() == newAddress?.toLowerCase() ||
-        others.length > 1 ||
+        usable.length > 1 ||
         others.any((info) => WalletType.values[info.type] != WalletType.bitbox)) {
       throw const WalletAlreadyExistsException();
     }
-    return others.firstOrNull;
+    return usable.firstOrNull ?? others.firstOrNull;
   }
 
   /// A BitBox row an older app version stored without a usable address. Beside
@@ -234,15 +235,20 @@ class WalletService {
       null;
 
   /// The id of the wallet kept beside [currentId] (see [hasOtherWallet]), or
-  /// null when the stored rows are not exactly that pair or the other one is a
-  /// BitBox without a usable address.
+  /// null when the stored rows are not exactly that pair. A BitBox row without
+  /// a usable address does not count unless it is the current one.
   int? _walletBeside(int? currentId, List<WalletInfo> infos) {
-    if (currentId == null || infos.length != 2) return null;
-    final types = {for (final info in infos) WalletType.values[info.type]};
+    // The rows the user can see ([listWallets]) and the current one: the
+    // delete must count the pair exactly as the screens show it.
+    final rows = [
+      for (final info in infos)
+        if (info.id == currentId || !_isUnusableBitbox(info)) info,
+    ];
+    if (currentId == null || rows.length != 2) return null;
+    final types = {for (final info in rows) WalletType.values[info.type]};
     if (!types.containsAll(const {WalletType.software, WalletType.bitbox})) return null;
-    if (!infos.any((info) => info.id == currentId)) return null;
-    final other = infos.firstWhere((info) => info.id != currentId);
-    return _isUnusableBitbox(other) ? null : other.id;
+    if (!rows.any((info) => info.id == currentId)) return null;
+    return rows.firstWhere((info) => info.id != currentId).id;
   }
 
   /// The paired BitBox of the current wallet: the current row when it is a
