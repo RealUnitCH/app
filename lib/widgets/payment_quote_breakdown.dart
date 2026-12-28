@@ -13,8 +13,7 @@ import 'package:realunit_wallet/widgets/pay_quote_receipt_card.dart';
 /// total) of a completed payment.
 ///
 /// No page mounts this widget yet: the transaction detail page renders as
-/// before until the pull request that wires the feature configuration into
-/// every build mounts it behind a feature switch.
+/// before until a later change mounts it there.
 class PaymentQuoteBreakdown extends StatelessWidget {
   const PaymentQuoteBreakdown({super.key, required this.breakdown});
 

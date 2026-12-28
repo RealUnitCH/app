@@ -10,8 +10,8 @@ import 'package:realunit_wallet/widgets/payment_quote_breakdown.dart';
 
 import '../../helper/helper.dart';
 
-// The breakdown is rendered from the widget itself: no page mounts it until the
-// pull request that wires FEATURE_ENV shows it on the payment detail page.
+// The breakdown is rendered from the widget itself: no page mounts it until a
+// later change shows it on the payment detail page.
 // This test does not commit a PNG; the regenerate workflow writes it.
 void main() {
   late MockSettingsBloc settingsBloc;
