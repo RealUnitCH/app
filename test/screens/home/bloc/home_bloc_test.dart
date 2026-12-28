@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -98,6 +100,126 @@ void main() {
       verify(() => walletService.switchCurrentWallet(2)).called(1);
       verify(() => appStore.wallet = second).called(1);
       await bloc.close();
+    });
+  });
+
+  // A delete waits, e.g. up to seconds for WalletConnect, before it reads the
+  // current wallet. Whatever the user does meanwhile, only the confirmed wallet
+  // may go: the wrong one would take the software wallet's seed along.
+  group('changes of the current wallet run one after the other', () {
+    final software = SoftwareViewWallet(1, 'Software', _debugAddress);
+    final other = DebugWallet(2, 'BitBox', _debugAddress);
+
+    Future<HomeBloc> buildOpen() async {
+      AWallet current = software;
+      when(() => walletService.getCurrentWallet()).thenAnswer((_) async => current);
+      when(() => walletService.getWalletById(2)).thenAnswer((_) async => other);
+      when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => current = other);
+      when(
+        () => walletService.deleteCurrentWallet(hardwareWalletEntries: true, walletId: 1),
+      ).thenAnswer((_) async {
+        current = other;
+        return 2;
+      });
+      final bloc = build();
+      addTearDown(bloc.close);
+      await bloc.stream.firstWhere((s) => s.hasWallet);
+      bloc.add(const LoadCurrentWalletEvent());
+      await bloc.stream.firstWhere((s) => s.openWallet == software);
+      return bloc;
+    }
+
+    DeleteCurrentWalletEvent delete(Completer<void> done) =>
+        DeleteCurrentWalletEvent(hardwareWalletEntries: true, walletId: 1, completer: done);
+
+    test('a switch during a delete waits for it', () async {
+      final bloc = await buildOpen();
+      final gate = Completer<void>();
+      when(() => sessionCache.clear()).thenAnswer((_) => gate.future);
+
+      final deleted = Completer<void>();
+      final switched = Completer<void>();
+      bloc.add(delete(deleted));
+      await pumpEventQueue();
+      bloc.add(SwitchWalletEvent(2, completer: switched));
+      await pumpEventQueue();
+      verifyNever(() => walletService.switchCurrentWallet(2));
+
+      gate.complete();
+      await deleted.future;
+      await switched.future;
+
+      verifyInOrder([
+        () => walletService.deleteCurrentWallet(hardwareWalletEntries: true, walletId: 1),
+        () => walletService.switchCurrentWallet(2),
+      ]);
+      expect(bloc.state.openWallet, same(other));
+    });
+
+    test('a delete confirmed before a running switch ended deletes nothing', () async {
+      final bloc = await buildOpen();
+      final gate = Completer<AWallet>();
+      when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) => gate.future);
+
+      final deleted = Completer<void>();
+      bloc.add(const SwitchWalletEvent(2));
+      await pumpEventQueue();
+      bloc.add(delete(deleted));
+      await pumpEventQueue();
+      when(() => walletService.getCurrentWallet()).thenAnswer((_) async => other);
+      gate.complete(other);
+
+      await expectLater(deleted.future, throwsStateError);
+      verifyNever(
+        () => walletService.deleteCurrentWallet(
+          hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+          walletId: any(named: 'walletId'),
+        ),
+      );
+      expect(bloc.state.openWallet, same(other));
+      expect(bloc.state.isLoadingWallet, isFalse);
+    });
+
+    test('a second delete of the same wallet leaves the other one', () async {
+      final bloc = await buildOpen();
+      final first = Completer<void>();
+      final second = Completer<void>();
+      final secondFails = expectLater(second.future, throwsStateError);
+      bloc
+        ..add(delete(first))
+        ..add(delete(second));
+      await first.future;
+      await secondFails;
+
+      verify(
+        () => walletService.deleteCurrentWallet(
+          hardwareWalletEntries: any(named: 'hardwareWalletEntries'),
+          walletId: any(named: 'walletId'),
+        ),
+      ).called(1);
+      expect(bloc.state.openWallet, same(other));
+    });
+
+    test('a second cancel of the address recovery leaves the other wallet', () async {
+      final bloc = await buildOpen();
+      var needsRecovery = true;
+      when(
+        () => walletService.currentWalletNeedsAddressRecovery(),
+      ).thenAnswer((_) async => needsRecovery);
+      when(
+        () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+      ).thenAnswer((_) async {
+        needsRecovery = false;
+        return 2;
+      });
+
+      bloc
+        ..add(const DiscardUnrecoverableBitboxWalletEvent(hardwareWalletEntries: true))
+        ..add(const DiscardUnrecoverableBitboxWalletEvent(hardwareWalletEntries: true));
+      await pumpEventQueue();
+
+      verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true)).called(1);
+      expect(bloc.state.openWallet, same(other));
     });
   });
 

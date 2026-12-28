@@ -53,6 +53,26 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   final BitboxService _bitboxService;
   final WalletConnectService? _walletConnectService;
 
+  /// The newest change of the current wallet, or null before the first one.
+  /// Never completes with an error.
+  Future<void>? _lastWalletChange;
+
+  /// Runs [change] once every change of the current wallet before it is done.
+  /// Events run concurrently and a change waits up to seconds, e.g. for
+  /// WalletConnect: a switch in the middle of a delete would make the delete
+  /// remove the wallet the user just opened.
+  Future<void> _afterWalletChanges(Future<void> Function() change) async {
+    final previous = _lastWalletChange;
+    final done = Completer<void>();
+    _lastWalletChange = done.future;
+    try {
+      if (previous != null) await previous;
+      await change();
+    } finally {
+      done.complete();
+    }
+  }
+
   void _onCheckWalletExists(CheckWalletExistsEvent event, Emitter<HomeState> emit) {
     final hasWallet = _walletService.hasWallet();
     emit(
@@ -102,7 +122,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     _syncHistory();
   }
 
-  Future<void> _onSwitchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) async {
+  Future<void> _onSwitchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) =>
+      _afterWalletChanges(() => _switchWallet(event, emit));
+
+  Future<void> _switchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) async {
     // Always reload, even when [openWallet] is already set — the caller is
     // switching to a different persisted row.
     final AWallet wallet;
@@ -166,7 +189,16 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       await _deleteCurrentWallet(event, emit);
       return;
     }
+    await _afterWalletChanges(() => _deleteOneWallet(event, emit));
+  }
+
+  /// The delete with the hidden entries. Only inside [_afterWalletChanges].
+  Future<void> _deleteOneWallet(DeleteCurrentWalletEvent event, Emitter<HomeState> emit) async {
     try {
+      final confirmedId = event.walletId;
+      if (confirmedId != null && confirmedId != state.openWallet?.id) {
+        throw StateError('The wallet to delete is not open any more');
+      }
       await _deleteCurrentWallet(event, emit);
       event.completer?.complete();
     } catch (e, st) {
@@ -213,6 +245,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       // as before the feature, also when older rows are left on the device.
       final remainingId = await _walletService.deleteCurrentWallet(
         hardwareWalletEntries: event.hardwareWalletEntries,
+        walletId: event.walletId,
       );
       if (remainingId != null) {
         _openInPlace(await _walletService.getWalletById(remainingId), emit);
@@ -246,6 +279,19 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     DiscardUnrecoverableBitboxWalletEvent event,
     Emitter<HomeState> emit,
   ) async {
+    if (!event.hardwareWalletEntries) {
+      await _discardUnrecoverableBitboxWallet(event, emit);
+      return;
+    }
+    // The check runs after the changes before it too: a second cancel must not
+    // delete the wallet the first one left behind.
+    await _afterWalletChanges(() => _discardUnrecoverableBitboxWallet(event, emit));
+  }
+
+  Future<void> _discardUnrecoverableBitboxWallet(
+    DiscardUnrecoverableBitboxWalletEvent event,
+    Emitter<HomeState> emit,
+  ) async {
     final bool needsRecovery;
     try {
       needsRecovery = await _walletService.currentWalletNeedsAddressRecovery();
@@ -261,10 +307,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       }
       return;
     }
-    await _onDeleteCurrentWallet(
-      DeleteCurrentWalletEvent(hardwareWalletEntries: event.hardwareWalletEntries),
-      emit,
-    );
+    final delete = DeleteCurrentWalletEvent(hardwareWalletEntries: event.hardwareWalletEntries);
+    if (event.hardwareWalletEntries) {
+      await _deleteOneWallet(delete, emit);
+    } else {
+      await _deleteCurrentWallet(delete, emit);
+    }
   }
 
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {

@@ -16,7 +16,11 @@ final class LoadCurrentWalletEvent extends HomeEvent {
 }
 
 final class DeleteCurrentWalletEvent extends HomeEvent {
-  const DeleteCurrentWalletEvent({this.hardwareWalletEntries = false, this.completer});
+  const DeleteCurrentWalletEvent({
+    this.hardwareWalletEntries = false,
+    this.walletId,
+    this.completer,
+  });
 
   /// Only with the hidden entries of a BitBox beside the software wallet
   /// (`SettingsPage.hardwareWalletEntries`) may a delete keep that other
@@ -25,13 +29,21 @@ final class DeleteCurrentWalletEvent extends HomeEvent {
   /// returns to onboarding.
   final bool hardwareWalletEntries;
 
+  /// Only with [hardwareWalletEntries]: the wallet the user confirmed to
+  /// delete. The delete fails when another one is the current wallet by then.
+  /// Null when nothing was chosen between two wallets.
+  final int? walletId;
+
   /// Only with [hardwareWalletEntries]: completes once the wallet is deleted,
   /// or with the error of a delete that failed, so a caller can tell the user.
   /// Not part of [props].
   final Completer<void>? completer;
 
   @override
-  List<Object> get props => [hardwareWalletEntries];
+  List<Object> get props => [
+    hardwareWalletEntries,
+    ?walletId,
+  ];
 }
 
 final class SwitchWalletEvent extends HomeEvent {

@@ -1036,6 +1036,26 @@ void main() {
           verifyNever(() => settings.removeCurrentWalletId());
         });
 
+        test('a wallet that is not the current one: deletes nothing', () async {
+          when(() => settings.currentWalletId).thenReturn(8);
+          when(() => appStore.isWalletLoaded).thenReturn(false);
+          when(() => repo.listWalletInfos()).thenAnswer((_) async => bitboxBeside);
+
+          await expectLater(
+            service.deleteCurrentWallet(hardwareWalletEntries: true, walletId: 9),
+            throwsStateError,
+          );
+
+          verifyNever(
+            () => repo.purgeWallet(
+              any(),
+              keepSeedKeyForOtherWallet: any(named: 'keepSeedKeyForOtherWallet'),
+            ),
+          );
+          verifyNever(() => settings.saveCurrentWalletId(any()));
+          verifyNever(() => settings.removeCurrentWalletId());
+        });
+
         test('a failed purge that kept the row keeps the wallet current', () async {
           when(() => settings.currentWalletId).thenReturn(8);
           when(() => appStore.isWalletLoaded).thenReturn(false);

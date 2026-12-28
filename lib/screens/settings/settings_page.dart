@@ -54,6 +54,12 @@ class SettingsPage extends StatelessWidget {
     this.hardwareWalletEntries = false,
   });
 
+  static void _showDeleteFailed(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(S.of(context).settingsDeleteWalletFailed)),
+    );
+  }
+
   static const _forwardIcon = Icon(
     Icons.arrow_forward_ios,
     size: 20,
@@ -266,6 +272,10 @@ class SettingsPage extends StatelessWidget {
                     title: S.of(context).settingsDeleteWallet,
                     leading: const XCircleIcon(size: 24),
                     onTap: () async {
+                      // With two wallets only the one that is open now may go.
+                      final confirmedId = hardwareWalletEntries
+                          ? context.read<HomeBloc>().state.openWallet?.id
+                          : null;
                       bool? isLogout = await showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
@@ -282,25 +292,31 @@ class SettingsPage extends StatelessWidget {
                         final keepsOtherWallet =
                             hardwareWalletEntries &&
                             await getIt<WalletService>().hasOtherWallet();
+                        if (hardwareWalletEntries) {
+                          if (!context.mounted) return;
+                          final home = context.read<HomeBloc>().state;
+                          // A delete is still running, and it ends with the
+                          // other wallet: a second one must not take that too.
+                          if (home.isLoadingWallet) return;
+                          if (home.openWallet?.id != confirmedId) {
+                            _showDeleteFailed(context);
+                            return;
+                          }
+                        }
                         if (keepsOtherWallet) {
                           if (!context.mounted) return;
                           final deleted = Completer<void>();
                           context.read<HomeBloc>().add(
                             DeleteCurrentWalletEvent(
                               hardwareWalletEntries: hardwareWalletEntries,
+                              walletId: confirmedId,
                               completer: deleted,
                             ),
                           );
                           try {
                             await deleted.future;
                           } catch (_) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(S.of(context).settingsDeleteWalletFailed),
-                                ),
-                              );
-                            }
+                            if (context.mounted) _showDeleteFailed(context);
                           }
                           return;
                         }

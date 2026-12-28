@@ -98,6 +98,9 @@ wallet never gets a second wallet.
   one current; the mnemonic key then stays while the software row remains,
   and the PIN stays. The other wallet becomes the current one before the row
   goes. A delete that fails says so and opens the wallet that is current then.
+  Switches and such deletes run one after the other in `HomeBloc`, and the
+  delete names the wallet the user confirmed: when another one is the current
+  wallet by then, nothing is deleted.
   Any other set of rows takes the delete above.
 
 ## Features that require signing

@@ -54,6 +54,15 @@ void main() {
       expect(on, isNot(equals(DeleteCurrentWalletEvent())));
     });
 
+    test('the confirmed wallet is part of equality', () {
+      final first = DeleteCurrentWalletEvent(hardwareWalletEntries: true, walletId: 1);
+      expect(first.props, [true, 1]);
+      expect(
+        first,
+        isNot(equals(DeleteCurrentWalletEvent(hardwareWalletEntries: true, walletId: 2))),
+      );
+    });
+
     test('the completer is not part of equality', () {
       expect(DeleteCurrentWalletEvent(completer: Completer<void>()), DeleteCurrentWalletEvent());
     });

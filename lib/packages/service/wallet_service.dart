@@ -637,8 +637,14 @@ class WalletService {
   /// current row goes; the mnemonic key stays while the software row remains,
   /// [SettingsRepository.currentWalletId] points at the other wallet and its
   /// id is returned. Any other set of rows takes the delete above.
-  Future<int?> deleteCurrentWallet({bool hardwareWalletEntries = false}) async {
+  ///
+  /// [walletId] names the wallet the user confirmed: when another one is the
+  /// current wallet, nothing is deleted and a [StateError] is thrown.
+  Future<int?> deleteCurrentWallet({bool hardwareWalletEntries = false, int? walletId}) async {
     final id = _settingsRepository.currentWalletId!;
+    if (walletId != null && walletId != id) {
+      throw StateError('The wallet to delete is not the current wallet');
+    }
     final remainingId = hardwareWalletEntries
         ? _walletBeside(id, await _repository.listWalletInfos())
         : null;

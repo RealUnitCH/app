@@ -80,6 +80,7 @@ void main() {
 
     final wallet = MockSoftwareWallet();
     when(() => wallet.walletType).thenReturn(WalletType.software);
+    when(() => wallet.id).thenReturn(1);
     homeBloc = MockHomeBloc();
     when(() => homeBloc.state).thenReturn(HomeState(hasWallet: true, openWallet: wallet));
 
@@ -137,8 +138,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> confirmDelete(WidgetTester tester) async {
+  /// [whileOpen] runs while the user still reads the confirmation.
+  Future<void> confirmDelete(WidgetTester tester, {void Function()? whileOpen}) async {
     await openDeleteSheet(tester);
+    whileOpen?.call();
     await tester.tap(_confirmCheckbox());
     await tester.pump();
     await tester.tap(find.text(S.current.reset));
@@ -196,9 +199,42 @@ void main() {
 
       expect(calls, isEmpty);
       verify(
-        () => homeBloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true)),
+        () => homeBloc.add(
+          const DeleteCurrentWalletEvent(hardwareWalletEntries: true, walletId: 1),
+        ),
       ).called(1);
       expect(find.text(S.current.settingsDeleteWalletFailed), findsNothing);
+    });
+
+    // An earlier delete can finish while the sheet is open: the wallet that
+    // stayed is the only one then, and the confirmation was not for it.
+    testWidgets('another wallet opened meanwhile: deletes nothing and says so', (tester) async {
+      final other = MockSoftwareWallet();
+      when(() => other.walletType).thenReturn(WalletType.software);
+      when(() => other.id).thenReturn(2);
+      await pumpSettings(tester, hardwareWalletEntries: true);
+      await confirmDelete(
+        tester,
+        whileOpen: () => when(
+          () => homeBloc.state,
+        ).thenReturn(HomeState(hasWallet: true, openWallet: other)),
+      );
+
+      expect(calls, isEmpty);
+      verifyNever(() => homeBloc.add(any()));
+      expect(find.text(S.current.settingsDeleteWalletFailed), findsOneWidget);
+    });
+
+    testWidgets('a delete still running: a second one does nothing', (tester) async {
+      await pumpSettings(tester, hardwareWalletEntries: true);
+      final running = homeBloc.state.copyWith(isLoadingWallet: true);
+      await confirmDelete(
+        tester,
+        whileOpen: () => when(() => homeBloc.state).thenReturn(running),
+      );
+
+      expect(calls, isEmpty);
+      verifyNever(() => homeBloc.add(any()));
     });
 
     for (final (name, fails) in [
