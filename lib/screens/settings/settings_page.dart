@@ -358,10 +358,11 @@ class SettingsPage extends StatelessWidget {
 }
 
 class _HardwareWalletFlags {
-  /// Exactly one stored wallet.
+  /// Exactly one listed wallet (`WalletService.listWallets`); a BitBox row that
+  /// was never paired is not listed.
   final bool onlyWallet;
 
-  /// Exactly one software wallet and one BitBox, the same rule as
+  /// The software wallet and the BitBox paired beside it, the same rule as
   /// `WalletService.hasOtherWallet`.
   final bool pair;
 

@@ -540,7 +540,7 @@ void main() {
           ],
         );
 
-        expect(await service.hasOtherWallet(), isTrue);
+        expect(await service.hasOtherWallet(), isFalse);
       });
 
       test('true with a software wallet beside the current BitBox', () async {

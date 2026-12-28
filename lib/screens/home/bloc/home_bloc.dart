@@ -283,8 +283,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       await _discardUnrecoverableBitboxWallet(event, emit);
       return;
     }
-    // The check runs after the changes before it too: a second cancel must not
-    // delete the wallet the first one left behind.
+    // The check runs after the changes before it too, so it looks at the wallet
+    // that is current then.
     await _afterWalletChanges(() => _discardUnrecoverableBitboxWallet(event, emit));
   }
 

@@ -202,7 +202,7 @@
   "moveBalanceConfirmingSoftware": "Die Anteile werden an die BitBox überwiesen.",
   "moveBalanceEthPaysGas": "Die Gebühr zahlen Sie in ETH.",
   "moveBalanceFeeExceedsBalance": "Das Guthaben reicht nicht für die Netzwerkgebühr.",
-  "moveBalanceQuoteMismatch": "Der angebotene Betrag stimmt nicht mit dem angefragten Betrag überein.",
+  "moveBalanceQuoteMismatch": "Das Angebot passt nicht zur Anfrage. Es wurde nichts überwiesen.",
   "moveBalanceRegistrationRequired": "Bitte schliessen Sie zuerst die Registrierung der aktuellen Wallet ab, um REALU zu verschieben.",
   "moveBalanceSoftwareEmpty": "Die Software-Wallet hat kein REALU.",
   "moveBalanceSoftwareToBitbox": "Software-Wallet zur BitBox",

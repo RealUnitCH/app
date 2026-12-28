@@ -202,7 +202,7 @@
   "moveBalanceConfirmingSoftware": "The shares are being sent to the BitBox.",
   "moveBalanceEthPaysGas": "ETH pays the gas.",
   "moveBalanceFeeExceedsBalance": "The balance does not cover the network fee.",
-  "moveBalanceQuoteMismatch": "The quote amount does not match the requested amount.",
+  "moveBalanceQuoteMismatch": "The quote does not match the request. Nothing was transferred.",
   "moveBalanceRegistrationRequired": "Please complete the registration of the current wallet before moving REALU.",
   "moveBalanceSoftwareEmpty": "The software wallet has no REALU.",
   "moveBalanceSoftwareToBitbox": "Software wallet to BitBox",
