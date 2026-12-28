@@ -18,7 +18,7 @@ name: Golden Regenerate
 # The toolchain steps mirror the `golden-shards` job in `pull-request.yaml`.
 # Two steps differ because this job holds a write token: the checkout is
 # pinned by commit and carries the token and ref, and `flutter pub get`
-# enforces the lockfile. Keep the toolchain steps in sync; a divergence
+# enforces the lockfile and has no retry. Keep the toolchain steps in sync; a divergence
 # would mean the regenerated baselines render under a different toolchain
 # than the one that validates them on PRs.
 #

@@ -12,7 +12,7 @@ name: RealUnit Build
 #    release PR is the tip of `develop` or `staging`, and the push run
 #    below already covered that SHA. Concurrency groups don't dedupe
 #    across push-vs-pull_request events, so allowing both would double
-#    macOS-runner load on the release lane for no signal.
+#    the runner load on the release lane for no signal.
 #  - Draft pull requests run these jobs. Marking a pull request ready
 #    does not start CI. `ready_for_review` is not a trigger, so leaving
 #    draft does not run these jobs a second time.
@@ -486,7 +486,15 @@ jobs:
           # Same setup as `golden-regenerate.yaml`, which holds a write token
           # and therefore restores no cache. Keep the toolchain steps identical.
           cache: false
-      - run: flutter pub get
+      # Limit and one retry for a stalled download, as in `unit-tests`.
+      - id: pub-get
+        timeout-minutes: 3
+        continue-on-error: true
+        run: flutter pub get
+      - name: Retry flutter pub get
+        if: steps.pub-get.outcome == 'failure'
+        timeout-minutes: 3
+        run: flutter pub get
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
