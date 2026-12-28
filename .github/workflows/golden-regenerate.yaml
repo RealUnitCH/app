@@ -1,24 +1,24 @@
 name: Golden Regenerate
 
 # On-demand visual-regression baseline regeneration on the pinned
-# GitHub-hosted `macos-15` image. Replaces the previous pattern of
+# GitHub-hosted `ubuntu-24.04` image. Replaces the previous pattern of
 # introducing/removing a temporary `golden-bootstrap.yaml` per regen cycle.
 #
 # Usage:
 #   gh workflow run golden-regenerate.yaml --ref <feature-branch>
 #
 # The workflow checks out the dispatched ref, runs `flutter test
-# test/goldens --update-goldens` on `macos-15`, then commits the regenerated PNGs
+# test/goldens --update-goldens` on `ubuntu-24.04`, then commits the regenerated PNGs
 # back to that same ref as `github-actions[bot]`. If the ref is protected
 # (e.g. `develop`/`main`), the push fails cleanly — by design, no force-push
 # or bypass. In that case the regenerated baselines are still uploaded as a
 # `golden-baselines` artifact so the user can rsync them onto a feature
 # branch manually.
 #
-# The toolchain steps mirror the `golden-tests` job in `pull-request.yaml`.
+# The toolchain steps mirror the `golden-shards` job in `pull-request.yaml`.
 # Two steps differ because this job holds a write token: the checkout is
 # pinned by commit and carries the token and ref, and `flutter pub get`
-# enforces the lockfile. Keep the toolchain steps in sync; a divergence
+# enforces the lockfile and has no retry. Keep the toolchain steps in sync; a divergence
 # would mean the regenerated baselines render under a different toolchain
 # than the one that validates them on PRs.
 #
@@ -45,16 +45,17 @@ permissions:
 jobs:
   regenerate:
     name: Regenerate golden baselines
-    # Same pinned image as `golden-tests` in `pull-request.yaml`. Move this
+    # Same pinned image as `golden-shards` in `pull-request.yaml`. Move this
     # label only together with that job and a regeneration.
-    runs-on: macos-15
-    # Same time zone as `golden-tests`: some baselines render timestamps in
+    runs-on: ubuntu-24.04
+    # Same time zone as `golden-shards`: some baselines render timestamps in
     # the runner's local time, and GitHub runners default to UTC.
     env:
       TZ: Europe/Zurich
-    # Same workload as `golden-tests` plus a commit+push. Keep the two jobs'
-    # timeouts in sync, like the rest of their setup.
-    timeout-minutes: 30
+    # The whole golden workload of all `golden-shards` in one job plus
+    # a commit+push. It is a manual maintenance run, not pull request CI, so
+    # it keeps a longer limit.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -93,7 +94,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Narrow add: only the baseline PNG tree. The `**/goldens/**`
-          # pattern matches the symmetric artifact path on line 92 — and
+          # pattern matches the path of the fallback artifact below — and
           # excludes alchemist's transient `failures/` directories, which
           # alchemist writes one level up (`<feature>/failures/...`), not
           # inside `goldens/`.
@@ -102,7 +103,7 @@ jobs:
             echo "No baseline changes detected — nothing to commit."
             exit 0
           fi
-          git commit -m "test(goldens): regenerate baselines on macos-15"
+          git commit -m "test(goldens): regenerate baselines on ubuntu-24.04"
           # Protected branches (develop/main): fails by design — no force-push,
           # no bypass. Feature branches: after the ref: fix above this should
           # normally succeed. If the branch still moves between checkout and
