@@ -14,11 +14,11 @@ on `staging`, `develop` and `main`).
 |---|---|
 | Framework | [alchemist](https://pub.dev/packages/alchemist) 0.14.0 (Betterment) |
 | Font | Open Sans, eingecheckt unter `assets/fonts/` (SIL OFL 1.1) |
-| Render host | GitHub-hosted runner image `macos-15-intel` (pinned), time zone `TZ=Europe/Zurich` |
+| Render host | GitHub-hosted runner image `macos-26-intel` (pinned), time zone `TZ=Europe/Zurich` |
 | Theme | `realUnitTheme` (light) aus `lib/styles/themes.dart` |
 | CI job | `golden-shards` (five parallel shards; `scripts/ci-test-shard.sh golden`) and their collector `golden-tests` (`Visual Regression`) in `.github/workflows/pull-request.yaml` |
 
-Baselines werden ausschliesslich auf dem gepinnten Image `macos-15-intel` generiert und validiert. Lokales
+Baselines werden ausschliesslich auf dem gepinnten Image `macos-26-intel` generiert und validiert. Lokales
 `flutter test test/goldens/` schlägt erwartet mit Pixel-Drift fehl
 (unterschiedliche Mac-Hardware/macOS-Versionen rendern Sub-Pixel-AA leicht
 anders).
@@ -39,7 +39,7 @@ baselines live under `test/goldens/screens/<feature>/goldens/macos/*.png` or `te
 ## Regenerating baselines
 
 Permanent on-demand workflow `.github/workflows/golden-regenerate.yaml`
-runs `flutter test test/goldens --update-goldens` on `macos-15-intel` and commits
+runs `flutter test test/goldens --update-goldens` on `macos-26-intel` and commits
 the regenerated PNGs back to the dispatched branch as
 `github-actions[bot]`. One command:
 
@@ -51,7 +51,7 @@ When the run finishes green, the new baselines are already on the
 branch — pull and continue. No download / rsync / manual commit step.
 
 The workflow `.github/workflows/golden-regenerate.yaml` is `workflow_dispatch`-only, runs on the same
-pinned `macos-15-intel` image and `TZ=Europe/Zurich` as `golden-shards`, and uses
+pinned `macos-26-intel` image and `TZ=Europe/Zurich` as `golden-shards`, and uses
 concurrency `golden-regenerate-<ref>` so two back-to-back dispatches on the
 same branch don't race each other.
 
@@ -85,7 +85,7 @@ RUN_ID=$(gh run list --workflow=golden-regenerate.yaml --limit 1 --json database
 gh run download "$RUN_ID" -n golden-baselines -D /tmp/baselines
 rsync -a /tmp/baselines/ test/goldens/
 git add test/goldens/
-git commit -m "test(goldens): regenerate baselines on macos-15-intel"
+git commit -m "test(goldens): regenerate baselines on macos-26-intel"
 git push
 ```
 
@@ -117,7 +117,7 @@ repository, and dispatch the workflow there as for any other branch.
 2. Open a Draft PR. The `golden-tests` job will be red because the new
    test has no committed baseline.
 3. Run `gh workflow run golden-regenerate.yaml --ref <branch>`. The
-   workflow regenerates on `macos-15-intel` and pushes the PNGs back to the
+   workflow regenerates on `macos-26-intel` and pushes the PNGs back to the
    branch as `github-actions[bot]`. Pull and verify `golden-tests`
    goes green. Fork authors without write access ask a maintainer, see
    "Fork pull requests" above.
@@ -147,14 +147,14 @@ branch, dispatch the regenerate workflow:
 gh workflow run golden-regenerate.yaml --ref <bump-branch>
 ```
 
-The bot pushes `test(goldens): regenerate baselines on macos-15-intel` onto the
+The bot pushes `test(goldens): regenerate baselines on macos-26-intel` onto the
 branch; rename or amend the commit message locally if a more specific
 "regenerate after Flutter X.Y.Z bump" note is useful.
 
 ### Runner image changes
 
 `golden-shards` and `golden-regenerate.yaml` both run on the pinned
-`macos-15-intel` image. When GitHub updates or retires that image and the
+`macos-26-intel` image. When GitHub updates or retires that image and the
 baselines drift:
 
 1. Change `runs-on:` in `pull-request.yaml` for the `golden-shards` job
@@ -174,7 +174,7 @@ require pixel-stable text rendering; the only honest fix is to ship the
 font with the app. The 5 TTF variants (Regular, Italic, SemiBold, Bold,
 BoldItalic) live under `assets/fonts/` with the SIL OFL 1.1 license file.
 
-### Why GitHub-hosted `macos-15-intel`?
+### Why GitHub-hosted `macos-26-intel`?
 
 Pull request code, including code from forks, must never run on a
 long-lived machine that keeps state or credentials between jobs. Every
@@ -186,8 +186,8 @@ The `home_page_loaded` golden keeps its scoped 0.5 % tolerance for the price cha
 `RealUnitCH/app` is public, so GitHub Actions minutes, including macOS
 minutes, are free.
 
-`macos-15-intel` is the Intel (x64) image of the same macOS 15 generation as
-the arm64 label `macos-15`. The goldens moved there in December 2026 because
+`macos-26-intel` is an Intel (x64) image; the goldens rendered on the arm64
+image `macos-15` before. They moved to Intel in December 2026 because
 GitHub has been short of hosted macOS arm64 runners since November 2026
 ([actions/runner-images#15291](https://github.com/actions/runner-images/issues/15291)):
 jobs with an arm64 label were often cancelled without ever getting a runner,
@@ -245,7 +245,7 @@ that directory into `/usr/share/nginx/html/screenshots/`.
 ### When you change an existing handbook page
 
 Touch the Golden test (or the underlying widget/copy), let CI regenerate
-the baseline on `macos-15-intel`, and commit the new PNG. The handbook picks up
+the baseline on `macos-26-intel`, and commit the new PNG. The handbook picks up
 the change automatically on the next docker build — no separate
 handbook-screenshot recapture step needed.
 

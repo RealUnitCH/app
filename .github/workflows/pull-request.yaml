@@ -58,7 +58,7 @@ jobs:
   # The job graph that keeps it there:
   #   analyze ───────────────┐
   #   unit-tests ×4 (ubuntu) ─┴─►  build (Analyze & Test)  ─►  coverage-floor
-  #   golden-shards ×5 (macos-15-intel)  ─►  golden-tests (Visual Regression)
+  #   golden-shards ×5 (macos-26-intel)  ─►  golden-tests (Visual Regression)
   #   bitbox-audit                     (ubuntu, parallel, informational)
   # Unit and widget tests need no render determinism and run on ubuntu; only
   # the pixel goldens need the pinned macOS image. `scripts/ci-test-shard.sh`
@@ -118,7 +118,7 @@ jobs:
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
       # Excludes the `golden` tag: the pixel goldens under `test/goldens/`
-      # run on the pinned `macos-15-intel` image in `golden-shards` (render
+      # run on the pinned `macos-26-intel` image in `golden-shards` (render
       # determinism, see `docs/visual-regression-tests.md`). The shard list
       # already leaves out the `*_golden_test.dart` files, which do not load
       # off macOS; the tag filter keeps any golden test elsewhere out too.
@@ -437,7 +437,7 @@ jobs:
   # Visual regression tests on a GitHub-hosted macOS runner. Goldens live
   # under `test/goldens/` and are validated pixel-for-pixel against committed
   # baselines under `test/goldens/screens/**/goldens/macos/`. The pinned
-  # `macos-15-intel` image is the authoritative render target — its baselines are
+  # `macos-26-intel` image is the authoritative render target — its baselines are
   # committed, and PRs that drift from them fail this job. Bootstrap and
   # re-generation is documented in `docs/visual-regression-tests.md`.
   #
@@ -465,7 +465,7 @@ jobs:
     # hosted even after multiple attempts"), which fails the required check.
     # It can go back to arm64 when GitHub's capacity is restored
     # (`docs/visual-regression-tests.md`).
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     # Some baselines render timestamps in the runner's local time. GitHub
     # runners default to UTC; the baselines are rendered in Europe/Zurich.
     # Keep this in sync with `golden-regenerate.yaml`.
