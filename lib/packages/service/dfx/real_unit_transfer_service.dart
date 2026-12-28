@@ -80,10 +80,10 @@ class RealUnitTransferService extends DFXAuthService {
   /// `Eip712Signer.signDelegation` / `Eip7702Signer.signAuthorization` and
   /// releases this flow's unlock hold before the confirm request is sent; the
   /// wallet returns to its view form then unless another signing flow still
-  /// holds it. A wallet that cannot produce these
-  /// signatures (debug wallet, or hardware firmware without raw EIP-7702
-  /// support) raises [TransferSignatureUnsupportedException] — the capability
-  /// gate, not a wallet-type branch.
+  /// holds it. A wallet that cannot produce these signatures (debug wallet, or
+  /// hardware firmware without raw EIP-7702 support) raises
+  /// [TransferSignatureUnsupportedException] — the capability gate, not a
+  /// wallet-type branch.
   Future<String> confirmTransfer(
     RealUnitTransferPaymentInfoDto info, {
     required String confirmedRecipient,
