@@ -158,13 +158,12 @@ void main() {
     verify(() => homeBloc.add(const DeleteCurrentWalletEvent())).called(1);
   });
 
-  // `hasOtherWallet` answers for the stored rows. A leftover BitBox row beside
-  // the software wallet has the shape of a kept BitBox (true); a leftover
-  // software row never counts (false, see the WalletService tests).
+  // `hasOtherWallet` answers for the stored rows: true only for the BitBox the
+  // user paired beside the software wallet (see the WalletService tests).
   group('without the hidden entries (every build today)', () {
     for (final (name, other) in [
       ('a leftover software row', false),
-      ('a leftover BitBox row', true),
+      ('a paired BitBox', true),
     ]) {
       testWidgets('$name: deletes everything and the PIN, as before the feature', (tester) async {
         when(() => walletService.hasOtherWallet()).thenAnswer((_) async => other);

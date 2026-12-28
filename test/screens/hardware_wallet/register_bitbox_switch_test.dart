@@ -85,6 +85,7 @@ void main() {
       storedCurrentId = inv.positionalArguments.single as int;
       return true;
     });
+    when(() => settings.pairedBitboxAddress).thenReturn(_bitboxAddress);
     when(() => repo.listWalletInfos()).thenAnswer(
       (_) async => [
         _row(1, WalletType.software, _softwareAddress),

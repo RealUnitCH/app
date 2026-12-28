@@ -83,6 +83,7 @@ void main() {
     final appStore = _MockAppStore();
 
     when(() => settings.currentWalletId).thenReturn(2);
+    when(() => settings.pairedBitboxAddress).thenReturn(_bitboxAddress);
     when(() => repo.hasSeedKey()).thenAnswer((_) async => true);
     when(() => repo.listWalletInfos()).thenAnswer(
       (_) async => [

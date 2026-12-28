@@ -73,7 +73,7 @@ void main() {
     final appStore = MockAppStore();
     when(() => appStore.isWalletLoaded).thenReturn(true);
     when(() => appStore.wallet).thenReturn(wallet);
-    // The settings page reads the stored wallets for its hardware-wallet rows.
+    // Only read with the hidden hardware-wallet entries on.
     final walletService = MockWalletService();
     when(() => walletService.listWallets()).thenAnswer((_) async => []);
 

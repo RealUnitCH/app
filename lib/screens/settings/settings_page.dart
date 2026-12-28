@@ -31,7 +31,7 @@ bool showSettingsNetworkRow({required bool networkOptionsEnabled}) =>
 // A stored balance does not hide this row. Only a software wallet that is the
 // only listed one can get a BitBox beside it (`WalletService.addBitboxWallet`),
 // so a paired, a BitBox or a debug wallet never sees it, and neither does a
-// wallet beside a row an older app version left on the device.
+// wallet beside a software row an older app version left on the device.
 bool showHardwareWalletRow({
   required bool softwareCurrent,
   required bool onlyWallet,

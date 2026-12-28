@@ -51,17 +51,22 @@ keeps develop's pairing step.
 The feature stores at most one software row
 and one BitBox row; `WalletService.addBitboxWallet` is the only path that
 stores the second row, and it refuses unless the current wallet is a software
-wallet and, apart from the BitBox of an earlier pairing, the only stored one:
-beside a row an older app version left on the device the BitBox would not count
-as the second wallet of a pair. Pairing the
+wallet and, apart from BitBox rows, the only stored one. It also remembers the
+address the connected device reported
+(`SettingsRepository.pairedBitboxAddress`). Only the BitBox with that address
+counts as the second wallet, and only the software wallet beside it. A BitBox
+row an older app version left on the device is therefore not listed, receives no
+shares and does not block a pairing, because nobody checked here that the user
+still holds that device; pairing that same BitBox turns its row into the second
+wallet. A second BitBox beside the paired one is refused. Pairing the
 same BitBox again returns the stored row, so an interrupted pairing can be
 repeated. A BitBox row without a usable address (stored by an older app
-version) counts as not stored unless it is the current one; without another
-BitBox the pairing gives it its address. A debug
+version) never counts; the pairing gives it its address. A debug
 wallet never gets a second wallet. A software row whose seed key is gone (an
 earlier delete removed the key and an older app version kept the row) is no
 wallet beside a BitBox either: it is not listed, no shares move to it, and
-deleting the BitBox leads to onboarding, not to that row.
+deleting the BitBox leads to onboarding, not to that row. Deleting either
+wallet of the pair forgets the paired address.
 
 - **One current wallet.** `SettingsRepository.currentWalletId` names the
   wallet every flow uses. `walletType`, and with it every signing gate above,
@@ -105,8 +110,8 @@ deleting the BitBox leads to onboarding, not to that row.
   (`hardwareWalletEntries`) reaches `DeleteCurrentWalletEvent`,
   `DiscardUnrecoverableBitboxWalletEvent`, `WalletWipeService.wipe`,
   `WalletService.deleteCurrentWallet` and `WalletRepository.purgeWallet`.
-  Only with it, and only while the stored rows are exactly one software row
-  and one BitBox row with one of them current (`WalletService.hasOtherWallet`),
+  Only with it, and only while the one software row and the BitBox paired
+  beside it are stored and one of them is current (`WalletService.hasOtherWallet`),
   does deleting the current wallet delete only that row and make the other
   one current; the mnemonic key then stays while the software row remains,
   and the PIN stays. The other wallet becomes the current one before the row
