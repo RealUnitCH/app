@@ -72,7 +72,9 @@ deleting the BitBox leads to onboarding, not to that row.
   in as the new address. A sign-in answer that arrives during or after a switch
   is dropped, never used for the other wallet, and an unlock that is still
   running cannot bring the left wallet back. Dashboard blocs are rebuilt per
-  address, so balances and history never show the other wallet's data.
+  address, so balances and history never show the other wallet's data. A move
+  between the two is one stored transaction; each wallet shows it with its own
+  direction (`transactionTitleLabel`).
 - **Only the wallet's own BitBox signs.** The device is asked for its address
   right before every signature (`BitboxCredentials`), on every path that signs
   and also with the entries hidden. Another BitBox signs nothing: it is

@@ -57,7 +57,9 @@ const registerBitboxSwitchTimeout = Duration(seconds: 20);
 /// answer; the software wallet then stays current, because a timed-out switch
 /// is withdrawn ([SwitchWalletEvent.mayStore]) and cannot store the BitBox
 /// later. Once the BitBox is stored the switch is no longer timed out: the
-/// page waits for it to finish and opens KYC.
+/// page waits for it to finish and opens KYC. A BitBox that is open already is
+/// not switched again: a switch clears its sign-in signature, and the device
+/// would have to confirm the sign-in once more.
 Future<void> registerBitboxAddress(
   BuildContext context, {
   Duration timeout = registerBitboxSwitchTimeout,
@@ -75,32 +77,8 @@ Future<void> registerBitboxAddress(
     if (bitbox == null) {
       throw StateError('No paired BitBox');
     }
-    final switched = Completer<void>();
-    var withdrawn = false;
-    var stored = false;
-    homeBloc.add(
-      SwitchWalletEvent(
-        bitbox.id,
-        completer: switched,
-        // Runs synchronously right before the id is stored, so it and the
-        // timeout below never interleave.
-        mayStore: () {
-          if (withdrawn) return false;
-          stored = true;
-          return true;
-        },
-      ),
-    );
-    try {
-      await switched.future.timeout(timeout);
-    } on TimeoutException {
-      if (!stored) {
-        withdrawn = true;
-        // The withdrawn switch fails later; nobody waits for it any more.
-        switched.future.ignore();
-        rethrow;
-      }
-      await switched.future;
+    if (homeBloc.state.openWallet?.id != bitbox.id) {
+      await _switchToBitbox(homeBloc, bitbox.id, timeout);
     }
   } catch (_) {
     if (context.mounted) {
@@ -114,4 +92,34 @@ Future<void> registerBitboxAddress(
     return;
   }
   unawaited(context.pushNamed(AppRoutes.kyc));
+}
+
+Future<void> _switchToBitbox(HomeBloc homeBloc, int id, Duration timeout) async {
+  final switched = Completer<void>();
+  var withdrawn = false;
+  var stored = false;
+  homeBloc.add(
+    SwitchWalletEvent(
+      id,
+      completer: switched,
+      // Runs synchronously right before the id is stored, so it and the
+      // timeout below never interleave.
+      mayStore: () {
+        if (withdrawn) return false;
+        stored = true;
+        return true;
+      },
+    ),
+  );
+  try {
+    await switched.future.timeout(timeout);
+  } on TimeoutException {
+    if (!stored) {
+      withdrawn = true;
+      // The withdrawn switch fails later; nobody waits for it any more.
+      switched.future.ignore();
+      rethrow;
+    }
+    await switched.future;
+  }
 }

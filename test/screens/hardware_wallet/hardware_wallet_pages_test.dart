@@ -253,6 +253,20 @@ void main() {
       expect(find.text('route:${AppRoutes.kyc}'), findsOneWidget);
     });
 
+    testWidgets('register with the BitBox open already opens KYC without a switch', (
+      tester,
+    ) async {
+      when(() => walletService.listWallets()).thenAnswer((_) async => [software, bitbox]);
+      when(() => homeBloc.state).thenReturn(HomeState(hasWallet: true, openWallet: bitbox));
+      await pumpRouter(tester, const HardwareWalletPairedPage());
+
+      await tester.tap(find.text(S.current.hardwareWalletRegisterAddress));
+      await tester.pumpAndSettle();
+
+      verifyNever(() => homeBloc.add(any()));
+      expect(find.text('route:${AppRoutes.kyc}'), findsOneWidget);
+    });
+
     testWidgets('a switch that fails shows the failure and stays', (tester) async {
       when(() => walletService.listWallets()).thenAnswer((_) async => [software, bitbox]);
       answerSwitch((event) => event.completer?.completeError(StateError('db')));
