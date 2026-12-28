@@ -159,9 +159,11 @@ class WalletService {
   /// ([createInitialBitboxWallet], [restoreWallet], [commitGeneratedWallet]),
   /// which keeps refusing to run while a wallet exists.
   ///
-  /// Requires a current software wallet and no stored BitBox, and checks
-  /// both before it talks to the device; otherwise it throws a
-  /// [WalletAlreadyExistsException] and writes nothing. Same address read and
+  /// Requires that the current software wallet is the only stored row, and
+  /// checks it before it talks to the device; otherwise it throws a
+  /// [WalletAlreadyExistsException] and writes nothing. A BitBox beside a row
+  /// an older app version left behind would not be a pair ([hasOtherWallet]):
+  /// deleting it would then take the software wallet's key along. Same address read and
   /// validation as [createBitboxWallet]; the address is stored in its EIP-55
   /// form. Does **not** call [setCurrentWallet], so the software wallet stays
   /// current.
@@ -184,16 +186,11 @@ class WalletService {
     if (currentId == null) throw const WalletAlreadyExistsException();
     final infos = await _repository.listWalletInfos();
     final current = infos.where((info) => info.id == currentId).firstOrNull;
-    if (current == null || WalletType.values[current.type] != WalletType.software) {
+    if (current == null ||
+        infos.length != 1 ||
+        WalletType.values[current.type] != WalletType.software ||
+        current.address.toLowerCase() == newAddress?.toLowerCase()) {
       throw const WalletAlreadyExistsException();
-    }
-    for (final info in infos) {
-      if (WalletType.values[info.type] == WalletType.bitbox) {
-        throw const WalletAlreadyExistsException();
-      }
-      if (newAddress != null && info.address.toLowerCase() == newAddress.toLowerCase()) {
-        throw const WalletAlreadyExistsException();
-      }
     }
   }
 
@@ -356,10 +353,14 @@ class WalletService {
   /// device, not account state owned by the API — so it does not belong behind a
   /// network round-trip. Throws [BitboxAddressUnavailableException] if the device
   /// still returns an unusable address so the recovery UI can retry rather than
-  /// re-persist the corruption.
+  /// re-persist the corruption. Throws a [StateError] when the current wallet
+  /// is no BitBox: a device address must never land on another wallet's row.
   Future<BitboxWallet> healCurrentBitboxAddress() async {
     final id = _settingsRepository.currentWalletId!;
     final info = (await _repository.getWalletInfo(id))!;
+    if (WalletType.values[info.type] != WalletType.bitbox) {
+      throw StateError('The current wallet is no BitBox');
+    }
     // Shares the retry + empty-guard boundary with createBitboxWallet; the
     // format check stays as defence-in-depth (see that method).
     final rawAddress = await _bitboxService.getEthAddress();

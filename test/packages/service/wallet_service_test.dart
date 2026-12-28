@@ -586,6 +586,18 @@ void main() {
         verify(() => repo.updateAddress(5, _debugAddress)).called(1);
       });
 
+      test('refuses a current software wallet and leaves its address alone', () async {
+        when(() => settings.currentWalletId).thenReturn(5);
+        when(() => repo.getWalletInfo(5)).thenAnswer(
+          (_) async =>
+              _info(id: 5, name: 'Main', address: _debugAddress, type: WalletType.software),
+        );
+
+        await expectLater(() => service.healCurrentBitboxAddress(), throwsStateError);
+        verifyNever(() => bitbox.getEthAddress());
+        verifyNever(() => repo.updateAddress(any(), any()));
+      });
+
       test('propagates BitboxAddressUnavailableException and does NOT persist', () async {
         when(() => settings.currentWalletId).thenReturn(5);
         when(() => repo.getWalletInfo(5)).thenAnswer(
@@ -1132,6 +1144,24 @@ void main() {
         verifyNever(() => bitbox.getEthAddress());
         verifyNever(() => repo.createViewWallet(any(), any(), any()));
       });
+
+      for (final leftover in [WalletType.software, WalletType.debug]) {
+        test('refuses beside a leftover ${leftover.name} row', () async {
+          when(() => repo.listWalletInfos()).thenAnswer(
+            (_) async => [
+              _info(id: 5, name: 'Old', address: _debugAddress, type: leftover),
+              _info(id: 1, name: 'Main', address: softwareAddress, type: WalletType.software),
+            ],
+          );
+
+          await expectLater(
+            () => service.addBitboxWallet('BitBox'),
+            throwsA(isA<WalletAlreadyExistsException>()),
+          );
+          verifyNever(() => bitbox.getEthAddress());
+          verifyNever(() => repo.createViewWallet(any(), any(), any()));
+        });
+      }
 
       test('refuses a device whose address is the software wallet', () async {
         when(() => bitbox.getEthAddress()).thenAnswer((_) async => softwareAddress);

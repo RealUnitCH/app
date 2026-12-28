@@ -198,7 +198,32 @@ void main() {
       verify(
         () => homeBloc.add(const DeleteCurrentWalletEvent(hardwareWalletEntries: true)),
       ).called(1);
+      expect(find.text(S.current.settingsDeleteWalletFailed), findsNothing);
     });
+
+    for (final (name, fails) in [
+      ('a failed delete of one of two wallets says so', true),
+      ('a finished delete of one of two wallets says nothing', false),
+    ]) {
+      testWidgets(name, (tester) async {
+        when(() => walletService.hasOtherWallet()).thenAnswer((_) async => true);
+        when(() => homeBloc.add(any())).thenAnswer((invocation) {
+          final event = invocation.positionalArguments.single as DeleteCurrentWalletEvent;
+          if (fails) {
+            event.completer!.completeError(StateError('disk error'));
+          } else {
+            event.completer!.complete();
+          }
+        });
+        await pumpSettings(tester, hardwareWalletEntries: true);
+        await confirmDelete(tester);
+
+        expect(
+          find.text(S.current.settingsDeleteWalletFailed),
+          fails ? findsOneWidget : findsNothing,
+        );
+      });
+    }
   });
 
   testWidgets('closing the sheet deletes nothing', (tester) async {

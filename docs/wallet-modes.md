@@ -50,7 +50,9 @@ keeps develop's pairing step.
 The device stores at most one software row
 and one BitBox row; `WalletService.addBitboxWallet` is the only path that
 stores the second row, and it refuses unless the current wallet is a software
-wallet and no BitBox is stored. A debug wallet never gets a second wallet.
+wallet and the only stored one: beside a row an older app version left on the
+device the BitBox would not count as the second wallet of a pair. A debug
+wallet never gets a second wallet.
 
 - **One current wallet.** `SettingsRepository.currentWalletId` names the
   wallet every flow uses. `walletType`, and with it every signing gate above,
@@ -89,7 +91,9 @@ wallet and no BitBox is stored. A debug wallet never gets a second wallet.
   and one BitBox row with one of them current (`WalletService.hasOtherWallet`),
   does deleting the current wallet delete only that row and make the other
   one current; the mnemonic key then stays while the software row remains,
-  and the PIN stays. Any other set of rows takes the delete above.
+  and the PIN stays. The other wallet becomes the current one before the row
+  goes. A delete that fails says so and opens the wallet that is current then.
+  Any other set of rows takes the delete above.
 
 ## Features that require signing
 

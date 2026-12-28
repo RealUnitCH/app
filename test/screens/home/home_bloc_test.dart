@@ -17,6 +17,7 @@ import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dar
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
+import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 
 class _MockWalletService extends Mock implements WalletService {}
 
@@ -789,6 +790,110 @@ void main() {
         await bloc.close();
       });
 
+      group('that fails while another wallet remains', () {
+        final deleted = SoftwareViewWallet(1, 'Software', _debugAddress);
+
+        Future<HomeBloc> buildOpen() async {
+          when(() => walletService.hasWallet()).thenReturn(true);
+          when(() => walletService.getCurrentWallet()).thenAnswer((_) async => deleted);
+          final bloc = build();
+          await bloc.stream.firstWhere((s) => s.hasWallet);
+          bloc.add(const LoadCurrentWalletEvent());
+          await bloc.stream.firstWhere((s) => s.openWallet == deleted);
+          clearInteractions(balanceService);
+          return bloc;
+        }
+
+        Future<void> expectError(HomeBloc bloc) async {
+          final completer = Completer<void>();
+          bloc.add(DeleteCurrentWalletEvent(hardwareWalletEntries: true, completer: completer));
+          await expectLater(completer.future, throwsStateError);
+        }
+
+        test('ends loading and keeps the wallet that is still current, so a lock shows the PIN',
+            () async {
+          final bloc = await buildOpen();
+          when(
+            () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+          ).thenThrow(StateError('disk error'));
+
+          await expectError(bloc);
+
+          expect(bloc.state.openWallet, same(deleted));
+          expect(bloc.state.isLoadingWallet, isFalse);
+          verifyNever(() => balanceService.startSync(any()));
+          final locked = resolveBootNavigation(
+            isLoadingWallet: bloc.state.isLoadingWallet,
+            softwareTermsAccepted: true,
+            hasWallet: bloc.state.hasWallet,
+            onboardingCompleted: true,
+            isPinSetup: true,
+            isPinVerified: false,
+            bitboxAddressRecoveryNeeded: bloc.state.bitboxAddressRecoveryNeeded,
+            walletLoaded: true,
+            currentLocation: '/settings',
+            resumeLocation: null,
+          );
+          expect(
+            locked,
+            isA<BootNavGoNamed>().having((a) => a.routeName, 'routeName', PinRoutes.verify),
+          );
+          await bloc.close();
+        });
+
+        test('opens the other wallet when the failed delete made it current', () async {
+          final other = DebugWallet(2, 'BitBox', _debugAddress);
+          final bloc = await buildOpen();
+          when(
+            () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+          ).thenThrow(StateError('key delete failed'));
+          when(() => walletService.getCurrentWallet()).thenAnswer((_) async => other);
+
+          await expectError(bloc);
+
+          expect(bloc.state.openWallet, same(other));
+          expect(bloc.state.isLoadingWallet, isFalse);
+          verify(() => appStore.wallet = other).called(1);
+          verify(() => sessionCache.clearAuthToken()).called(1);
+          verify(() => balanceService.startSync(_primary)).called(1);
+          await bloc.close();
+        });
+
+        test('ends loading when no wallet can be read', () async {
+          final bloc = await buildOpen();
+          when(
+            () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+          ).thenThrow(StateError('disk error'));
+          when(
+            () => walletService.getCurrentWallet(),
+          ).thenAnswer((_) async => throw StateError('database closed'));
+
+          await expectError(bloc);
+
+          expect(bloc.state.isLoadingWallet, isFalse);
+          expect(bloc.state.openWallet, same(deleted));
+          await bloc.close();
+        });
+      });
+
+      test('completes the caller once the wallet is deleted', () async {
+        final remaining = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+        ).thenAnswer((_) async => 2);
+        when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        final completer = Completer<void>();
+        bloc.add(DeleteCurrentWalletEvent(hardwareWalletEntries: true, completer: completer));
+        await completer.future;
+
+        expect(bloc.state.openWallet, same(remaining));
+        await bloc.close();
+      });
+
       test('clears a stashed payment deeplink so it cannot replay into a re-onboarded wallet', () async {
         addTearDown(clearPendingPaymentDeeplink);
         stashPendingPaymentDeeplink('lightning:LNURL1DP68GURN8GHJ7VF3XGENJVE5UMD');
@@ -972,12 +1077,17 @@ void main() {
 
         final bloc = build();
         await bloc.stream.firstWhere((s) => s.hasWallet);
+        bloc.add(const LoadCurrentWalletEvent());
+        await bloc.stream.firstWhere((s) => s.bitboxAddressRecoveryNeeded);
 
         bloc.add(const DiscardUnrecoverableBitboxWalletEvent(hardwareWalletEntries: true));
         await bloc.stream.firstWhere(
           (s) => s.openWallet == remaining && s.hasWallet && !s.isLoadingWallet,
         );
 
+        // The flag belonged to the deleted BitBox: kept, it would lead back to
+        // the recovery page with the software wallet as the current one.
+        expect(bloc.state.bitboxAddressRecoveryNeeded, isFalse);
         verify(() => walletService.deleteCurrentWallet(hardwareWalletEntries: true)).called(1);
         verifyNever(() => settingsService.setTermsAccepted(false));
       });

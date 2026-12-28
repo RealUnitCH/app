@@ -78,6 +78,11 @@ class MoveBalanceCubit extends Cubit<MoveBalanceState> {
           _bitbox = wallet;
         }
       }
+      // Rows an older app version left on the device never form the pair.
+      if (wallets.length != 2) {
+        _software = null;
+        _bitbox = null;
+      }
       final software = _software;
       final bitbox = _bitbox;
       if (software == null || bitbox == null) {

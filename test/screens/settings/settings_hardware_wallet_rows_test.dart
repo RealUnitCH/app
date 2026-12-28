@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -153,6 +156,45 @@ void main() {
 
     expect(titles(tester), contains(S.current.settingsMoveBalance));
     expect(titles(tester), isNot(contains(S.current.settingsHardwareWallet)));
+  });
+
+  testWidgets('a row an older app version left on the device hides both rows', (tester) async {
+    final leftover = MockSoftwareWallet();
+    when(() => leftover.walletType).thenReturn(WalletType.software);
+    final bitbox = MockBitboxWallet();
+    when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+
+    for (final wallets in <List<AWallet>>[
+      [leftover, wallet],
+      [leftover, wallet, bitbox],
+    ]) {
+      when(() => walletService.listWallets()).thenAnswer((_) async => wallets);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpSettings(tester);
+
+      expect(titles(tester), contains(S.current.walletAddress));
+      expect(titles(tester), isNot(contains(S.current.settingsHardwareWallet)));
+      expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
+    }
+  });
+
+  testWidgets('deleting the BitBox of a pair brings the hardware wallet row back', (tester) async {
+    final bitbox = MockBitboxWallet();
+    when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+    when(() => walletService.listWallets()).thenAnswer((_) async => [wallet, bitbox]);
+    final states = StreamController<HomeState>.broadcast();
+    addTearDown(states.close);
+    whenListen(homeBloc, states.stream, initialState: HomeState(openWallet: bitbox));
+
+    await pumpSettings(tester);
+    expect(titles(tester), contains(S.current.settingsMoveBalance));
+
+    when(() => walletService.listWallets()).thenAnswer((_) async => [wallet]);
+    states.add(HomeState(openWallet: wallet));
+    await tester.pumpAndSettle();
+
+    expect(titles(tester), isNot(contains(S.current.settingsMoveBalance)));
+    expect(titles(tester), contains(S.current.settingsHardwareWallet));
   });
 
   group('the rows open their routes', () {

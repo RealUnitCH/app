@@ -91,7 +91,7 @@ Column meaning:
 | Legal | `LegalDfxStep` | — | — | `31` |
 | Legal | `LegalAktionariatStep` | — | — | `30` |
 | Legal | `LegalDocumentsStep` | — | — | `29` |
-| Settings | `SettingsPage` | `settings` | `/settings` | `12`, `24`, `211`, `212`, `285`, `293`, `299`, `376`, `529`, `530` |
+| Settings | `SettingsPage` | `settings` | `/settings` | `12`, `24`, `211`, `212`, `285`, `293`, `299`, `376`, `529`, `530`, `540` |
 | Settings | `SettingsAktionariatDocumentsPage` | `settingsAktionariatDocuments` | `/settings/aktionariatDocuments` | `21` |
 | Settings | `SettingsContactPage` | `settingsContact` | `/settings/contact` | `23` |
 | Settings | `SettingsCurrenciesPage` | `settingsCurrencies` | `/settings/currencies` | `14`, `215`, `216` |
@@ -166,8 +166,9 @@ documents the programme in `#spec-referral`. Overlay slots `291` and `292`
 are listed on `DashboardPage` (the host screen), not as a second shared-widget
 row. OpenCryptoPay pay rounding cards `300`–`302` are documented in
 `#spec-81`. The BitBox kept beside the software wallet (`#spec-hw`) has slots
-`512`–`539`: the five `HardwareWallet*` / `MoveBalancePage` routes,
-the hidden Settings rows `529` and `530` on `SettingsPage`, the dashboard wallet
+`512`–`540`: the five `HardwareWallet*` / `MoveBalancePage` routes,
+the hidden Settings rows `529` and `530` and the failed reset `540` on
+`SettingsPage`, the dashboard wallet
 switcher `531` on `DashboardPage` and the wrong-device state `535` on
 `ConnectBitboxPage`. No screen links to the five routes until `FEATURE_ENV` is
 wired, so none of these surfaces is visible in a build today.

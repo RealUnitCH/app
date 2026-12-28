@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/models/balance.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/balance_repository.dart';
@@ -16,6 +17,7 @@ import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/settings/settings_page.dart';
+import 'package:realunit_wallet/screens/settings/widgets/settings_confirm_logout_wallet_sheet.dart';
 
 import '../../../helper/helper.dart';
 
@@ -52,6 +54,7 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(realUnitAsset);
+    registerFallbackValue(const DeleteCurrentWalletEvent());
     GetIt.instance.registerSingleton<SettingsBloc>(MockSettingsBloc());
     final referral = MockRealUnitReferralService();
     when(() => referral.getSummary()).thenAnswer(
@@ -127,6 +130,39 @@ void main() {
         when(() => walletService.listWallets()).thenAnswer(
           (_) async => [software, bitbox],
         );
+        return buildSubject();
+      },
+    );
+
+    goldenTest(
+      'a failed reset of one of two wallets SnackBar',
+      fileName: 'settings_delete_wallet_failed',
+      constraints: const BoxConstraints.tightFor(width: 390, height: 844),
+      pumpBeforeTest: (tester) async {
+        await tester.pumpAndSettle();
+        final tile = find.text(S.current.settingsDeleteWallet);
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        Navigator.of(
+          tester.element(find.byType(SettingsConfirmLogoutWalletSheet)),
+        ).pop(true);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+      },
+      builder: () {
+        final bitbox = MockBitboxWallet();
+        when(() => bitbox.walletType).thenReturn(WalletType.bitbox);
+        when(() => walletService.listWallets()).thenAnswer(
+          (_) async => [software, bitbox],
+        );
+        when(() => walletService.hasOtherWallet()).thenAnswer((_) async => true);
+        when(() => homeBloc.add(any())).thenAnswer((invocation) {
+          final event = invocation.positionalArguments.single as DeleteCurrentWalletEvent;
+          event.completer!.completeError(StateError('disk error'));
+        });
         return buildSubject();
       },
     );

@@ -16,7 +16,7 @@ final class LoadCurrentWalletEvent extends HomeEvent {
 }
 
 final class DeleteCurrentWalletEvent extends HomeEvent {
-  const DeleteCurrentWalletEvent({this.hardwareWalletEntries = false});
+  const DeleteCurrentWalletEvent({this.hardwareWalletEntries = false, this.completer});
 
   /// Only with the hidden entries of a BitBox beside the software wallet
   /// (`SettingsPage.hardwareWalletEntries`) may a delete keep that other
@@ -24,6 +24,11 @@ final class DeleteCurrentWalletEvent extends HomeEvent {
   /// behaves as before the feature: the current wallet goes and the app
   /// returns to onboarding.
   final bool hardwareWalletEntries;
+
+  /// Only with [hardwareWalletEntries]: completes once the wallet is deleted,
+  /// or with the error of a delete that failed, so a caller can tell the user.
+  /// Not part of [props].
+  final Completer<void>? completer;
 
   @override
   List<Object> get props => [hardwareWalletEntries];

@@ -119,21 +119,29 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     } catch (e, st) {
       developer.log('WalletConnect reset after a wallet switch failed', error: e, stackTrace: st);
     }
+    _openInPlace(wallet, emit);
+    event.completer?.complete();
+  }
+
+  /// Opens the stored [wallet] in place of the one the user leaves and starts
+  /// its sync.
+  void _openInPlace(AWallet wallet, Emitter<HomeState> emit) {
     _replaceOpenWallet(wallet);
     emit(
       state.copyWith(
         openWallet: wallet,
         hasWallet: true,
         isLoadingWallet: false,
+        // The flag belonged to the wallet that is left.
+        bitboxAddressRecoveryNeeded: false,
       ),
     );
-    event.completer?.complete();
     // startSync also fetches the balance at once.
     _balanceService.startSync(_appStore.primaryAddress);
     _syncHistory();
   }
 
-  /// Opens [wallet] in place of the wallet the user leaves. Until this call the
+  /// Sets [wallet] in place of the wallet the user leaves. Until this call the
   /// left wallet is still the one in [AppStore], so an unlock or a sign-in of it
   /// can start or finish after the switch or the delete cleared the state it
   /// began with. Synchronous on purpose: the pending unlock is dropped before
@@ -146,6 +154,44 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   }
 
   Future<void> _onDeleteCurrentWallet(
+    DeleteCurrentWalletEvent event,
+    Emitter<HomeState> emit,
+  ) async {
+    if (!event.hardwareWalletEntries) {
+      await _deleteCurrentWallet(event, emit);
+      return;
+    }
+    try {
+      await _deleteCurrentWallet(event, emit);
+      event.completer?.complete();
+    } catch (e, st) {
+      developer.log('Deleting one of two wallets failed', error: e, stackTrace: st);
+      await _openAfterFailedDelete(emit);
+      event.completer?.completeError(e, st);
+    }
+  }
+
+  /// Ends the loading state of a delete that failed. While it lasts the boot
+  /// navigation waits, also with the PIN prompt after the app was in the
+  /// background. A delete that failed after the row was gone has already made
+  /// the other wallet the current one, so that one is opened.
+  Future<void> _openAfterFailedDelete(Emitter<HomeState> emit) async {
+    AWallet? wallet;
+    try {
+      if (!await _walletService.currentWalletNeedsAddressRecovery()) {
+        wallet = await _walletService.getCurrentWallet();
+      }
+    } catch (e, st) {
+      developer.log('No wallet to open after a failed delete', error: e, stackTrace: st);
+    }
+    if (wallet == null || wallet.id == state.openWallet?.id) {
+      emit(state.copyWith(isLoadingWallet: false));
+      return;
+    }
+    _openInPlace(wallet, emit);
+  }
+
+  Future<void> _deleteCurrentWallet(
     DeleteCurrentWalletEvent event,
     Emitter<HomeState> emit,
   ) async {
@@ -164,18 +210,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         hardwareWalletEntries: event.hardwareWalletEntries,
       );
       if (remainingId != null) {
-        final wallet = await _walletService.getWalletById(remainingId);
-        _replaceOpenWallet(wallet);
-        emit(
-          state.copyWith(
-            hasWallet: true,
-            openWallet: wallet,
-            isLoadingWallet: false,
-          ),
-        );
-        // startSync also fetches the balance at once.
-        _balanceService.startSync(_appStore.primaryAddress);
-        _syncHistory();
+        _openInPlace(await _walletService.getWalletById(remainingId), emit);
         return;
       }
       _settingsService.setTermsAccepted(false);

@@ -529,6 +529,7 @@
   "settingsCurrencyLoadFailed": "Failed to load currencies",
   "settingsCurrencyLoadFailedDescription": "Please check your internet connection and try again.",
   "settingsDeleteWallet": "Reset wallet",
+  "settingsDeleteWalletFailed": "The wallet could not be reset. Please try again.",
   "settingsHardwareWallet": "Hardware wallet",
   "settingsInsiderBonus": "Bonus programme",
   "settingsInsiderCentrallyEnabled": "centrally enabled",

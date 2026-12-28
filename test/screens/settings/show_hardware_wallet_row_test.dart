@@ -3,22 +3,14 @@ import 'package:realunit_wallet/screens/settings/settings_page.dart';
 
 void main() {
   group('showHardwareWalletRow', () {
-    test('true while the current software wallet has no BitBox, regardless of balance', () {
-      expect(showHardwareWalletRow(softwareCurrent: true, bitboxPaired: false), isTrue);
-      expect(showHardwareWalletRow(softwareCurrent: true, bitboxPaired: true), isFalse);
+    test('true while the current software wallet is the only one, regardless of balance', () {
+      expect(showHardwareWalletRow(softwareCurrent: true, onlyWallet: true), isTrue);
+      expect(showHardwareWalletRow(softwareCurrent: true, onlyWallet: false), isFalse);
     });
 
     test('false while the current wallet is not a software wallet', () {
-      expect(showHardwareWalletRow(softwareCurrent: false, bitboxPaired: false), isFalse);
-      expect(showHardwareWalletRow(softwareCurrent: false, bitboxPaired: true), isFalse);
-    });
-  });
-
-  group('showMoveBalanceRow', () {
-    test('true only when both wallets exist', () {
-      expect(showMoveBalanceRow(hasSoftware: true, hasBitbox: true), isTrue);
-      expect(showMoveBalanceRow(hasSoftware: true, hasBitbox: false), isFalse);
-      expect(showMoveBalanceRow(hasSoftware: false, hasBitbox: true), isFalse);
+      expect(showHardwareWalletRow(softwareCurrent: false, onlyWallet: true), isFalse);
+      expect(showHardwareWalletRow(softwareCurrent: false, onlyWallet: false), isFalse);
     });
   });
 }

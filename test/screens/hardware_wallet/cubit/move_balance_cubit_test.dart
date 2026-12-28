@@ -249,6 +249,20 @@ void main() {
       await cubit.close();
     });
 
+    test('fails beside a leftover row, whichever software wallet is current', () async {
+      final leftover = SoftwareViewWallet(7, 'Old', '0x0000000000000000000000000000000000000007');
+      when(
+        () => walletService.listWallets(),
+      ).thenAnswer((_) async => [software, bitbox, leftover]);
+      final cubit = build();
+      await cubit.load();
+      expect(
+        cubit.state,
+        const MoveBalanceFailure('', reason: MoveBalanceFailureReason.walletsMissing),
+      );
+      await cubit.close();
+    });
+
     test('fails when a wallet is missing', () async {
       when(() => walletService.listWallets()).thenAnswer((_) async => [software]);
       final cubit = build();

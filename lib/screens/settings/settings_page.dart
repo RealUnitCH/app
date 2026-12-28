@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -26,18 +28,14 @@ import 'package:realunit_wallet/styles/icons.dart';
 bool showSettingsNetworkRow({required bool networkOptionsEnabled}) =>
     networkOptionsEnabled;
 
-// Paired or not is a local BitBox limit. A stored balance does not hide this row.
-// Only a current software wallet can keep a BitBox beside it
-// (`WalletService.addBitboxWallet`), so a BitBox or debug wallet never sees it.
+// A stored balance does not hide this row. Only a software wallet that is the
+// only stored one can get a BitBox beside it (`WalletService.addBitboxWallet`),
+// so a paired, a BitBox or a debug wallet never sees it, and neither does a
+// wallet beside a row an older app version left on the device.
 bool showHardwareWalletRow({
   required bool softwareCurrent,
-  required bool bitboxPaired,
-}) => softwareCurrent && !bitboxPaired;
-
-bool showMoveBalanceRow({
-  required bool hasSoftware,
-  required bool hasBitbox,
-}) => hasSoftware && hasBitbox;
+  required bool onlyWallet,
+}) => softwareCurrent && onlyWallet;
 
 class SettingsPage extends StatelessWidget {
   final Duration unavailablePollInterval;
@@ -76,7 +74,13 @@ class SettingsPage extends StatelessWidget {
                 bloc: getIt<SettingsBloc>(),
                 builder: (context, state) =>
                     BlocBuilder<ReferralEligibilityCubit, ReferralEligibilityState>(
-                      builder: (context, eligibility) => FutureBuilder<_HardwareWalletFlags>(
+                      builder: (context, eligibility) {
+                        // The stored wallets are read again whenever another
+                        // wallet opens, e.g. after one of two was deleted here.
+                        if (hardwareWalletEntries) {
+                          context.select<HomeBloc, AWallet?>((bloc) => bloc.state.openWallet);
+                        }
+                        return FutureBuilder<_HardwareWalletFlags>(
                         // Hidden entries read no wallet list at all.
                         future: hardwareWalletEntries
                             ? _loadHardwareWalletFlags(
@@ -194,7 +198,7 @@ class SettingsPage extends StatelessWidget {
                           if (flags != null &&
                               showHardwareWalletRow(
                                 softwareCurrent: softwareCurrent,
-                                bitboxPaired: flags.bitboxPaired,
+                                onlyWallet: flags.onlyWallet,
                               ))
                             SettingOption(
                               title: S.of(context).settingsHardwareWallet,
@@ -208,11 +212,7 @@ class SettingsPage extends StatelessWidget {
                                 SettingsRoutes.hardwareWalletIntro,
                               ),
                             ),
-                          if (flags != null &&
-                              showMoveBalanceRow(
-                                hasSoftware: flags.hasSoftware,
-                                hasBitbox: flags.hasBitbox,
-                              ))
+                          if (flags != null && flags.pair)
                             SettingOption(
                               title: S.of(context).settingsMoveBalance,
                               leading: const Icon(
@@ -249,7 +249,8 @@ class SettingsPage extends StatelessWidget {
                         ],
                           );
                         },
-                      ),
+                        );
+                      },
                     ),
               ),
               const Padding(
@@ -279,12 +280,24 @@ class SettingsPage extends StatelessWidget {
                             hardwareWalletEntries &&
                             await getIt<WalletService>().hasOtherWallet();
                         if (keepsOtherWallet) {
-                          if (context.mounted) {
-                            context.read<HomeBloc>().add(
-                              DeleteCurrentWalletEvent(
-                                hardwareWalletEntries: hardwareWalletEntries,
-                              ),
-                            );
+                          if (!context.mounted) return;
+                          final deleted = Completer<void>();
+                          context.read<HomeBloc>().add(
+                            DeleteCurrentWalletEvent(
+                              hardwareWalletEntries: hardwareWalletEntries,
+                              completer: deleted,
+                            ),
+                          );
+                          try {
+                            await deleted.future;
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(S.of(context).settingsDeleteWalletFailed),
+                                ),
+                              );
+                            }
                           }
                           return;
                         }
@@ -318,33 +331,25 @@ class SettingsPage extends StatelessWidget {
 }
 
 class _HardwareWalletFlags {
-  final bool bitboxPaired;
-  final bool hasSoftware;
-  final bool hasBitbox;
+  /// Exactly one stored wallet.
+  final bool onlyWallet;
 
-  const _HardwareWalletFlags({
-    required this.bitboxPaired,
-    required this.hasSoftware,
-    required this.hasBitbox,
-  });
+  /// Exactly one software wallet and one BitBox, the same rule as
+  /// `WalletService.hasOtherWallet`.
+  final bool pair;
+
+  const _HardwareWalletFlags({required this.onlyWallet, required this.pair});
 }
 
 Future<_HardwareWalletFlags> _loadHardwareWalletFlags({
   required WalletService walletService,
 }) async {
   final wallets = await walletService.listWallets();
-  var hasSoftware = false;
-  var hasBitbox = false;
-  for (final wallet in wallets) {
-    if (wallet.walletType == WalletType.software) {
-      hasSoftware = true;
-    } else if (wallet.walletType == WalletType.bitbox) {
-      hasBitbox = true;
-    }
-  }
+  final types = {for (final wallet in wallets) wallet.walletType};
   return _HardwareWalletFlags(
-    bitboxPaired: hasBitbox,
-    hasSoftware: hasSoftware,
-    hasBitbox: hasBitbox,
+    onlyWallet: wallets.length == 1,
+    pair:
+        wallets.length == 2 &&
+        types.containsAll(const {WalletType.software, WalletType.bitbox}),
   );
 }

@@ -529,6 +529,7 @@
   "settingsCurrencyLoadFailed": "Währungsliste konnte nicht geladen werden",
   "settingsCurrencyLoadFailedDescription": "Bitte überprüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
   "settingsDeleteWallet": "Wallet zurücksetzen",
+  "settingsDeleteWalletFailed": "Die Wallet konnte nicht zurückgesetzt werden. Bitte versuchen Sie es erneut.",
   "settingsHardwareWallet": "Hardware-Wallet",
   "settingsInsiderBonus": "Bonus-Programm",
   "settingsInsiderCentrallyEnabled": "zentral freigeschaltet",

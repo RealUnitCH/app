@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/screens/hardware_connect_bitbox/connect_bitbox_page.dart';
 import 'package:realunit_wallet/setup/di.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
@@ -47,9 +50,11 @@ class HardwareWalletSetupPage extends StatelessWidget {
           body: ConnectBitboxPage(
             acquireWallet: () => getIt<WalletService>().addBitboxWallet('BitBox'),
             onFinish: (_) {
-              if (context.mounted) {
-                context.goNamed(SettingsRoutes.hardwareWalletPaired);
-              }
+              if (!context.mounted) return;
+              // The dashboard goes below the paired page: without it, back
+              // would end in Settings with no way on to the dashboard.
+              final router = GoRouter.of(context)..goNamed(AppRoutes.dashboard);
+              unawaited(router.pushNamed(SettingsRoutes.hardwareWalletPaired));
             },
           ),
         ),

@@ -3,6 +3,8 @@
 // report. Const-only construction is a compile-time optimisation and is
 // not visible to the line-coverage instrumentation.
 // ignore_for_file: prefer_const_constructors
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -50,6 +52,10 @@ void main() {
       final on = DeleteCurrentWalletEvent(hardwareWalletEntries: true);
       expect(on.props, [true]);
       expect(on, isNot(equals(DeleteCurrentWalletEvent())));
+    });
+
+    test('the completer is not part of equality', () {
+      expect(DeleteCurrentWalletEvent(completer: Completer<void>()), DeleteCurrentWalletEvent());
     });
   });
 

@@ -186,7 +186,7 @@ void main() {
     testWidgets('pairs through addBitboxWallet and finishes on the paired page', (tester) async {
       final bitbox = MockBitboxWallet();
       when(() => walletService.addBitboxWallet(any())).thenAnswer((_) async => bitbox);
-      await pumpRouter(tester, const HardwareWalletSetupPage());
+      final router = await pumpRouter(tester, const HardwareWalletSetupPage());
 
       await tester.tap(find.text(S.current.hardwareWalletSetupConfirm));
       await tester.pump();
@@ -207,6 +207,11 @@ void main() {
 
       expect(find.text('route:${SettingsRoutes.hardwareWalletPaired}'), findsOneWidget);
       expect(find.byType(ConnectBitboxPage), findsNothing);
+
+      // Back from the paired page ends on the dashboard, never stranded.
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('route:${AppRoutes.dashboard}'), findsOneWidget);
     });
   });
 
