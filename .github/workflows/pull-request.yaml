@@ -48,7 +48,7 @@ permissions:
 # numbers drifting apart fails the required check instead of passing silently.
 env:
   UNIT_SHARDS: 4
-  GOLDEN_SHARDS: 4
+  GOLDEN_SHARDS: 5
 
 jobs:
   # Time budget: the target is a pull request green within 10 minutes from
@@ -58,7 +58,7 @@ jobs:
   # The job graph that keeps it there:
   #   analyze ───────────────┐
   #   unit-tests ×4 (ubuntu) ─┴─►  build (Analyze & Test)  ─►  coverage-floor
-  #   golden-shards ×4 (macos-15-intel)  ─►  golden-tests (Visual Regression)
+  #   golden-shards ×5 (macos-15-intel)  ─►  golden-tests (Visual Regression)
   #   bitbox-audit                     (ubuntu, parallel, informational)
   # Unit and widget tests need no render determinism and run on ubuntu; only
   # the pixel goldens need the pinned macOS image. `scripts/ci-test-shard.sh`
@@ -476,9 +476,12 @@ jobs:
       fail-fast: false
       matrix:
         # The shard count is the length of this list (`strategy.job-total`).
-        # Four keep each shard inside the 10-minute target on the Intel
-        # runners. Keep it in step with `GOLDEN_SHARDS`.
-        shard: [1, 2, 3, 4]
+        # Five: with four, a shard took more than 10 minutes on the Intel
+        # runners. Not more: GitHub runs at most five macOS jobs of an
+        # organization at once on its Free, Pro and Team plans, so a sixth
+        # shard would wait for one of the others. Keep it in step with
+        # `GOLDEN_SHARDS`.
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0

@@ -25,9 +25,9 @@
 # match the plain `find test -name '*_test.dart'`, which catches an edit of one
 # filter that loses or duplicates files; it is a consistency check of the
 # three filters, not an independent proof. It also refuses a golden test in a
-# file of the `unit` set, where the tag filter would skip it. It then deals the repository out
-# for every shard count from 1 to 8 and verifies the result, and runs every
-# refusal (bad counts, unknown kind or command, lost, repeated or extra files,
+# file of the `unit` set, where the tag filter would skip it. It then deals
+# the repository out for every shard count from 1 to 8 and verifies the
+# result, and runs every refusal (bad counts, unknown kind or command, lost, repeated or extra files,
 # missing or empty lists, an empty set, an overlapping or incomplete
 # partition) and requires each to fail with its own message.
 #
@@ -126,7 +126,8 @@ partition() {
 }
 
 # check_golden_names: no file of the unit set holds a golden test. The unit
-# shards exclude the `golden` tag, so such a test would run in no shard.
+# shards exclude the `golden` tag, so such a test would run in no shard. It
+# finds direct calls only, not a golden test behind a helper function.
 check_golden_names() {
   local file found=""
   while IFS= read -r file; do
