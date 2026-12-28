@@ -206,6 +206,18 @@ void main() {
       expect(find.text(S.current.settingsDeleteWalletFailed), findsNothing);
     });
 
+    testWidgets('stored wallets that cannot be read: deletes nothing and says so', (
+      tester,
+    ) async {
+      when(() => walletService.hasOtherWallet()).thenThrow(StateError('disk error'));
+      await pumpSettings(tester, hardwareWalletEntries: true);
+      await confirmDelete(tester);
+
+      expect(calls, isEmpty);
+      verifyNever(() => homeBloc.add(any()));
+      expect(find.text(S.current.settingsDeleteWalletFailed), findsOneWidget);
+    });
+
     // An earlier delete can finish while the sheet is open: the wallet that
     // stayed is the only one then, and the confirmation was not for it.
     testWidgets('another wallet opened meanwhile: deletes nothing and says so', (tester) async {

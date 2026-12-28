@@ -289,9 +289,17 @@ class SettingsPage extends StatelessWidget {
                         // other one. Otherwise the delete is the one of the
                         // app before the feature, also with older rows left
                         // on the device.
-                        final keepsOtherWallet =
-                            hardwareWalletEntries &&
-                            await getIt<WalletService>().hasOtherWallet();
+                        final bool keepsOtherWallet;
+                        try {
+                          keepsOtherWallet =
+                              hardwareWalletEntries &&
+                              await getIt<WalletService>().hasOtherWallet();
+                        } catch (_) {
+                          // Without the stored rows nobody knows what a delete
+                          // would take along: nothing is deleted.
+                          if (context.mounted) _showDeleteFailed(context);
+                          return;
+                        }
                         if (hardwareWalletEntries) {
                           if (!context.mounted) return;
                           final home = context.read<HomeBloc>().state;

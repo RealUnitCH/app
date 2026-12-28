@@ -74,9 +74,12 @@ deleting the BitBox leads to onboarding, not to that row.
   running cannot bring the left wallet back. Dashboard blocs are rebuilt per
   address, so balances and history never show the other wallet's data.
 - **Only the wallet's own BitBox signs.** The device is asked for its address
-  right before every signature (`BitboxCredentials`). Another BitBox signs
-  nothing: it is detached from the wallet and the flow asks for the BitBox
-  again, on every path that signs, also with the entries hidden.
+  right before every signature (`BitboxCredentials`), on every path that signs
+  and also with the entries hidden. Another BitBox signs nothing: it is
+  detached from the wallet and the flow fails with the same
+  `BitboxNotConnectedException` as after a lost connection. What the user then
+  sees is up to the flow: most offer the reconnect, WalletConnect shows its
+  general failure message.
 - **Moving shares.** Software to BitBox uses the software wallet's transfer
   (the EIP-7702 delegation it signs in the background). BitBox to software
   signs the unsigned transaction the API builds on the BitBox. Before the

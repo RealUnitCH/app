@@ -211,5 +211,5 @@ wired, so none of these surfaces is visible in a build today.
   (slot `10`, on `SetupPinPage`) and the sell / logout / forgot-pin sheets.
   `ConnectBitboxPage` — despite its `Page` suffix it builds no `Scaffold` and is
   shown via `showModalBottomSheet` — has enough Goldens (the full pairing flow,
-  slots `137`–`146`) to warrant its own row. `ReceivePage` in `isBottomSheet`
+  slots `137`–`146` and `535`) to warrant its own row. `ReceivePage` in `isBottomSheet`
   mode reuses the routed `ReceivePage` widget (slots `101`, `102`).

@@ -227,8 +227,8 @@ class BitboxCredentials extends CredentialsWithKnownAddress {
   /// for a wallet it does not hold. The device is asked for its address inside
   /// the queue slot, right before each sign. Another address, or none after
   /// [_addressReadAttempts] reads, detaches the device from these credentials
-  /// and throws [BitboxNotConnectedException], which every sign flow answers
-  /// with its reconnect step.
+  /// and throws [BitboxNotConnectedException], so the flow continues as after
+  /// a lost connection.
   Future<void> _ensureOwnDevice(BitboxManager manager, String path) async {
     var deviceAddress = '';
     for (var attempt = 0; attempt < _addressReadAttempts && deviceAddress.isEmpty; attempt++) {
