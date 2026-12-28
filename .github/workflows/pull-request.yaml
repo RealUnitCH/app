@@ -48,7 +48,7 @@ permissions:
 # numbers drifting apart fails the required check instead of passing silently.
 env:
   UNIT_SHARDS: 4
-  GOLDEN_SHARDS: 2
+  GOLDEN_SHARDS: 4
 
 jobs:
   # Time budget: the target is a pull request green within 10 minutes from
@@ -58,7 +58,7 @@ jobs:
   # The job graph that keeps it there:
   #   analyze ───────────────┐
   #   unit-tests ×4 (ubuntu) ─┴─►  build (Analyze & Test)  ─►  coverage-floor
-  #   golden-shards ×2 (macos-15)  ─►  golden-tests (Visual Regression)
+  #   golden-shards ×4 (macos-15-intel)  ─►  golden-tests (Visual Regression)
   #   bitbox-audit                     (ubuntu, parallel, informational)
   # Unit and widget tests need no render determinism and run on ubuntu; only
   # the pixel goldens need the pinned macOS image. `scripts/ci-test-shard.sh`
@@ -118,7 +118,7 @@ jobs:
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
       # Excludes the `golden` tag: the pixel goldens under `test/goldens/`
-      # run on the pinned `macos-15` image in `golden-shards` (render
+      # run on the pinned `macos-15-intel` image in `golden-shards` (render
       # determinism, see `docs/visual-regression-tests.md`). The shard list
       # already leaves out the `*_golden_test.dart` files, which do not load
       # off macOS; the tag filter keeps any golden test elsewhere out too.
@@ -437,7 +437,7 @@ jobs:
   # Visual regression tests on a GitHub-hosted macOS runner. Goldens live
   # under `test/goldens/` and are validated pixel-for-pixel against committed
   # baselines under `test/goldens/screens/**/goldens/macos/`. The pinned
-  # `macos-15` image is the authoritative render target — its baselines are
+  # `macos-15-intel` image is the authoritative render target — its baselines are
   # committed, and PRs that drift from them fail this job. Bootstrap and
   # re-generation is documented in `docs/visual-regression-tests.md`.
   #
@@ -459,7 +459,13 @@ jobs:
     # Pinned image instead of `macos-latest`: an image bump changes Skia or
     # CoreText slightly and would drift every baseline at once. Move this
     # label only together with `golden-regenerate.yaml` and a regeneration.
-    runs-on: macos-15
+    # The Intel image, not the arm64 `macos-15`: GitHub has been short of
+    # hosted macOS arm64 runners since November 2026 and cancelled this job
+    # without ever assigning one ("The job was not acquired by Runner of type
+    # hosted even after multiple attempts"), which fails the required check.
+    # It can go back to arm64 when GitHub's capacity is restored
+    # (`docs/visual-regression-tests.md`).
+    runs-on: macos-15-intel
     # Some baselines render timestamps in the runner's local time. GitHub
     # runners default to UTC; the baselines are rendered in Europe/Zurich.
     # Keep this in sync with `golden-regenerate.yaml`.
@@ -470,15 +476,9 @@ jobs:
       fail-fast: false
       matrix:
         # The shard count is the length of this list (`strategy.job-total`).
-        # Two, not more: hosted macOS arm64 runners are scarce. With three
-        # shards, GitHub left one to three of them unassigned in 5 of the 14
-        # runs of the pull request that introduced the shards (3-14 December
-        # 2026: "The job was not acquired by Runner of type hosted even after
-        # multiple attempts"), and every unassigned shard fails `Visual
-        # Regression`. Two shards ask for as many macOS runners
-        # per run as the single golden job and the macOS `Analyze & Test` job
-        # did before the unit tests moved to ubuntu.
-        shard: [1, 2]
+        # Four keep each shard inside the 10-minute target on the Intel
+        # runners. Keep it in step with `GOLDEN_SHARDS`.
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
