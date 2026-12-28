@@ -81,8 +81,8 @@ void main() {
     addTearDown(() => routerConfig.goNamed(AppRoutes.home));
   }
 
-  // AppFeature.cancelBuyQuote gates nothing until a build passes FEATURE_ENV,
-  // so the routed page must not offer the cancel action in any build yet.
+  // The API does not mark which quotes can be cancelled yet, so the routed
+  // page must not offer the cancel action.
   testWidgets('the routed page of a buy quote that waits for the payment offers no cancel', (
     tester,
   ) async {

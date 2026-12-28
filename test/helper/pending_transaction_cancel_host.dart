@@ -6,10 +6,9 @@ import 'package:realunit_wallet/widgets/scrollable_actions_layout.dart';
 /// Hosts [PendingTransactionCancelAction] as a page under the title `Kauf`
 /// with the action in its sticky action block.
 ///
-/// The pending transaction detail page does not mount the action yet (it
-/// waits for the `FEATURE_ENV` wiring of `AppFeature.cancelBuyQuote`), so the
-/// tests and baselines of the action, its confirm sheet and its messages
-/// render it in this host.
+/// The pending transaction detail page does not mount the action yet (the API
+/// does not mark which quotes can be cancelled), so the tests and baselines of
+/// the action, its confirm sheet and its messages render it in this host.
 class PendingTransactionCancelHost extends StatelessWidget {
   const PendingTransactionCancelHost({super.key, required this.quoteId});
 

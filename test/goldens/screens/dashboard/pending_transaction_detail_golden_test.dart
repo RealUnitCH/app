@@ -121,7 +121,7 @@ void main() {
       expect(find.text('Warte auf REALU'), findsNothing);
       expect(find.text('Betrag in REALU'), findsOneWidget);
       expect(find.text('ca. 50.00'), findsOneWidget);
-      // The cancel action waits for the FEATURE_ENV wiring.
+      // The cancel action waits for the API to mark cancellable quotes.
       expect(find.text('Angebot stornieren'), findsNothing);
     },
     builder: () => wrapForGolden(
@@ -133,7 +133,7 @@ void main() {
 
   // The baselines below show the cancel action, its confirm sheet and its
   // messages in PendingTransactionCancelHost: no page mounts the action until
-  // the FEATURE_ENV wiring of AppFeature.cancelBuyQuote.
+  // the API marks which quotes can be cancelled.
   late _MockDetailCubit detailCubit;
 
   setUp(() {

@@ -8,15 +8,15 @@ import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
 /// The `Angebot stornieren` button of a pending buy quote.
 ///
-/// No page mounts it yet: it becomes visible only once the builds know their
-/// environment and the pending transaction detail page shows it behind
-/// `AppFeature.cancelBuyQuote`, for the quotes the API marks as cancellable.
+/// No page mounts it yet: the API does not mark which quotes can be cancelled,
+/// and the app does not decide that itself. The pending transaction detail
+/// page shows it once the API does.
 ///
 /// Asks for confirmation in [CancelQuoteConfirmSheet], then lets
 /// [PendingTransactionDetailCubit] call the API. On success the page pops with
-/// [quoteId]; on failure a snackbar shows one
-/// localized sentence per [CancelQuoteFailureReason], never the API's own
-/// text. The page cannot be left while the call is running.
+/// [quoteId]; on failure a snackbar shows one localized sentence per
+/// [CancelQuoteFailureReason], never the API's own text. The page cannot be
+/// left while the call is running.
 class PendingTransactionCancelAction extends StatelessWidget {
   const PendingTransactionCancelAction({super.key, required this.quoteId});
 

@@ -136,9 +136,9 @@ void main() {
       },
     );
 
-    // The cancel action waits for the FEATURE_ENV wiring of
-    // AppFeature.cancelBuyQuote: until then no pending transaction, not even
-    // a buy quote that waits for the payment, offers it.
+    // The cancel action waits for the API to mark which quotes can be
+    // cancelled: until then no pending transaction, not even a buy quote that
+    // waits for the payment, offers it.
     group('Angebot stornieren', () {
       for (final (description, transaction) in const [
         (
