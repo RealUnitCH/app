@@ -1198,14 +1198,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 491 Visual-Regression Goldens (491 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 507 Visual-Regression Goldens (507 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 491 App-Screenshots dieser Seite sind Goldens aus
+            Die 507 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1245,7 +1245,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>ubuntu-24.04</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 491 Slots aus <code>test/goldens/</code> →
+              und assembliert die 507 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -3029,7 +3029,14 @@
                 Zahlungsdetails-Seite nach dem verbindlichen Kauf. Sie weist auf die
                 zusätzlich per E-Mail zugestellte Zahlungsanweisung hin, betont den
                 wichtigen Verwendungszweck und zeigt Referenz sowie die vollständige
-                Bankverbindung (IBAN/BIC/Empfänger). Der Golden endet beim
+                Bankverbindung (IBAN/BIC/Empfänger). Zwischen dem Hinweis zum
+                Verwendungszweck und der Tabelle steht der Tipp
+                <b>„Tipp: Für jeden weiteren Kauf, auch für regelmässige Käufe,
+                starten Sie in der App einen neuen Kauf. Der Verwendungszweck gilt
+                nur für diesen Kauf. Richten Sie damit keinen Dauerauftrag ein.“</b>
+                Jeder Kauf erhält einen eigenen Verwendungszweck; ein Dauerauftrag
+                mit denselben Angaben würde keinem Kauf zugeordnet. Ohne
+                Verwendungszweck (117) entfällt der Tipp. Der Golden endet beim
                 Adressblock; QR-Code-Reiter und der Abschluss über <b>Zurück zum
                 Hauptbereich</b> sind in Spec 39 vollständig dokumentiert.
               </div>
@@ -3047,7 +3054,7 @@
                 <div class="file">test/goldens/screens/sell/</div>
               </div>
               <div class="rhs">
-                <b>6 Screens</b>
+                <b>7 Screens</b>
               </div>
             </div>
           </summary>
@@ -3167,6 +3174,25 @@
                 Antwort enthält eine andere Anteilszahl, deshalb öffnet der Verkauf
                 nicht. Über dem blauen Button steht:
                 „Der Verkauf wurde nicht geöffnet. Die Anteilszahl entspricht nicht den eingegebenen Anteilen.“
+              </div>
+            </div>
+            <div class="test" id="505-sell-invalid-amount-format">
+              <div class="head">
+                <a class="name permalink" href="#505-sell-invalid-amount-format">505-sell-invalid-amount-format</a>
+                <button class="copy-link" type="button" data-target="505-sell-invalid-amount-format" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/sell/goldens/macos/sell_invalid_amount_format.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/505-sell-invalid-amount-format.png"
+                  alt="Verkaufen — Hinweis Betrag nicht lesbar"
+                />
+              </div>
+              <div class="desc">
+                Im Feld <b>Sie erhalten</b> steht ein Betrag, den die App nicht lesen kann, zum Beispiel
+                <b>1.000,000</b>. Die Anteilszahl bleibt leer, und unter dem Feld steht <b>Betrag nicht
+                lesbar</b> mit «Bitte geben Sie den Betrag zum Beispiel als 1000 oder 1000,50 ein.».
+                Tausendertrennzeichen wie <b>1.000</b>, <b>1'000</b> oder <b>1.000,50</b> liest die App selbst.
               </div>
             </div>
           </div>
@@ -4537,7 +4563,7 @@
                 <div class="file">test/goldens/screens/transaction_history/</div>
               </div>
               <div class="rhs">
-                <b>13 Screens</b>
+                <b>18 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/transaction_history"
@@ -5316,7 +5342,7 @@
                 />
               </div>
               <div class="desc">
-                Die <b>Zahlungsdetails</b> bei vorhandenem QR-Code: die Umschaltleiste <b>Details / QR-Code</b> ist sichtbar und der Reiter <b>Details</b> ist aktiv. Darunter steht die Tabelle mit Betrag, Verwendungszweck, IBAN, BIC und Empfängerangaben zum Kopieren.
+                Die <b>Zahlungsdetails</b> bei vorhandenem QR-Code: über der Karte stehen der Hinweis zum Verwendungszweck und der Tipp zu weiteren Käufen (siehe 53); die Umschaltleiste <b>Details / QR-Code</b> ist sichtbar und der Reiter <b>Details</b> ist aktiv. Darunter steht die Tabelle mit Betrag, Verwendungszweck, IBAN, BIC und Empfängerangaben zum Kopieren.
               </div>
             </div>
             <div class="test" id="115-buy-payment-details-qr-code-tab">
@@ -5332,7 +5358,7 @@
                 />
               </div>
               <div class="desc">
-                Auf der Zahlungsdetails-Seite ist der Reiter <b>QR-Code</b> gewählt: die App zeigt einen <b>generierten QR-Code</b> (aus den Swiss-QR-Zahlungsdaten). Damit kann der Nutzer die Überweisung im E-Banking bequem einscannen.
+                Auf der Zahlungsdetails-Seite ist der Reiter <b>QR-Code</b> gewählt: die App zeigt einen <b>generierten QR-Code</b> (aus den Swiss-QR-Zahlungsdaten). Damit lässt sich die Überweisung im E-Banking bequem einscannen. Über dem Reiter stehen der Hinweis zum Verwendungszweck und der Tipp zu weiteren Käufen (siehe 53).
               </div>
             </div>
             <div class="test" id="116-buy-payment-details-qr-code-tab-svg">
@@ -5348,7 +5374,7 @@
                 />
               </div>
               <div class="desc">
-                Ebenfalls der Reiter <b>QR-Code</b>, hier jedoch die Variante, bei der der Server den QR-Code als <b>fertige SVG-Grafik</b> liefert und die App diese direkt anzeigt. Inhaltlich derselbe Zweck wie der generierte QR-Code; der Golden verwendet ein Platzhalter-SVG.
+                Ebenfalls der Reiter <b>QR-Code</b>, hier jedoch die Variante, bei der der Server den QR-Code als <b>fertige SVG-Grafik</b> liefert und die App diese direkt anzeigt. Inhaltlich derselbe Zweck wie der generierte QR-Code; der Golden verwendet ein Platzhalter-SVG. Auch hier steht der Tipp zu weiteren Käufen über dem Reiter (siehe 53).
               </div>
             </div>
             <div class="test" id="117-buy-payment-details-no-purpose">
@@ -5364,7 +5390,7 @@
                 />
               </div>
               <div class="desc">
-                Die Zahlungsdetails <b>ohne Verwendungszweck</b>: da kein Verwendungszweck vorliegt, wird die entsprechende Zeile in der Tabelle weggelassen. Ohne QR-Code fehlt zudem die Umschaltleiste, es ist nur die Detail-Tabelle sichtbar.
+                Die Zahlungsdetails <b>ohne Verwendungszweck</b>: da kein Verwendungszweck vorliegt, wird die entsprechende Zeile in der Tabelle weggelassen, und der Tipp zu weiteren Käufen (siehe 53) entfällt. Ohne QR-Code fehlt zudem die Umschaltleiste, es ist nur die Detail-Tabelle sichtbar.
               </div>
             </div>
           </div>

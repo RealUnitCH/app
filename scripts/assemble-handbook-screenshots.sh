@@ -550,6 +550,7 @@ MAPPING=(
   "502-payment-quote-breakdown-no-merchant=widgets/goldens/macos/payment_quote_breakdown_no_merchant.png"
   "503-payment-quote-breakdown-no-fee=widgets/goldens/macos/payment_quote_breakdown_no_fee.png"
   "504-payment-quote-breakdown-eur=widgets/goldens/macos/payment_quote_breakdown_eur.png"
+  "505-sell-invalid-amount-format=screens/sell/goldens/macos/sell_invalid_amount_format.png"
 )
 
 missing=()
