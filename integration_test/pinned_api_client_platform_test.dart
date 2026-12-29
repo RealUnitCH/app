@@ -4,6 +4,7 @@
 //
 // The throwaway PKI comes from `scripts/pinning-test-pki.sh` through
 // `--dart-define-from-file`; the TLS server runs inside the app on loopback.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,9 +44,8 @@ void main() {
     final server = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0, serverContext);
     server.listen((request) {
       served++;
-      request.response
-        ..write('ok')
-        ..close();
+      request.response.write('ok');
+      unawaited(request.response.close());
     }, onError: (_) {});
     final client = PinnedApiClient(
       pinnedHosts: {'localhost'},
@@ -144,17 +144,16 @@ void main() {
     final pinnedServer = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0, context);
     pinnedServer.listen((request) {
       servedPinned++;
-      request.response
-        ..write('ok')
-        ..close();
+      request.response.write('ok');
+      unawaited(request.response.close());
     }, onError: (_) {});
     final otherServer = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0, context);
     otherServer.listen((request) {
       servedOther++;
       request.response
         ..statusCode = HttpStatus.found
-        ..headers.set(HttpHeaders.locationHeader, 'https://localhost:${pinnedServer.port}/')
-        ..close();
+        ..headers.set(HttpHeaders.locationHeader, 'https://localhost:${pinnedServer.port}/');
+      unawaited(request.response.close());
     }, onError: (_) {});
     final client = PinnedApiClient(
       pinnedHosts: {'localhost'},
