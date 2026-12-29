@@ -121,6 +121,11 @@ wallet of the pair forgets the paired address.
   delete names the wallet the user confirmed: when another one is the current
   wallet by then, nothing is deleted.
   Any other set of rows takes the delete above.
+- **Pending referral code.** A code the user confirmed but that is not bound
+  yet stays when another stored wallet opens, through a switch or a delete that
+  keeps the other wallet. Its confirmation does not: it was given for the wallet
+  the user left, and a binding cannot be undone, so the app asks again
+  (`revokePendingReferralConfirmation`).
 
 ## Features that require signing
 

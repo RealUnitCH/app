@@ -44,6 +44,23 @@ void main() {
     );
   });
 
+  test('a revoked confirmation keeps the code and its kind, also after a restart', () async {
+    await stashPendingReferralCode('AB12CD', kind: ReferralLinkKind.promo, confirmed: true);
+
+    await revokePendingReferralConfirmation();
+
+    const unconfirmed = PendingReferral(code: 'AB12CD', kind: ReferralLinkKind.promo);
+    expect(await peekPendingReferral(), unconfirmed);
+    debugSetPendingReferralCodeSync(null);
+    expect(await peekPendingReferral(), unconfirmed);
+    expect(await takeConfirmedPendingReferralCode(), isNull);
+  });
+
+  test('revoking without a code stores nothing', () async {
+    await revokePendingReferralConfirmation();
+    expect(await peekPendingReferral(), isNull);
+  });
+
   test('a newer code replaces a confirmed one unconfirmed', () async {
     await stashPendingReferralCode('AB12CD', confirmed: true);
     await stashPendingReferralCode('NEWER1');

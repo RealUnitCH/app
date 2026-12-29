@@ -143,7 +143,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       developer.log('WalletConnect reset after a wallet switch failed', error: e, stackTrace: st);
     }
     try {
-      _openInPlace(wallet, emit);
+      await _openInPlace(wallet, emit);
       event.completer?.complete();
     } catch (e, st) {
       developer.log('Opening the switched wallet failed', error: e, stackTrace: st);
@@ -153,7 +153,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   /// Opens the stored [wallet] in place of the one the user leaves and starts
   /// its sync.
-  void _openInPlace(AWallet wallet, Emitter<HomeState> emit) {
+  Future<void> _openInPlace(AWallet wallet, Emitter<HomeState> emit) async {
+    try {
+      // The user confirmed a pending referral code for the wallet they leave,
+      // and its binding cannot be undone: ask again before [wallet] gets it.
+      await revokePendingReferralConfirmation();
+    } catch (e, st) {
+      developer.log('Could not revoke the referral confirmation', error: e, stackTrace: st);
+    }
     _replaceOpenWallet(wallet);
     emit(
       state.copyWith(
@@ -225,7 +232,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       emit(state.copyWith(isLoadingWallet: false));
       return;
     }
-    _openInPlace(wallet, emit);
+    await _openInPlace(wallet, emit);
   }
 
   Future<void> _deleteCurrentWallet(
@@ -248,7 +255,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         walletId: event.walletId,
       );
       if (remainingId != null) {
-        _openInPlace(await _walletService.getWalletById(remainingId), emit);
+        await _openInPlace(await _walletService.getWalletById(remainingId), emit);
         return;
       }
       _settingsService.setTermsAccepted(false);
@@ -257,8 +264,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       _bitboxService.stopConnectionStatusObserver();
     }
     // Drop any stashed payment deeplink so it cannot replay into a re-onboarded
-    // wallet. Covers every DeleteCurrentWalletEvent path (settings delete and
-    // BitBox recovery cancel), including those that never call PinAuthCubit.reset().
+    // wallet. Covers every DeleteCurrentWalletEvent path that leaves no wallet
+    // (settings delete and BitBox recovery cancel), including those that never
+    // call PinAuthCubit.reset(). A delete that keeps the other wallet returned
+    // above: its links stay for that wallet, see [_openInPlace].
     clearPendingPaymentDeeplink();
     clearKycAfterOnboarding();
     clearPendingWalletConnect();

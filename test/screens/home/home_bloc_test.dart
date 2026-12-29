@@ -17,6 +17,7 @@ import 'package:realunit_wallet/packages/walletconnect/walletconnect_service.dar
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/setup/routing/boot_navigation.dart';
 import 'package:realunit_wallet/setup/routing/onboarding_kyc.dart';
+import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 import 'package:realunit_wallet/setup/routing/routes/pin_routes.dart';
 
 class _MockWalletService extends Mock implements WalletService {}
@@ -625,6 +626,44 @@ void main() {
         await bloc.close();
       });
 
+      test('keeps a confirmed referral code but asks again for the other wallet', () async {
+        addTearDown(clearPendingReferralCode);
+        await stashPendingReferralCode('AB12CD', confirmed: true);
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await done.future;
+
+        expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+        await bloc.close();
+      });
+
+      test('a failed switch keeps the confirmation of a referral code', () async {
+        addTearDown(clearPendingReferralCode);
+        await stashPendingReferralCode('AB12CD', confirmed: true);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenThrow(StateError('db'));
+
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await expectLater(done.future, throwsStateError);
+
+        expect(
+          await peekPendingReferral(),
+          const PendingReferral(code: 'AB12CD', confirmed: true),
+        );
+        await bloc.close();
+      });
+
       test('a failed switch without a caller is logged, not thrown', () async {
         when(() => walletService.hasWallet()).thenReturn(true);
         when(() => walletService.switchCurrentWallet(2)).thenThrow(StateError('db'));
@@ -889,6 +928,26 @@ void main() {
         bloc.add(SwitchWalletEvent(2, completer: completer));
 
         await expectLater(completer.future, throwsStateError);
+        await bloc.close();
+      });
+
+      test('keeps a confirmed referral code but asks again for the remaining wallet', () async {
+        addTearDown(clearPendingReferralCode);
+        await stashPendingReferralCode('AB12CD', confirmed: true);
+        final remaining = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(
+          () => walletService.deleteCurrentWallet(hardwareWalletEntries: true),
+        ).thenAnswer((_) async => 2);
+        when(() => walletService.getWalletById(2)).thenAnswer((_) async => remaining);
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+
+        final completer = Completer<void>();
+        bloc.add(DeleteCurrentWalletEvent(hardwareWalletEntries: true, completer: completer));
+        await completer.future;
+
+        expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
         await bloc.close();
       });
 

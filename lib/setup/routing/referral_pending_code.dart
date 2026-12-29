@@ -165,6 +165,23 @@ Future<void> confirmPendingReferralCodeIfEqual(String code) async {
   await stashPendingReferralCode(code, kind: current.kind, confirmed: true);
 }
 
+/// How often [revokePendingReferralConfirmation] ran. A bind that is under way
+/// has taken the code out of the stash; it compares this count to see whether
+/// the confirmation still holds when it puts the code back.
+int get referralConfirmationRevocations => _revocations;
+int _revocations = 0;
+
+/// Keeps the stashed code but takes the user's confirmation back, so the code
+/// is offered in a prompt again before it is bound. For a change to another
+/// wallet: the user confirmed the code for the one they leave.
+Future<void> revokePendingReferralConfirmation() async {
+  _revocations++;
+  final current = await peekPendingReferral();
+  if (current == null || !current.confirmed) return;
+  if (!pendingReferralCodeIsCurrent(current.code)) return;
+  await stashPendingReferralCode(current.code, kind: current.kind);
+}
+
 /// Clears any stashed code without returning it.
 Future<void> clearPendingReferralCode() async {
   _pending = null;

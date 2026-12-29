@@ -481,6 +481,31 @@ void main() {
     verifyNever(() => service.bind(code: 'EVT1'));
   });
 
+  test('a bind that fails after a wallet change puts the code back unconfirmed', () async {
+    await stashPendingReferralCode('AB12CD', confirmed: true);
+    final started = Completer<void>();
+    final release = Completer<ReferralBindResultDto>();
+    when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
+      started.complete();
+      return release.future;
+    });
+
+    final bind = bindPendingReferralCode(router);
+    await started.future;
+    await revokePendingReferralConfirmation();
+    release.completeError(
+      const ApiException(
+        statusCode: 503,
+        code: 'UNAVAILABLE',
+        message: 'down',
+      ),
+    );
+    await bind;
+
+    expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+    verify(() => service.bind(code: 'AB12CD')).called(1);
+  });
+
   test('binds a leftover stash after the in-flight POST finishes', () async {
     await stashPendingReferralCode('AB12CD', confirmed: true);
     final started = Completer<void>();

@@ -110,7 +110,8 @@ bool _isUnlocked() {
 /// same code in parallel. A second call while a prompt or POST is in flight
 /// waits for the running one instead of taking. Transport / 5xx / 401 / 429
 /// and an unmounted NestJS route (`Cannot POST …`) put the code back so the
-/// next dashboard landing can retry, without overwriting a newer stashed code,
+/// next dashboard landing can retry, without overwriting a newer stashed code
+/// (unconfirmed when the user changed to another wallet meanwhile),
 /// and show the unavailable copy once (Retry binds the same code again on that
 /// dialog in the loading state; Close waits for the next landing). 4xx
 /// business rejections (invalid, self-referral, already bound, stacking) drop
@@ -181,6 +182,7 @@ Future<bool> _confirmCode(GoRouter router, PendingReferral pending) async {
 }
 
 Future<bool> _bindTakenCode(GoRouter router, String resolved) async {
+  final revocations = referralConfirmationRevocations;
   try {
     final result = await getIt<RealUnitReferralService>().bind(code: resolved);
     await _showPromoBindDialog(router, result);
@@ -189,7 +191,10 @@ Future<bool> _bindTakenCode(GoRouter router, String resolved) async {
     if (_shouldRetryBind(error)) {
       final latest = await peekPendingReferralCode();
       if (latest == null) {
-        await stashPendingReferralCode(resolved, confirmed: true);
+        await stashPendingReferralCode(
+          resolved,
+          confirmed: revocations == referralConfirmationRevocations,
+        );
       }
       final popped = await _showUnavailableBindDialog(router, resolved);
       if (popped is ReferralBindResultDto) {
