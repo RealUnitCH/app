@@ -105,6 +105,48 @@ void main() {
       expect(find.text(S.current.purposeOfPayment), findsNothing);
     });
 
+    // Widget tests render with the test font, in which every glyph is as wide
+    // as the font size, so labels are wider here than with the app font; the
+    // look with the app font is covered by the buy payment-details goldens.
+    group('purpose-of-payment label', () {
+      Future<void> pumpAtScale(WidgetTester tester, double scale, {required double width}) async {
+        await tester.binding.setSurfaceSize(Size(width, 844));
+        addTearDown(() async => await tester.binding.setSurfaceSize(null));
+        await tester.pumpApp(
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: _host(purposeOfPayment: 'RU-2026-000123'),
+            ),
+          ),
+        );
+      }
+
+      testWidgets('stays on one line beside the value while it fits in half the row', (
+        tester,
+      ) async {
+        await pumpAtScale(tester, 1.0, width: 800);
+
+        final label = find.text(S.current.purposeOfPayment);
+        final value = find.text('RU-2026-000123');
+        // One line of the label is 18 pt high (font size 14, height 18 / 14):
+        // a label that breaks inside the word would be two lines high.
+        expect(tester.getSize(label).height, 18);
+        expect(tester.getCenter(label).dy, tester.getCenter(value).dy);
+      });
+
+      testWidgets('moves above the value at text scale 3.0 on a 390 pt wide phone', (
+        tester,
+      ) async {
+        await pumpAtScale(tester, 3.0, width: 390);
+
+        final label = find.text(S.current.purposeOfPayment);
+        final value = find.text('RU-2026-000123');
+        expect(tester.getRect(label).bottom, lessThanOrEqualTo(tester.getRect(value).top));
+        expect(tester.takeException(), isNull);
+      });
+    });
+
     testWidgets('renders copy icons for the rows', (tester) async {
       await tester.pumpApp(_host());
 

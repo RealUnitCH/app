@@ -547,6 +547,7 @@ MAPPING=(
   "497-sell-bitbox-try-later-deposit=screens/sell_bitbox/goldens/macos/sell_bitbox_try_later_deposit.png"
   "498-pay-quote-page-country-not-allowed=screens/pay/goldens/macos/pay_quote_page_country_not_allowed.png"
   "499-pay-info-pay-not-allowed=screens/pay/goldens/macos/pay_info_page_pay_not_allowed.png"
+  "505-sell-invalid-amount-format=screens/sell/goldens/macos/sell_invalid_amount_format.png"
 )
 
 missing=()
