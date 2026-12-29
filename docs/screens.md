@@ -38,7 +38,10 @@ Column meaning:
   `PayInfoPage` until a software wallet has seen that intro, then
   `PayScanPage`. The shop-map link stays on the scanner.
   `PayProcessPage` is `332` and `334`.
-  `PayResultSheet` is `420`. `KycPageManager`
+  `PayResultSheet` is `420`. Slots `506`–`511` are
+  `PendingTransactionCancelAction` and `CancelQuoteConfirmSheet` in a test
+  host, not yet mounted on any route; the wiring PR moves them into the
+  `PendingTransactionDetailPage` row. `KycPageManager`
   (the orchestrator has no Golden of its own — its states are the
   individual KYC pages) carries `—`. Slot ↔ Golden mapping in
   `scripts/assemble-handbook-screenshots.sh`, slot ↔ HTML block in
@@ -64,7 +67,7 @@ Column meaning:
 | Dashboard & trading | `TransactionDetailPage` | `transactionDetail` | `/dashboard/transactionDetail` | `399`, `400`, `401`, `402`, `403`, `416`, `417`, `418`, `419`, `422` |
 | Dashboard & trading | `BuyPage` | `buy` | `/buy` | `44`, `45`, `46`, `47`, `48`, `103`, `104`, `105`, `106`, `107`, `108`, `109`, `110`, `111`, `112`, `113`, `304`, `305`, `306`, `307` |
 | Dashboard & trading | `BuyPaymentDetailsPage` | `buyPaymentDetails` | `/buyPaymentDetails` | `53`, `114`, `115`, `116`, `117` |
-| Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362`, `427`, `428` |
+| Dashboard & trading | `SellPage` | `sell` | `/sell` | `49`, `50`, `51`, `52`, `118`, `119`, `120`, `123`, `124`, `125`, `359`, `360`, `361`, `362`, `427`, `428`, `432`, `445`, `505` |
 | Dashboard & trading | `SellBitboxPage` | `sellBitbox` | `/sellBitbox` | `126`, `127`, `128`, `129`, `130`, `131`, `132`, `133`, `134`, `135`, `136`, `363`, `364`, `365`, `366`, `496`, `497` |
 | Dashboard & trading | `SellBankAccountSelectionPage` | — | — | `121`, `122` |
 | Dashboard & trading | `ReceivePage` | `receive` | `/receive` | `101`, `102`, `296`, `297` |

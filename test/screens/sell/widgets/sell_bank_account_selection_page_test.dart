@@ -9,6 +9,7 @@ import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/bank_account/bank_account.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_bank_accounts/sell_bank_accounts_cubit.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_selected_bank_account/sell_selected_bank_account_cubit.dart';
+import 'package:realunit_wallet/screens/sell/widgets/sell_add_bank_account_sheet.dart';
 import 'package:realunit_wallet/screens/sell/widgets/sell_bank_account_selection_page.dart';
 
 class _MockSellBankAccountsCubit extends MockCubit<SellBankAccountsState>
@@ -93,6 +94,34 @@ void main() {
       ),
     );
   }
+
+  group('$SellBankAccountSelectionPage add account', () {
+    testWidgets('opens the add-account sheet on the shared accounts cubit, and closes it', (
+      tester,
+    ) async {
+      whenListen(
+        accountsCubit,
+        const Stream<SellBankAccountsState>.empty(),
+        initialState: const SellBankAccountsSuccess([accountActiveNonDefault1]),
+      );
+      await pumpPage(tester);
+
+      await tester.tap(find.text(S.current.addBankAccount));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(SellAddBankAccountSheet);
+      expect(sheet, findsOneWidget);
+      expect(
+        BlocProvider.of<SellBankAccountsCubit>(tester.element(sheet)),
+        same(accountsCubit),
+      );
+
+      Navigator.of(tester.element(sheet)).pop();
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.byType(SellBankAccountSelectionPage), findsOneWidget);
+    });
+  });
 
   group('$SellBankAccountSelectionPage auto-selection on re-open', () {
     testWidgets(

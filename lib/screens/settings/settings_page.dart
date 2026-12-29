@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -41,7 +43,11 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => ReferralEligibilityCubit(getIt<RealUnitReferralService>())..load(),
+    create: (_) {
+      final cubit = ReferralEligibilityCubit(getIt<RealUnitReferralService>());
+      unawaited(cubit.load());
+      return cubit;
+    },
     child: ReferralEligibilityResumeReloader(
       unavailablePollInterval: unavailablePollInterval,
       child: Scaffold(
@@ -191,13 +197,13 @@ class SettingsPage extends StatelessWidget {
                     title: S.of(context).settingsDeleteWallet,
                     leading: const XCircleIcon(size: 24),
                     onTap: () async {
-                      bool? isLogout = await showModalBottomSheet(
+                      final bool? isLogout = await showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
                         builder: (_) => const SettingsConfirmLogoutWalletSheet(),
                       );
                       if (isLogout ?? false) {
-                        await Future.delayed(const Duration(milliseconds: 300));
+                        await Future<void>.delayed(const Duration(milliseconds: 300));
                         if (context.mounted) {
                           await getIt<WalletWipeService>().wipe();
                         }
