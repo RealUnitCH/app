@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -87,9 +89,11 @@ void main() {
     tester,
   ) async {
     await pumpRouter(tester);
-    routerConfig.pushNamed(
-      AppRoutes.transactionDetail,
-      extra: const PendingTransactionDetailArgs(transaction: _waitingBuy),
+    unawaited(
+      routerConfig.pushNamed(
+        AppRoutes.transactionDetail,
+        extra: const PendingTransactionDetailArgs(transaction: _waitingBuy),
+      ),
     );
     await tester.pumpAndSettle();
 
