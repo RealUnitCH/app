@@ -57,9 +57,8 @@ const registerBitboxSwitchTimeout = Duration(seconds: 20);
 /// answer; the software wallet then stays current, because a timed-out switch
 /// is withdrawn ([SwitchWalletEvent.mayStore]) and cannot store the BitBox
 /// later. Once the BitBox is stored the switch is no longer timed out: the
-/// page waits for it to finish and opens KYC. A BitBox that is open already is
-/// not switched again: a switch clears its sign-in signature, and the device
-/// would have to confirm the sign-in once more.
+/// page waits for it to finish and opens KYC. [HomeBloc] leaves a BitBox that
+/// is open already as it is.
 Future<void> registerBitboxAddress(
   BuildContext context, {
   Duration timeout = registerBitboxSwitchTimeout,
@@ -77,9 +76,7 @@ Future<void> registerBitboxAddress(
     if (bitbox == null) {
       throw StateError('No paired BitBox');
     }
-    if (homeBloc.state.openWallet?.id != bitbox.id) {
-      await _switchToBitbox(homeBloc, bitbox.id, timeout);
-    }
+    await _switchToBitbox(homeBloc, bitbox.id, timeout);
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

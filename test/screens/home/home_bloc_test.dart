@@ -626,6 +626,94 @@ void main() {
         await bloc.close();
       });
 
+      test('a switch back while the first one waits for WalletConnect is not lost', () async {
+        final first = DebugWallet(1, 'Software', _debugAddress);
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        final relay = Completer<void>();
+        final walletConnectService = _MockWalletConnectService();
+        when(() => walletConnectService.reset()).thenAnswer((_) => relay.future);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.getCurrentWallet()).thenAnswer((_) async => first);
+        when(() => walletService.switchCurrentWallet(1)).thenAnswer((_) async => first);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+        final bloc = HomeBloc(
+          walletService,
+          balanceService,
+          transactionHistoryService,
+          settingsService,
+          appStore,
+          bitboxService,
+          walletConnectService: walletConnectService,
+        );
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        bloc.add(const LoadCurrentWalletEvent());
+        await bloc.stream.firstWhere((s) => s.openWallet == first);
+        final there = Completer<void>();
+        final back = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: there));
+        await pumpEventQueue();
+        expect(bloc.state.openWallet, same(first));
+        bloc.add(SwitchWalletEvent(1, completer: back));
+        await pumpEventQueue();
+        expect(back.isCompleted, isFalse);
+        relay.complete();
+        await there.future;
+        await back.future;
+
+        verifyInOrder([
+          () => walletService.switchCurrentWallet(2),
+          () => walletService.switchCurrentWallet(1),
+        ]);
+        expect(bloc.state.openWallet, same(first));
+        await bloc.close();
+      });
+
+      test('leaves the open wallet and its WalletConnect session as they are', () async {
+        final first = DebugWallet(1, 'Software', _debugAddress);
+        final walletConnectService = _MockWalletConnectService();
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.getCurrentWallet()).thenAnswer((_) async => first);
+        final bloc = HomeBloc(
+          walletService,
+          balanceService,
+          transactionHistoryService,
+          settingsService,
+          appStore,
+          bitboxService,
+          walletConnectService: walletConnectService,
+        );
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        bloc.add(const LoadCurrentWalletEvent());
+        await bloc.stream.firstWhere((s) => s.openWallet == first);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(1, completer: done));
+        await done.future;
+
+        expect(bloc.state.openWallet, same(first));
+        verifyNever(() => walletService.switchCurrentWallet(any()));
+        verifyNever(() => walletConnectService.reset());
+        await bloc.close();
+      });
+
+      test('opens the wallet also when the referral confirmation cannot be revoked', () async {
+        addTearDown(() => debugPendingReferralBeforePrefs = null);
+        debugPendingReferralBeforePrefs = () async => throw StateError('prefs');
+        final second = DebugWallet(2, 'BitBox', _debugAddress);
+        when(() => walletService.hasWallet()).thenReturn(true);
+        when(() => walletService.switchCurrentWallet(2)).thenAnswer((_) async => second);
+        final bloc = build();
+        await bloc.stream.firstWhere((s) => s.hasWallet);
+        final done = Completer<void>();
+
+        bloc.add(SwitchWalletEvent(2, completer: done));
+        await done.future;
+
+        expect(bloc.state.openWallet, same(second));
+        await bloc.close();
+      });
+
       test('keeps a confirmed referral code but asks again for the other wallet', () async {
         addTearDown(clearPendingReferralCode);
         await stashPendingReferralCode('AB12CD', confirmed: true);

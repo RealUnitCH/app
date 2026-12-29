@@ -249,14 +249,16 @@ void main() {
       verify(() => homeBloc.add(const SwitchWalletEvent(2))).called(1);
     });
 
-    testWidgets('tapping the open wallet adds no event', (tester) async {
+    testWidgets('a tap on the open wallet reaches HomeBloc too, which may be leaving it', (
+      tester,
+    ) async {
       when(() => walletService.listWallets()).thenAnswer((_) async => [software, bitbox]);
 
       await pumpDashboard(tester);
       await tester.tap(find.text(S.current.walletSwitcherSoftware));
       await tester.pump();
 
-      verifyNever(() => homeBloc.add(any(that: isA<SwitchWalletEvent>())));
+      verify(() => homeBloc.add(const SwitchWalletEvent(1))).called(1);
     });
 
     testWidgets('re-reads the list after a switch and keeps the switcher meanwhile', (

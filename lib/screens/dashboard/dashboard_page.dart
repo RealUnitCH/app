@@ -273,9 +273,8 @@ class _DashboardTitle extends StatelessWidget {
       tabs: const [WalletType.software, WalletType.bitbox],
       selectedTab: openWallet.walletType,
       onTabSelected: (type) {
-        if (type == openWallet.walletType) {
-          return;
-        }
+        // Also for the selected tab: it still names the wallet a running switch
+        // leaves. HomeBloc ignores a wallet that is open already.
         AWallet? target;
         for (final wallet in wallets) {
           if (wallet.walletType == type) {

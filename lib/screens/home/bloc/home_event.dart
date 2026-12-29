@@ -52,7 +52,9 @@ final class SwitchWalletEvent extends HomeEvent {
   final int id;
 
   /// Completes once [id] is the open wallet, or with the error of a switch
-  /// that failed, so a caller can tell the user. Not part of [props].
+  /// that failed, so a caller can tell the user. A wallet that is open already
+  /// is left as it is, once every change before this event is done. Not part of
+  /// [props].
   final Completer<void>? completer;
 
   /// Asked right before [id] is stored as the current wallet (see

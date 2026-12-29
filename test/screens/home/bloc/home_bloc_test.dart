@@ -144,16 +144,17 @@ void main() {
       await pumpEventQueue();
       bloc.add(SwitchWalletEvent(2, completer: switched));
       await pumpEventQueue();
-      verifyNever(() => walletService.switchCurrentWallet(2));
+      expect(switched.isCompleted, isFalse);
 
       gate.complete();
       await deleted.future;
       await switched.future;
 
-      verifyInOrder([
+      verify(
         () => walletService.deleteCurrentWallet(hardwareWalletEntries: true, walletId: 1),
-        () => walletService.switchCurrentWallet(2),
-      ]);
+      ).called(1);
+      // The delete has opened that wallet already.
+      verifyNever(() => walletService.switchCurrentWallet(2));
       expect(bloc.state.openWallet, same(other));
     });
 

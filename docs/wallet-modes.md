@@ -117,7 +117,8 @@ wallet of the pair forgets the paired address.
   one current; the mnemonic key then stays while the software row remains,
   and the PIN stays. The other wallet becomes the current one before the row
   goes. A delete that fails says so and opens the wallet that is current then.
-  Switches and such deletes run one after the other in `HomeBloc`, and the
+  Switches and such deletes run one after the other in `HomeBloc`, a switch
+  to the wallet that is open by then does nothing, and the
   delete names the wallet the user confirmed: when another one is the current
   wallet by then, nothing is deleted.
   Any other set of rows takes the delete above.
@@ -127,7 +128,8 @@ wallet of the pair forgets the paired address.
   the user left, and a binding cannot be undone, so the app asks again
   (`revokePendingReferralConfirmation`). A bind that is already under way is
   sent only while the wallet it began with is open (`authenticatedPost` with
-  `forAddress`); otherwise the code goes back unconfirmed.
+  `forAddress`); otherwise the code goes back unconfirmed. The same holds for a
+  bind that is under way while the last wallet is deleted.
 
 ## Features that require signing
 

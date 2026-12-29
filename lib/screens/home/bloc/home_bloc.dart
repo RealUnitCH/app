@@ -126,8 +126,15 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       _afterWalletChanges(() => _switchWallet(event, emit));
 
   Future<void> _switchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) async {
-    // Always reload, even when [openWallet] is already set — the caller is
-    // switching to a different persisted row.
+    // Decided here, after the changes before this one: while a switch waits
+    // for WalletConnect the wallet it leaves is still the open one, so a caller
+    // that compares with the state itself would drop a switch back. The open
+    // wallet is not switched again: a switch resets its dApp session and clears
+    // its sign-in signature, which a BitBox would have to confirm once more.
+    if (state.openWallet?.id == event.id) {
+      event.completer?.complete();
+      return;
+    }
     final AWallet wallet;
     try {
       wallet = await _walletService.switchCurrentWallet(event.id, mayStore: event.mayStore);

@@ -524,6 +524,18 @@ void main() {
     expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
   });
 
+  test('a bind that fails after the wallet was deleted puts the code back unconfirmed', () async {
+    await stashPendingReferralCode('AB12CD', confirmed: true);
+    when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
+      await clearPendingReferralCode();
+      throw const ApiException(statusCode: 503, code: 'UNAVAILABLE', message: 'down');
+    });
+
+    await bindPendingReferralCode(router);
+
+    expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+  });
+
   test('a code whose confirmation is revoked while it is taken is not bound', () async {
     await stashPendingReferralCode('AB12CD', confirmed: true);
     final taking = Completer<void>();
@@ -540,6 +552,21 @@ void main() {
     await revokePendingReferralConfirmation();
     gate.complete();
     await bind;
+
+    expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+    verifyNever(() => service.bind(code: any(named: 'code')));
+  });
+
+  test('a code taken after its confirmation was revoked goes back unconfirmed', () async {
+    await stashPendingReferralCode('AB12CD', confirmed: true);
+    debugPendingReferralBeforePrefs = () async {
+      debugPendingReferralBeforePrefs = null;
+      await revokePendingReferralConfirmation();
+      await stashPendingReferralCode('AB12CD', confirmed: true);
+    };
+    addTearDown(() => debugPendingReferralBeforePrefs = null);
+
+    await bindPendingReferralCode(router);
 
     expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
     verifyNever(() => service.bind(code: any(named: 'code')));
