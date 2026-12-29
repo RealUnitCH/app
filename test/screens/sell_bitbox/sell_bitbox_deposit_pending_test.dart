@@ -195,6 +195,45 @@ void main() {
     });
   });
 
+  group('409 naming this flow\'s own request', () {
+    // A malformed body: the API excludes the current request (id 42). It must
+    // not be confirmed with the earlier hash, neither before its own deposit
+    // nor a second time after it.
+    const ownRequest = SellDepositPendingException(transactionRequestId: 42, txHash: _earlierHash);
+
+    test('at unsigned-transactions: try later, no confirm', () async {
+      when(() => sellService.createUnsignedTransactions(any())).thenThrow(ownRequest);
+
+      final cubit = await ready();
+      await cubit.proceedToSwap();
+
+      expect(cubit.state, isA<SellBitboxTryLater>());
+      verifyNever(() => sellService.confirmEarlierSellRequest(any(), any()));
+      verifyNever(() => sellService.confirmPaymentWithTxHash(any(), any()));
+      verify(() => sellService.createUnsignedTransactions(42)).called(1);
+      await cubit.close();
+    });
+
+    test('at the deposit broadcast: try later at the deposit, no confirm', () async {
+      when(() => sellService.createUnsignedTransactions(any())).thenAnswer((_) async => pair);
+      when(() => sellService.broadcastTransaction(any(), any())).thenAnswer(
+        sequence<String>(['0xswap', ownRequest]),
+      );
+
+      final cubit = await ready();
+      await cubit.proceedToSwap();
+      await cubit.confirmSwap();
+      await cubit.confirmDeposit();
+
+      expect(cubit.state, isA<SellBitboxTryLater>());
+      expect((cubit.state as SellBitboxTryLater).resumesAtDeposit, isTrue);
+      verifyNever(() => sellService.confirmEarlierSellRequest(any(), any()));
+      verifyNever(() => sellService.confirmPaymentWithTxHash(any(), any()));
+      verify(() => sellService.broadcastTransaction(any(), any())).called(2);
+      await cubit.close();
+    });
+  });
+
   group('deposit broadcast 409', () {
     Future<SellBitboxCubit> atDepositConfirm() async {
       when(() => sellService.createUnsignedTransactions(any())).thenAnswer((_) async => pair);

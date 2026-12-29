@@ -6060,7 +6060,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text. Ist die Einzahlung eines früheren Verkaufs noch offen und nennt die API keinen Hash, schlägt deren Bestätigung fehl oder kommt derselbe frühere Verkauf erneut, bittet der Assistent, es später erneut zu versuchen.
+            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text. Ist die Einzahlung eines früheren Verkaufs noch offen und nennt die API keinen Hash, schlägt deren Bestätigung fehl oder kommt derselbe frühere Verkauf erneut, bittet der Assistent, es später erneut zu versuchen. Dasselbe gilt, wenn die API bei der Ablehnung fälschlich den laufenden Verkauf selbst nennt.
           </p>
 
           <div class="tests cols-2">
@@ -6109,7 +6109,7 @@
                 />
               </div>
               <div class="desc">
-                Die API lehnt den Verkauf ab, weil die Einzahlung eines früheren Verkaufs noch nicht bestätigt ist, und nennt keinen Transaktions-Hash, mit dem die App sie bestätigen könnte. Statt eines Fehlers zeigt der Assistent bei Schritt 2 ein blaues Uhr-Symbol mit der Überschrift <b>Früherer Verkauf in Bearbeitung</b> und dem Text <b>Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.</b> Der <b>Wiederholen</b>-Button fordert die Transaktionen erneut an. Nennt die API den Hash, bestätigt die App den früheren Verkauf selbst; gelingt das, startet sie neu und diese Ansicht erscheint nicht. Schlägt die Bestätigung fehl oder kommt derselbe frühere Verkauf danach erneut, erscheint diese Ansicht.
+                Die API lehnt den Verkauf ab, weil die Einzahlung eines früheren Verkaufs noch nicht bestätigt ist, und nennt keinen Transaktions-Hash, mit dem die App sie bestätigen könnte. Statt eines Fehlers zeigt der Assistent bei Schritt 2 ein blaues Uhr-Symbol mit der Überschrift <b>Früherer Verkauf in Bearbeitung</b> und dem Text <b>Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.</b> Der <b>Wiederholen</b>-Button fordert die Transaktionen erneut an. Nennt die API den früheren Verkauf und den Hash, bestätigt die App den früheren Verkauf selbst; gelingt das, startet sie neu und diese Ansicht erscheint nicht. Schlägt die Bestätigung fehl, kommt derselbe frühere Verkauf danach erneut oder nennt die API fälschlich den laufenden Verkauf selbst, erscheint diese Ansicht.
               </div>
             </div>
             <div class="test" id="497-sell-bitbox-try-later-deposit">
