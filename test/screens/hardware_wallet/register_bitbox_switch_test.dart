@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox_credentials.dart';
@@ -68,6 +69,9 @@ void main() {
   });
 
   setUp(() async {
+    // A switch reads the pending referral code. Without the mock the answer
+    // never arrives in the fake-async zone of a widget test.
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
     await GetIt.instance.reset();
     repo = _MockWalletRepository();
     settings = _MockSettingsRepository();

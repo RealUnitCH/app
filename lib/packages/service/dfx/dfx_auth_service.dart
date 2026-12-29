@@ -234,14 +234,21 @@ abstract class DFXAuthService {
     );
   }
 
+  /// With [forAddress] nothing is sent once another wallet than that one is
+  /// open: a sign-in, also the one after a 401, goes on for the new wallet. It
+  /// then throws [StateError].
   Future<http.Response> authenticatedPost(
     Uri uri, {
     Map<String, String> headers = const {},
     Object? body,
     Encoding? encoding,
+    String? forAddress,
   }) {
-    return _authenticated(
-      (token) => appStore.httpClient.post(
+    return _authenticated((token) {
+      if (forAddress != null && forAddress != walletAddress) {
+        throw StateError('The wallet changed before the request was sent');
+      }
+      return appStore.httpClient.post(
         uri,
         headers: {
           ...headers,
@@ -249,8 +256,8 @@ abstract class DFXAuthService {
         },
         body: body,
         encoding: encoding,
-      ),
-    );
+      );
+    });
   }
 
   /// Runs [request] with a Bearer token and retries once on a 401 with a

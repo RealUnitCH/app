@@ -125,7 +125,9 @@ wallet of the pair forgets the paired address.
   yet stays when another stored wallet opens, through a switch or a delete that
   keeps the other wallet. Its confirmation does not: it was given for the wallet
   the user left, and a binding cannot be undone, so the app asks again
-  (`revokePendingReferralConfirmation`).
+  (`revokePendingReferralConfirmation`). A bind that is already under way is
+  sent only while the wallet it began with is open (`authenticatedPost` with
+  `forAddress`); otherwise the code goes back unconfirmed.
 
 ## Features that require signing
 

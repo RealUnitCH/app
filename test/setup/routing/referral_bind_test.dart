@@ -506,6 +506,45 @@ void main() {
     verify(() => service.bind(code: 'AB12CD')).called(1);
   });
 
+  test('a bind that another wallet stopped puts the code back unconfirmed', () async {
+    await stashPendingReferralCode('AB12CD', confirmed: true);
+    final started = Completer<void>();
+    final release = Completer<ReferralBindResultDto>();
+    when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
+      started.complete();
+      return release.future;
+    });
+
+    final bind = bindPendingReferralCode(router);
+    await started.future;
+    await revokePendingReferralConfirmation();
+    release.completeError(StateError('The wallet changed before the request was sent'));
+    await bind;
+
+    expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+  });
+
+  test('a code whose confirmation is revoked while it is taken is not bound', () async {
+    await stashPendingReferralCode('AB12CD', confirmed: true);
+    final taking = Completer<void>();
+    final gate = Completer<void>();
+    debugPendingReferralBeforePrefs = () {
+      debugPendingReferralBeforePrefs = null;
+      taking.complete();
+      return gate.future;
+    };
+    addTearDown(() => debugPendingReferralBeforePrefs = null);
+
+    final bind = bindPendingReferralCode(router);
+    await taking.future;
+    await revokePendingReferralConfirmation();
+    gate.complete();
+    await bind;
+
+    expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+    verifyNever(() => service.bind(code: any(named: 'code')));
+  });
+
   test('binds a leftover stash after the in-flight POST finishes', () async {
     await stashPendingReferralCode('AB12CD', confirmed: true);
     final started = Completer<void>();
@@ -1071,6 +1110,87 @@ void main() {
         findsNothing,
       );
       expect(await peekPendingReferralCode(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Retry binds nothing after a wallet change and closes the dialog',
+    (tester) async {
+      when(() => service.bind(code: 'AB12CD')).thenThrow(
+        const ApiException(statusCode: 503, code: 'UNAVAILABLE', message: 'down'),
+      );
+      await stashPendingReferralCode('AB12CD', confirmed: true);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: realUnitTheme,
+          locale: const Locale('de'),
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pending = bindPendingReferralCode(router);
+      await tester.pump();
+      await tester.pump();
+      await revokePendingReferralConfirmation();
+      await tester.tap(find.text('Wiederholen'));
+      await tester.pumpAndSettle();
+      await pending;
+
+      expect(find.text('Wiederholen'), findsNothing);
+      expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
+      verify(() => service.bind(code: 'AB12CD')).called(1);
+    },
+  );
+
+  testWidgets(
+    'a Retry that fails after a wallet change puts the code back unconfirmed',
+    (tester) async {
+      var calls = 0;
+      final release = Completer<ReferralBindResultDto>();
+      when(() => service.bind(code: 'AB12CD')).thenAnswer((_) async {
+        calls += 1;
+        if (calls > 1) return release.future;
+        throw const ApiException(statusCode: 503, code: 'UNAVAILABLE', message: 'down');
+      });
+      await stashPendingReferralCode('AB12CD', confirmed: true);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: realUnitTheme,
+          locale: const Locale('de'),
+          localizationsDelegates: const [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pending = bindPendingReferralCode(router);
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Wiederholen'));
+      await tester.pump();
+      expect(calls, 2);
+
+      await revokePendingReferralConfirmation();
+      release.completeError(StateError('The wallet changed before the request was sent'));
+      await tester.pumpAndSettle();
+      await pending;
+
+      expect(find.text('Wiederholen'), findsNothing);
+      expect(await peekPendingReferral(), const PendingReferral(code: 'AB12CD'));
     },
   );
 

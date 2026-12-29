@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web3dart/crypto.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
@@ -170,6 +171,8 @@ void main() {
   });
 
   setUp(() {
+    // The switch of the real HomeBloc reads the pending referral code.
+    SharedPreferences.setMockInitialValues(const <String, Object>{});
     walletService = _MockWalletService();
     transfer = _MockTransferService();
     hardware = _MockHardwareTransferService();

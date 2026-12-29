@@ -228,6 +228,9 @@ class RealUnitReferralService extends DFXAuthService {
     );
   }
 
+  /// Binds [code] to the account of the wallet that is open at the call. The
+  /// binding cannot be undone, so nothing is sent for another wallet that opens
+  /// meanwhile, also not after [timeout] ended the wait.
   Future<ReferralBindResultDto> bind({
     required String code,
     Duration timeout = lookupTimeout,
@@ -239,6 +242,7 @@ class RealUnitReferralService extends DFXAuthService {
         uri,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'code': normalized}),
+        forAddress: walletAddress,
       ),
       timeout: timeout,
     );
