@@ -81,6 +81,8 @@ jobs:
       - run: dart run tool/generate_localization.dart
       - run: dart run tool/generate_release_info.dart
       - run: flutter pub run build_runner build
+      - name: High-Pattern Guard
+        run: dart run tool/lints/pattern_guard.dart
       - run: flutter analyze
       # Staging equals Production in every feature switch (CONTRIBUTING.md,
       # *Staging equals Production*); this light job runs that test on its own.

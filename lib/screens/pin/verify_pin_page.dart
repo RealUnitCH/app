@@ -88,7 +88,7 @@ class _VerifyPinViewState extends State<VerifyPinView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<VerifyPinCubit>().checkBiometricAvailability();
+      unawaited(context.read<VerifyPinCubit>().checkBiometricAvailability());
     });
   }
 
@@ -164,7 +164,7 @@ class _VerifyPinViewState extends State<VerifyPinView> {
                               constraints: const BoxConstraints(minHeight: 40.0),
                               child: Text(
                                 switch (state) {
-                                  VerifyPinTemporarilyLocked s =>
+                                  final VerifyPinTemporarilyLocked s =>
                                     S
                                         .of(context)
                                         .pinVerifyLockedTemporarily(
@@ -247,11 +247,11 @@ class _VerifyPinViewState extends State<VerifyPinView> {
 
   void _startCountdown(DateTime lockedUntil) {
     _countdownTimer?.cancel();
+    // dispose() cancels the timer, so a tick always finds the page mounted.
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
       if (DateTime.now().isAfter(lockedUntil)) {
         _countdownTimer?.cancel();
-        context.read<VerifyPinCubit>().onLockExpired();
+        unawaited(context.read<VerifyPinCubit>().onLockExpired());
       } else {
         setState(() {});
       }
@@ -299,7 +299,7 @@ class _ForgotPinButton extends StatelessWidget {
             builder: (_) => const ForgotPinBottomSheet(),
           );
           if (isReset == true) {
-            await Future.delayed(const Duration(milliseconds: 300));
+            await Future<void>.delayed(const Duration(milliseconds: 300));
             if (context.mounted) {
               await getIt<WalletWipeService>().wipe();
             }

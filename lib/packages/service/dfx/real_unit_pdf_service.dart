@@ -45,7 +45,7 @@ class RealUnitPdfService extends DFXAuthService {
       throw ApiException.fromJson(errorJson, httpStatusCode: response.statusCode);
     }
 
-    return PdfDto.fromJson(jsonDecode(response.body));
+    return PdfDto.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<PdfDto> getTransactionsReceipt(
@@ -70,7 +70,7 @@ class RealUnitPdfService extends DFXAuthService {
       throw ApiException.fromJson(errorJson, httpStatusCode: response.statusCode);
     }
 
-    return PdfDto.fromJson(jsonDecode(response.body));
+    return PdfDto.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<PdfDto> getTransactionReceipt(
@@ -95,7 +95,7 @@ class RealUnitPdfService extends DFXAuthService {
       throw ApiException.fromJson(errorJson, httpStatusCode: response.statusCode);
     }
 
-    return PdfDto.fromJson(jsonDecode(response.body));
+    return PdfDto.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<PdfDto> getExchangeReceipt(String txId) async {
@@ -113,7 +113,7 @@ class RealUnitPdfService extends DFXAuthService {
       throw ApiException.fromJson(errorJson, httpStatusCode: response.statusCode);
     }
 
-    return PdfDto.fromJson(jsonDecode(response.body));
+    return PdfDto.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   /// Payment receipt of a RealUnit payment (history category `payment`): the payment to the
@@ -133,6 +133,6 @@ class RealUnitPdfService extends DFXAuthService {
       throw ApiException.fromJson(errorJson, httpStatusCode: response.statusCode);
     }
 
-    return PdfDto.fromJson(jsonDecode(response.body));
+    return PdfDto.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 }
