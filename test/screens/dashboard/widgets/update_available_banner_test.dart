@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/packages/io/installer_package_port.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/client_policy/real_unit_client_policy.dart';
 import 'package:realunit_wallet/packages/utils/marketing_version.dart';
 import 'package:realunit_wallet/screens/dashboard/widgets/update_available_banner.dart';
@@ -83,5 +86,29 @@ void main() {
         );
       },
     );
+
+    testWidgets('drops an installer answer that arrives after the banner is gone', (
+      tester,
+    ) async {
+      final installer = _GatedInstallerPackage();
+
+      await tester.pumpApp(
+        Scaffold(body: UpdateAvailableBanner(installerPackage: installer)),
+      );
+      await tester.pumpApp(const Scaffold(body: SizedBox()));
+      expect(find.byType(UpdateAvailableBanner), findsNothing);
+
+      installer.answer.complete('com.android.vending');
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    });
   });
+}
+
+class _GatedInstallerPackage implements InstallerPackagePort {
+  final answer = Completer<String?>();
+
+  @override
+  Future<String?> readInstallerPackage() => answer.future;
 }

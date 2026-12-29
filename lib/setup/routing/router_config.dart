@@ -141,7 +141,7 @@ final GoRouter routerConfig = GoRouter(
       name: OnboardingRoutes.verifySeed,
       path: '/verifySeed',
       builder: (_, state) =>
-          VerifySeedPage(wallet: state.extra as SoftwareWallet),
+          VerifySeedPage(wallet: state.extra! as SoftwareWallet),
     ),
 
     GoRoute(
@@ -161,7 +161,7 @@ final GoRouter routerConfig = GoRouter(
       name: PinRoutes.gate,
       path: '/pinGate',
       builder: (_, state) {
-        final params = state.extra as VerifyPinParams;
+        final params = state.extra! as VerifyPinParams;
         return VerifyPinPage(
           description: params.description,
           onAuthenticated: params.onAuthenticated,
@@ -218,7 +218,7 @@ final GoRouter routerConfig = GoRouter(
       name: AppRoutes.buyPaymentDetails,
       path: '/buyPaymentDetails',
       builder: (_, state) =>
-          BuyPaymentDetailsPage(params: state.extra as BuyPaymentDetailsParams),
+          BuyPaymentDetailsPage(params: state.extra! as BuyPaymentDetailsParams),
     ),
 
     GoRoute(
@@ -231,15 +231,16 @@ final GoRouter routerConfig = GoRouter(
       name: AppRoutes.sellBitbox,
       path: '/sellBitbox',
       builder: (_, state) =>
-          SellBitboxPage(paymentInfo: state.extra as SellPaymentInfo),
+          SellBitboxPage(paymentInfo: state.extra! as SellPaymentInfo),
     ),
 
     GoRoute(
       name: AppRoutes.pay,
       path: '/pay',
-      builder: (_, state) => PayIntroGate(
-        initialPayload: state.extra is String ? state.extra as String : null,
-      ),
+      builder: (_, state) {
+        final extra = state.extra;
+        return PayIntroGate(initialPayload: extra is String ? extra : null);
+      },
     ),
 
     GoRoute(
@@ -264,7 +265,7 @@ final GoRouter routerConfig = GoRouter(
       name: LegalRoutes.document,
       path: '/legalDocument',
       builder: (context, state) {
-        final params = state.extra as LegalDocumentParams;
+        final params = state.extra! as LegalDocumentParams;
         return LegalDocumentPage(
           params: params,
           remoteText: (lang) =>
@@ -321,9 +322,10 @@ final GoRouter routerConfig = GoRouter(
     GoRoute(
       name: AppRoutes.walletConnectSession,
       path: '/walletConnect/session',
-      builder: (_, state) => WalletConnectSessionPage(
-        pairingUri: state.extra is String ? state.extra as String : null,
-      ),
+      builder: (_, state) {
+        final extra = state.extra;
+        return WalletConnectSessionPage(pairingUri: extra is String ? extra : null);
+      },
     ),
 
     GoRoute(
@@ -381,7 +383,7 @@ final GoRouter routerConfig = GoRouter(
           name: SettingsRoutes.changePin,
           path: 'security/changePin',
           builder: (_, state) {
-            final params = state.extra as ChangePinParams;
+            final params = state.extra! as ChangePinParams;
             return SetupPinPage(
               promptBiometrics: false,
               onCompleted: params.onCompleted,
@@ -503,7 +505,7 @@ final GoRouter routerConfig = GoRouter(
     GoRoute(
       name: AppRoutes.webView,
       path: '/webView',
-      builder: (_, state) => WebViewPage(state.extra as WebViewRouteParams),
+      builder: (_, state) => WebViewPage(state.extra! as WebViewRouteParams),
     ),
   ],
 );

@@ -68,7 +68,11 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (_) => ReferralEligibilityCubit(getIt<RealUnitReferralService>())..load(),
+    create: (_) {
+      final cubit = ReferralEligibilityCubit(getIt<RealUnitReferralService>());
+      unawaited(cubit.load());
+      return cubit;
+    },
     child: ReferralEligibilityResumeReloader(
       unavailablePollInterval: unavailablePollInterval,
       child: Scaffold(
@@ -276,13 +280,13 @@ class SettingsPage extends StatelessWidget {
                       final confirmedId = hardwareWalletEntries
                           ? context.read<HomeBloc>().state.openWallet?.id
                           : null;
-                      bool? isLogout = await showModalBottomSheet(
+                      final bool? isLogout = await showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
                         builder: (_) => const SettingsConfirmLogoutWalletSheet(),
                       );
                       if (isLogout ?? false) {
-                        await Future.delayed(const Duration(milliseconds: 300));
+                        await Future<void>.delayed(const Duration(milliseconds: 300));
                         // Only with the hidden entries, and only with a BitBox
                         // kept beside the software wallet, does the current
                         // wallet go alone while the PIN keeps protecting the
