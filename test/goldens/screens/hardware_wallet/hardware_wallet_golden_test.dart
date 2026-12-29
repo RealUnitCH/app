@@ -10,16 +10,16 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
-import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
-import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/cubit/move_balance_cubit.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/hardware_wallet_buy_page.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/hardware_wallet_intro_page.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/hardware_wallet_paired_page.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/hardware_wallet_setup_page.dart';
 import 'package:realunit_wallet/screens/hardware_wallet/move_balance_page.dart';
+import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/themes.dart';
+import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
 import '../../../helper/helper.dart';
 

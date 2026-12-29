@@ -1,5 +1,5 @@
-import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
 import 'package:flutter/foundation.dart';
+import 'package:bitbox_flutter/bitbox_flutter.dart' as sdk;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';

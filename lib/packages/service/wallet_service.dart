@@ -372,10 +372,7 @@ class WalletService {
   /// The EIP-55 form of a BitBox address that passed [_isValidEthAddress].
   /// Every BitBox address is stored in this one form, whatever casing the
   /// device reports, so stored addresses compare and display the same way.
-  /// Lower-casing first lets a read with a broken checksum through: the
-  /// device, not the casing, is the source of the address.
-  static String _checksummed(String address) =>
-      EthereumAddress.fromHex(address.toLowerCase()).hexEip55;
+  static String _checksummed(String address) => EthereumAddress.fromHex(address).hexEip55;
 
   /// True when [address] parses as a canonical 20-byte Ethereum address.
   ///

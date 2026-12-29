@@ -210,6 +210,7 @@ wired, so none of these surfaces is visible in a build today.
   in the table attached to (or as) their nearest screen: `EnableBiometricBottomSheet`
   (slot `10`, on `SetupPinPage`) and the sell / logout / forgot-pin sheets.
   `ConnectBitboxPage` — despite its `Page` suffix it builds no `Scaffold` and is
-  shown via `showModalBottomSheet` — has enough Goldens (the full pairing flow,
+  shown via `showModalBottomSheet`; only `HardwareWalletSetupPage` pushes it as
+  a full page inside its own `Scaffold` — has enough Goldens (the full pairing flow,
   slots `137`–`146` and `535`) to warrant its own row. `ReceivePage` in `isBottomSheet`
   mode reuses the routed `ReceivePage` widget (slots `101`, `102`).
