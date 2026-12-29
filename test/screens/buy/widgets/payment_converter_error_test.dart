@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -66,6 +68,36 @@ void main() {
     },
   );
 
+  testWidgets('a load failure after the converter is gone changes nothing', (tester) async {
+    final buyable = Completer<List<Currency>>();
+    when(() => fiatRepo.getBuyable()).thenAnswer((_) => buyable.future);
+
+    await tester.pumpApp(host());
+    await tester.pumpApp(const Scaffold(body: SizedBox()));
+    buyable.completeError(Exception('API down'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the failure SnackBar is dropped when the converter leaves before it shows', (
+    tester,
+  ) async {
+    final buyable = Completer<List<Currency>>();
+    when(() => fiatRepo.getBuyable()).thenAnswer((_) => buyable.future);
+
+    await tester.pumpApp(host());
+    buyable.completeError(Exception('API down'));
+    // The failure is handled while the converter is still there; the frame
+    // that removes it runs the deferred SnackBar callback afterwards.
+    await tester.pumpApp(const Scaffold(body: SizedBox()));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   testWidgets(
     'on success the picker is enabled (no SnackBar, no disabled key)',
     (tester) async {
@@ -80,4 +112,36 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     },
   );
+
+  group('currency picker', () {
+    setUp(() {
+      when(() => fiatRepo.getBuyable()).thenAnswer((_) async => const [Currency.chf, Currency.eur]);
+      when(() => converterCubit.onCurrencyChanged(any())).thenAnswer((_) async {});
+    });
+
+    Future<void> openPicker(WidgetTester tester) async {
+      await tester.pumpApp(host());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('buy-currency-picker')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('choosing another currency switches the converter to it', (tester) async {
+      await openPicker(tester);
+
+      await tester.tap(find.text(Currency.eur.code).last);
+      await tester.pumpAndSettle();
+
+      verify(() => converterCubit.onCurrencyChanged(Currency.eur)).called(1);
+    });
+
+    testWidgets('choosing the current currency changes nothing', (tester) async {
+      await openPicker(tester);
+
+      await tester.tap(find.text(Currency.chf.code).last);
+      await tester.pumpAndSettle();
+
+      verifyNever(() => converterCubit.onCurrencyChanged(any()));
+    });
+  });
 }

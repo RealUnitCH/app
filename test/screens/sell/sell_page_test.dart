@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -177,6 +179,58 @@ void main() {
       );
 
       expect(find.byType(SellView), findsOne);
+    });
+
+    testWidgets('a currency change in the settings switches the sale to that currency', (
+      tester,
+    ) async {
+      final settings = MockSettingsBloc();
+      final states = StreamController<SettingsState>();
+      addTearDown(states.close);
+      whenListen(settings, states.stream, initialState: const SettingsState());
+      await tester.pumpApp(
+        BlocProvider<SettingsBloc>.value(
+          value: settings,
+          child: const SellPage(),
+        ),
+      );
+      await tester.pump();
+      final converter = BlocProvider.of<SellConverterCubit>(tester.element(find.byType(SellView)));
+      expect(converter.state.currency, Currency.chf);
+
+      states.add(const SettingsState(currency: Currency.eur));
+      await tester.pump();
+
+      expect(converter.state.currency, Currency.eur);
+    });
+
+    testWidgets('a settings currency the sale already uses asks for no new quote', (
+      tester,
+    ) async {
+      final brokerbot = GetIt.instance<DfxBrokerbotService>() as MockDfxBrokerbotService;
+      final settings = MockSettingsBloc();
+      final states = StreamController<SettingsState>();
+      addTearDown(states.close);
+      whenListen(settings, states.stream, initialState: const SettingsState());
+      await tester.pumpApp(
+        BlocProvider<SettingsBloc>.value(
+          value: settings,
+          child: const SellPage(),
+        ),
+      );
+      await tester.pump();
+      final converter = BlocProvider.of<SellConverterCubit>(tester.element(find.byType(SellView)));
+      clearInteractions(brokerbot);
+      // The converter switched to EUR on its own, as its currency picker does.
+      unawaited(converter.onCurrencyChanged(Currency.eur));
+      await tester.pump();
+      verify(() => brokerbot.getSellPrice(any(), Currency.eur)).called(1);
+
+      states.add(const SettingsState(currency: Currency.eur));
+      await tester.pump();
+
+      expect(converter.state.currency, Currency.eur);
+      verifyNever(() => brokerbot.getSellPrice(any(), Currency.eur));
     });
   });
 

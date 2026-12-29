@@ -1,9 +1,11 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/screens/settings_user_data/subpages/edit_name/settings_edit_name_page.dart';
 import 'package:realunit_wallet/screens/settings_user_data/subpages/edit_phone_number/cubit/settings_edit_phone_number_cubit.dart';
@@ -84,6 +86,33 @@ void main() {
       expect(find.text(error), findsOne);
       expect(find.byType(AppFilledButton), findsOne);
       expect(find.byType(CupertinoActivityIndicator), findsNothing);
+    });
+
+    group('save', () {
+      setUp(() {
+        when(() => settingsEditPhoneNumberCubit.editPhoneNumber(any())).thenAnswer((_) async {});
+      });
+
+      Finder numberField() => find.byType(TextFormField).at(1);
+
+      testWidgets('a valid number is sent with its country prefix', (tester) async {
+        await tester.pumpApp(buildSubject(const SettingsEditPhoneNumberView()));
+
+        await tester.enterText(numberField(), '791234567');
+        await tester.tap(find.text(S.current.save));
+        await tester.pump();
+
+        verify(() => settingsEditPhoneNumberCubit.editPhoneNumber('+41791234567')).called(1);
+      });
+
+      testWidgets('without a number nothing is sent', (tester) async {
+        await tester.pumpApp(buildSubject(const SettingsEditPhoneNumberView()));
+
+        await tester.tap(find.text(S.current.save));
+        await tester.pump();
+
+        verifyNever(() => settingsEditPhoneNumberCubit.editPhoneNumber(any()));
+      });
     });
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -335,13 +336,29 @@ void main() {
       },
     );
 
-    test('locks the wallet after signing (key never left resident)', () async {
-      final client = MockClient(
-        (_) async => http.Response(jsonEncode({'txHash': '0x1'}), 200),
-      );
+    test('locks the wallet before sending the confirm request', () async {
+      // The lock stays open until released below, so a request that is sent
+      // without waiting for it shows up while the lock is still running.
+      final lockStarted = Completer<void>();
+      final finishLock = Completer<void>();
+      when(() => walletService.lockCurrentWallet(any())).thenAnswer((_) {
+        lockStarted.complete();
+        return finishLock.future;
+      });
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response(jsonEncode({'txHash': '0x1'}), 200);
+      });
 
-      await _confirm(build(client), _info());
+      final confirmed = _confirm(build(client), _info());
+      await lockStarted.future;
+      await pumpEventQueue();
+      expect(requests, 0);
 
+      finishLock.complete();
+      expect(await confirmed, '0x1');
+      expect(requests, 1);
       verify(() => walletService.ensureCurrentWalletUnlocked()).called(1);
       verify(() => walletService.lockCurrentWallet(any())).called(1);
     });

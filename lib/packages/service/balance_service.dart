@@ -59,7 +59,7 @@ class BalanceService {
     _syncGeneration++;
     _syncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (_accountMissing) return;
-      updateBalance(address);
+      unawaited(updateBalance(address));
     });
   }
 
@@ -89,7 +89,7 @@ class BalanceService {
       if (response.statusCode == 200) {
         if (generation == _syncGeneration) _accountMissing = false;
 
-        final json = jsonDecode(response.body);
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
         final balanceString = json['balance'] as String?;
 
         if (balanceString != null) {
