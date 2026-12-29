@@ -6,7 +6,9 @@ import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/bank_account/bank_account.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_bank_accounts/sell_bank_accounts_cubit.dart';
 import 'package:realunit_wallet/screens/sell/cubits/sell_selected_bank_account/sell_selected_bank_account_cubit.dart';
+import 'package:realunit_wallet/screens/sell/widgets/sell_add_bank_account_sheet.dart';
 import 'package:realunit_wallet/screens/sell/widgets/sell_bank_account_field.dart';
+import 'package:realunit_wallet/screens/sell/widgets/sell_bank_account_selection_page.dart';
 
 import '../../../helper/helper.dart';
 
@@ -73,6 +75,38 @@ void main() {
       ),
     ),
   );
+
+  group('$BankAccountFieldView tap', () {
+    testWidgets('with saved accounts opens the account selection page', (tester) async {
+      whenListen(
+        accountsCubit,
+        const Stream<SellBankAccountsState>.empty(),
+        initialState: const SellBankAccountsSuccess([accountActiveNonDefault1]),
+      );
+      await pumpView(tester);
+
+      await tester.tap(find.byType(DropdownButtonFormField<BankAccount>));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SellBankAccountSelectionPage), findsOneWidget);
+      expect(find.byType(SellAddBankAccountSheet), findsNothing);
+    });
+
+    testWidgets('without a saved account opens the add-account sheet', (tester) async {
+      whenListen(
+        accountsCubit,
+        const Stream<SellBankAccountsState>.empty(),
+        initialState: const SellBankAccountsSuccess([]),
+      );
+      await pumpView(tester);
+
+      await tester.tap(find.byType(DropdownButtonFormField<BankAccount>));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SellAddBankAccountSheet), findsOneWidget);
+      expect(find.byType(SellBankAccountSelectionPage), findsNothing);
+    });
+  });
 
   group('$BankAccountFieldView auto-selection precedence', () {
     testWidgets('prefers the default account when one is flagged', (tester) async {

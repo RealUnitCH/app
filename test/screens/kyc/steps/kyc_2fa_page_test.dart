@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/screens/kyc/cubits/kyc/kyc_cubit.dart';
 import 'package:realunit_wallet/screens/kyc/steps/2fa/cubits/kyc_2fa/kyc_2fa_cubit.dart';
@@ -76,6 +77,33 @@ void main() {
       expect(find.byType(LabeledTextField), findsOne);
       expect(find.byType(FilledButton), findsOne);
       expect(find.byType(AppTextButton), findsOne);
+    });
+
+    group('next', () {
+      setUp(() {
+        when(() => kyc2FaVerifyCubit.verifyCode(any())).thenAnswer((_) async {});
+      });
+
+      testWidgets('a six-digit code is sent for verification', (tester) async {
+        await tester.pumpApp(buildSubject(const Kyc2FaView()));
+
+        await tester.enterText(find.byType(TextFormField), '123456');
+        await tester.tap(find.byType(FilledButton));
+        await tester.pump();
+
+        verify(() => kyc2FaVerifyCubit.verifyCode('123456')).called(1);
+      });
+
+      testWidgets('a short code shows the error and is not sent', (tester) async {
+        await tester.pumpApp(buildSubject(const Kyc2FaView()));
+
+        await tester.enterText(find.byType(TextFormField), '123');
+        await tester.tap(find.byType(FilledButton));
+        await tester.pump();
+
+        expect(find.text(S.current.twoFaCodeTooShort), findsOne);
+        verifyNever(() => kyc2FaVerifyCubit.verifyCode(any()));
+      });
     });
   });
 

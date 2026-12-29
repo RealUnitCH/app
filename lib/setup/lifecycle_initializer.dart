@@ -64,7 +64,7 @@ class _LifecycleInitializerState extends State<LifecycleInitializer> {
     getIt<AccountSync>().onResumed();
     final appStore = getIt<AppStore>();
     if (appStore.isWalletLoaded) {
-      getIt<BalanceService>().updateBalance(appStore.primaryAddress);
+      unawaited(getIt<BalanceService>().updateBalance(appStore.primaryAddress));
     }
   }
 

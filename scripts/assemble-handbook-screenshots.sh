@@ -548,6 +548,12 @@ MAPPING=(
   "498-pay-quote-page-country-not-allowed=screens/pay/goldens/macos/pay_quote_page_country_not_allowed.png"
   "499-pay-info-pay-not-allowed=screens/pay/goldens/macos/pay_info_page_pay_not_allowed.png"
   "505-sell-invalid-amount-format=screens/sell/goldens/macos/sell_invalid_amount_format.png"
+  "506-pending-transaction-detail-cancel-confirm-sheet=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_confirm_sheet.png"
+  "507-pending-transaction-detail-cancelling=screens/dashboard/goldens/macos/pending_transaction_detail_cancelling.png"
+  "508-pending-transaction-detail-cancel-failed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_failed.png"
+  "509-pending-transaction-detail-cancel-already-closed=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_already_closed.png"
+  "510-pending-transaction-detail-cancel-not-eligible=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_eligible.png"
+  "511-pending-transaction-detail-cancel-not-found=screens/dashboard/goldens/macos/pending_transaction_detail_cancel_not_found.png"
 )
 
 missing=()

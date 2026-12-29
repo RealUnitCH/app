@@ -11,14 +11,20 @@ import 'package:realunit_wallet/screens/buy/cubits/buy_converter/buy_converter_c
 import 'package:realunit_wallet/screens/buy/cubits/buy_payment_info/buy_payment_info_cubit.dart';
 import 'package:realunit_wallet/screens/buy/widgets/buy_confirm_button.dart';
 import 'package:realunit_wallet/screens/buy/widgets/payment_action_button.dart';
+import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
+import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/setup/routing/routes/support_routes.dart';
 import 'package:realunit_wallet/styles/currency.dart';
+
+import '../../../helper/bitbox_reconnect_sheet.dart';
 
 class _MockBuyConverterCubit extends MockCubit<BuyConverterState> implements BuyConverterCubit {}
 
 class _MockBuyPaymentInfoCubit extends MockCubit<BuyPaymentInfoState>
     implements BuyPaymentInfoCubit {}
+
+class _MockHomeBloc extends MockBloc<HomeEvent, HomeState> implements HomeBloc {}
 
 void main() {
   late BuyConverterCubit converterCubit;
@@ -31,11 +37,18 @@ void main() {
   bool? emailCaptureResult;
   String? kycContext;
 
+  late HomeBloc homeBloc;
+
   setUpAll(() {
     registerFallbackValue(Currency.chf);
+    registerBitboxReconnectSheetDependencies();
   });
 
+  tearDownAll(() async => getIt.reset());
+
   setUp(() {
+    homeBloc = _MockHomeBloc();
+    whenListen(homeBloc, const Stream<HomeState>.empty(), initialState: const HomeState());
     converterCubit = _MockBuyConverterCubit();
     paymentInfoCubit = _MockBuyPaymentInfoCubit();
     pushedRoutes = <String>[];
@@ -63,6 +76,7 @@ void main() {
           path: '/',
           builder: (_, _) => MultiBlocProvider(
             providers: [
+              BlocProvider<HomeBloc>.value(value: homeBloc),
               BlocProvider<BuyPaymentInfoCubit>.value(value: paymentInfoCubit),
               BlocProvider<BuyConverterCubit>.value(value: converterCubit),
             ],
@@ -120,6 +134,42 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  group('$PaymentActionButton bitboxDisconnected', () {
+    setUp(() {
+      when(() => paymentInfoCubit.state).thenReturn(
+        const BuyPaymentInfoFailure(PaymentInfoError.bitboxDisconnected),
+      );
+      when(() => converterCubit.state).thenReturn(
+        const BuyConverterState(currency: Currency.eur, fiatText: '250', payableText: '249.50'),
+      );
+    });
+
+    for (final connected in [true, false]) {
+      testWidgets(
+        'reconnect opens the BitBox sheet and, once it is closed '
+        '(${connected ? 'reconnected' : 'dismissed'}), fetches the quote again',
+        (tester) async {
+          await pumpButton(tester);
+
+          await tester.tap(find.text(S.current.bitboxReconnect));
+          await tester.pumpAndSettle();
+          verifyNever(
+            () => paymentInfoCubit.getPaymentInfo(
+              amount: any(named: 'amount'),
+              currency: any(named: 'currency'),
+            ),
+          );
+
+          await closeBitboxReconnectSheet(tester, connected: connected);
+
+          verify(
+            () => paymentInfoCubit.getPaymentInfo(amount: '249.50', currency: Currency.eur),
+          ).called(1);
+        },
+      );
+    }
+  });
 
   group('$PaymentActionButton primaryEmailRequired gate', () {
     testWidgets(
