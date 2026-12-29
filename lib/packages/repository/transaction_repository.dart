@@ -43,7 +43,7 @@ class TransactionRepository {
     } finally {
       done.complete();
       if (identical(_payQuoteLocks[key], done.future)) {
-        _payQuoteLocks.remove(key);
+        unawaited(_payQuoteLocks.remove(key));
       }
     }
   }
