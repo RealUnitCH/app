@@ -192,19 +192,10 @@ class _PaymentDetailsRow extends StatelessWidget {
                 letterSpacing: 0.0,
               ),
             ),
-          Row(
-            spacing: 12.0,
-            children: [
-              Text(
-                description,
-                style: const TextStyle(
-                  color: RealUnitColors.realUnitBlue,
-                  fontSize: 14,
-                  height: 18 / 14,
-                  letterSpacing: 0.0,
-                ),
-              ),
-              Expanded(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final label = Text(description, style: _labelStyle);
+              final valueText = Expanded(
                 child: Text(
                   value,
                   textAlign: TextAlign.right,
@@ -215,8 +206,8 @@ class _PaymentDetailsRow extends StatelessWidget {
                     letterSpacing: 0.0,
                   ),
                 ),
-              ),
-              IconButton(
+              );
+              final copyButton = IconButton(
                 tooltip: MaterialLocalizations.of(context).copyButtonLabel,
                 iconSize: 16,
                 padding: EdgeInsets.zero,
@@ -236,11 +227,63 @@ class _PaymentDetailsRow extends StatelessWidget {
                     text: copyValue ?? value,
                   ),
                 ),
-              ),
-            ],
+              );
+
+              // The label sits beside the value at its natural width while
+              // that fits in half the row. A longer label (a large text scale
+              // or a long translation) moves above the value instead and gets
+              // the full row width, so it never pushes the value and the copy
+              // button out of the row. It breaks inside a word only where a
+              // single word is wider than the full row (for example
+              // "Verwendungszweck" at text scale 3.0).
+              if (_labelWidth(context) <= constraints.maxWidth * _maxSideBySideLabelShare) {
+                return Row(
+                  spacing: 12.0,
+                  children: [label, valueText, copyButton],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4.0,
+                children: [
+                  label,
+                  Row(
+                    spacing: 12.0,
+                    children: [valueText, copyButton],
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
+  }
+
+  static const _maxSideBySideLabelShare = 0.5;
+
+  static const _labelStyle = TextStyle(
+    color: RealUnitColors.realUnitBlue,
+    fontSize: 14,
+    height: 18 / 14,
+    letterSpacing: 0.0,
+  );
+
+  /// Width of [description] on one line, measured with the same resolved
+  /// style and text scale the label [Text] renders with.
+  double _labelWidth(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: description,
+        style: DefaultTextStyle.of(context).style.merge(_labelStyle),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 }
