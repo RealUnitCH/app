@@ -125,6 +125,52 @@ void main() {
       expect(details, contains(S.current.transactionSaleAndPayment));
     });
 
+    testWidgets('a locations tap that arrives after the page is gone is dropped', (tester) async {
+      final router = GoRouter(
+        initialLocation: '/pay',
+        routes: [
+          GoRoute(
+            path: '/pay',
+            name: AppRoutes.pay,
+            builder: (_, _) => hosted(const PayInfoPage()),
+          ),
+          GoRoute(
+            path: '/payLocations',
+            name: AppRoutes.payLocations,
+            builder: (_, _) => const Text('shop-map'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: [
+            S.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: S.delegate.supportedLocales,
+        ),
+      );
+      final link = tester.widget<GestureDetector>(
+        find
+            .ancestor(
+              of: find.text(S.current.payInfoLocationsLink),
+              matching: find.byType(GestureDetector),
+            )
+            .first,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      link.onTap!();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('shop-map'), findsNothing);
+    });
+
     testWidgets('continues to the scanner with the initial payload', (tester) async {
       const initialPayload = 'payload-from-deeplink';
       await tester.pumpApp(hosted(const PayInfoPage(initialPayload: initialPayload)));

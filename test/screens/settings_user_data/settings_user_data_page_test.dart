@@ -12,11 +12,13 @@ import 'package:realunit_wallet/packages/service/dfx/dfx_country_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_kyc_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/country/country.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/registration/registration_user_type.dart';
+import 'package:realunit_wallet/packages/service/dfx/models/user/dto/user_dto.dart';
 import 'package:realunit_wallet/packages/service/dfx/models/user/user_data.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/screens/settings_user_data/cubit/settings_user_data_cubit.dart';
 import 'package:realunit_wallet/screens/settings_user_data/settings_user_data_page.dart';
 import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
+import 'package:realunit_wallet/setup/routing/routes/settings_routes.dart';
 import 'package:realunit_wallet/widgets/buttons/app_filled_button.dart';
 
 import '../../helper/helper.dart';
@@ -186,6 +188,103 @@ void main() {
         findsNothing,
       );
       expect(find.text(S.current.userDataNotFound), findsOne);
+    });
+
+    group('edit actions', () {
+      // The edit buttons appear in row order: name, phone number, address.
+      const edits = [
+        (route: SettingsRoutes.editName, index: 0),
+        (route: SettingsRoutes.editPhone, index: 1),
+        (route: SettingsRoutes.editAddress, index: 2),
+      ];
+
+      Future<void> pumpWithEditRoutes(WidgetTester tester) async {
+        when(() => settingsUserDataCubit.state).thenReturn(
+          const SettingsUserDataSuccess(
+            userData: _behaviorUserData,
+            capabilities: UserCapabilitiesDto(
+              canEditName: true,
+              canEditPhone: true,
+              canEditAddress: true,
+            ),
+          ),
+        );
+        Widget editPage(String title) => Builder(
+          builder: (context) => Scaffold(
+            body: Column(
+              children: [
+                Text(title),
+                TextButton(onPressed: () => context.pop(true), child: const Text('save')),
+                TextButton(onPressed: () => context.pop(false), child: const Text('cancel')),
+              ],
+            ),
+          ),
+        );
+        final router = GoRouter(
+          initialLocation: '/settings/userData',
+          routes: [
+            GoRoute(
+              path: '/settings/userData',
+              builder: (_, _) => buildSubject(const SettingsUserDataView()),
+            ),
+            for (final edit in edits)
+              GoRoute(
+                name: edit.route,
+                path: '/${edit.route}',
+                builder: (_, _) => editPage(edit.route),
+              ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: const [
+              S.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            supportedLocales: S.delegate.supportedLocales,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openEdit(WidgetTester tester, int index) async {
+        final button = find.byIcon(Icons.edit_outlined).at(index);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      for (final edit in edits) {
+        testWidgets('${edit.route}: a saved edit reloads the user data', (tester) async {
+          await pumpWithEditRoutes(tester);
+          expect(find.byIcon(Icons.edit_outlined), findsNWidgets(3));
+
+          await openEdit(tester, edit.index);
+          expect(find.text(edit.route), findsOne);
+          verifyNever(() => settingsUserDataCubit.getUserData());
+
+          await tester.tap(find.text('save'));
+          await tester.pumpAndSettle();
+
+          expect(find.byType(SettingsUserDataView), findsOne);
+          verify(() => settingsUserDataCubit.getUserData()).called(1);
+        });
+
+        testWidgets('${edit.route}: a cancelled edit does not reload', (tester) async {
+          await pumpWithEditRoutes(tester);
+
+          await openEdit(tester, edit.index);
+          await tester.tap(find.text('cancel'));
+          await tester.pumpAndSettle();
+
+          expect(find.byType(SettingsUserDataView), findsOne);
+          verifyNever(() => settingsUserDataCubit.getUserData());
+        });
+      }
     });
 
     group('share-register name signing action', () {

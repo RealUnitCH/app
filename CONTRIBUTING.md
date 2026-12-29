@@ -9,6 +9,7 @@ dart run tool/generate_release_info.dart   # generate release_info.dart (writes 
 flutter pub run build_runner build          # generate code (drift, etc.)
 flutter test                                # run all tests
 flutter analyze                             # lint check
+dart run tool/lints/pattern_guard.dart      # High-Pattern Guard (recurring defect shapes in lib/)
 ```
 
 After changing ARB files, always regenerate: `dart run tool/generate_localization.dart`
@@ -199,9 +200,10 @@ This is a **public** repository. GitHub-hosted runners execute
 the heavy suite (unit and widget tests, the coverage floor, visual regression,
 the handbook image, and the BitBox simulator). A38 does not replace those
 GitHub checks. The author report only covers the light local job in
-`.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
-localization generation, release-info generation, and `build_runner`, followed by
-the single test file `test/packages/config/features/feature_config_test.dart`).
+`.github/a38.json` (`flutter pub get`, localization generation, release-info
+generation, `build_runner`, `dart run tool/lints/pattern_guard.dart`, then
+`flutter analyze` on Flutter 3.41.6, followed by the single test file
+`test/packages/config/features/feature_config_test.dart`).
 Apart from that file, do not run `flutter test` or the visual-regression suite
 locally for A38.
 
