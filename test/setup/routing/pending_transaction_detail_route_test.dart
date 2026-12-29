@@ -89,6 +89,7 @@ void main() {
     tester,
   ) async {
     await pumpRouter(tester);
+    // The push completes only when the page is popped, so it is not awaited.
     unawaited(
       routerConfig.pushNamed(
         AppRoutes.transactionDetail,
