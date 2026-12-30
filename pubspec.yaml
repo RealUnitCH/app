@@ -98,6 +98,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
 
   alchemist: ^0.14.0
   # Direct dev dependency so tool/lints/pattern_guard.dart may import it (the
