@@ -1,10 +1,9 @@
 # DFX API certificate pinning
 
 The app accepts a TLS connection to the DFX API hosts (`api.dfx.swiss` and the
-DEV API, under `dev-api.dfx.swiss` and the earlier name the app calls until the
-new one resolves, see CONTRIBUTING.md) only when the server chain leads to one
-of the pinned root certificate authorities. Every other host keeps the platform
-trust store. The pinned host set is built from `ApiConfig` (every host it
+DEV API, under `dev-api.dfx.swiss` and the earlier name `ApiConfig` still calls,
+see CONTRIBUTING.md) only when the server chain leads to one of the pinned root
+certificate authorities. Every other host keeps the platform trust store. The pinned host set is built from `ApiConfig` (every host it
 calls) plus `dev-api.dfx.swiss`, so no other place names the earlier DEV host;
 `test/packages/service/dfx/pinning/pinned_api_hosts_test.dart` checks it.
 
@@ -60,7 +59,8 @@ calls) plus `dev-api.dfx.swiss`, so no other place names the earlier DEV host;
   exactly what they show today for a failed TLS handshake; the refused host is
   only written to the developer log. There is no fallback to the platform
   trust store.
-- Redirects never leave the pinning. A pinned host's redirect is returned to
+- Redirects of `AppStore.httpClient` never reach a pinned host unpinned. A
+  pinned host's redirect is returned to
   the caller, not followed. For every other host the unpinned client does not
   follow redirects itself: `PinnedApiClient` follows the redirects `dart:io`
   follows, one hop at a time (up to the request's `maxRedirects`): those of
@@ -89,8 +89,9 @@ certificate authorities without telling us:
 - the WalletConnect relay and Verify (`WalletConnectHttpClient` and the relay
   socket of WalletKit);
 - the crash-reporting service;
-- the legal documents (`api.realunit.app`), read with `http.get` in
-  `router_config.dart`, outside `AppStore.httpClient`;
+- the Sumsub identity SDK, a native SDK with its own network traffic;
+- the legal documents (`api.realunit.app`, on testnet `dev.api.realunit.app`),
+  read with `http.get` in `router_config.dart`, outside `AppStore.httpClient`;
 - pages opened in the browser or the in-app web view.
 
 ## Dependency on the edge provider
@@ -107,6 +108,15 @@ under a pinned root is accepted.
 The edge provider serves an ECDSA chain to clients that support it, which the
 app's TLS stack does; zones on paid plans can also serve an RSA chain. Both
 the ECDSA and the RSA roots of each authority are pinned, so either path works.
+
+The authority alone does not decide it: the chain the server sends must contain
+a pinned root (also cross-signed) or end at one. The chains with SSL.com
+certificates that the edge provider served on 2026-12-30 (checked on
+`example.com` and `cloudflare-dns.com`) contain `SSL.com TLS ECC Root CA 2022`,
+cross-signed by an older root, and verify against the pin set. Earlier in 2026
+the provider was reported to serve SSL.com chains whose intermediate
+`SSL.com TLS Transit ECC CA R2` was issued directly by `AAA Certificate
+Services`. That root is not pinned, so the app would refuse such a chain.
 
 This still refuses certificates from every other authority, including CAs
 installed by the user, a device administrator or a network operator.
@@ -144,10 +154,13 @@ otherwise the Mozilla root store; fingerprints were compared between both.
 
 ## Recommended DNS setting (admin)
 
-Add CAA records for both API hosts that allow only the authorities above
-(`letsencrypt.org`, `pki.goog`, `ssl.com`, `sectigo.com`, `digicert.com`).
-This keeps other CAs from issuing certificates for the hosts and makes a
-change of authority a deliberate step that has to pass the rotation below.
+Add CAA records for both API hosts that allow only `letsencrypt.org`,
+`pki.goog`, `sectigo.com` and `digicert.com`. This keeps other CAs from issuing
+certificates for the hosts and makes a change of authority a deliberate step
+that has to pass the rotation below. `ssl.com` is left out although its roots
+are pinned, because not every chain served for it has led to a pinned root (see
+above); allow it only after a check of the chain. An edge provider can add CAA
+records for its own authorities, so check the records the DNS answers with.
 
 ## Reading the current chain
 
@@ -165,7 +178,7 @@ done
 The issuer of the last certificate in the chain must be one of the roots in
 the table, or the chain must contain one of them.
 
-On 2026-12-19 all three hosts served a Let's Encrypt ECDSA chain: leaf, `YE1`
+On 2026-12-19 and again on 2026-12-30 all three hosts served a Let's Encrypt ECDSA chain: leaf, `YE1`
 or `YE2`, `Root YE` cross-signed by `ISRG Root X2`, and `ISRG Root X2`
 cross-signed by `ISRG Root X1`. The chain contains `Root YE`
 (`sCkq5UWXjg+7mKu9lMhhYF5bGLsy7VI/UNW3tccdR7w=`) and `ISRG Root X2`
@@ -203,8 +216,10 @@ the API, so the order below matters.
 
 Checks for the API operators:
 
-- Renewals by the edge provider within the authorities above need no app
-  change.
+- A renewal by the edge provider within the authorities above needs no app
+  change as long as the served chain contains a pinned root or ends at one.
+  Check it as in "Reading the current chain" after a change of the authority;
+  if it does not, request a certificate of another pinned authority.
 - Changing the edge provider, uploading a custom certificate from another
   authority, or a new root announced by one of the authorities is coordinated
   with the app team first (step 1).

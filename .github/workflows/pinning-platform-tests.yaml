@@ -12,7 +12,8 @@ name: Pinning platform tests
 # pubspec.lock, so a bump of it is tested on the device as well.
 #
 # Path-filtered: pull requests run the Android job when the pinning code, its
-# tests or this workflow change. The iOS job runs only on manual dispatch
+# tests, pubspec.yaml, pubspec.lock or this workflow change. The iOS job runs
+# only on manual dispatch
 # (`gh workflow run pinning-platform-tests.yaml --ref <branch>`): a cold macOS
 # runner needs more than the 10 minutes a pull request run may take (see
 # docs/testing.md, CI).
