@@ -161,10 +161,8 @@ void main() {
     });
   });
 
-  // The two String extensions live in the same file as the service and are
-  // used by tx-detail UI to render addresses + shortened txids. Without the
-  // pins below they remain dead-code from coverage's point of view, even
-  // though screens depend on them.
+  // The String extension lives in the same file as the service. Without the
+  // pin below it remains dead-code from coverage's point of view.
   group('ToEpiAddress', () {
     test('asHexEip55 round-trips through EthereumAddress.fromHex', () {
       // Lowercase hex in → EIP-55 mixed-case out. EthereumAddress.fromHex
@@ -172,15 +170,6 @@ void main() {
       // documents that the extension is a thin alias, not a parser.
       const lower = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
       expect(lower.asHexEip55, '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
-    });
-
-    test('asShortTxId trims long txids to 0xHEAD…TAIL', () {
-      const txid = '0x1234567890abcdefdeadbeefcafef00d1234567890abcdefdeadbeefcafef00d';
-      // Production format keeps the first 10 chars (0x + 8 hex) and the
-      // last 10 chars; the rest collapses to "..." for compactness.
-      expect(txid.asShortTxId, '0x12345678...efcafef00d');
-      expect(txid.asShortTxId.contains('...'), isTrue);
-      expect(txid.asShortTxId.length, 23); // 10 + 3 + 10
     });
   });
 }

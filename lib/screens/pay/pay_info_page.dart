@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -20,21 +22,7 @@ class PayInfoPage extends StatelessWidget {
     final payAllowed =
         context.watch<HomeBloc>().state.openWallet?.walletType == WalletType.software;
     if (!payAllowed) {
-      return Scaffold(
-        appBar: AppBar(title: Text(S.of(context).payInfoTitle)),
-        body: SafeArea(
-          child: Padding(
-            padding: const .symmetric(horizontal: 20, vertical: 16),
-            child: Center(
-              child: Text(
-                S.of(context).payFailurePayUnavailable,
-                textAlign: .center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          ),
-        ),
-      );
+      return _PayNotice(message: S.of(context).payFailurePayUnavailable);
     }
     return Scaffold(
       appBar: AppBar(title: Text(S.of(context).payInfoTitle)),
@@ -62,7 +50,7 @@ class PayInfoPage extends StatelessWidget {
                 GestureDetector(
                   onTap: () {
                     if (!context.mounted) return;
-                    context.pushNamed(AppRoutes.payLocations);
+                    unawaited(context.pushNamed(AppRoutes.payLocations));
                   },
                   child: Text(
                     S.of(context).payInfoLocationsLink,
@@ -85,6 +73,43 @@ class PayInfoPage extends StatelessWidget {
                 child: Text(S.of(context).next),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown instead of the pay flow when GET /v2/user reports that the account
+/// may not pay (`capabilities.canPayWithRealUnit` false). The API decides from
+/// the residence country; the copy matches its `PAY_COUNTRY_NOT_ALLOWED`
+/// refusal of a pay quote.
+class PayNotAllowedPage extends StatelessWidget {
+  const PayNotAllowedPage({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      _PayNotice(message: S.of(context).payFailureCountryNotAllowed);
+}
+
+class _PayNotice extends StatelessWidget {
+  final String message;
+
+  const _PayNotice({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(S.of(context).payInfoTitle)),
+      body: SafeArea(
+        child: Padding(
+          padding: const .symmetric(horizontal: 20, vertical: 16),
+          child: Center(
+            child: Text(
+              message,
+              textAlign: .center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
         ),
       ),

@@ -3,12 +3,16 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/screens/legal/subpages/legal_document_page.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
+import 'package:realunit_wallet/screens/web_view/web_view_page.dart';
+import 'package:realunit_wallet/setup/routing/routes/app_routes.dart';
 import 'package:realunit_wallet/styles/language.dart';
 
 import '../../helper/helper.dart';
@@ -72,6 +76,75 @@ void main() {
         );
       },
     );
+
+    group('link tap', () {
+      Future<List<Object?>> pumpWithLinks(WidgetTester tester) async {
+        final pushed = <Object?>[];
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => BlocProvider<SettingsBloc>.value(
+                value: settingsBloc,
+                child: const LegalDocumentPage(
+                  params: LegalDocumentParams(title: 'Terms', assetBaseName: 'terms'),
+                  initialMarkdownContent:
+                      'Read [the website](https://realunit.ch/terms) or '
+                      '[write to us](mailto:info@realunit.ch).',
+                ),
+              ),
+            ),
+            GoRoute(
+              name: AppRoutes.webView,
+              path: '/webView',
+              builder: (_, state) {
+                pushed.add(state.extra);
+                return const Scaffold(body: Text('web view'));
+              },
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: const [
+              S.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            supportedLocales: S.delegate.supportedLocales,
+          ),
+        );
+        await tester.pumpAndSettle();
+        return pushed;
+      }
+
+      testWidgets('a web link opens the in-app web view with its title and address', (
+        tester,
+      ) async {
+        final pushed = await pumpWithLinks(tester);
+
+        await tester.tapOnText(find.textRange.ofSubstring('the website'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('web view'), findsOneWidget);
+        final params = pushed.single! as WebViewRouteParams;
+        expect(params.title, 'the website');
+        expect(params.url, Uri.parse('https://realunit.ch/terms'));
+      });
+
+      testWidgets('a mail link opens nothing', (tester) async {
+        final pushed = await pumpWithLinks(tester);
+
+        await tester.tapOnText(find.textRange.ofSubstring('write to us'));
+        await tester.pumpAndSettle();
+
+        expect(pushed, isEmpty);
+        expect(find.byType(LegalDocumentPage), findsOneWidget);
+      });
+    });
 
     testWidgets('renders the markdown body when content is provided', (
       tester,

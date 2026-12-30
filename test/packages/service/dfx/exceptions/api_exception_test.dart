@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/api_exception.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/buy_exceptions.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/payment/pay_exceptions.dart';
 
 void main() {
   group('$ApiException', () {
@@ -38,7 +39,9 @@ void main() {
 
       test('handles message as List', () {
         final exception = ApiException.fromJson(
-          {'message': ['error1', 'error2']},
+          {
+            'message': ['error1', 'error2'],
+          },
           httpStatusCode: 400,
         );
 
@@ -82,6 +85,23 @@ void main() {
         expect(kyc.context, 'RealunitBuy');
       });
 
+      test('creates InsufficientEthForGasException from the API code', () {
+        final exception = ApiException.fromJson(
+          {
+            'code': 'INSUFFICIENT_ETH',
+            'message': 'Insufficient ETH for gas: need 0.01 ETH, have 0 ETH',
+          },
+          httpStatusCode: 400,
+        );
+
+        expect(exception, isA<InsufficientEthForGasException>());
+        expect(exception.statusCode, 400);
+        expect(
+          exception.message,
+          'Insufficient ETH for gas: need 0.01 ETH, have 0 ETH',
+        );
+      });
+
       test('creates RegistrationRequiredException with httpStatusCode', () {
         final exception = ApiException.fromJson(
           {'code': 'REGISTRATION_REQUIRED', 'message': 'Please register first'},
@@ -107,6 +127,19 @@ void main() {
         expect(exception, isA<RegistrationRequiredException>());
         final reg = exception as RegistrationRequiredException;
         expect(reg.context, 'RealunitSell');
+      });
+
+      test('creates PayCountryNotAllowedException with httpStatusCode', () {
+        final exception = ApiException.fromJson(
+          {'code': 'PAY_COUNTRY_NOT_ALLOWED', 'message': 'RealUnit pay is not available for the residence country'},
+          httpStatusCode: 403,
+        );
+
+        expect(exception, isA<PayCountryNotAllowedException>());
+        expect(exception.statusCode, 403);
+        expect(exception.code, 'PAY_COUNTRY_NOT_ALLOWED');
+        expect(exception.message, 'RealUnit pay is not available for the residence country');
+        expect(exception.toString(), contains('PayCountryNotAllowedException'));
       });
 
       test('HTTP 426 is UpgradeRequired even when JSON code is KYC', () {

@@ -9,6 +9,7 @@ dart run tool/generate_release_info.dart   # generate release_info.dart (writes 
 flutter pub run build_runner build          # generate code (drift, etc.)
 flutter test                                # run all tests
 flutter analyze                             # lint check
+dart run tool/lints/pattern_guard.dart      # High-Pattern Guard (recurring defect shapes in lib/)
 ```
 
 After changing ARB files, always regenerate: `dart run tool/generate_localization.dart`
@@ -93,11 +94,11 @@ The DFX team rule set makes its development and release workflow rule binding fo
   - The rule binds the versioned configuration files at every commit of every branch: [`stg_features.dart`](lib/packages/config/features/stg_features.dart) equals [`prd_features.dart`](lib/packages/config/features/prd_features.dart) in every switch, and an activation or a deactivation pull request changes both files together, in the same commit.
   - The only difference left is one in time: for the versioned files between the merge of the release PR into `staging` (which deploys nothing today) and a person's merge into `main`; for the Production app in the stores until a person promotes a build in the store backends (*Environments: target state and today* below; as long as no build passes `FEATURE_ENV`, the files gate nothing in any build); and for a switch-off under the *Emergency exception* until its follow-up configuration pull request (the off-only kill switch it needs is still follow-up work, listed below).
   - A difference between the Staging and the Production file themselves is a bug and is fixed in a pull request of its own. Because Production is live, the fix normally sets the Staging value to the Production value; where that would switch a feature on or off that no person ordered, or where the Production value is the mistaken one, a person decides which value is right.
-- Enforcement: the test `Staging equals Production in every feature switch` in [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) calls `stgFeature` and `prdFeature` for every value of `AppFeature`, so it covers a new feature without being edited, and fails with every differing feature and both of its values. It has no allowlist and no skip. `RealUnit Build` ([`pull-request.yaml`](.github/workflows/pull-request.yaml)) runs it in two jobs, on every pull request into `develop` and on every push to `develop` and `staging`: in the light job `Analyze` as a step of its own (`flutter test test/packages/config/features/feature_config_test.dart`, also part of the A38 author report in [`.github/a38.json`](.github/a38.json)), and in `Analyze & Test` with the whole suite (`flutter test --coverage --exclude-tags golden`).
+- Enforcement: the test `Staging equals Production in every feature switch` in [`feature_config_test.dart`](test/packages/config/features/feature_config_test.dart) calls `stgFeature` and `prdFeature` for every value of `AppFeature`, so it covers a new feature without being edited, and fails with every differing feature and both of its values. It has no allowlist and no skip. `RealUnit Build` ([`pull-request.yaml`](.github/workflows/pull-request.yaml)) runs it twice, on every pull request into `develop` and on every push to `develop` and `staging`: in the light job `Analyze` as a step of its own (`flutter test test/packages/config/features/feature_config_test.dart`, also part of the A38 author report in [`.github/a38.json`](.github/a38.json)), and with the whole suite (`flutter test --coverage --exclude-tags golden`) in one of the four `Unit tests (n/4)` shards, whose results the required check `Analyze & Test` collects.
 
 **Merge authority.** An agent merges without a person when every condition below is met on the final head; if one is not met, it does not merge and reports what is missing. Where a GitHub branch rule requires a person's approval or another condition that is outside the agent's reach, the agent does not work around it and reports exactly what GitHub requires.
 
-- A pull request into `develop` (its own feature pull request, or an activation or deactivation pull request a person ordered): every required check is green (red, error, cancelled or absent is not green); the first and the second review comment (see *A38*) both name exactly that head and report zero defects (`defects` 0, and the second review also `blocks_merge` false), also where one review is enough for Ready; the author's A38 report is present where *A38* requires one; the guard has set the pull request Ready; there is no merge conflict; and a pull request with a new feature (a change that adds user-visible behaviour or a call of a backend endpoint) has no effect in a build without `FEATURE_ENV` as long as not every build passes it (see *Deviations of today's code from the model* below).
+- A pull request into `develop` (its own feature pull request, or an activation or deactivation pull request a person ordered): every required check is green (red, error, cancelled or absent is not green); the first and the second review comment (see *A38*) both name exactly that head and report zero defects (`defects` 0, and a second review of schema `a38-review/v2` also `merge_blockers` 0), also where one review is enough for Ready; the author's A38 report is present where *A38* requires one; the guard has set the pull request Ready; there is no merge conflict; and a pull request with a new feature (a change that adds user-visible behaviour or a call of a backend endpoint) has no effect in a build without `FEATURE_ENV` as long as not every build passes it (see *Deviations of today's code from the model* below).
 - The release PR `develop → staging`: every required check of the release PR is green (the checks of the `push` run on its head and `Release base guard`), there is no merge conflict, and every change the release PR carries has passed its tests on Develop with the build of the release PR's current head (its tag). For a change without a feature of its own (a fix, a refactoring, documentation, CI) and for a configuration-only activation pull request, which needs no new functional test on Develop, the green required checks of the `push` run on the release PR's head count as its tests on Develop. For a new feature, the agent that merged it records the result of its tests on Develop, with the tag of the build it tested, in a comment on the feature pull request. Until every build passes `FEATURE_ENV`, that test checks on the build of that tag that the feature has no effect (no UI, no backend call) and that the regression tests pass; the functional test on Develop follows once the wiring exists. The tests of a deactivation are still to be defined (see above); until they are, a release PR that carries a deactivation counts as carrying an untested change. After a failed test it does not merge; if the head moved after the tests or a carried change is untested, it does not merge and reports what is missing.
 - An agent never merges into `main`, which is production, and never promotes a build to production in the store backends. A person does both.
 
@@ -156,11 +157,14 @@ Follow-up work, outside the pull request that added this section (it changes no 
 ## A38
 
 This repository requires A38 according to the canonical A38 standard in
-[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38.md)
-at commit `3528240c62d72e8f50f8ec5ddda0c4d213f0f04a`. Repo job selection:
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/b0d4ced791671b720ec305a826fed35b8090879e/docs/a38.md)
+at commit `b0d4ced791671b720ec305a826fed35b8090879e`. What this file states
+differently for this repository is its deviation from that standard and applies
+here, for example that the GitHub CI jobs start before the first review.
+Repo job selection:
 `.github/a38.json`. Target-branch applicability and fork workflow approval:
 `.github/pr-guard.json`. `dfx pr guard` is
-[wired in](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
+[wired in](https://github.com/DFXswiss/agent/blob/b0d4ced791671b720ec305a826fed35b8090879e/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
 
 No workflow of this repository uses `pull_request_target`. GitHub restricts
 that trigger on public repositories. Pull request events reach the guard
@@ -196,9 +200,10 @@ This is a **public** repository. GitHub-hosted runners execute
 the heavy suite (unit and widget tests, the coverage floor, visual regression,
 the handbook image, and the BitBox simulator). A38 does not replace those
 GitHub checks. The author report only covers the light local job in
-`.github/a38.json` (`flutter analyze` on Flutter 3.41.6, after `flutter pub get`,
-localization generation, release-info generation, and `build_runner`, followed by
-the single test file `test/packages/config/features/feature_config_test.dart`).
+`.github/a38.json` (`flutter pub get`, localization generation, release-info
+generation, `build_runner`, `dart run tool/lints/pattern_guard.dart`, then
+`flutter analyze` on Flutter 3.41.6, followed by the single test file
+`test/packages/config/features/feature_config_test.dart`).
 Apart from that file, do not run `flutter test` or the visual-regression suite
 locally for A38.
 
@@ -218,13 +223,26 @@ pull request opener is listed in one_review_authors in the trusted
 or an empty list keeps two reviews required. An entry that exists only on
 the pull request head does not count.
 
-The newest well-formed second review comment that
-covers the current head returns a Ready pull request to draft when its
-`blocks_merge` is true and it counts at least one defect; a newer well-formed
-second review with `blocks_merge` false clears that. The merger does not click
-Approve and run workflows.
+A second review of schema `a38-review/v2` names the integer `merge_blockers`,
+equal to its `defects`; one that names `blocks_merge`, the field used before,
+does not count. The newest well-formed second review comment that covers the
+current head returns a Ready pull request to draft when its `merge_blockers` is
+1 or more; a newer well-formed second review with `merge_blockers` 0 clears
+that.
+
+On a pull request from a fork whose author needs two reviews, a second review
+without defects uses schema `a38-review/v1` instead: `defects` 0 and neither
+`merge_blockers` nor `blocks_merge`. At the pinned revision, the last check
+before the guard approves held fork runs does not read `merge_blockers`, so with
+schema `a38-review/v2` those runs stay held and the guard does not set Ready.
+The author posts this form directly on GitHub; agent.dfx.swiss posts second
+reviews only with `merge_blockers`.
+
+The merger does not click Approve and run workflows.
 Do not ask a maintainer to approve workflow runs. Post the light A38 report
-on the current head. Every new head needs a new report. Authors with write
+on the current head. Every new head needs a new report, and its run must start
+after the defect-free first review comment that names exactly that head: the
+guard refuses a report whose recorded times show an earlier start. Authors with write
 access to `RealUnitCH/app` do not need a report.
 
 ## CI security
@@ -449,7 +467,7 @@ The app supports three wallet modes (`software`, `bitbox`, `debug`) with differe
   - Why: a screen, a popup, or an error message that the handbook does not show is invisible until a person happens to open it. One baseline per surface is what makes the gap fail in review instead of in production.
   - See: [`docs/visual-regression-tests.md`](docs/visual-regression-tests.md) section "Handbook screenshots are sourced from Goldens".
 
-[^integration-test]: Activates once an `integration_test/` directory exists in the repo; until then, treat option 1 as N/A and the `// @no-integration-test:` annotation as the documenting form.
+[^integration-test]: The `integration_test/` directory holds the on-device tests. `.github/workflows/pinning-platform-tests.yaml` runs `integration_test/pinned_api_client_platform_test.dart` on an Android emulator for pull requests that touch the pinning code, its tests, `pubspec.yaml` or `pubspec.lock`, and on an iOS simulator on manual dispatch. An `integration_test/` counterpart for another platform-specific path needs its own workflow job that runs it; without one, the `// @no-integration-test:` annotation remains the documenting form.
 
 ## Widget Guidelines
 

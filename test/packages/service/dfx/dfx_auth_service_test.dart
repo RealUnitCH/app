@@ -137,6 +137,34 @@ class _SignatureTestAuthService extends DFXAuthService {
   String get walletAddress => _address;
 }
 
+// A service whose current wallet changes while a sign-in runs: each sign-in
+// answers with the token of the wallet it started for, and the first
+// [switchAfter] sign-ins switch the current wallet before they answer.
+class _SwitchingWalletAuthService extends DFXAuthService {
+  _SwitchingWalletAuthService(
+    super.appStore,
+    super.walletService,
+    this._addresses,
+    this.switchAfter,
+  );
+
+  final List<String> _addresses;
+  final int switchAfter;
+  var _current = 0;
+  var signIns = 0;
+
+  @override
+  String get walletAddress => _addresses[_current];
+
+  @override
+  Future<Map<String, dynamic>> getAuthResponse([bool sendWalletName = true]) async {
+    final startedFor = walletAddress;
+    signIns++;
+    if (signIns <= switchAfter) _current = (_current + 1) % _addresses.length;
+    return {'accessToken': 'token-of-$startedFor'};
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Helpers — authenticated request retry-on-401 surface.
 // ---------------------------------------------------------------------------
@@ -275,6 +303,33 @@ void main() {
 
         expect(token, 'cached.jwt.token');
         expect(walletAccount.signCallCount, 0);
+      });
+
+      test('drops the token of a wallet that is no longer current and signs in again', () async {
+        String? stored;
+        when(() => sessionCache.authToken).thenAnswer((_) => stored);
+        when(() => sessionCache.setAuthToken(any())).thenAnswer((inv) {
+          stored = inv.positionalArguments.single as String;
+        });
+        const other = '0x2222222222222222222222222222222222222222';
+        final service = _SwitchingWalletAuthService(appStore, walletService, [address, other], 1);
+
+        final token = await service.getAuthToken();
+
+        expect(token, 'token-of-$other');
+        expect(service.signIns, 2);
+        verify(() => sessionCache.setAuthToken('token-of-$other')).called(1);
+        verifyNever(() => sessionCache.setAuthToken('token-of-$address'));
+      });
+
+      test('gives up when the wallet changes during every sign-in', () async {
+        when(() => sessionCache.setAuthToken(any())).thenAnswer((_) {});
+        const other = '0x2222222222222222222222222222222222222222';
+        final service = _SwitchingWalletAuthService(appStore, walletService, [address, other], 99);
+
+        await expectLater(service.getAuthToken(), throwsA(isA<StateError>()));
+        expect(service.signIns, 3);
+        verifyNever(() => sessionCache.setAuthToken(any()));
       });
     });
 
@@ -763,6 +818,29 @@ void main() {
             (e) => e.toString(),
             'toString()',
             contains('Service unavailable in your country'),
+          ),
+        ),
+      );
+    });
+
+    test('getAuthResponse falls back to the canned 403 message when the message is not text', () async {
+      final client = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'statusCode': 403,
+            'message': ['country-blocked'],
+          }),
+          403,
+        );
+      });
+
+      await expectLater(
+        buildService(client).getAuthResponse(),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'toString()',
+            'Exception: Service unavailable in your country',
           ),
         ),
       );

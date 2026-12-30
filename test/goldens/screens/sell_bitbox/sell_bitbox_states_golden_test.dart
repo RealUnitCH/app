@@ -305,6 +305,29 @@ void main() {
       ),
     );
 
+    // An earlier sale's deposit is unconfirmed and the 409 carries no hash to
+    // confirm it with: clock icon, try-later copy and Retry, progress 2/3.
+    goldenTest(
+      'try later — earlier sale in progress',
+      fileName: 'sell_bitbox_try_later',
+      constraints: phoneConstraints,
+      builder: () => forState(SellBitboxTryLater()),
+    );
+
+    // The same refusal on the deposit broadcast, after this sale's swap went
+    // out: the same copy with the progress bar at 3/3.
+    goldenTest(
+      'try later — at the deposit step',
+      fileName: 'sell_bitbox_try_later_deposit',
+      constraints: phoneConstraints,
+      builder: () => forState(
+        SellBitboxTryLater(
+          signedSwapTransaction: _signedTx(),
+          signedDepositTransaction: _signedTx(),
+        ),
+      ),
+    );
+
     // Step 2 (Swap) — the unsigned transactions do not match the quote:
     // nothing is signed and the red snackbar asks to start the sale again.
     // The snackbar cannot pumpAndSettle, so deliver the emission and advance

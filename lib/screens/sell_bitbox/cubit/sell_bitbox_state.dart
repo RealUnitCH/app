@@ -77,6 +77,23 @@ class SellBitboxDepositRetry extends SellBitboxDepositState {
 
 class SellBitboxSuccess extends SellBitboxDepositState {}
 
+/// The API refused the sell with a 409 this flow cannot resolve itself: the 409
+/// has no request ID or hash, it names a request this flow already confirmed,
+/// the confirm of the earlier request failed, or the 409 names this flow's own
+/// request. The seller tries again later. Non-null signed bytes mean this
+/// request's swap is already out and the retry re-sends the same deposit.
+class SellBitboxTryLater extends SellBitboxState {
+  final BroadcastTransactionRequestDto? signedSwapTransaction;
+  final BroadcastTransactionRequestDto? signedDepositTransaction;
+
+  SellBitboxTryLater({this.signedSwapTransaction, this.signedDepositTransaction});
+
+  bool get resumesAtDeposit => signedSwapTransaction != null && signedDepositTransaction != null;
+
+  @override
+  List<Object?> get props => [signedSwapTransaction, signedDepositTransaction];
+}
+
 class SellBitboxError extends SellBitboxState {
   final String message;
 

@@ -159,9 +159,9 @@ abstract class DFXAuthService {
       final responseBody = jsonDecode(response.body);
       return responseBody as Map<String, dynamic>;
     } else if (response.statusCode == 403) {
-      final responseBody = jsonDecode(response.body);
-      final message = responseBody['message'] ?? 'Service unavailable in your country';
-      throw Exception(message);
+      final responseBody = jsonDecode(response.body) as Map<String, dynamic>;
+      final message = responseBody['message'];
+      throw Exception(message is String ? message : 'Service unavailable in your country');
     } else {
       throw Exception('Failed to sign up. Status: ${response.statusCode} ${response.body}');
     }
@@ -171,14 +171,27 @@ abstract class DFXAuthService {
   // bitbox_flutter v0.0.2 fixed the BLE force-unwrap and dedup hang, the
   // empty-signature guard in `getSignature` covers the cancel/disconnect
   // case gracefully, and the SDK no longer panics on NACK.
+  //
+  // The cached token always belongs to the current wallet: a wallet switch
+  // clears the session cache (`WalletService.switchCurrentWallet`), and the
+  // answer to a sign-in that started for one wallet is dropped when the
+  // current wallet changed while it ran, so it is never stored or sent for
+  // the other one.
   Future<String?> getAuthToken() async {
-    if (appStore.sessionCache.authToken == null) {
+    for (var attempt = 0; attempt < _maxSignInAttempts; attempt++) {
+      final cached = appStore.sessionCache.authToken;
+      if (cached != null) return cached;
       await appStore.sessionCache.loadSignature();
+      final address = walletAddress;
       final response = await getAuthResponse();
+      if (walletAddress != address) continue;
       appStore.sessionCache.setAuthToken(response['accessToken'] as String);
+      return appStore.sessionCache.authToken;
     }
-    return appStore.sessionCache.authToken;
+    throw StateError('The wallet changed during every sign-in attempt');
   }
+
+  static const _maxSignInAttempts = 3;
 
   void invalidateAuthToken() => appStore.sessionCache.clearAuthToken();
 
@@ -221,14 +234,21 @@ abstract class DFXAuthService {
     );
   }
 
+  /// With [forAddress] nothing is sent once another wallet than that one is
+  /// open: a sign-in, also the one after a 401, goes on for the new wallet. It
+  /// then throws [StateError].
   Future<http.Response> authenticatedPost(
     Uri uri, {
     Map<String, String> headers = const {},
     Object? body,
     Encoding? encoding,
+    String? forAddress,
   }) {
-    return _authenticated(
-      (token) => appStore.httpClient.post(
+    return _authenticated((token) {
+      if (forAddress != null && forAddress != walletAddress) {
+        throw StateError('The wallet changed before the request was sent');
+      }
+      return appStore.httpClient.post(
         uri,
         headers: {
           ...headers,
@@ -236,8 +256,8 @@ abstract class DFXAuthService {
         },
         body: body,
         encoding: encoding,
-      ),
-    );
+      );
+    });
   }
 
   /// Runs [request] with a Bearer token and retries once on a 401 with a

@@ -102,6 +102,7 @@ void main() {
 
     setUp(() {
       manager = _MockBitboxManager();
+      when(() => manager.getETHAddress(any(), any())).thenAnswer((_) async => address);
     });
 
     BitboxWalletAccount account() => BitboxWalletAccount(

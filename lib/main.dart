@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
+import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/packages/utils/fuck_firebase.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
 import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/screens/update_required/bloc/client_policy_cubit.dart';
-import 'package:realunit_wallet/setup/account_currency_sync.dart';
+import 'package:realunit_wallet/setup/account_sync.dart';
+import 'package:realunit_wallet/setup/account_sync_listener.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/error_handling/crash_reporting.dart';
 import 'package:realunit_wallet/setup/error_handling/error_handlers.dart';
@@ -47,15 +49,25 @@ Future<void> _initialize() async {
   );
 }
 
+/// The router of [WalletApp]: the app router ([routerConfig]) unless a widget
+/// test passes its own.
+@visibleForTesting
+GoRouter walletAppRouter(GoRouter? testRouter) => testRouter ?? routerConfig;
+
 class WalletApp extends StatefulWidget {
-  const WalletApp({super.key});
+  const WalletApp({super.key, @visibleForTesting this.router});
+
+  /// Replaces the app router ([routerConfig]) in widget tests only.
+  final GoRouter? router;
 
   @override
   State<WalletApp> createState() => _WalletAppState();
 }
 
 class _WalletAppState extends State<WalletApp> {
-  late final AccountCurrencySync _accountCurrency = getIt<AccountCurrencySync>();
+  late final AccountSync _accountSync = getIt<AccountSync>();
+
+  GoRouter get _router => walletAppRouter(widget.router);
 
   @override
   void initState() {
@@ -83,62 +95,42 @@ class _WalletAppState extends State<WalletApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         locale: Locale(settingsState.language.code),
-        routerConfig: routerConfig,
+        routerConfig: _router,
         builder: (context, child) => TestnetBanner(
-          child: MultiBlocListener(
-            listeners: [
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    previous.openWallet == null && current.openWallet != null,
-                listener: (context, homeState) {
-                  _accountCurrency.onOpened(homeState.openWallet);
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    previous.openWallet != null &&
-                    current.openWallet != null &&
-                    !identical(previous.openWallet, current.openWallet),
-                listener: (context, homeState) {
-                  _accountCurrency.onSwitched(homeState.openWallet);
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    previous.openWallet != null && current.openWallet == null,
-                listener: (context, homeState) {
-                  _accountCurrency.onClosed();
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listener: (context, homeState) {
-                  if (!homeState.isLoadingWallet) {
+          child: AccountSyncListener(
+            accountSync: _accountSync,
+            child: MultiBlocListener(
+              listeners: [
+                BlocListener<HomeBloc, HomeState>(
+                  listener: (context, homeState) {
+                    if (!homeState.isLoadingWallet) {
+                      _navigate();
+                    }
+                  },
+                ),
+                BlocListener<HomeBloc, HomeState>(
+                  listenWhen: (previous, current) =>
+                      !previous.historySyncFailed && current.historySyncFailed,
+                  listener: (context, _) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(S.of(context).historySyncFailed)),
+                    );
+                  },
+                ),
+                BlocListener<PinAuthCubit, PinAuthState>(
+                  listener: (context, pinState) {
+                    if (pinState.isPinVerified) {
+                      _loadWalletIfNeeded();
+                    }
                     _navigate();
-                  }
-                },
-              ),
-              BlocListener<HomeBloc, HomeState>(
-                listenWhen: (previous, current) =>
-                    !previous.historySyncFailed && current.historySyncFailed,
-                listener: (context, _) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(S.of(context).historySyncFailed)),
-                  );
-                },
-              ),
-              BlocListener<PinAuthCubit, PinAuthState>(
-                listener: (context, pinState) {
-                  if (pinState.isPinVerified) {
-                    _loadWalletIfNeeded();
-                  }
-                  _navigate();
-                },
-              ),
-              BlocListener<ClientPolicyCubit, ClientPolicyState>(
-                listener: (_, _) => _navigate(),
-              ),
-            ],
-            child: child ?? const SizedBox.shrink(),
+                  },
+                ),
+                BlocListener<ClientPolicyCubit, ClientPolicyState>(
+                  listener: (_, _) => _navigate(),
+                ),
+              ],
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       ),
@@ -156,7 +148,7 @@ class _WalletAppState extends State<WalletApp> {
     final homeState = getIt<HomeBloc>().state;
     final pin = getIt<PinAuthCubit>();
     final pinState = pin.state;
-    final current = effectiveLocation(routerConfig.routerDelegate.currentConfiguration);
+    final current = effectiveLocation(_router.routerDelegate.currentConfiguration);
 
     final action = resolveBootNavigation(
       isLoadingWallet: homeState.isLoadingWallet,
@@ -174,7 +166,7 @@ class _WalletAppState extends State<WalletApp> {
 
     applyBootNavAction(
       action,
-      routerConfig,
+      _router,
       onLoadWallet: _loadWalletIfNeeded,
       onClearResume: pin.clearResumeLocation,
     );

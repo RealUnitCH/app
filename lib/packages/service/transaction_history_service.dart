@@ -35,7 +35,7 @@ class TransactionHistoryService extends DFXAuthService {
     ]);
 
     final accountHistory = results.elementAt(0) as AccountHistoryDto?;
-    final transactions = results.elementAt(1) as List<TransactionDto>;
+    final transactions = results.elementAt(1)! as List<TransactionDto>;
 
     if (accountHistory != null) {
       final byHash = <String, List<HistoryEventDto>>{};
@@ -140,6 +140,7 @@ class TransactionHistoryService extends DFXAuthService {
   }
 
   Future<void> _syncReferralPayouts() async {
+    final walletAddress = appStore.primaryAddress;
     final http.Response response;
     try {
       final uri = buildUri(host, '/v1/realunit/referral/payouts');
@@ -151,13 +152,15 @@ class TransactionHistoryService extends DFXAuthService {
       return;
     }
     if (response.statusCode != 200) return;
+    // The wallet was switched during the request: whose payouts these are is
+    // no longer certain. The next sync reads them again.
+    if (appStore.primaryAddress != walletAddress) return;
 
     final decoded = jsonDecode(response.body);
     final rows = referralJsonList(decoded);
     if (rows.isEmpty) return;
 
     final asset = appStore.apiConfig.asset;
-    final walletAddress = appStore.primaryAddress;
     final seenIds = <int>{};
     final seenHashes = <String>{};
     Object? parseError;
@@ -180,7 +183,7 @@ class TransactionHistoryService extends DFXAuthService {
       if (hashKey != null && !seenHashes.add(hashKey)) continue;
       var txId = hashKey ?? 'referral-payout-${payout.id}';
       final storedTxId = await _transactionRepository.findTxIdIgnoreCase(txId);
-      var exists = storedTxId != null;
+      final exists = storedTxId != null;
       if (storedTxId != null) txId = storedTxId;
       final synthetic = payout.id != 0 ? 'referral-payout-${payout.id}' : null;
       if (hashKey != null && synthetic != null && txId != synthetic) {
@@ -240,7 +243,7 @@ class TransactionHistoryService extends DFXAuthService {
     final response = await appStore.httpClient.get(uri);
     if (response.statusCode != 200) return [];
 
-    final List<dynamic> json = jsonDecode(response.body);
+    final json = jsonDecode(response.body) as List<dynamic>;
     return json.map((e) => TransactionDto.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -250,7 +253,7 @@ class TransactionHistoryService extends DFXAuthService {
 
     if (response.statusCode != 200) return [];
 
-    final List<dynamic> json = jsonDecode(response.body);
+    final json = jsonDecode(response.body) as List<dynamic>;
     final transactions = json
         .map((e) => TransactionDto.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -262,8 +265,4 @@ class TransactionHistoryService extends DFXAuthService {
 
 extension ToEpiAddress on String {
   String get asHexEip55 => EthereumAddress.fromHex(this).hexEip55;
-
-  String get asShortTxId {
-    return '${substring(0, 10)}...${substring(length - 10)}';
-  }
 }

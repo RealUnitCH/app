@@ -125,6 +125,39 @@ void main() {
       verify(() => cubit.recheckDeviceStatus()).called(1);
     });
 
+    testWidgets('BitboxWrongDevice explains the wrong device and retry searches again', (
+      tester,
+    ) async {
+      await pumpView(tester, BitboxWrongDevice());
+
+      expect(find.text(S.current.connectBitboxWrongDeviceTitle), findsOneWidget);
+      expect(find.text(S.current.connectBitboxWrongDevice), findsOneWidget);
+      expect(find.byType(AppFilledButton), findsNWidgets(2));
+
+      await tester.tap(find.text(S.current.retry));
+      verify(() => cubit.searchAgain()).called(1);
+    });
+
+    testWidgets('searching again after a wrong device shows no failure SnackBar', (tester) async {
+      when(() => cubit.state).thenReturn(BitboxNotConnected());
+      whenListen(
+        cubit,
+        Stream<BitboxConnectionState>.value(BitboxNotConnected()),
+        initialState: BitboxWrongDevice(),
+      );
+      await tester.pumpApp(
+        Scaffold(
+          body: BlocProvider<ConnectBitboxCubit>.value(
+            value: cubit,
+            child: ConnectBitboxView(onFinish: (_) {}),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(S.current.connectBitboxFailed), findsNothing);
+    });
+
     testWidgets('ConnectContent honors confirmLabel and cancelLabel overrides', (tester) async {
       await tester.pumpApp(
         ConnectContent(

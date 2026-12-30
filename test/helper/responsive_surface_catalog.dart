@@ -223,6 +223,12 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     productionPath: 'lib/screens/buy/buy_page.dart',
   ),
   ResponsiveSurface(
+    id: 'cancel_quote_confirm_sheet',
+    description: 'Cancel-quote confirm bottom sheet (shrinkWrap mode)',
+    matrixTestPath: 'test/screens/dashboard/cancel_quote_confirm_sheet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/dashboard/widgets/cancel_quote_confirm_sheet.dart',
+  ),
+  ResponsiveSurface(
     id: 'pay_quote_page',
     description: 'Pay quote page (confirm CTA)',
     matrixTestPath: 'test/screens/pay/pay_quote_responsive_matrix_test.dart',
@@ -379,5 +385,40 @@ const kResponsiveSurfaceCatalog = <ResponsiveSurface>[
     matrixTestPath:
         'test/screens/transaction_history/transaction_detail_responsive_matrix_test.dart',
     productionPath: 'lib/screens/transaction_history/transaction_detail_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'hardware_wallet_intro_page',
+    description: 'Hardware wallet intro page (sticky continue CTA)',
+    matrixTestPath:
+        'test/screens/hardware_wallet/hardware_wallet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/hardware_wallet/hardware_wallet_intro_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'hardware_wallet_buy_page',
+    description: 'Hardware wallet buy page (sticky confirm CTA)',
+    matrixTestPath:
+        'test/screens/hardware_wallet/hardware_wallet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/hardware_wallet/hardware_wallet_buy_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'hardware_wallet_setup_page',
+    description: 'Hardware wallet setup page (sticky confirm CTA)',
+    matrixTestPath:
+        'test/screens/hardware_wallet/hardware_wallet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/hardware_wallet/hardware_wallet_setup_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'hardware_wallet_paired_page',
+    description: 'Hardware wallet paired page (sticky register and next CTAs)',
+    matrixTestPath:
+        'test/screens/hardware_wallet/hardware_wallet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/hardware_wallet/hardware_wallet_paired_page.dart',
+  ),
+  ResponsiveSurface(
+    id: 'move_balance_page',
+    description: 'Move balance page (sticky confirm / retry / register CTAs)',
+    matrixTestPath:
+        'test/screens/hardware_wallet/hardware_wallet_responsive_matrix_test.dart',
+    productionPath: 'lib/screens/hardware_wallet/move_balance_page.dart',
   ),
 ];

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import 'package:realunit_wallet/screens/sell_bitbox/cubit/sell_bitbox_cubit.dart
 import 'package:realunit_wallet/screens/sell_bitbox/widgets/sell_bitbox_deposit_step.dart';
 import 'package:realunit_wallet/screens/sell_bitbox/widgets/sell_bitbox_eth_step.dart';
 import 'package:realunit_wallet/screens/sell_bitbox/widgets/sell_bitbox_swap_step.dart';
+import 'package:realunit_wallet/screens/sell_bitbox/widgets/sell_bitbox_try_later_step.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 import 'package:realunit_wallet/widgets/handlebars.dart';
@@ -56,7 +59,7 @@ class SellBitboxView extends StatelessWidget {
           }
           final reconnected = await showBitboxReconnectSheet(context);
           if (reconnected && context.mounted) {
-            context.read<SellBitboxCubit>().retryAfterConnection();
+            unawaited(context.read<SellBitboxCubit>().retryAfterConnection());
           }
           return;
         }
@@ -133,6 +136,7 @@ class SellBitboxView extends StatelessWidget {
     SellBitboxEthState() => const SellBitboxEthStep(),
     SellBitboxSwapState() => SellBitboxSwapStep(paymentInfo: paymentInfo),
     SellBitboxDepositState() => SellBitboxDepositStep(paymentInfo: paymentInfo),
+    SellBitboxTryLater() => const SellBitboxTryLaterStep(),
     SellBitboxError() => const SizedBox.shrink(),
   };
 
@@ -198,6 +202,7 @@ class SellBitboxView extends StatelessWidget {
     SellBitboxEthState() => 0,
     SellBitboxSwapState() => 1,
     SellBitboxDepositState() => 2,
+    SellBitboxTryLater(:final resumesAtDeposit) => resumesAtDeposit ? 2 : 1,
     _ => 0,
   };
 }

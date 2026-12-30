@@ -156,6 +156,50 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a dependency change in the same language keeps the loaded terms',
+    (tester) async {
+      final settings = _MockSettingsBloc();
+      when(() => settings.state).thenReturn(const SettingsState(language: Language.de));
+      GetIt.instance.registerSingleton<SettingsBloc>(settings);
+      addTearDown(() async {
+        await GetIt.instance.reset();
+      });
+      var loads = 0;
+      Widget app(Locale locale) => MaterialApp(
+            theme: realUnitTheme,
+            locale: locale,
+            localizationsDelegates: const [
+              S.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            supportedLocales: S.delegate.supportedLocales,
+            home: ReferralTermsPage(
+              readOnly: true,
+              loadAsset: (_) async {
+                loads++;
+                return '# Asset TB';
+              },
+            ),
+          );
+
+      await tester.pumpWidget(app(const Locale('de')));
+      await tester.pump();
+      expect(loads, 1);
+
+      // A new widget locale changes the page's dependencies; the terms language
+      // comes from the SettingsBloc and stays German.
+      await tester.pumpWidget(app(const Locale('en')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(loads, 1);
+      expect(find.textContaining('Asset TB'), findsOneWidget);
+    },
+  );
+
   testWidgets('shows the API error from a failed terms accept', (tester) async {
     when(() => cubit.state).thenReturn(
       const ReferralNeedsTerms(

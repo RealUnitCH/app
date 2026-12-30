@@ -66,6 +66,7 @@ void main() {
     'signatureFailed': BitboxSignatureFailed(wallet),
     'connected': BitboxConnected(wallet),
     'notConnected': BitboxNotConnected(),
+    'wrongDevice': BitboxWrongDevice(),
   };
 
   group('ConnectBitboxView responsive matrix (full device × textScale)', () {
@@ -77,6 +78,7 @@ void main() {
         'signatureFailed',
         'connected',
         'notConnected',
+        'wrongDevice',
       ]) {
         testWidgets('$stateKey · ${cell.id}', (tester) async {
           await withTargetPlatform(cell.device.platform, () async {
@@ -85,6 +87,7 @@ void main() {
             when(() => cubit.recheckDeviceStatus()).thenAnswer((_) async {});
             when(() => cubit.retrySignatureCapture()).thenAnswer((_) async {});
             when(() => cubit.continueWithoutSignature()).thenReturn(null);
+            when(() => cubit.searchAgain()).thenReturn(null);
             when(() => cubit.finishSetup()).thenReturn(null);
 
             await expectNoLayoutOverflow(

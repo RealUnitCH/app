@@ -174,6 +174,34 @@ void main() {
     });
   });
 
+  group('SellBitboxTryLater', () {
+    test('without signed transactions: equal, empty payload props, not at the deposit', () {
+      final a = SellBitboxTryLater();
+      final b = SellBitboxTryLater();
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, [null, null]);
+      expect(a.resumesAtDeposit, isFalse);
+    });
+
+    test('with signed transactions: equal, props match, resumes at the deposit', () {
+      final a = SellBitboxTryLater(signedSwapTransaction: broadcastA, signedDepositTransaction: broadcastB);
+      final b = SellBitboxTryLater(signedSwapTransaction: broadcastA, signedDepositTransaction: broadcastB);
+
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, [broadcastA, broadcastB]);
+      expect(a.resumesAtDeposit, isTrue);
+    });
+
+    test('the two payload variants are unequal', () {
+      final a = SellBitboxTryLater();
+      final b = SellBitboxTryLater(signedSwapTransaction: broadcastA, signedDepositTransaction: broadcastB);
+      expect(a, isNot(equals(b)));
+    });
+  });
+
   group('SellBitboxState (cross-subclass identity)', () {
     test('different empty markers are not equal to each other', () {
       // Equatable's runtimeType check guarantees this even though both

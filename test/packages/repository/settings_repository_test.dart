@@ -36,6 +36,18 @@ void main() {
       });
     });
 
+    test('pairedBitboxAddress is null until saved and after it was removed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = SettingsRepository(await SharedPreferences.getInstance());
+      expect(repo.pairedBitboxAddress, isNull);
+
+      await repo.savePairedBitboxAddress('0x52908400098527886E0F7030069857D2E4169EE7');
+      expect(repo.pairedBitboxAddress, '0x52908400098527886E0F7030069857D2E4169EE7');
+
+      await repo.removePairedBitboxAddress();
+      expect(repo.pairedBitboxAddress, isNull);
+    });
+
     group('language', () {
       test('falls back to "en" for non-German system locales', () async {
         SharedPreferences.setMockInitialValues({});
@@ -372,6 +384,26 @@ void main() {
         expect(reloaded.walletFeatureSend, isTrue);
         expect(reloaded.walletFeaturePromoCode, isTrue);
         expect(reloaded.walletFeatureReferral, isTrue);
+      });
+
+      test('a latched central flag drops the user switch without writing it', () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = SettingsRepository(prefs);
+
+        repo.walletFeaturePay = true;
+        repo.walletFeatureSend = true;
+        repo.walletFeaturePromoCode = true;
+        repo.walletFeatureReferral = true;
+        await Future<void>.delayed(Duration.zero);
+
+        repo.setWalletFeaturePayFromUser(false);
+        repo.setWalletFeatureSendFromUser(false);
+        repo.setWalletFeaturePromoCodeFromUser(false);
+        repo.setWalletFeatureReferralFromUser(false);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(prefs.getKeys().where((key) => key.contains('Insider')), isEmpty);
       });
 
       test('a central true overrides a stored insider off', () async {
