@@ -98,7 +98,7 @@ The DFX team rule set makes its development and release workflow rule binding fo
 
 **Merge authority.** An agent merges without a person when every condition below is met on the final head; if one is not met, it does not merge and reports what is missing. Where a GitHub branch rule requires a person's approval or another condition that is outside the agent's reach, the agent does not work around it and reports exactly what GitHub requires.
 
-- A pull request into `develop` (its own feature pull request, or an activation or deactivation pull request a person ordered): every required check is green (red, error, cancelled or absent is not green); the first and the second review comment (see *A38*) both name exactly that head and report zero defects (`defects` 0, and the second review also `blocks_merge` false), also where one review is enough for Ready; the author's A38 report is present where *A38* requires one; the guard has set the pull request Ready; there is no merge conflict; and a pull request with a new feature (a change that adds user-visible behaviour or a call of a backend endpoint) has no effect in a build without `FEATURE_ENV` as long as not every build passes it (see *Deviations of today's code from the model* below).
+- A pull request into `develop` (its own feature pull request, or an activation or deactivation pull request a person ordered): every required check is green (red, error, cancelled or absent is not green); the first and the second review comment (see *A38*) both name exactly that head and report zero defects (`defects` 0, and a second review of schema `a38-review/v2` also `merge_blockers` 0), also where one review is enough for Ready; the author's A38 report is present where *A38* requires one; the guard has set the pull request Ready; there is no merge conflict; and a pull request with a new feature (a change that adds user-visible behaviour or a call of a backend endpoint) has no effect in a build without `FEATURE_ENV` as long as not every build passes it (see *Deviations of today's code from the model* below).
 - The release PR `develop → staging`: every required check of the release PR is green (the checks of the `push` run on its head and `Release base guard`), there is no merge conflict, and every change the release PR carries has passed its tests on Develop with the build of the release PR's current head (its tag). For a change without a feature of its own (a fix, a refactoring, documentation, CI) and for a configuration-only activation pull request, which needs no new functional test on Develop, the green required checks of the `push` run on the release PR's head count as its tests on Develop. For a new feature, the agent that merged it records the result of its tests on Develop, with the tag of the build it tested, in a comment on the feature pull request. Until every build passes `FEATURE_ENV`, that test checks on the build of that tag that the feature has no effect (no UI, no backend call) and that the regression tests pass; the functional test on Develop follows once the wiring exists. The tests of a deactivation are still to be defined (see above); until they are, a release PR that carries a deactivation counts as carrying an untested change. After a failed test it does not merge; if the head moved after the tests or a carried change is untested, it does not merge and reports what is missing.
 - An agent never merges into `main`, which is production, and never promotes a build to production in the store backends. A person does both.
 
@@ -157,11 +157,14 @@ Follow-up work, outside the pull request that added this section (it changes no 
 ## A38
 
 This repository requires A38 according to the canonical A38 standard in
-[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38.md)
-at commit `3528240c62d72e8f50f8ec5ddda0c4d213f0f04a`. Repo job selection:
+[DFXswiss/agent](https://github.com/DFXswiss/agent/blob/b0d4ced791671b720ec305a826fed35b8090879e/docs/a38.md)
+at commit `b0d4ced791671b720ec305a826fed35b8090879e`. What this file states
+differently for this repository is its deviation from that standard and applies
+here, for example that the GitHub CI jobs start before the first review.
+Repo job selection:
 `.github/a38.json`. Target-branch applicability and fork workflow approval:
 `.github/pr-guard.json`. `dfx pr guard` is
-[wired in](https://github.com/DFXswiss/agent/blob/3528240c62d72e8f50f8ec5ddda0c4d213f0f04a/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
+[wired in](https://github.com/DFXswiss/agent/blob/b0d4ced791671b720ec305a826fed35b8090879e/docs/a38-guard.md#how-fork-github-actions-are-meant-to-work).
 
 No workflow of this repository uses `pull_request_target`. GitHub restricts
 that trigger on public repositories. Pull request events reach the guard
@@ -220,13 +223,26 @@ pull request opener is listed in one_review_authors in the trusted
 or an empty list keeps two reviews required. An entry that exists only on
 the pull request head does not count.
 
-The newest well-formed second review comment that
-covers the current head returns a Ready pull request to draft when its
-`blocks_merge` is true and it counts at least one defect; a newer well-formed
-second review with `blocks_merge` false clears that. The merger does not click
-Approve and run workflows.
+A second review of schema `a38-review/v2` names the integer `merge_blockers`,
+equal to its `defects`; one that names `blocks_merge`, the field used before,
+does not count. The newest well-formed second review comment that covers the
+current head returns a Ready pull request to draft when its `merge_blockers` is
+1 or more; a newer well-formed second review with `merge_blockers` 0 clears
+that.
+
+On a pull request from a fork whose author needs two reviews, a second review
+without defects uses schema `a38-review/v1` instead: `defects` 0 and neither
+`merge_blockers` nor `blocks_merge`. At the pinned revision, the last check
+before the guard approves held fork runs does not read `merge_blockers`, so with
+schema `a38-review/v2` those runs stay held and the guard does not set Ready.
+The author posts this form directly on GitHub; agent.dfx.swiss posts second
+reviews only with `merge_blockers`.
+
+The merger does not click Approve and run workflows.
 Do not ask a maintainer to approve workflow runs. Post the light A38 report
-on the current head. Every new head needs a new report. Authors with write
+on the current head. Every new head needs a new report, and its run must start
+after the defect-free first review comment that names exactly that head: the
+guard refuses a report whose recorded times show an earlier start. Authors with write
 access to `RealUnitCH/app` do not need a report.
 
 ## CI security
