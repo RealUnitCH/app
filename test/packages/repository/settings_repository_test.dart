@@ -36,6 +36,18 @@ void main() {
       });
     });
 
+    test('pairedBitboxAddress is null until saved and after it was removed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = SettingsRepository(await SharedPreferences.getInstance());
+      expect(repo.pairedBitboxAddress, isNull);
+
+      await repo.savePairedBitboxAddress('0x52908400098527886E0F7030069857D2E4169EE7');
+      expect(repo.pairedBitboxAddress, '0x52908400098527886E0F7030069857D2E4169EE7');
+
+      await repo.removePairedBitboxAddress();
+      expect(repo.pairedBitboxAddress, isNull);
+    });
+
     group('language', () {
       test('falls back to "en" for non-German system locales', () async {
         SharedPreferences.setMockInitialValues({});

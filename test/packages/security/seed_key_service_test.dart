@@ -551,6 +551,41 @@ void main() {
     });
   });
 
+  group('hasSeedKey', () {
+    test('false without any seed key', () async {
+      expect(await build().hasSeedKey(), isFalse);
+    });
+
+    test('true with an unbound, a bound or a staged key', () async {
+      for (final MapEntry(:key, :value) in {
+        _unboundKey: base64.encode(seedKeyBytes()),
+        _boundKey: 'v1:00:10:AA==',
+        _stagedKey: 'v1:00:10:AA==',
+      }.entries) {
+        store
+          ..clear()
+          ..[key] = value;
+        expect(await build().hasSeedKey(), isTrue, reason: key);
+      }
+    });
+
+    test('true with an unbound key where the hardware keys do not exist', () async {
+      store[_unboundKey] = base64.encode(seedKeyBytes());
+
+      expect(await build(withHardware: _FakeHardware(supported: false)).hasSeedKey(), isTrue);
+    });
+
+    test('false after deleteAll', () async {
+      final service = build();
+      await service.keyForNewSeed();
+      expect(await service.hasSeedKey(), isTrue);
+
+      await service.deleteAll();
+
+      expect(await service.hasSeedKey(), isFalse);
+    });
+  });
+
   test('deleteAll removes every copy and the hardware keys', () async {
     final service = build();
     await service.keyForNewSeed();

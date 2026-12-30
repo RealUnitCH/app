@@ -65,7 +65,7 @@ void main() {
   group('$ConnectBitboxView', () {
     // BitboxNotConnected on iOS: the default branch swaps `connectBitboxContent`
     // for `connectBitboxContentIos` (the extra "enable Bluetooth" line) via
-    // `DeviceInfo.instance.isIOS` (view:188-190).
+    // `DeviceInfo.instance.isIOS`.
     goldenTest(
       'not connected default state — iOS copy variant',
       fileName: 'connect_bitbox_page_default_ios',
@@ -91,7 +91,7 @@ void main() {
     );
 
     // BitboxPairing: connected illustration + "check pairing code" copy +
-    // spinner, no buttons (view:107-123). Freeze the CupertinoActivityIndicator
+    // spinner, no buttons. Freeze the CupertinoActivityIndicator
     // on its first frame — pumpAndSettle would time out on the endless spin.
     goldenTest(
       'pairing state — spinner, no buttons',
@@ -104,8 +104,7 @@ void main() {
       },
     );
 
-    // BitboxNotInitialized: dedicated title + retry (confirm) and cancel buttons
-    // (view:124-137).
+    // BitboxNotInitialized: dedicated title + retry (confirm) and cancel buttons.
     goldenTest(
       'device not initialized — retry + cancel',
       fileName: 'connect_bitbox_page_not_initialized',
@@ -116,8 +115,20 @@ void main() {
       },
     );
 
-    // BitboxCapturingSignature: "confirm on device" title + spinner, no buttons
-    // (view:138-154). Freeze the CupertinoActivityIndicator on its first frame.
+    // BitboxWrongDevice: the connected BitBox is not the paired one. Dedicated
+    // title + search again (confirm) and cancel buttons, no re-scan loop.
+    goldenTest(
+      'wrong device — search again + cancel',
+      fileName: 'connect_bitbox_page_wrong_device',
+      constraints: phoneConstraints,
+      builder: () {
+        stubState(BitboxWrongDevice());
+        return wrapForGolden(buildSubject());
+      },
+    );
+
+    // BitboxCapturingSignature: "confirm on device" title + spinner, no buttons.
+    // Freeze the CupertinoActivityIndicator on its first frame.
     goldenTest(
       'capturing signature — spinner, no buttons',
       fileName: 'connect_bitbox_page_capturing_signature',
@@ -129,8 +140,7 @@ void main() {
       },
     );
 
-    // BitboxConnected: "Verbunden" title + single confirm button, no cancel
-    // (view:171-182).
+    // BitboxConnected: "Verbunden" title + single confirm button, no cancel.
     goldenTest(
       'connected — confirm only',
       fileName: 'connect_bitbox_page_connected',
@@ -141,8 +151,9 @@ void main() {
       },
     );
 
-    // The BlocListener shows the `connectBitboxFailed` SnackBar on any
-    // transition into `BitboxNotConnected` (view:35-43) — the connect/pairing
+    // The BlocListener shows the `connectBitboxFailed` SnackBar on a
+    // transition into `BitboxNotConnected`, except from `BitboxWrongDevice` (the
+    // user searches again there, nothing failed) — the connect/pairing
     // failure path. Seed `BitboxConnecting` and emit `BitboxNotConnected` so the
     // listener fires; the single `pump` delivers the emission (leaving the
     // spinner-free default view) and `pumpAndSettle` runs the SnackBar entrance

@@ -19,6 +19,7 @@ void main() {
 
   setUp(() {
     manager = _MockBitboxManager();
+    when(() => manager.getETHAddress(any(), any())).thenAnswer((_) async => '0x000000000000000000000000000000000000dead');
   });
 
   BitboxCredentials connected() =>

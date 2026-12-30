@@ -34,6 +34,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<LoadWalletEvent>(_onLoadWallet);
     on<SyncWalletServicesEvent>(_onSyncWalletServices);
     on<DeleteCurrentWalletEvent>(_onDeleteCurrentWallet);
+    on<SwitchWalletEvent>(_onSwitchWallet);
     on<DiscardUnrecoverableBitboxWalletEvent>(_onDiscardUnrecoverableBitboxWallet);
     on<CompleteOnboardingEvent>(_onCompleteOnboarding);
     on<AcceptSoftwareTermsEvent>(_onAcceptSoftwareTerms);
@@ -51,6 +52,26 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   final AppStore _appStore;
   final BitboxService _bitboxService;
   final WalletConnectService? _walletConnectService;
+
+  /// The newest change of the current wallet, or null before the first one.
+  /// Never completes with an error.
+  Future<void>? _lastWalletChange;
+
+  /// Runs [change] once every change of the current wallet before it is done.
+  /// Events run concurrently and a change waits up to seconds, e.g. for
+  /// WalletConnect: a switch in the middle of a delete would make the delete
+  /// remove the wallet the user just opened.
+  Future<void> _afterWalletChanges(Future<void> Function() change) async {
+    final previous = _lastWalletChange;
+    final done = Completer<void>();
+    _lastWalletChange = done.future;
+    try {
+      if (previous != null) await previous;
+      await change();
+    } finally {
+      done.complete();
+    }
+  }
 
   void _onCheckWalletExists(CheckWalletExistsEvent event, Emitter<HomeState> emit) {
     final hasWallet = _walletService.hasWallet();
@@ -101,22 +122,159 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     _syncHistory();
   }
 
+  Future<void> _onSwitchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) =>
+      _afterWalletChanges(() => _switchWallet(event, emit));
+
+  Future<void> _switchWallet(SwitchWalletEvent event, Emitter<HomeState> emit) async {
+    // Decided here, after the changes before this one: while a switch waits
+    // for WalletConnect the wallet it leaves is still the open one, so a caller
+    // that compares with the state itself would drop a switch back. The open
+    // wallet is not switched again: a switch resets its dApp session and clears
+    // its sign-in signature, which a BitBox would have to confirm once more.
+    if (state.openWallet?.id == event.id) {
+      event.completer?.complete();
+      return;
+    }
+    final AWallet wallet;
+    try {
+      wallet = await _walletService.switchCurrentWallet(event.id, mayStore: event.mayStore);
+    } catch (e, st) {
+      developer.log('Wallet switch failed', error: e, stackTrace: st);
+      event.completer?.completeError(e, st);
+      return;
+    }
+    try {
+      // A WalletConnect session belongs to the wallet the user leaves.
+      await _walletConnectService?.reset();
+    } catch (e, st) {
+      developer.log('WalletConnect reset after a wallet switch failed', error: e, stackTrace: st);
+    }
+    try {
+      await _openInPlace(wallet, emit);
+      event.completer?.complete();
+    } catch (e, st) {
+      developer.log('Opening the switched wallet failed', error: e, stackTrace: st);
+      event.completer?.completeError(e, st);
+    }
+  }
+
+  /// Opens the stored [wallet] in place of the one the user leaves and starts
+  /// its sync.
+  Future<void> _openInPlace(AWallet wallet, Emitter<HomeState> emit) async {
+    try {
+      // The user confirmed a pending referral code for the wallet they leave,
+      // and its binding cannot be undone: ask again before [wallet] gets it.
+      await revokePendingReferralConfirmation();
+    } catch (e, st) {
+      developer.log('Could not revoke the referral confirmation', error: e, stackTrace: st);
+    }
+    _replaceOpenWallet(wallet);
+    emit(
+      state.copyWith(
+        openWallet: wallet,
+        hasWallet: true,
+        isLoadingWallet: false,
+        // The flag belonged to the wallet that is left.
+        bitboxAddressRecoveryNeeded: false,
+      ),
+    );
+    // startSync also fetches the balance at once.
+    _balanceService.startSync(_appStore.primaryAddress);
+    _syncHistory();
+  }
+
+  /// Sets [wallet] in place of the wallet the user leaves. Until this call the
+  /// left wallet is still the one in [AppStore], so an unlock or a sign-in of it
+  /// can start or finish after the switch or the delete cleared the state it
+  /// began with. Synchronous on purpose: the pending unlock is dropped before
+  /// the change, so it cannot write the left wallet back, and a token that
+  /// arrived for the left wallet never authenticates [wallet].
+  void _replaceOpenWallet(AWallet wallet) {
+    _walletService.forceLockCurrentWallet();
+    _appStore.wallet = wallet;
+    _appStore.sessionCache.clearAuthToken();
+  }
+
   Future<void> _onDeleteCurrentWallet(
+    DeleteCurrentWalletEvent event,
+    Emitter<HomeState> emit,
+  ) async {
+    if (!event.hardwareWalletEntries) {
+      await _deleteCurrentWallet(event, emit);
+      return;
+    }
+    await _afterWalletChanges(() => _deleteOneWallet(event, emit));
+  }
+
+  /// The delete with the hidden entries. Only inside [_afterWalletChanges].
+  Future<void> _deleteOneWallet(DeleteCurrentWalletEvent event, Emitter<HomeState> emit) async {
+    try {
+      final confirmedId = event.walletId;
+      if (confirmedId != null && confirmedId != state.openWallet?.id) {
+        throw StateError('The wallet to delete is not open any more');
+      }
+      await _deleteCurrentWallet(event, emit);
+      event.completer?.complete();
+    } catch (e, st) {
+      developer.log('Deleting one of two wallets failed', error: e, stackTrace: st);
+      await _openAfterFailedDelete(emit);
+      event.completer?.completeError(e, st);
+    }
+  }
+
+  /// Ends the loading state of a delete that failed. While it lasts the boot
+  /// navigation waits, also with the PIN prompt after the app was in the
+  /// background. A delete that failed after the row was gone has already made
+  /// the other wallet the current one, so that one is opened.
+  Future<void> _openAfterFailedDelete(Emitter<HomeState> emit) async {
+    AWallet? wallet;
+    try {
+      if (!await _walletService.currentWalletNeedsAddressRecovery()) {
+        wallet = await _walletService.getCurrentWallet();
+      }
+    } catch (e, st) {
+      developer.log('No wallet to open after a failed delete', error: e, stackTrace: st);
+    }
+    if (wallet == null || wallet.id == state.openWallet?.id) {
+      emit(state.copyWith(isLoadingWallet: false));
+      return;
+    }
+    await _openInPlace(wallet, emit);
+  }
+
+  Future<void> _deleteCurrentWallet(
     DeleteCurrentWalletEvent event,
     Emitter<HomeState> emit,
   ) async {
     emit(state.copyWith(isLoadingWallet: true));
 
-    _bitboxService.stopConnectionStatusObserver();
+    final deletedIsBitbox = state.openWallet?.walletType == WalletType.bitbox;
     await _appStore.sessionCache.clear();
+    if (deletedIsBitbox) {
+      await _bitboxService.detachConnectedDevice();
+    }
     await _walletConnectService?.reset();
     if (_walletService.hasWallet()) {
-      await _walletService.deleteCurrentWallet();
+      // Without the hidden entries this always returns null: the delete runs
+      // as before the feature, also when older rows are left on the device.
+      final remainingId = await _walletService.deleteCurrentWallet(
+        hardwareWalletEntries: event.hardwareWalletEntries,
+        walletId: event.walletId,
+      );
+      if (remainingId != null) {
+        await _openInPlace(await _walletService.getWalletById(remainingId), emit);
+        return;
+      }
       _settingsService.setTermsAccepted(false);
     }
+    if (!deletedIsBitbox) {
+      _bitboxService.stopConnectionStatusObserver();
+    }
     // Drop any stashed payment deeplink so it cannot replay into a re-onboarded
-    // wallet. Covers every DeleteCurrentWalletEvent path (settings delete and
-    // BitBox recovery cancel), including those that never call PinAuthCubit.reset().
+    // wallet. Covers every DeleteCurrentWalletEvent path that leaves no wallet
+    // (settings delete and BitBox recovery cancel), including those that never
+    // call PinAuthCubit.reset(). A delete that keeps the other wallet returned
+    // above: its links stay for that wallet, see [_openInPlace].
     clearPendingPaymentDeeplink();
     clearKycAfterOnboarding();
     clearPendingWalletConnect();
@@ -137,6 +295,19 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     DiscardUnrecoverableBitboxWalletEvent event,
     Emitter<HomeState> emit,
   ) async {
+    if (!event.hardwareWalletEntries) {
+      await _discardUnrecoverableBitboxWallet(event, emit);
+      return;
+    }
+    // The check runs after the changes before it too, so it looks at the wallet
+    // that is current then.
+    await _afterWalletChanges(() => _discardUnrecoverableBitboxWallet(event, emit));
+  }
+
+  Future<void> _discardUnrecoverableBitboxWallet(
+    DiscardUnrecoverableBitboxWalletEvent event,
+    Emitter<HomeState> emit,
+  ) async {
     final bool needsRecovery;
     try {
       needsRecovery = await _walletService.currentWalletNeedsAddressRecovery();
@@ -152,7 +323,15 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       }
       return;
     }
-    await _onDeleteCurrentWallet(const DeleteCurrentWalletEvent(), emit);
+    final delete = DeleteCurrentWalletEvent(hardwareWalletEntries: event.hardwareWalletEntries);
+    if (event.hardwareWalletEntries) {
+      await _deleteOneWallet(delete, emit);
+    } else {
+      await _deleteCurrentWallet(delete, emit);
+    }
+    // No wallet is open here, so the delete does not know it was a BitBox. The
+    // detach comes last: nothing may delay the delete after the check above.
+    await _bitboxService.detachConnectedDevice();
   }
 
   Future<void> _onLoadWallet(LoadWalletEvent event, Emitter<HomeState> emit) async {

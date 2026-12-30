@@ -119,6 +119,10 @@ bool _isUnlocked() {
 /// boot bind), that dialog is shown on the next frame instead of dropped.
 /// After a finished bind, a leftover stash is handled next so a later
 /// deeplink is not stuck behind a spent POST.
+///
+/// The user confirms a code for the open wallet. When another wallet opens
+/// before the bind succeeded, the code goes back unconfirmed and without a
+/// dialog, whatever the error, and the next landing asks for that wallet.
 Future<void> bindPendingReferralCode(GoRouter router) async {
   if (!_isUnlocked()) return;
   if (_isKycLocation(router)) return;
@@ -138,6 +142,7 @@ Future<void> bindPendingReferralCode(GoRouter router) async {
 Future<void> _drainPendingReferralCodes(GoRouter router) async {
   while (true) {
     if (!_isUnlocked()) return;
+    final revocations = referralConfirmationRevocations;
     final pending = await peekPendingReferral();
     if (pending == null) return;
     if (!pending.confirmed) {
@@ -154,7 +159,7 @@ Future<void> _drainPendingReferralCodes(GoRouter router) async {
       if (leftover == null || leftover.code == pending.code) return;
       continue;
     }
-    final retryLater = await _bindTakenCode(router, resolved);
+    final retryLater = await _bindTakenCode(router, resolved, revocations);
     if (retryLater) return;
     await discardPendingReferralCodeIfEqual(resolved);
   }
@@ -180,18 +185,35 @@ Future<bool> _confirmCode(GoRouter router, PendingReferral pending) async {
   return applied == true;
 }
 
-Future<bool> _bindTakenCode(GoRouter router, String resolved) async {
+/// Puts [code] back unless a newer one is stashed. It stays confirmed only
+/// while the confirmation read at [revocations] still holds.
+Future<void> _putBack(String code, int revocations) async {
+  if (await peekPendingReferralCode() != null) return;
+  await stashPendingReferralCode(
+    code,
+    confirmed: revocations == referralConfirmationRevocations,
+  );
+}
+
+/// Binds [resolved], which the user confirmed at [revocations]. Returns true
+/// when the code waits for a later landing.
+Future<bool> _bindTakenCode(GoRouter router, String resolved, int revocations) async {
+  if (revocations != referralConfirmationRevocations) {
+    await _putBack(resolved, revocations);
+    return true;
+  }
   try {
     final result = await getIt<RealUnitReferralService>().bind(code: resolved);
     await _showPromoBindDialog(router, result);
     return false;
   } catch (error) {
+    if (revocations != referralConfirmationRevocations) {
+      await _putBack(resolved, revocations);
+      return true;
+    }
     if (_shouldRetryBind(error)) {
-      final latest = await peekPendingReferralCode();
-      if (latest == null) {
-        await stashPendingReferralCode(resolved, confirmed: true);
-      }
-      final popped = await _showUnavailableBindDialog(router, resolved);
+      await _putBack(resolved, revocations);
+      final popped = await _showUnavailableBindDialog(router, resolved, revocations);
       if (popped is ReferralBindResultDto) {
         await _showPromoBindDialog(router, popped);
         return false;
@@ -265,6 +287,7 @@ Future<void> _showPromoBindDialog(
 Future<Object?> _showUnavailableBindDialog(
   GoRouter router,
   String code,
+  int revocations,
 ) async {
   Object? popped;
   Future<void> present(BuildContext ctx, {required bool awaited}) async {
@@ -273,6 +296,7 @@ Future<Object?> _showUnavailableBindDialog(
       barrierDismissible: false,
       builder: (dialogContext) => _UnavailableBindDialog(
         code: code,
+        revocations: revocations,
         router: router,
         awaited: awaited,
       ),
@@ -294,11 +318,16 @@ Future<Object?> _showUnavailableBindDialog(
 
 class _UnavailableBindDialog extends StatefulWidget {
   final String code;
+
+  /// [referralConfirmationRevocations] when the confirmation of [code] was
+  /// read.
+  final int revocations;
   final GoRouter router;
   final bool awaited;
 
   const _UnavailableBindDialog({
     required this.code,
+    required this.revocations,
     required this.router,
     required this.awaited,
   });
@@ -316,21 +345,27 @@ class _UnavailableBindDialogState extends State<_UnavailableBindDialog> {
     // Retry binds the code the user confirmed, never a newer stashed one: a
     // code that arrived meanwhile is offered in its own prompt later.
     final code = widget.code;
+    bool walletChanged() => widget.revocations != referralConfirmationRevocations;
+    // Retry is no confirmation for another wallet: the dialog closes and the
+    // next landing asks.
     Future<void> keepForLater() async {
-      final latest = await peekPendingReferralCode();
-      if (latest == null) {
-        await stashPendingReferralCode(code, confirmed: true);
+      await _putBack(code, widget.revocations);
+      if (!mounted) return;
+      if (walletChanged()) {
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _retrying = false);
       }
-      if (mounted) setState(() => _retrying = false);
     }
 
-    if (!_isUnlocked()) return keepForLater();
+    if (walletChanged() || !_isUnlocked()) return keepForLater();
     await discardPendingReferralCodeIfEqual(code);
+    if (walletChanged()) return keepForLater();
     Object? popped;
     try {
       popped = await getIt<RealUnitReferralService>().bind(code: code);
     } catch (error) {
-      if (_shouldRetryBind(error)) return keepForLater();
+      if (walletChanged() || _shouldRetryBind(error)) return keepForLater();
       popped = error;
     }
     if (!mounted) return;
