@@ -4,8 +4,8 @@ import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/screens/sell_bitbox/cubit/sell_bitbox_cubit.dart';
 import 'package:realunit_wallet/styles/colors.dart';
 
-/// An earlier sale's deposit is not confirmed yet and there is nothing to
-/// confirm it with: the seller is asked to try again later.
+/// The API refused the sell with a 409 the flow cannot resolve itself (see
+/// [SellBitboxTryLater]): the seller is asked to try again later.
 class SellBitboxTryLaterStep extends StatelessWidget {
   const SellBitboxTryLaterStep({super.key});
 

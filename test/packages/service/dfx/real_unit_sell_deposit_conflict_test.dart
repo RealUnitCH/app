@@ -22,8 +22,7 @@ class _MockCacheRepository extends Mock implements CacheRepository {}
 
 class _MockWalletService extends Mock implements WalletService {}
 
-const _depositHash =
-    '0x1111111111111111111111111111111111111111111111111111111111111111';
+const _depositHash = '0x1111111111111111111111111111111111111111111111111111111111111111';
 
 // The 409 bodies of DFXswiss/backend#6998: a live earlier deposit, an earlier
 // leg the node does not know yet, and the deposit lock wait.
@@ -73,15 +72,13 @@ void main() {
   }
 
   MockClient respond(Object body, int status) => MockClient(
-    (_) async =>
-        http.Response(body is String ? body : jsonEncode(body), status),
+    (_) async => http.Response(body is String ? body : jsonEncode(body), status),
   );
 
-  final calls =
-      <String, Future<Object?> Function(RealUnitSellPaymentInfoService)>{
-        'unsigned-transactions': (s) => s.createUnsignedTransactions(42),
-        'broadcast': (s) => s.broadcastTransaction(42, _signed),
-      };
+  final calls = <String, Future<Object?> Function(RealUnitSellPaymentInfoService)>{
+    'unsigned-transactions': (s) => s.createUnsignedTransactions(42),
+    'broadcast': (s) => s.broadcastTransaction(42, _signed),
+  };
 
   for (final call in calls.entries) {
     group('${call.key} 409', () {
@@ -170,6 +167,38 @@ void main() {
               isFalse,
             ),
           ),
+        );
+      });
+
+      test('a txHash without transactionRequestId has nothing to confirm', () async {
+        final body = Map<String, Object?>.of(_withTxHash)..remove('transactionRequestId');
+        await expectLater(
+          call.value(build(respond(body, 409))),
+          throwsA(
+            isA<SellDepositPendingException>()
+                .having((e) => e.transactionRequestId, 'transactionRequestId', isNull)
+                .having((e) => e.canConfirmEarlierRequest, 'canConfirmEarlierRequest', isFalse),
+          ),
+        );
+      });
+
+      test('a 409 JSON body that is no object is still the refusal, nothing to confirm', () async {
+        await expectLater(
+          call.value(build(respond('[17, "$_depositHash"]', 409))),
+          throwsA(
+            isA<SellDepositPendingException>().having(
+              (e) => e.canConfirmEarlierRequest,
+              'canConfirmEarlierRequest',
+              isFalse,
+            ),
+          ),
+        );
+      });
+
+      test('an empty 409 body is still the refusal', () async {
+        await expectLater(
+          call.value(build(respond('', 409))),
+          throwsA(isA<SellDepositPendingException>()),
         );
       });
 
