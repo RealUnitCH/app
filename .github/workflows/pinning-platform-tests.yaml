@@ -54,6 +54,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       # Boots while Flutter and the dependencies are set up; the test step
       # waits for the boot to finish.
       - name: Start an iPhone simulator
@@ -153,6 +155,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       # Here and not only in the iOS job, so every pull request run checks
       # that the probe copies match the app and do not import the app package.
       - name: Check the pinning probe copies
