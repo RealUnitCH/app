@@ -6,6 +6,7 @@ import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pay/pay_info_page.dart';
 import 'package:realunit_wallet/screens/pay/pay_scan_page.dart';
+import 'package:realunit_wallet/screens/settings/bloc/settings_bloc.dart';
 import 'package:realunit_wallet/setup/di.dart';
 
 /// The software-wallet disclosure stays up when pay is not allowed, even if
@@ -50,10 +51,27 @@ class _PayIntroGateState extends State<PayIntroGate> {
 
   @override
   Widget build(BuildContext context) {
+    // The route is also reached by app links and the boot replay, which do not
+    // pass the dashboard's pay gate: an explicit refusal of the API blocks it
+    // here as well. Read from the app singleton like the intro flag above.
+    if (!getIt.isRegistered<SettingsBloc>()) {
+      return _buildGate(context, AccountPayAccess.unknown);
+    }
+    return BlocBuilder<SettingsBloc, SettingsState>(
+      bloc: getIt<SettingsBloc>(),
+      buildWhen: (previous, current) => previous.payAccess != current.payAccess,
+      builder: (context, settings) => _buildGate(context, settings.payAccess),
+    );
+  }
+
+  Widget _buildGate(BuildContext context, AccountPayAccess payAccess) {
     final payAllowed =
         context.watch<HomeBloc>().state.openWallet?.walletType == WalletType.software;
     if (!payAllowed) {
       return PayInfoPage(initialPayload: widget.initialPayload);
+    }
+    if (payAccess == AccountPayAccess.notAllowed) {
+      return const PayNotAllowedPage();
     }
     final showIntro = _showIntro ??= showPayIntro(
       payAllowed: true,

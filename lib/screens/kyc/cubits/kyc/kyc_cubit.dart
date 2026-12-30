@@ -16,7 +16,7 @@ import 'package:realunit_wallet/packages/service/dfx/models/wallet/real_unit_reg
 import 'package:realunit_wallet/packages/service/dfx/real_unit_legal_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_registration_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
-import 'package:realunit_wallet/setup/account_currency_sync.dart';
+import 'package:realunit_wallet/setup/account_sync.dart';
 import 'package:realunit_wallet/setup/di.dart';
 import 'package:realunit_wallet/setup/error_handling/crash_reporting.dart';
 
@@ -70,10 +70,11 @@ class KycCubit extends Cubit<KycState> {
   /// `checkKyc()`, so `_runCheckKyc` reports such an error itself.
   int? _timedOutGeneration;
 
-  /// Wallet that was open when the current `checkKyc()` started. A late
-  /// GET /v2/user must not apply after delete or after a different wallet
-  /// is loaded (`LoadWalletEvent` can go A→B without a null gap).
-  AWallet? _walletAtCheckStart;
+  /// Account context when the current `checkKyc()` started. A late
+  /// GET /v2/user must not apply after delete, after a different wallet is
+  /// loaded (`LoadWalletEvent` can go A→B without a null gap) or after a
+  /// network switch (same wallet, other backend).
+  AccountSyncCapture? _accountAtCheckStart;
 
   KycCubit(
     DfxKycService kycService,
@@ -90,8 +91,8 @@ class KycCubit extends Cubit<KycState> {
 
   Future<void> checkKyc({String? context}) async {
     _kycContext = (context == null || context.isEmpty) ? _kycContext : context;
-    _walletAtCheckStart = getIt.isRegistered<AccountCurrencySync>()
-        ? getIt<AccountCurrencySync>().currentWallet
+    _accountAtCheckStart = getIt.isRegistered<AccountSync>()
+        ? getIt<AccountSync>().capture()
         : null;
     final wasMergeProcessing = state is KycMergeProcessing;
     final generation = ++_runGeneration;
@@ -124,9 +125,10 @@ class KycCubit extends Cubit<KycState> {
     }
   }
 
-  void _applyAccountCurrency(UserDto user) {
-    if (!getIt.isRegistered<AccountCurrencySync>()) return;
-    getIt<AccountCurrencySync>().applyFromUser(user, captured: _walletAtCheckStart);
+  void _applyAccountDefaults(UserDto user) {
+    final captured = _accountAtCheckStart;
+    if (captured == null || !getIt.isRegistered<AccountSync>()) return;
+    getIt<AccountSync>().applyFromUser(user, captured: captured);
   }
 
   Future<void> _runCheckKyc(
@@ -149,7 +151,7 @@ class KycCubit extends Cubit<KycState> {
 
       final kycStatus = results.elementAt(0) as KycLevelDto;
       final user = results.elementAt(1) as UserDto;
-      _applyAccountCurrency(user);
+      _applyAccountDefaults(user);
       final level = kycStatus.kycLevel.value;
 
       if (user.mail == null) {

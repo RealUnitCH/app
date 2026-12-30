@@ -36,7 +36,9 @@ Column meaning:
   chrome; the page body is the website and is not part of the picture).
   `PayScanPage` is `338`. `PayInfoPage` is `300` and `425`. `/pay` shows
   `PayInfoPage` until a software wallet has seen that intro, then
-  `PayScanPage`. The shop-map link stays on the scanner.
+  `PayScanPage`. When the API refuses pay for the account, `PayIntroGate`
+  shows `PayNotAllowedPage` (slot `499`) on `/pay` instead.
+  The shop-map link stays on the scanner.
   `PayProcessPage` is `332` and `334`.
   `PayResultSheet` is `420`. Slots `506`–`511` are
   `PendingTransactionCancelAction` and `CancelQuoteConfirmSheet` in a test
@@ -72,6 +74,7 @@ Column meaning:
 | Dashboard & trading | `SellBankAccountSelectionPage` | — | — | `121`, `122` |
 | Dashboard & trading | `ReceivePage` | `receive` | `/receive` | `101`, `102`, `296`, `297` |
 | Dashboard & trading | `PayInfoPage` | `pay` | `/pay` | `300`, `425` |
+| Dashboard & trading | `PayNotAllowedPage` | — | — | `499` |
 | Dashboard & trading | `PayLocationsPage` | `payLocations` | `/payLocations` | `410`, `411`, `412`, `413`, `414`, `415` |
 | Dashboard & trading | `SendInfoPage` | `send` | `/send` | `373` |
 | Dashboard & trading | `SendRecipientPage` | — | — | `375` |
@@ -79,7 +82,7 @@ Column meaning:
 | Dashboard & trading | `SendConfirmPage` | — | — | `369` |
 | Dashboard & trading | `SendProcessPage` | — | — | `374`, `404`, `475`, `476`, `477`, `478` |
 | Dashboard & trading | `PayScanPage` | — | — | `338` |
-| Dashboard & trading | `PayQuotePage` | — | — | `301`, `302`, `335`, `336`, `337` |
+| Dashboard & trading | `PayQuotePage` | — | — | `301`, `302`, `335`, `336`, `337`, `498` |
 | Dashboard & trading | `PayProcessPage` | — | — | `332`, `334` |
 | Dashboard & trading | `PayResultSheet` | — | — | `420` |
 | Dashboard & trading | `WalletConnectScanPage` | `walletConnectScan` | `/walletConnect` | `458`, `459`, `460`, `461` |
@@ -160,7 +163,7 @@ Column meaning:
 | Shared widgets | `ImageSourceSheet` | — | — | `393` |
 | Shared widgets | `ReferralPayoutTransactionRow` | — | — | `282`, `356`, `357` |
 
-107 screens — 61 routed (`GoRoute`) + 46 non-routed. The table also carries
+108 screens — 61 routed (`GoRoute`) + 47 non-routed. The table also carries
 three shared-widget baselines (`PhoneNumberField`, `ReferralPayoutTransactionRow`, `ImageSourceSheet`),
 which are not screens; the three Golden baselines under
 `test/goldens/widgets/form/` are handbook slots `268`, `479` and `480`.
