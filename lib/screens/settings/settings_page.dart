@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:realunit_wallet/generated/i18n.dart';
 import 'package:realunit_wallet/generated/release_info.dart';
 import 'package:realunit_wallet/packages/service/dfx/real_unit_referral_service.dart';
+import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
 import 'package:realunit_wallet/screens/pin/bloc/auth/pin_auth_cubit.dart';
@@ -27,13 +28,37 @@ import 'package:realunit_wallet/styles/icons.dart';
 bool showSettingsNetworkRow({required bool networkOptionsEnabled}) =>
     networkOptionsEnabled;
 
+// A stored balance does not hide this row. Only a software wallet that is the
+// only listed one can get a BitBox beside it (`WalletService.addBitboxWallet`),
+// so a paired, a BitBox or a debug wallet never sees it, and neither does a
+// wallet beside a software row an older app version left on the device.
+bool showHardwareWalletRow({
+  required bool softwareCurrent,
+  required bool onlyWallet,
+}) => softwareCurrent && onlyWallet;
+
 class SettingsPage extends StatelessWidget {
   final Duration unavailablePollInterval;
+
+  /// Mounts the rows of the BitBox beside the software wallet
+  /// ('Hardware-Wallet', 'Guthaben verschieben'). The router never sets it:
+  /// the entries stay hidden in every build until a later change reads the
+  /// switch `AppFeature.hardwareWallet` once every build passes its feature
+  /// environment (CONTRIBUTING.md, *Deviations*). Only tests of the hidden
+  /// rows set it today.
+  final bool hardwareWalletEntries;
 
   const SettingsPage({
     super.key,
     this.unavailablePollInterval = const Duration(seconds: 15),
+    this.hardwareWalletEntries = false,
   });
+
+  static void _showDeleteFailed(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(S.of(context).settingsDeleteWalletFailed)),
+    );
+  }
 
   static const _forwardIcon = Icon(
     Icons.arrow_forward_ios,
@@ -59,7 +84,30 @@ class SettingsPage extends StatelessWidget {
                 bloc: getIt<SettingsBloc>(),
                 builder: (context, state) =>
                     BlocBuilder<ReferralEligibilityCubit, ReferralEligibilityState>(
-                      builder: (context, eligibility) => SettingsSections(
+                      builder: (context, eligibility) {
+                        // The stored wallets are read again whenever another
+                        // wallet opens, e.g. after one of two was deleted here,
+                        // and when this page is back on top, e.g. after a
+                        // pairing the user left once the BitBox was stored.
+                        if (hardwareWalletEntries) {
+                          context.select<HomeBloc, AWallet?>((bloc) => bloc.state.openWallet);
+                          ModalRoute.isCurrentOf(context);
+                        }
+                        return FutureBuilder<_HardwareWalletFlags>(
+                        // Hidden entries read no wallet list at all.
+                        future: hardwareWalletEntries
+                            ? _loadHardwareWalletFlags(
+                                walletService: getIt<WalletService>(),
+                              )
+                            : null,
+                        builder: (context, snapshot) {
+                          // Without readable flags both hardware wallet rows
+                          // stay hidden; the other settings stay usable.
+                          final flags = snapshot.hasError ? null : snapshot.data;
+                          final softwareCurrent =
+                              context.watch<HomeBloc>().state.openWallet?.walletType ==
+                              WalletType.software;
+                          return SettingsSections(
                         settings: [
                           SettingOption(
                             title: S.of(context).settingsLanguages,
@@ -160,6 +208,34 @@ class SettingsPage extends StatelessWidget {
                             trailing: _forwardIcon,
                             onTap: () => context.pushNamed(SettingsRoutes.walletAddress),
                           ),
+                          if (flags != null &&
+                              showHardwareWalletRow(
+                                softwareCurrent: softwareCurrent,
+                                onlyWallet: flags.onlyWallet,
+                              ))
+                            SettingOption(
+                              title: S.of(context).settingsHardwareWallet,
+                              leading: const Icon(
+                                Icons.developer_board_outlined,
+                                size: 24,
+                                color: RealUnitColors.realUnitBlue,
+                              ),
+                              trailing: _forwardIcon,
+                              onTap: () => context.pushNamed(
+                                SettingsRoutes.hardwareWalletIntro,
+                              ),
+                            ),
+                          if (flags != null && flags.pair)
+                            SettingOption(
+                              title: S.of(context).settingsMoveBalance,
+                              leading: const Icon(
+                                Icons.swap_horiz,
+                                size: 24,
+                                color: RealUnitColors.realUnitBlue,
+                              ),
+                              trailing: _forwardIcon,
+                              onTap: () => context.pushNamed(SettingsRoutes.moveBalance),
+                            ),
                           if (state.insiderFeaturesUnlocked)
                             SettingOption(
                               title: S.of(context).settingsInsiderFeatures,
@@ -184,7 +260,10 @@ class SettingsPage extends StatelessWidget {
                               ),
                             ),
                         ],
-                      ),
+                          );
+                        },
+                        );
+                      },
                     ),
               ),
               const Padding(
@@ -197,6 +276,10 @@ class SettingsPage extends StatelessWidget {
                     title: S.of(context).settingsDeleteWallet,
                     leading: const XCircleIcon(size: 24),
                     onTap: () async {
+                      // With two wallets only the one that is open now may go.
+                      final confirmedId = hardwareWalletEntries
+                          ? context.read<HomeBloc>().state.openWallet?.id
+                          : null;
                       final bool? isLogout = await showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
@@ -204,14 +287,63 @@ class SettingsPage extends StatelessWidget {
                       );
                       if (isLogout ?? false) {
                         await Future<void>.delayed(const Duration(milliseconds: 300));
+                        // Only with the hidden entries, and only with a BitBox
+                        // kept beside the software wallet, does the current
+                        // wallet go alone while the PIN keeps protecting the
+                        // other one. Otherwise the delete is the one of the
+                        // app before the feature, also with older rows left
+                        // on the device.
+                        final bool keepsOtherWallet;
+                        try {
+                          keepsOtherWallet =
+                              hardwareWalletEntries &&
+                              await getIt<WalletService>().hasOtherWallet();
+                        } catch (_) {
+                          // Without the stored rows nobody knows what a delete
+                          // would take along: nothing is deleted.
+                          if (context.mounted) _showDeleteFailed(context);
+                          return;
+                        }
+                        if (hardwareWalletEntries) {
+                          if (!context.mounted) return;
+                          final home = context.read<HomeBloc>().state;
+                          // A delete is still running, and it ends with the
+                          // other wallet: a second one must not take that too.
+                          if (home.isLoadingWallet) return;
+                          if (home.openWallet?.id != confirmedId) {
+                            _showDeleteFailed(context);
+                            return;
+                          }
+                        }
+                        if (keepsOtherWallet) {
+                          if (!context.mounted) return;
+                          final deleted = Completer<void>();
+                          context.read<HomeBloc>().add(
+                            DeleteCurrentWalletEvent(
+                              hardwareWalletEntries: hardwareWalletEntries,
+                              walletId: confirmedId,
+                              completer: deleted,
+                            ),
+                          );
+                          try {
+                            await deleted.future;
+                          } catch (_) {
+                            if (context.mounted) _showDeleteFailed(context);
+                          }
+                          return;
+                        }
                         if (context.mounted) {
-                          await getIt<WalletWipeService>().wipe();
+                          await getIt<WalletWipeService>().wipe(
+                            hardwareWalletEntries: hardwareWalletEntries,
+                          );
                         }
                         if (context.mounted) {
                           await context.read<PinAuthCubit>().reset();
                           if (context.mounted) {
                             context.read<HomeBloc>().add(
-                              const DeleteCurrentWalletEvent(),
+                              DeleteCurrentWalletEvent(
+                                hardwareWalletEntries: hardwareWalletEntries,
+                              ),
                             );
                           }
                         }
@@ -226,5 +358,30 @@ class SettingsPage extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+class _HardwareWalletFlags {
+  /// Exactly one listed wallet (`WalletService.listWallets`); a BitBox row that
+  /// was never paired is not listed.
+  final bool onlyWallet;
+
+  /// The software wallet and the BitBox paired beside it, the same rule as
+  /// `WalletService.hasOtherWallet`.
+  final bool pair;
+
+  const _HardwareWalletFlags({required this.onlyWallet, required this.pair});
+}
+
+Future<_HardwareWalletFlags> _loadHardwareWalletFlags({
+  required WalletService walletService,
+}) async {
+  final wallets = await walletService.listWallets();
+  final types = {for (final wallet in wallets) wallet.walletType};
+  return _HardwareWalletFlags(
+    onlyWallet: wallets.length == 1,
+    pair:
+        wallets.length == 2 &&
+        types.containsAll(const {WalletType.software, WalletType.bitbox}),
   );
 }

@@ -98,6 +98,19 @@ void main() {
       expect(sent, isNot(s.transactionSell));
     });
 
+    // A move between the software wallet and its BitBox is one stored row for
+    // both; the category is the one of the wallet that synced last.
+    testWidgets('a move between the own two wallets is sent for one and received for the other',
+        (tester) async {
+      for (final category in [TransferCategory.transferIn, TransferCategory.transferOut]) {
+        final tx = _tx(category: category, sender: _wallet, receiver: _other);
+        final (s, left) = await label(tester, tx, isOutbound: tx.isOutbound(_wallet));
+        final (_, reached) = await label(tester, tx, isOutbound: tx.isOutbound(_other));
+        expect(left, s.transactionSent, reason: '$category');
+        expect(reached, s.transactionReceived, reason: '$category');
+      }
+    });
+
     testWidgets('falls back to direction labels without a category (legacy rows, older API)',
         (tester) async {
       final (s, inbound) = await label(tester, _tx(), isOutbound: false);

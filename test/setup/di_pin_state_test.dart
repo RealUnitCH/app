@@ -55,8 +55,11 @@ void main() {
     walletPresent = true;
     walletService = _MockWalletService();
     when(() => walletService.hasWallet()).thenAnswer((_) => walletPresent);
-    when(() => walletService.deleteCurrentWallet()).thenAnswer((_) async {
+    when(
+      () => walletService.deleteCurrentWallet(hardwareWalletEntries: false),
+    ).thenAnswer((_) async {
       walletPresent = false;
+      return null;
     });
     when(() => walletService.discardOrphanedSeedKeys()).thenAnswer((_) async => false);
     when(() => walletService.clearSeedKeysWithoutSeedWallet()).thenAnswer((_) async => false);

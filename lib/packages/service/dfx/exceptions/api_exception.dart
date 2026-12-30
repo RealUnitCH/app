@@ -30,6 +30,8 @@ class ApiException implements Exception {
         return RegistrationRequiredException.fromJson(json, httpStatusCode: httpStatusCode);
       case 'PAY_COUNTRY_NOT_ALLOWED':
         return PayCountryNotAllowedException.fromJson(json, httpStatusCode: httpStatusCode);
+      case 'INSUFFICIENT_ETH':
+        return InsufficientEthForGasException.fromJson(json, httpStatusCode: httpStatusCode);
       default:
         final message = json['message'];
         return ApiException(

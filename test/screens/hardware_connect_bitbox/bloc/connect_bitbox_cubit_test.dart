@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:realunit_wallet/packages/hardware_wallet/bitbox.dart';
 import 'package:realunit_wallet/packages/service/dfx/dfx_auth_service.dart';
+import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
 import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
@@ -729,6 +730,92 @@ void main() {
 
       expect(cubit.state, isA<BitboxConnected>());
       verify(() => walletService.createBitboxWallet(any())).called(1);
+    });
+  });
+
+  group('wrong device', () {
+    void stubPairingDevice() {
+      var pollCount = 0;
+      when(() => service.getAllUsbDevices()).thenAnswer((_) async => [device]);
+      when(() => service.init(any())).thenAnswer((_) async => true);
+      when(() => service.getChannelHash()).thenAnswer((_) async {
+        pollCount++;
+        return pollCount < 3 ? '' : 'HASH-ok';
+      });
+      when(() => service.confirmPairing()).thenAnswer((_) async {});
+    }
+
+    test('a device that is not the paired one stops the search with BitboxWrongDevice', () async {
+      stubPairingDevice();
+      final cubit = makeCubit(
+        acquireWallet: () async => throw const BitboxAddressMismatchException(),
+      );
+      addTearDown(cubit.close);
+
+      await waitForState<BitboxCheckHash>(cubit);
+      await cubit.confirmPairing();
+      expect(cubit.state, isA<BitboxWrongDevice>());
+      clearInteractions(service);
+
+      // No re-scan timer: the wrong device is not paired and refused again.
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      verifyNever(() => service.getAllUsbDevices());
+      verifyNever(() => service.init(any()));
+      expect(cubit.state, isA<BitboxWrongDevice>());
+    });
+
+    test('searchAgain restarts the search after a wrong device', () async {
+      stubPairingDevice();
+      final cubit = makeCubit(
+        acquireWallet: () async => throw const BitboxAddressMismatchException(),
+      );
+      addTearDown(cubit.close);
+
+      await waitForState<BitboxCheckHash>(cubit);
+      await cubit.confirmPairing();
+      expect(cubit.state, isA<BitboxWrongDevice>());
+      clearInteractions(service);
+      when(() => service.getAllUsbDevices()).thenAnswer((_) async => []);
+
+      cubit.searchAgain();
+
+      expect(cubit.state, isA<BitboxNotConnected>());
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      verify(() => service.getAllUsbDevices()).called(greaterThanOrEqualTo(1));
+    });
+
+    test('searchAgain is a no-op outside BitboxWrongDevice', () async {
+      final cubit = makeCubit();
+      addTearDown(cubit.close);
+      final before = cubit.state;
+
+      cubit.searchAgain();
+
+      expect(cubit.state, same(before));
+    });
+
+    test('recheckDeviceStatus stops with BitboxWrongDevice for a device that is not the paired one',
+        () async {
+      stubPairingDevice();
+      var statusCalls = 0;
+      when(() => service.getDeviceStatus()).thenAnswer((_) async {
+        statusCalls++;
+        return statusCalls == 1 ? 'uninitialized' : 'initialized';
+      });
+      final cubit = makeCubit(
+        acquireWallet: () async => throw const BitboxAddressMismatchException(),
+      );
+      addTearDown(cubit.close);
+
+      await waitForState<BitboxCheckHash>(cubit);
+      await cubit.confirmPairing();
+      expect(cubit.state, isA<BitboxNotInitialized>());
+      clearInteractions(service);
+
+      await cubit.recheckDeviceStatus();
+      expect(cubit.state, isA<BitboxWrongDevice>());
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      verifyNever(() => service.getAllUsbDevices());
     });
   });
 }

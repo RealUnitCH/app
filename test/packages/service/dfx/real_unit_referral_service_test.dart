@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:web3dart/web3dart.dart';
 import 'package:realunit_wallet/packages/config/api_config.dart';
 import 'package:realunit_wallet/packages/config/network_mode.dart';
 import 'package:realunit_wallet/packages/repository/cache_repository.dart';
@@ -24,6 +25,8 @@ class _MockAppStore extends Mock implements AppStore {}
 class _MockWallet extends Mock implements AWallet {}
 
 class _MockAccount extends Mock implements AWalletAccount {}
+
+class _MockCredentials extends Mock implements CredentialsWithKnownAddress {}
 
 class _MockCacheRepository extends Mock implements CacheRepository {}
 
@@ -53,6 +56,11 @@ void main() {
     when(() => appStore.wallet).thenReturn(wallet);
     when(() => wallet.primaryAccount).thenReturn(account);
     when(() => wallet.currentAccount).thenReturn(account);
+    final credentials = _MockCredentials();
+    when(() => credentials.address).thenReturn(
+      EthereumAddress.fromHex('0x0000000000000000000000000000000000000001'),
+    );
+    when(() => account.primaryAddress).thenReturn(credentials);
     when(
       () => walletService.ensureCurrentWalletUnlocked(),
     ).thenAnswer((_) async => WalletUnlockHold.forTest());
@@ -542,6 +550,31 @@ void main() {
         ),
       );
       expect(called, isFalse);
+    });
+
+    test('sends nothing for another wallet that opens before the request', () async {
+      var requests = 0;
+      final service = build(
+        MockClient((_) async {
+          requests++;
+          return http.Response(jsonEncode({'kind': 'Invite'}), 200);
+        }),
+      );
+      final otherCredentials = _MockCredentials();
+      when(() => otherCredentials.address).thenReturn(
+        EthereumAddress.fromHex('0x0000000000000000000000000000000000000002'),
+      );
+      final otherAccount = _MockAccount();
+      when(() => otherAccount.primaryAddress).thenReturn(otherCredentials);
+      final otherWallet = _MockWallet();
+      when(() => otherWallet.currentAccount).thenReturn(otherAccount);
+
+      final bind = service.bind(code: 'AB12CD');
+      when(() => appStore.wallet).thenReturn(otherWallet);
+      session.setAuthToken('jwt-other');
+
+      await expectLater(bind, throwsStateError);
+      expect(requests, 0);
     });
 
     test('percent-decodes the bind code', () async {

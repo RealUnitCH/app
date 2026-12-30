@@ -105,6 +105,11 @@ class SeedKeyService {
     return await _hasBinding() || await _storage.readMnemonicKey() != null;
   }
 
+  /// Whether any copy of the seed key exists, on every platform. Without one
+  /// no stored seed can be decrypted any more.
+  Future<bool> hasSeedKey() async =>
+      isReleased || await _hasBinding() || await _storage.readMnemonicKey() != null;
+
   /// Creates or changes the PIN. [persistPin] writes the PIN credential.
   ///
   /// The binding to the new PIN is staged before the credential is written and

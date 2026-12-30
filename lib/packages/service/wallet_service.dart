@@ -8,7 +8,9 @@ import 'package:realunit_wallet/packages/repository/wallet_repository.dart';
 import 'package:realunit_wallet/packages/service/app_store.dart';
 import 'package:realunit_wallet/packages/service/balance_service.dart';
 import 'package:realunit_wallet/packages/service/dfx/exceptions/bitbox_address_unavailable_exception.dart';
+import 'package:realunit_wallet/packages/storage/database.dart' show WalletInfo;
 import 'package:realunit_wallet/packages/wallet/exceptions/wallet_already_exists_exception.dart';
+import 'package:realunit_wallet/packages/wallet/exceptions/wallet_switch_cancelled_exception.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:web3dart/web3dart.dart';
 
@@ -140,15 +142,219 @@ class WalletService {
     // one. The format guard below is defence-in-depth — it also rejects the
     // rarer non-empty-but-malformed read before `EthereumAddress.fromHex`
     // would crash the dashboard build on the next launch.
-    final address = await _bitboxService.getEthAddress();
-    if (!_isValidEthAddress(address)) {
+    final rawAddress = await _bitboxService.getEthAddress();
+    if (!_isValidEthAddress(rawAddress)) {
       throw const BitboxAddressUnavailableException();
     }
+    final address = _checksummed(rawAddress);
     final currentId = _settingsRepository.currentWalletId;
     if (currentId != null) return _currentBitboxWalletFor(currentId, address);
     final walletId = await _repository.createViewWallet(name, WalletType.bitbox, address);
     await setCurrentWallet(walletId);
     return BitboxWallet(walletId, name, address, _bitboxService);
+  }
+
+  /// The one path that stores a second wallet: a BitBox kept beside the
+  /// current software wallet. It is separate from the wallet setup
+  /// ([createInitialBitboxWallet], [restoreWallet], [commitGeneratedWallet]),
+  /// which keeps refusing to run while a wallet exists.
+  ///
+  /// Requires a current software wallet that is the only stored one apart from
+  /// BitBox rows; it checks this before it talks to the device, otherwise it
+  /// throws a [WalletAlreadyExistsException] and writes nothing. Beside a
+  /// software row an older app version left behind the BitBox would not be a
+  /// pair ([hasOtherWallet]): deleting it would then take the software
+  /// wallet's key along.
+  ///
+  /// The address the device reports is remembered as the paired BitBox
+  /// ([SettingsRepository.pairedBitboxAddress]); only that BitBox counts as the
+  /// second wallet. The pairing can be repeated, e.g. after the user left it
+  /// once the row was stored: a stored BitBox with the reported address is
+  /// returned as it is, otherwise one without a usable address gets the
+  /// address. Another BitBox beside a paired one throws a
+  /// [WalletAlreadyExistsException]; a BitBox row that was never paired here is
+  /// left alone.
+  ///
+  /// Same address read and validation as [createBitboxWallet]; the address is
+  /// stored in its EIP-55 form. Does **not** call [setCurrentWallet], so the
+  /// software wallet stays current.
+  Future<BitboxWallet> addBitboxWallet(String name) async {
+    await _bitboxRowsForPairing();
+    final rawAddress = await _bitboxService.getEthAddress();
+    if (!_isValidEthAddress(rawAddress)) {
+      throw const BitboxAddressUnavailableException();
+    }
+    final address = _checksummed(rawAddress);
+    // Checked again after the device read: the stored wallets may have
+    // changed while the user confirmed on the device.
+    final rows = await _bitboxRowsForPairing(newAddress: address);
+    if (rows.any((info) => _isPairedBitbox(info) && !_sameAddress(info.address, address))) {
+      throw const WalletAlreadyExistsException();
+    }
+    final same = rows.where((info) => _sameAddress(info.address, address)).firstOrNull;
+    // Before the row: a row without it would not count as the second wallet.
+    await _settingsRepository.savePairedBitboxAddress(address);
+    if (same != null) return BitboxWallet(same.id, same.name, address, _bitboxService);
+    final unusable = rows.where(_isUnusableBitbox).firstOrNull;
+    if (unusable != null) {
+      await _repository.updateAddress(unusable.id, address);
+      return BitboxWallet(unusable.id, unusable.name, address, _bitboxService);
+    }
+    final walletId = await _repository.createViewWallet(name, WalletType.bitbox, address);
+    return BitboxWallet(walletId, name, address, _bitboxService);
+  }
+
+  /// The BitBox rows stored beside the current software wallet. Throws a
+  /// [WalletAlreadyExistsException] when the stored rows allow no pairing
+  /// beside it, or when [newAddress] is the software wallet's own.
+  Future<List<WalletInfo>> _bitboxRowsForPairing({String? newAddress}) async {
+    final currentId = _settingsRepository.currentWalletId;
+    final infos = await _repository.listWalletInfos();
+    final current = infos.where((info) => info.id == currentId).firstOrNull;
+    final others = infos.where((info) => info.id != currentId).toList();
+    if (current == null ||
+        WalletType.values[current.type] != WalletType.software ||
+        (newAddress != null && _sameAddress(current.address, newAddress)) ||
+        others.any((info) => WalletType.values[info.type] != WalletType.bitbox)) {
+      throw const WalletAlreadyExistsException();
+    }
+    return others;
+  }
+
+  /// A BitBox row an older app version stored without a usable address. Beside
+  /// another wallet it counts as not paired: opening it would crash, and
+  /// [addBitboxWallet] gives it its address.
+  static bool _isUnusableBitbox(WalletInfo info) =>
+      WalletType.values[info.type] == WalletType.bitbox && !_isValidEthAddress(info.address);
+
+  static bool _sameAddress(String a, String b) => a.toLowerCase() == b.toLowerCase();
+
+  /// Whether [info] is the BitBox the user paired beside the software wallet.
+  bool _isPairedBitbox(WalletInfo info) {
+    final paired = _settingsRepository.pairedBitboxAddress;
+    return paired != null &&
+        WalletType.values[info.type] == WalletType.bitbox &&
+        _sameAddress(info.address, paired);
+  }
+
+  /// Whether the current wallet has a BitBox kept beside a software wallet
+  /// ([addBitboxWallet]), so deleting the current wallet with the hidden
+  /// entries on leaves that other wallet behind.
+  ///
+  /// Only the one software row and the BitBox the user paired beside it, one of
+  /// them current, count. Rows an older app version left on the device (an
+  /// earlier delete that kept the row, an onboarding that stored a row per
+  /// attempt) never do: no shares move to them, and with them the delete
+  /// removes every wallet as before.
+  Future<bool> hasOtherWallet() async => await _pairIn(await _repository.listWalletInfos()) != null;
+
+  /// The software wallet and the BitBox paired beside it when one of them is
+  /// the current wallet, or null. The one rule for the list, the move, the
+  /// reconnect and the delete. Beside a current BitBox the software row counts
+  /// only while the seed key exists: without it nothing could sign with that
+  /// row.
+  Future<({WalletInfo software, WalletInfo bitbox})?> _pairIn(List<WalletInfo> infos) async {
+    final currentId = _settingsRepository.currentWalletId;
+    final current = infos.where((info) => info.id == currentId).firstOrNull;
+    final software = infos
+        .where((info) => WalletType.values[info.type] == WalletType.software)
+        .toList();
+    if (current == null || software.length != 1) return null;
+    final bitbox = current.id == software.single.id
+        ? infos.where(_isPairedBitbox).firstOrNull
+        : current;
+    if (bitbox == null || !_isPairedBitbox(bitbox)) return null;
+    if (bitbox.id == currentId && !await _repository.hasSeedKey()) return null;
+    return (software: software.single, bitbox: bitbox);
+  }
+
+  /// The paired BitBox of the current wallet: the current row when it is a
+  /// BitBox, otherwise the BitBox kept beside the current software wallet
+  /// ([hasOtherWallet]: the one the user paired). Rows an older app version left
+  /// on the device never count, and no software row is read, so no mnemonic is
+  /// decrypted.
+  /// Does not create a row and does not change the current wallet.
+  /// Throws [StateError] with message `No paired BitBox` when none exists.
+  /// Throws [BitboxAddressMismatchException] when the connected device's
+  /// address is not the stored one; the device is detached first.
+  Future<BitboxWallet> existingBitboxWallet() async {
+    final found = await _pairedBitboxInfo();
+    if (found == null) {
+      throw StateError('No paired BitBox');
+    }
+    final derived = await _bitboxService.getEthAddress();
+    if (!_isValidEthAddress(derived) || derived.toLowerCase() != found.address.toLowerCase()) {
+      await _bitboxService.detachConnectedDevice();
+      throw const BitboxAddressMismatchException();
+    }
+    return BitboxWallet(found.id, found.name, found.address, _bitboxService);
+  }
+
+  /// The row [existingBitboxWallet] resolves, or null.
+  Future<WalletInfo?> _pairedBitboxInfo() async {
+    final currentId = _settingsRepository.currentWalletId;
+    final infos = await _repository.listWalletInfos();
+    final current = infos.where((info) => info.id == currentId).firstOrNull;
+    if (current != null && WalletType.values[current.type] == WalletType.bitbox) return current;
+    return (await _pairIn(infos))?.bitbox;
+  }
+
+  /// The stored wallets of the user as [AWallet]s, via the same switch as
+  /// [getWalletById]: the software wallet and the BitBox paired beside it
+  /// ([hasOtherWallet]), or else the current wallet. Beside a current software
+  /// wallet the other rows that allow no pairing ([addBitboxWallet]) are listed
+  /// too, so no screen offers it. A current BitBox row without a usable address
+  /// is left out: opening it would crash. A software row always becomes a
+  /// [SoftwareViewWallet], never a decrypted seed: a legacy row without an
+  /// address gets its address backfilled by [getWalletById], and only that
+  /// address is kept.
+  Future<List<AWallet>> listWallets() async {
+    final currentId = _settingsRepository.currentWalletId;
+    final infos = await _repository.listWalletInfos();
+    final pair = await _pairIn(infos);
+    final current = infos.where((info) => info.id == currentId).firstOrNull;
+    final besideSoftware =
+        current != null && WalletType.values[current.type] == WalletType.software;
+    final listed = pair != null
+        ? infos.where((info) => info.id == pair.software.id || info.id == pair.bitbox.id)
+        : infos.where(
+            (info) =>
+                info.id == currentId ||
+                (besideSoftware && WalletType.values[info.type] != WalletType.bitbox),
+          );
+    final wallets = <AWallet>[];
+    for (final info in listed.where((info) => !_isUnusableBitbox(info))) {
+      final wallet = await getWalletById(info.id);
+      wallets.add(
+        wallet is SoftwareWallet
+            ? SoftwareViewWallet(
+                wallet.id,
+                wallet.name,
+                wallet.currentAccount.primaryAddress.address.hexEip55,
+              )
+            : wallet,
+      );
+    }
+    return wallets;
+  }
+
+  /// Makes [id] the current wallet. Locks an in-memory [SoftwareWallet] the
+  /// same way [lockCurrentWallet] does, then clears the session cache so the
+  /// next authenticated call signs as the new address.
+  ///
+  /// [mayStore] is called synchronously right before [id] is stored; when it
+  /// returns false nothing is stored and a [WalletSwitchCancelledException] is
+  /// thrown, so the current wallet stays as it was.
+  Future<AWallet> switchCurrentWallet(int id, {bool Function()? mayStore}) async {
+    // The mnemonic of the wallet the user leaves must not stay in memory.
+    forceLockCurrentWallet();
+    // Read the row first: a row that cannot be read leaves the current
+    // wallet as it was instead of pointing it at a wallet nobody loaded.
+    final wallet = await getWalletById(id);
+    await _appStore.sessionCache.clear();
+    if (mayStore != null && !mayStore()) throw const WalletSwitchCancelledException();
+    await setCurrentWallet(id);
+    return wallet;
   }
 
   /// The current wallet [id] when it is a BitBox wallet stored with [address];
@@ -162,6 +368,11 @@ class WalletService {
     }
     return BitboxWallet(info.id, info.name, info.address, _bitboxService);
   }
+
+  /// The EIP-55 form of a BitBox address that passed [_isValidEthAddress].
+  /// Every BitBox address is stored in this one form, whatever casing the
+  /// device reports, so stored addresses compare and display the same way.
+  static String _checksummed(String address) => EthereumAddress.fromHex(address).hexEip55;
 
   /// True when [address] parses as a canonical 20-byte Ethereum address.
   ///
@@ -191,8 +402,7 @@ class WalletService {
     if (id == null) return false;
     final info = await _repository.getWalletInfo(id);
     if (info == null) return false;
-    if (WalletType.values[info.type] != WalletType.bitbox) return false;
-    return !_isValidEthAddress(info.address);
+    return _isUnusableBitbox(info);
   }
 
   /// Re-derives the ETH address from a freshly re-paired BitBox and backfills it
@@ -201,16 +411,21 @@ class WalletService {
   /// device, not account state owned by the API — so it does not belong behind a
   /// network round-trip. Throws [BitboxAddressUnavailableException] if the device
   /// still returns an unusable address so the recovery UI can retry rather than
-  /// re-persist the corruption.
+  /// re-persist the corruption. Throws a [StateError] when the current wallet
+  /// is no BitBox: a device address must never land on another wallet's row.
   Future<BitboxWallet> healCurrentBitboxAddress() async {
     final id = _settingsRepository.currentWalletId!;
     final info = (await _repository.getWalletInfo(id))!;
+    if (WalletType.values[info.type] != WalletType.bitbox) {
+      throw StateError('The current wallet is no BitBox');
+    }
     // Shares the retry + empty-guard boundary with createBitboxWallet; the
     // format check stays as defence-in-depth (see that method).
-    final address = await _bitboxService.getEthAddress();
-    if (!_isValidEthAddress(address)) {
+    final rawAddress = await _bitboxService.getEthAddress();
+    if (!_isValidEthAddress(rawAddress)) {
       throw const BitboxAddressUnavailableException();
     }
+    final address = _checksummed(rawAddress);
     await _repository.updateAddress(id, address);
     return BitboxWallet(id, info.name, address, _bitboxService);
   }
@@ -433,8 +648,32 @@ class WalletService {
 
   /// Shared delete path of "Delete wallet", "Forgot PIN" (both through
   /// `WalletWipeService.wipe`) and the BitBox recovery cancel.
-  Future<void> deleteCurrentWallet() async {
+  ///
+  /// Without [hardwareWalletEntries] (every build today, see
+  /// `SettingsPage.hardwareWalletEntries`) this is the delete of the app
+  /// before the feature: the current row and every copy of the mnemonic key
+  /// go, the current id is removed and this returns null, whatever other rows
+  /// an older app version left on the device.
+  ///
+  /// With [hardwareWalletEntries], and only while the current wallet has a
+  /// BitBox kept beside a software wallet ([hasOtherWallet]), only the
+  /// current row goes; the mnemonic key stays while the software row remains,
+  /// [SettingsRepository.currentWalletId] points at the other wallet and its
+  /// id is returned. Any other set of rows takes the delete above.
+  ///
+  /// [walletId] names the wallet the user confirmed: when another one is the
+  /// current wallet, nothing is deleted and a [StateError] is thrown.
+  Future<int?> deleteCurrentWallet({bool hardwareWalletEntries = false, int? walletId}) async {
     final id = _settingsRepository.currentWalletId!;
+    if (walletId != null && walletId != id) {
+      throw StateError('The wallet to delete is not the current wallet');
+    }
+    final pair = hardwareWalletEntries
+        ? await _pairIn(await _repository.listWalletInfos())
+        : null;
+    final remainingId = pair == null
+        ? null
+        : (pair.software.id == id ? pair.bitbox.id : pair.software.id);
     _deleting = true;
     final syncedAddress = _appStore.isWalletLoaded ? _appStore.primaryAddress : null;
     try {
@@ -444,18 +683,30 @@ class WalletService {
       forceLockCurrentWallet();
       // Full purge (seed row + mnemonic key), not an account-only delete — so
       // no recoverable seed survives delete.
+      //
+      // The wallet that stays becomes the current one first: an app that is
+      // killed during the purge must not start again with the id of a deleted
+      // row while the other wallet's row and key are still there.
+      if (remainingId != null) await _settingsRepository.saveCurrentWalletId(remainingId);
       try {
-        await _repository.purgeWallet(id);
+        await _repository.purgeWallet(id, keepSeedKeyForOtherWallet: remainingId != null);
       } catch (_) {
         // A purge that failed before the wallet row was deleted leaves the
-        // wallet in place: keep its balance up to date. A purge that deleted
-        // the row and failed later leaves no wallet to sync.
-        if (syncedAddress != null && await _isWalletStored(id)) {
-          _balanceService.startSync(syncedAddress);
+        // wallet in place: it stays the current one and its balance is kept up
+        // to date. A purge that deleted the row and failed later leaves no
+        // wallet to sync.
+        if ((syncedAddress != null || remainingId != null) && await _isWalletStored(id)) {
+          if (remainingId != null) await _settingsRepository.saveCurrentWalletId(id);
+          if (syncedAddress != null) _balanceService.startSync(syncedAddress);
         }
         rethrow;
       }
-      await _settingsRepository.removeCurrentWalletId();
+      if (remainingId == null) await _settingsRepository.removeCurrentWalletId();
+      // No pair is left, whichever wallet went.
+      if (_settingsRepository.pairedBitboxAddress != null) {
+        await _settingsRepository.removePairedBitboxAddress();
+      }
+      return remainingId;
     } finally {
       _deleting = false;
       // Again, for an unlock that was already in the repository when the

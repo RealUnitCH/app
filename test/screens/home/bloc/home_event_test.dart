@@ -3,6 +3,8 @@
 // report. Const-only construction is a compile-time optimisation and is
 // not visible to the line-coverage instrumentation.
 // ignore_for_file: prefer_const_constructors
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:realunit_wallet/packages/wallet/wallet.dart';
 import 'package:realunit_wallet/screens/home/bloc/home_bloc.dart';
@@ -37,24 +39,67 @@ void main() {
   });
 
   group('DeleteCurrentWalletEvent', () {
-    test('two instances are equal and props are empty', () {
+    test('two instances are equal and props hold the switch, off by default', () {
       final a = DeleteCurrentWalletEvent();
       final b = DeleteCurrentWalletEvent();
       expect(a, equals(b));
-      expect(a.props, isEmpty);
+      expect(a.hashCode, b.hashCode);
+      expect(a.hardwareWalletEntries, isFalse);
+      expect(a.props, [false]);
+    });
+
+    test('the switch is part of equality', () {
+      final on = DeleteCurrentWalletEvent(hardwareWalletEntries: true);
+      expect(on.props, [true]);
+      expect(on, isNot(equals(DeleteCurrentWalletEvent())));
+    });
+
+    test('the confirmed wallet is part of equality', () {
+      final first = DeleteCurrentWalletEvent(hardwareWalletEntries: true, walletId: 1);
+      expect(first.props, [true, 1]);
+      expect(
+        first,
+        isNot(equals(DeleteCurrentWalletEvent(hardwareWalletEntries: true, walletId: 2))),
+      );
+    });
+
+    test('the completer is not part of equality', () {
+      expect(DeleteCurrentWalletEvent(completer: Completer<void>()), DeleteCurrentWalletEvent());
+    });
+  });
+
+  group('SwitchWalletEvent', () {
+    test('same id is equal and props match', () {
+      final a = SwitchWalletEvent(4);
+      final b = SwitchWalletEvent(4);
+      expect(a, equals(b));
+      expect(a.hashCode, b.hashCode);
+      expect(a.props, [4]);
+    });
+
+    test('different ids are unequal', () {
+      expect(SwitchWalletEvent(1), isNot(equals(SwitchWalletEvent(2))));
     });
   });
 
   group('DiscardUnrecoverableBitboxWalletEvent', () {
-    test('two instances are equal, props are empty, and it is not a delete', () {
+    test('two instances are equal, props hold the switch, and it is not a delete', () {
       final a = DiscardUnrecoverableBitboxWalletEvent();
       final b = DiscardUnrecoverableBitboxWalletEvent();
       expect(a, equals(b));
       expect(a.hashCode, b.hashCode);
-      expect(a.props, isEmpty);
+      expect(a.hardwareWalletEntries, isFalse);
+      expect(a.props, [false]);
       // The conditional discard must never be handled as the unconditional
       // delete of the current wallet.
       expect(a, isNot(equals(DeleteCurrentWalletEvent())));
+    });
+
+    test('the switch is part of equality', () {
+      final on = DiscardUnrecoverableBitboxWalletEvent(hardwareWalletEntries: true);
+      expect(on.props, [true]);
+      expect(on, isNot(equals(DiscardUnrecoverableBitboxWalletEvent())));
+      expect(on, isNot(equals(DeleteCurrentWalletEvent(hardwareWalletEntries: true))));
     });
   });
 

@@ -176,6 +176,17 @@ class SettingsRepository {
 
   int? get currentWalletId => _sharedPreferences.getInt('currentWalletId');
 
+  /// The address of the BitBox the user paired beside the software wallet.
+  /// Only `WalletService.addBitboxWallet` stores it, with the address the
+  /// connected device reported, so a BitBox row an older app version left on
+  /// the device never counts as that BitBox.
+  String? get pairedBitboxAddress => _sharedPreferences.getString('pairedBitboxAddress');
+
+  Future<bool> savePairedBitboxAddress(String address) =>
+      _sharedPreferences.setString('pairedBitboxAddress', address);
+
+  Future<bool> removePairedBitboxAddress() => _sharedPreferences.remove('pairedBitboxAddress');
+
   String get language {
     final stored = _sharedPreferences.getString('language');
     if (stored != null) return stored;

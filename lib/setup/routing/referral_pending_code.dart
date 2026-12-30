@@ -165,11 +165,38 @@ Future<void> confirmPendingReferralCodeIfEqual(String code) async {
   await stashPendingReferralCode(code, kind: current.kind, confirmed: true);
 }
 
+/// Changes with every [revokePendingReferralConfirmation] and
+/// [clearPendingReferralCode]. A bind that is under way has taken the code out
+/// of the stash; it compares this count to see whether the confirmation it read
+/// still holds.
+int get referralConfirmationRevocations => _revocations;
+int _revocations = 0;
+
+/// Keeps the stashed code but takes the user's confirmation back, so the code
+/// is offered in a prompt again before it is bound. For a change to another
+/// wallet: the user confirmed the code for the one they leave.
+Future<void> revokePendingReferralConfirmation() async {
+  _revocations++;
+  try {
+    final pause = debugPendingReferralBeforePrefs;
+    if (pause != null) await pause();
+    final current = await peekPendingReferral();
+    if (current == null || !current.confirmed) return;
+    if (!pendingReferralCodeIsCurrent(current.code)) return;
+    await stashPendingReferralCode(current.code, kind: current.kind);
+  } finally {
+    // Again at the end: a bind that began meanwhile may still have read the
+    // confirmation.
+    _revocations++;
+  }
+}
+
 /// Clears any stashed code without returning it.
 Future<void> clearPendingReferralCode() async {
   _pending = null;
   _takingPendingReferralCode = false;
   _stashGeneration++;
+  _revocations++;
   final prefs = await SharedPreferences.getInstance();
   await _removePrefs(prefs);
 }
@@ -215,6 +242,7 @@ void debugSetPendingReferralCodeSync(String? code, {bool confirmed = false}) {
   _stashGeneration++;
 }
 
-/// Test-only: pause take/discard after the in-process lock, before prefs I/O.
+/// Test-only: pause take/discard after the in-process lock, or a revoke, before
+/// prefs I/O.
 @visibleForTesting
 Future<void> Function()? debugPendingReferralBeforePrefs;

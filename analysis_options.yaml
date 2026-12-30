@@ -11,6 +11,8 @@ analyzer:
     - ios/**
     - macos/**
     - third_party/**
+    # Own package, analyzed by the iOS job of pinning-platform-tests.yaml.
+    - tool/pinning_probe/**
   language:
     strict-casts: true
     strict-inference: true

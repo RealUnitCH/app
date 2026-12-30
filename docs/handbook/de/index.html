@@ -1159,6 +1159,9 @@
               <a href="#spec-referral"><span class="spec-num">R</span>Empfehlungen &amp; Promo-Code</a>
             </li>
             <li>
+              <a href="#spec-hw"><span class="spec-num">H</span>Hardware-Wallet neben der Software-Wallet</a>
+            </li>
+            <li>
               <a href="#spec-mails"><span class="spec-num">M</span>E-Mails</a>
             </li>
             <li>
@@ -1198,14 +1201,14 @@
             <span>📱 <b>App:</b> RealUnit Wallet (Flutter)</span>
             <span>📂 <b>Code:</b>
               <a href="https://github.com/RealUnitCH/app">RealUnitCH/app</a></span>
-            <span>🧪 <b>Tests:</b> 510 Visual-Regression Goldens (510 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
+            <span>🧪 <b>Tests:</b> 539 Visual-Regression Goldens (539 davon im Handbook) · 26 Tier-3 Smoke-Flows</span>
           </div>
         </section>
 
         <section id="architecture" style="margin-top: 40px">
           <h3 style="margin-top: 0">Single Source of Truth</h3>
           <p>
-            Die 510 App-Screenshots dieser Seite sind Goldens aus
+            Die 539 App-Screenshots dieser Seite sind Goldens aus
             <code>test/goldens/{screens,widgets}/&lt;feature&gt;/goldens/macos/&lt;file&gt;.png</code>.
             Welcher Golden welcher Handbook-Slot ist, definiert die Mapping-Tabelle in
             <code>scripts/assemble-handbook-screenshots.sh</code>. Der Docker-Build
@@ -1245,7 +1248,7 @@
               <b>Pipeline:</b> Page-Edit → <code>flutter test --update-goldens test/goldens/</code>
               auf dem gepinnten CI-Image <code>ubuntu-24.04</code> (Render-Determinismus) → neue Baseline committen →
               <code>handbook-deploy.yaml</code> baut das Docker-Image aus <code>main</code>
-              und assembliert die 510 Slots aus <code>test/goldens/</code> →
+              und assembliert die 539 Slots aus <code>test/goldens/</code> →
               <code>handbook-deploy.yaml</code> deployt das Handbook-Image aus
               <code>main</code> nach Produktion, via Cloudflare Tunnel. Dieser Deploy
               ist zurzeit pausiert.
@@ -1700,7 +1703,9 @@
                 Vollständige Settings-Liste: Sprachen, Währung, Netzwerk (nur in
                 Entwickler-Builds sichtbar, siehe Spec 58), Steuerbericht, Nutzerdaten,
                 Rechtsdokumente, Verbinden (WalletConnect, 458), Kontakt / Support, Sicherheit, Wallet-Adresse,
-                Wallet-Sicherung, Wallet zurücksetzen. Aktive Auswahlen (Sprache, Währung,
+                Wallet-Sicherung, Wallet zurücksetzen. Die Zeilen <b>Hardware-Wallet</b> und
+                <b>Guthaben verschieben</b> sind ausgeblendet, bis jeder Build <code>FEATURE_ENV</code>
+                übergibt (Abschnitt H, 529 und 530, Ablauf ab 533). Aktive Auswahlen (Sprache, Währung,
                 Netzwerk) werden inline als trailing Text rechts angezeigt.
                 Die Kachel <b>Wallet-Sicherung</b> erscheint nur bei einer Software-Wallet
                 (Re-Display der BIP-39-Recovery-Phrase) — bei einer BitBox ist sie
@@ -6060,7 +6065,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text. Ist die Einzahlung eines früheren Verkaufs noch offen und nennt die API keinen Hash, schlägt deren Bestätigung fehl oder kommt derselbe frühere Verkauf erneut, bittet der Assistent, es später erneut zu versuchen.
+            Schlägt die ZCHF-Einzahlung fehl, zeigt der Assistent statt des Spinners eine Fehlermeldung mit Wiederholen-Schaltfläche. Je nachdem, ob die Einzahlung schon on-chain gelandet ist, unterscheiden sich Titel und Text. Ist die Einzahlung eines früheren Verkaufs noch offen und nennt die API keinen Hash, schlägt deren Bestätigung fehl oder kommt derselbe frühere Verkauf erneut, bittet der Assistent, es später erneut zu versuchen. Dasselbe gilt, wenn die API bei der Ablehnung fälschlich den laufenden Verkauf selbst nennt.
           </p>
 
           <div class="tests cols-2">
@@ -6109,7 +6114,7 @@
                 />
               </div>
               <div class="desc">
-                Die API lehnt den Verkauf ab, weil die Einzahlung eines früheren Verkaufs noch nicht bestätigt ist, und nennt keinen Transaktions-Hash, mit dem die App sie bestätigen könnte. Statt eines Fehlers zeigt der Assistent bei Schritt 2 ein blaues Uhr-Symbol mit der Überschrift <b>Früherer Verkauf in Bearbeitung</b> und dem Text <b>Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.</b> Der <b>Wiederholen</b>-Button fordert die Transaktionen erneut an. Nennt die API den Hash, bestätigt die App den früheren Verkauf selbst; gelingt das, startet sie neu und diese Ansicht erscheint nicht. Schlägt die Bestätigung fehl oder kommt derselbe frühere Verkauf danach erneut, erscheint diese Ansicht.
+                Die API lehnt den Verkauf ab, weil die Einzahlung eines früheren Verkaufs noch nicht bestätigt ist, und nennt keinen Transaktions-Hash, mit dem die App sie bestätigen könnte. Statt eines Fehlers zeigt der Assistent bei Schritt 2 ein blaues Uhr-Symbol mit der Überschrift <b>Früherer Verkauf in Bearbeitung</b> und dem Text <b>Ein früherer Verkauf wird noch verarbeitet. Bitte versuchen Sie es in einigen Minuten erneut.</b> Der <b>Wiederholen</b>-Button fordert die Transaktionen erneut an. Nennt die API den früheren Verkauf und den Hash, bestätigt die App den früheren Verkauf selbst; gelingt das, startet sie neu und diese Ansicht erscheint nicht. Schlägt die Bestätigung fehl, kommt derselbe frühere Verkauf danach erneut oder nennt die API fälschlich den laufenden Verkauf selbst, erscheint diese Ansicht.
               </div>
             </div>
             <div class="test" id="497-sell-bitbox-try-later-deposit">
@@ -6337,7 +6342,7 @@
                 <div class="file">test/goldens/screens/hardware_connect_bitbox/</div>
               </div>
               <div class="rhs">
-                <b>3 Screens</b>
+                <b>4 Screens</b>
                 <div class="links">
                   <a
                     href="https://github.com/RealUnitCH/app/tree/develop/test/goldens/screens/hardware_connect_bitbox"
@@ -6348,7 +6353,7 @@
             </div>
           </summary>
           <p class="spec-intro">
-            Zustände, in denen die Kopplung nicht glatt durchläuft: ein Gerät ohne eingerichtete Wallet, eine fehlgeschlagene Anmeldesignatur und die allgemeine Fehler-Snackbar beim Rückfall in den nicht-verbundenen Zustand.
+            Zustände, in denen die Kopplung nicht glatt durchläuft: ein Gerät ohne eingerichtete Wallet, eine fehlgeschlagene Anmeldesignatur, die allgemeine Fehler-Snackbar beim Rückfall in den nicht-verbundenen Zustand und eine andere als die gespeicherte BitBox. Den letzten Fall zeigt nur das erneute Verbinden beim Guthaben-Verschieben, das bis <code>FEATURE_ENV</code> in keinem Build erreichbar ist (Abschnitt H).
           </p>
 
           <div class="tests cols-2">
@@ -6366,6 +6371,22 @@
               </div>
               <div class="desc">
                 Der Sonderfall <b>BitBox noch nicht eingerichtet</b>: Das Gerät ist gekoppelt, hat aber noch keine Wallet. Der Text bittet, über die BitBox-App eine Wallet einzurichten oder wiederherzustellen. <b>Wiederholen</b> prüft den Gerätestatus erneut, <b>Abbrechen</b> verlässt den Vorgang.
+              </div>
+            </div>
+            <div class="test" id="535-connect-bitbox-page-wrong-device">
+              <div class="head">
+                <a class="name permalink" href="#535-connect-bitbox-page-wrong-device">535-connect-bitbox-page-wrong-device</a>
+                <button class="copy-link" type="button" data-target="535-connect-bitbox-page-wrong-device" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">screens/hardware_connect_bitbox/goldens/macos/connect_bitbox_page_wrong_device.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/535-connect-bitbox-page-wrong-device.png"
+                  alt="Andere BitBox verbunden"
+                />
+              </div>
+              <div class="desc">
+                Beim erneuten Verbinden während <b>Guthaben verschieben</b> ist eine andere BitBox angeschlossen als die gekoppelte. Nur dieser Weg zeigt den Screen; er ist heute in keinem Build sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>). Das erneute Verbinden bei Verkauf, Kauf, KYC und Nutzerdaten bleibt wie bisher. Titel <b>Andere BitBox verbunden</b>, Text <b>Diese BitBox gehört nicht zur gekoppelten Wallet. Bitte verbinden Sie die BitBox, die Sie mit dieser App gekoppelt haben, und versuchen Sie es erneut.</b> Die App trennt das Gerät und sucht nicht von selbst weiter. <b>Wiederholen</b> startet die Suche erneut, <b>Abbrechen</b> verlässt den Vorgang.
               </div>
             </div>
             <div class="test" id="145-connect-bitbox-page-signature-failed">
@@ -6397,7 +6418,7 @@
                 />
               </div>
               <div class="desc">
-                Die <b>Fehler-Snackbar</b> am unteren Rand mit dem Hinweis, dass ein Fehler aufgetreten ist und man es erneut versuchen soll. Sie erscheint bei jedem Rückfall in den nicht-verbundenen Zustand, etwa nach abgebrochener Kopplung; dahinter ist wieder die Startansicht mit <b>Abbrechen</b>-Button sichtbar.
+                Die <b>Fehler-Snackbar</b> am unteren Rand mit dem Hinweis, dass ein Fehler aufgetreten ist und man es erneut versuchen soll. Sie erscheint bei jedem Rückfall in den nicht-verbundenen Zustand, etwa nach abgebrochener Kopplung, ausser wenn man nach einer anderen als der gespeicherten BitBox erneut sucht (535); dahinter ist wieder die Startansicht mit <b>Abbrechen</b>-Button sichtbar.
               </div>
             </div>
           </div>
@@ -9437,7 +9458,7 @@
                 />
               </div>
               <div class="desc">
-                Das leere Formular <b>Neues Ticket erstellen</b> mit der Auswahl <b>Anliegen auswählen</b> (Tags Allgemeines Anliegen, Fehlerbericht, KYC-Problem), dem Nachrichtenfeld, der Sektion <b>Anhang</b> mit dem Rahmenfeld und Platzhalter <b>Anhang wählen</b> sowie der noch deaktivierten Schaltfläche <b>Senden</b>. So sieht der Nutzer das Formular direkt beim Öffnen, bevor er einen Typ wählt oder etwas eingibt.
+                Das leere Formular <b>Neues Ticket erstellen</b> mit der Auswahl <b>Anliegen auswählen</b> (Tags Allgemeines Anliegen, Fehlerbericht, Eröffnungsprozess), dem Nachrichtenfeld, der Sektion <b>Anhang</b> mit dem Rahmenfeld und Platzhalter <b>Anhang wählen</b> sowie der noch deaktivierten Schaltfläche <b>Senden</b>. So sieht der Nutzer das Formular direkt beim Öffnen, bevor er einen Typ wählt oder etwas eingibt.
               </div>
             </div>
             <div class="test" id="251-support-create-ticket-page-filled">
@@ -15389,6 +15410,540 @@
             </div>
             <div class="desc">
               Dieselbe Rückfrage wie 483, wenn der Link die Art des Codes nicht nennt (Play-Install-Referrer mit <code>code=</code>). Body «Sie haben einen Link mit dem Einladungs- oder Promo-Code AB12CD geöffnet. Möchten Sie diesen Code für Ihr Konto einlösen? Pro Konto kann nur ein Einladungs- oder Promo-Code eingelöst werden.»
+            </div>
+          </div>
+        </details>
+
+        <hr class="sep" />
+
+        <details id="spec-hw" class="spec" open>
+          <summary>
+            <div class="spec-head">
+              <div class="lhs">
+                <h2><span class="num">H</span>Hardware-Wallet neben der Software-Wallet</h2>
+                <div class="file">lib/screens/hardware_wallet/</div>
+              </div>
+              <div class="rhs">
+                <b>28 Screens</b>
+                <div class="links">
+                  <a href="https://github.com/RealUnitCH/app/tree/develop/lib/screens/hardware_wallet"
+                    >Code ↗</a
+                  >
+                </div>
+              </div>
+            </div>
+          </summary>
+          <p class="spec-intro">
+            Wer bereits REALU auf der Software-Wallet hat, kann eine BitBox daneben koppeln, die
+            aktive Wallet sehen und ganze Anteile in beide Richtungen verschieben. Die
+            Software-Wallet-Zeile bleibt. Der Welcome-Pfad für die erste Wallet bleibt unverändert.
+          </p>
+          <div class="callout info">
+            <p>
+              <b>Noch ausgeblendet:</b> Bis jeder Build <code>FEATURE_ENV</code> übergibt, zeigt keine
+              App die Settings-Zeilen <b>Hardware-Wallet</b> und <b>Guthaben verschieben</b> und
+              keinen Wallet-Switcher im Dashboard; kein Screen führt zu diesen Seiten. Die
+              Screenshots dieses Abschnitts dokumentieren die ausgeblendeten Seiten, die Tests
+              rendern sie direkt. Eine spätere Änderung liest <code>AppFeature.hardwareWallet</code>
+              und blendet die Einstiege wieder ein. Die Settings- und Dashboard-Screens der
+              übrigen Abschnitte zeigen die App so, wie sie heute jeder Build zeigt.
+            </p>
+          </div>
+          <div class="tests cols-2">
+            <div class="test" id="533-hardware-wallet-intro">
+              <div class="head">
+                <a class="name permalink" href="#533-hardware-wallet-intro">533-hardware-wallet-intro</a>
+                <button class="copy-link" type="button" data-target="533-hardware-wallet-intro" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">hardware_wallet_intro_page.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/533-hardware-wallet-intro.png"
+                  alt="REALU auf der BitBox02"
+                />
+              </div>
+              <div class="desc">
+                Intro. Titel <b>REALU auf der BitBox02</b>. Button
+                <b>REALU auf die Hardware-Wallet verschieben</b> öffnet nur die nächste Seite.
+              </div>
+            </div>
+            <div class="test" id="512-hardware-wallet-buy">
+              <div class="head">
+                <a class="name permalink" href="#512-hardware-wallet-buy">512-hardware-wallet-buy</a>
+                <button class="copy-link" type="button" data-target="512-hardware-wallet-buy" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">hardware_wallet_buy_page.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/512-hardware-wallet-buy.png"
+                  alt="Passendes Gerät"
+                />
+              </div>
+              <div class="desc">
+                Kaufhinweise. Titel <b>Passendes Gerät</b>. Bestätigen bedeutet
+                <b>Ich habe ein passendes Gerät</b>.
+              </div>
+            </div>
+            <div class="test" id="513-hardware-wallet-setup">
+              <div class="head">
+                <a class="name permalink" href="#513-hardware-wallet-setup">513-hardware-wallet-setup</a>
+                <button class="copy-link" type="button" data-target="513-hardware-wallet-setup" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">hardware_wallet_setup_page.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/513-hardware-wallet-setup.png"
+                  alt="Wallet in der BitBox-App"
+                />
+              </div>
+              <div class="desc">
+                Einrichtung. Titel <b>Wallet in der BitBox-App</b>. Bestätigen
+                <b>BitBox ist eingerichtet</b>.
+              </div>
+            </div>
+            <div class="test" id="514-move-balance">
+              <div class="head">
+                <a class="name permalink" href="#514-move-balance">514-move-balance</a>
+                <button class="copy-link" type="button" data-target="514-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_page.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/514-move-balance.png"
+                  alt="Guthaben verschieben"
+                />
+              </div>
+              <div class="desc">
+                Beide Richtungen. Titel <b>Guthaben verschieben</b>.
+              </div>
+            </div>
+            <div class="test" id="515-move-balance-failure">
+              <div class="head">
+                <a class="name permalink" href="#515-move-balance-failure">515-move-balance-failure</a>
+                <button class="copy-link" type="button" data-target="515-move-balance-failure" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_page_failure.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/515-move-balance-failure.png"
+                  alt="Guthaben verschieben, Fehler"
+                />
+              </div>
+              <div class="desc">
+                Fehler beim Verschieben von der BitBox zur Software-Wallet, mit der Meldung der API.
+                Titel <b>Guthaben verschieben</b>. Button <b>BitBox-Adresse registrieren</b>.
+              </div>
+            </div>
+            <div class="test" id="534-hardware-wallet-paired">
+              <div class="head">
+                <a class="name permalink" href="#534-hardware-wallet-paired">534-hardware-wallet-paired</a>
+                <button class="copy-link" type="button" data-target="534-hardware-wallet-paired" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">hardware_wallet_paired_page.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/534-hardware-wallet-paired.png"
+                  alt="BitBox gekoppelt"
+                />
+              </div>
+              <div class="desc">
+                Nach dem Koppeln. Titel <b>BitBox gekoppelt</b>.
+                <b>Beide Wallets sind vorhanden. Die Software-Wallet bleibt die aktuelle.</b>
+              </div>
+            </div>
+            <div class="test" id="536-hardware-wallet-switch-failed">
+              <div class="head">
+                <a class="name permalink" href="#536-hardware-wallet-switch-failed">536-hardware-wallet-switch-failed</a>
+                <button class="copy-link" type="button" data-target="536-hardware-wallet-switch-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">hardware_wallet_switch_failed.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/536-hardware-wallet-switch-failed.png"
+                  alt="BitBox-Wallet konnte nicht geöffnet werden"
+                />
+              </div>
+              <div class="desc">
+                <b>BitBox-Adresse registrieren</b> wechselt zur BitBox und öffnet die Registrierung. Gelingt der
+                Wechsel nicht (die Wallet-Liste ist nicht lesbar, der Wechsel scheitert oder hat die BitBox nach
+                20 Sekunden noch nicht als aktuelle Wallet gespeichert), erscheint die Snackbar <b>Die
+                BitBox-Wallet konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.</b> Die Software-Wallet
+                bleibt die aktuelle: ein abgebrochener Wechsel speichert die BitBox auch später nicht. Ist die
+                BitBox einmal gespeichert, wartet die Seite, bis der Wechsel fertig ist, und öffnet dann die
+                Registrierung.
+              </div>
+            </div>
+            <div class="test" id="516-move-balance-quote-fee">
+              <div class="head">
+                <a class="name permalink" href="#516-move-balance-quote-fee">516-move-balance-quote-fee</a>
+                <button class="copy-link" type="button" data-target="516-move-balance-quote-fee" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_quote_fee.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/516-move-balance-quote-fee.png"
+                  alt="Guthaben verschieben, Gebühr"
+                />
+              </div>
+              <div class="desc">
+                Quote von der Software-Wallet zur BitBox. Titel <b>Guthaben verschieben</b>.
+                <b>Adresse</b> der BitBox, an die die Anteile gehen, zum Vergleich mit der
+                Anzeige des Geräts. <b>Betrag</b> 9 REALU, <b>Gebühr</b> 1 REALU.
+                Button <b>Bestätigen</b>.
+              </div>
+            </div>
+            <div class="test" id="517-move-balance-quote-eth">
+              <div class="head">
+                <a class="name permalink" href="#517-move-balance-quote-eth">517-move-balance-quote-eth</a>
+                <button class="copy-link" type="button" data-target="517-move-balance-quote-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_quote_eth.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/517-move-balance-quote-eth.png"
+                  alt="Die Gebühr zahlen Sie in ETH."
+                />
+              </div>
+              <div class="desc">
+                Quote von der BitBox zur Software-Wallet. Titel <b>Guthaben verschieben</b>.
+                <b>Adresse</b> der Software-Wallet, an die die Anteile gehen, zum Vergleich mit
+                der Anzeige der BitBox. Die App lässt die BitBox nur eine
+                Transaktion signieren, die genau diesen Betrag an genau diese Adresse überträgt.
+                <b>Betrag</b> 4 REALU. <b>Die Gebühr zahlen Sie in ETH.</b> Button <b>Bestätigen</b>.
+              </div>
+            </div>
+            <div class="test" id="518-move-balance-need-eth">
+              <div class="head">
+                <a class="name permalink" href="#518-move-balance-need-eth">518-move-balance-need-eth</a>
+                <button class="copy-link" type="button" data-target="518-move-balance-need-eth" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_need_eth.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/518-move-balance-need-eth.png"
+                  alt="Insufficient ETH for gas: need 0.01, have 0"
+                />
+              </div>
+              <div class="desc">
+                ETH fehlt. Titel <b>Guthaben verschieben</b>.
+                <b>Insufficient ETH for gas: need 0.01, have 0</b>.
+              </div>
+            </div>
+            <div class="test" id="519-move-balance-failure-retry">
+              <div class="head">
+                <a class="name permalink" href="#519-move-balance-failure-retry">519-move-balance-failure-retry</a>
+                <button class="copy-link" type="button" data-target="519-move-balance-failure-retry" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_failure_retry.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/519-move-balance-failure-retry.png"
+                  alt="Broadcast failed"
+                />
+              </div>
+              <div class="desc">
+                Fehler mit Retry nach dem Senden von der BitBox. Titel <b>Guthaben verschieben</b>.
+                <b>Broadcast failed</b>. Buttons <b>Wiederholen</b> und
+                <b>BitBox-Adresse registrieren</b>.
+              </div>
+            </div>
+            <div class="test" id="538-move-balance-failure-without-register">
+              <div class="head">
+                <a class="name permalink" href="#538-move-balance-failure-without-register">538-move-balance-failure-without-register</a>
+                <button class="copy-link" type="button" data-target="538-move-balance-failure-without-register" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_failure_without_register.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/538-move-balance-failure-without-register.png"
+                  alt="Network error. Please try again."
+                />
+              </div>
+              <div class="desc">
+                Fehler ohne Bezug zur BitBox: das Laden der Seite oder das Vorbereiten von der
+                Software-Wallet zur BitBox ist gescheitert. Titel <b>Guthaben verschieben</b>.
+                <b>Network error. Please try again.</b> Kein Button
+                <b>BitBox-Adresse registrieren</b>.
+              </div>
+            </div>
+            <div class="test" id="539-move-balance-disconnected">
+              <div class="head">
+                <a class="name permalink" href="#539-move-balance-disconnected">539-move-balance-disconnected</a>
+                <button class="copy-link" type="button" data-target="539-move-balance-disconnected" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_disconnected.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/539-move-balance-disconnected.png"
+                  alt="BitBox ist nicht verbunden"
+                />
+              </div>
+              <div class="desc">
+                Die BitBox ist während des Verschiebens getrennt. Das Verbinden öffnet sich von
+                selbst; wer es schliesst, sieht diese Seite. Überschrift <b>BitBox ist nicht verbunden</b>,
+                eine kurze Erklärung und der Button <b>BitBox erneut verbinden</b>. Nach dem
+                Verbinden geht das Verschieben weiter.
+              </div>
+            </div>
+            <div class="test" id="520-move-balance-wallets-missing">
+              <div class="head">
+                <a class="name permalink" href="#520-move-balance-wallets-missing">520-move-balance-wallets-missing</a>
+                <button class="copy-link" type="button" data-target="520-move-balance-wallets-missing" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_wallets_missing.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/520-move-balance-wallets-missing.png"
+                  alt="Beide Wallets sind erforderlich."
+                />
+              </div>
+              <div class="desc">
+                Mindestens eine der beiden Wallets fehlt. Titel <b>Guthaben verschieben</b>.
+                <b>Beide Wallets sind erforderlich.</b>
+              </div>
+            </div>
+            <div class="test" id="521-move-balance-software-empty">
+              <div class="head">
+                <a class="name permalink" href="#521-move-balance-software-empty">521-move-balance-software-empty</a>
+                <button class="copy-link" type="button" data-target="521-move-balance-software-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_software_empty.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/521-move-balance-software-empty.png"
+                  alt="Die Software-Wallet hat kein REALU."
+                />
+              </div>
+              <div class="desc">
+                Software-Wallet leer. Titel <b>Guthaben verschieben</b>.
+                <b>Die Software-Wallet hat kein REALU.</b>
+              </div>
+            </div>
+            <div class="test" id="522-move-balance-bitbox-empty">
+              <div class="head">
+                <a class="name permalink" href="#522-move-balance-bitbox-empty">522-move-balance-bitbox-empty</a>
+                <button class="copy-link" type="button" data-target="522-move-balance-bitbox-empty" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_bitbox_empty.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/522-move-balance-bitbox-empty.png"
+                  alt="Die BitBox hat kein REALU."
+                />
+              </div>
+              <div class="desc">
+                BitBox leer. Titel <b>Guthaben verschieben</b>.
+                <b>Die BitBox hat kein REALU.</b>
+              </div>
+            </div>
+            <div class="test" id="523-move-balance-fee-exceeds">
+              <div class="head">
+                <a class="name permalink" href="#523-move-balance-fee-exceeds">523-move-balance-fee-exceeds</a>
+                <button class="copy-link" type="button" data-target="523-move-balance-fee-exceeds" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_fee_exceeds.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/523-move-balance-fee-exceeds.png"
+                  alt="Das Guthaben reicht nicht für die Netzwerkgebühr."
+                />
+              </div>
+              <div class="desc">
+                Gebühr übersteigt das Guthaben. Titel <b>Guthaben verschieben</b>.
+                <b>Das Guthaben reicht nicht für die Netzwerkgebühr.</b>
+              </div>
+            </div>
+            <div class="test" id="524-move-balance-quote-mismatch">
+              <div class="head">
+                <a class="name permalink" href="#524-move-balance-quote-mismatch">524-move-balance-quote-mismatch</a>
+                <button class="copy-link" type="button" data-target="524-move-balance-quote-mismatch" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_quote_mismatch.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/524-move-balance-quote-mismatch.png"
+                  alt="Das Angebot passt nicht zur Anfrage. Es wurde nichts überwiesen."
+                />
+              </div>
+              <div class="desc">
+                Quote weicht ab. Titel <b>Guthaben verschieben</b>.
+                <b>Das Angebot passt nicht zur Anfrage. Es wurde nichts überwiesen.</b>
+              </div>
+            </div>
+            <div class="test" id="525-move-balance-success">
+              <div class="head">
+                <a class="name permalink" href="#525-move-balance-success">525-move-balance-success</a>
+                <button class="copy-link" type="button" data-target="525-move-balance-success" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_success.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/525-move-balance-success.png"
+                  alt="Die Anteile wurden verschoben."
+                />
+              </div>
+              <div class="desc">
+                Erfolg. Titel <b>Guthaben verschieben</b>.
+                <b>Die Anteile wurden verschoben.</b>
+              </div>
+            </div>
+            <div class="test" id="526-move-balance-registration-required">
+              <div class="head">
+                <a class="name permalink" href="#526-move-balance-registration-required">526-move-balance-registration-required</a>
+                <button class="copy-link" type="button" data-target="526-move-balance-registration-required" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_registration_required.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/526-move-balance-registration-required.png"
+                  alt="Bitte schliessen Sie zuerst die Registrierung der aktuellen Wallet ab"
+                />
+              </div>
+              <div class="desc">
+                Registrierung nötig. Titel <b>Guthaben verschieben</b>.
+                <b>Bitte schliessen Sie zuerst die Registrierung der aktuellen Wallet ab, um REALU zu
+                verschieben.</b> Die App öffnet die Registrierung (KYC) sofort darüber; danach zeigt die
+                Seite wieder beide Richtungen.
+              </div>
+            </div>
+            <div class="test" id="527-move-balance-loading">
+              <div class="head">
+                <a class="name permalink" href="#527-move-balance-loading">527-move-balance-loading</a>
+                <button class="copy-link" type="button" data-target="527-move-balance-loading" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_loading.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/527-move-balance-loading.png"
+                  alt="Guthaben verschieben"
+                />
+              </div>
+              <div class="desc">
+                Laden. Titel <b>Guthaben verschieben</b>. Nur der Activity-Indicator im Body.
+              </div>
+            </div>
+            <div class="test" id="528-move-balance-confirming">
+              <div class="head">
+                <a class="name permalink" href="#528-move-balance-confirming">528-move-balance-confirming</a>
+                <button class="copy-link" type="button" data-target="528-move-balance-confirming" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_confirming.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/528-move-balance-confirming.png"
+                  alt="Guthaben verschieben"
+                />
+              </div>
+              <div class="desc">
+                Senden von der Software-Wallet zur BitBox. Titel <b>Guthaben verschieben</b>,
+                Activity-Indicator und <b>Die Anteile werden an die BitBox überwiesen.</b>
+              </div>
+            </div>
+            <div class="test" id="537-move-balance-confirming-bitbox">
+              <div class="head">
+                <a class="name permalink" href="#537-move-balance-confirming-bitbox">537-move-balance-confirming-bitbox</a>
+                <button class="copy-link" type="button" data-target="537-move-balance-confirming-bitbox" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_confirming_bitbox.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/537-move-balance-confirming-bitbox.png"
+                  alt="Bitte bestätigen Sie die Überweisung auf Ihrer BitBox."
+                />
+              </div>
+              <div class="desc">
+                Senden von der BitBox zur Software-Wallet. Titel <b>Guthaben verschieben</b>,
+                Activity-Indicator und <b>Bitte bestätigen Sie die Überweisung auf Ihrer BitBox.</b>
+                Die BitBox zeigt die Überweisung zur Bestätigung an.
+              </div>
+            </div>
+            <div class="test" id="529-settings-hardware-wallet">
+              <div class="head">
+                <a class="name permalink" href="#529-settings-hardware-wallet">529-settings-hardware-wallet</a>
+                <button class="copy-link" type="button" data-target="529-settings-hardware-wallet" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">settings_hardware_wallet_row.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/529-settings-hardware-wallet.png"
+                  alt="Hardware-Wallet"
+                />
+              </div>
+              <div class="desc">
+                Settings einer Software-Wallet ohne BitBox daneben, mit der Zeile <b>Hardware-Wallet</b>
+                (Ablauf ab 533). Heute in keinem Build sichtbar (ausgeblendet bis
+                <code>FEATURE_ENV</code>).
+              </div>
+            </div>
+            <div class="test" id="530-settings-move-balance">
+              <div class="head">
+                <a class="name permalink" href="#530-settings-move-balance">530-settings-move-balance</a>
+                <button class="copy-link" type="button" data-target="530-settings-move-balance" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">settings_move_balance_row.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/530-settings-move-balance.png"
+                  alt="Guthaben verschieben"
+                />
+              </div>
+              <div class="desc">
+                Settings mit Verschieben-Zeile. Titel <b>Guthaben verschieben</b>. Heute in keinem
+                Build sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>).
+              </div>
+            </div>
+            <div class="test" id="540-settings-delete-wallet-failed">
+              <div class="head">
+                <a class="name permalink" href="#540-settings-delete-wallet-failed">540-settings-delete-wallet-failed</a>
+                <button class="copy-link" type="button" data-target="540-settings-delete-wallet-failed" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">settings_delete_wallet_failed.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/540-settings-delete-wallet-failed.png"
+                  alt="Die Wallet konnte nicht zurückgesetzt werden."
+                />
+              </div>
+              <div class="desc">
+                Settings, nachdem <b>Wallet zurücksetzen</b> bei zwei Wallets gescheitert ist. Meldung
+                <b>Die Wallet konnte nicht zurückgesetzt werden. Bitte versuchen Sie es erneut.</b>
+                Die andere Wallet und die PIN bleiben.
+              </div>
+            </div>
+            <div class="test" id="531-dashboard-wallet-switcher">
+              <div class="head">
+                <a class="name permalink" href="#531-dashboard-wallet-switcher">531-dashboard-wallet-switcher</a>
+                <button class="copy-link" type="button" data-target="531-dashboard-wallet-switcher" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">dashboard_wallet_switcher.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/531-dashboard-wallet-switcher.png"
+                  alt="Software-Wallet BitBox"
+                />
+              </div>
+              <div class="desc">
+                Dashboard-Switcher. <b>Software-Wallet</b> und <b>BitBox</b>. Heute in keinem Build
+                sichtbar (ausgeblendet bis <code>FEATURE_ENV</code>).
+              </div>
+            </div>
+            <div class="test" id="532-move-balance-failure-retry-software">
+              <div class="head">
+                <a class="name permalink" href="#532-move-balance-failure-retry-software">532-move-balance-failure-retry-software</a>
+                <button class="copy-link" type="button" data-target="532-move-balance-failure-retry-software" title="Direkt-Link kopieren" aria-label="Direkt-Link kopieren">🔗 Link</button>
+                <span class="src">move_balance_failure_retry_software.png</span>
+              </div>
+              <div class="img">
+                <img
+                  src="../screenshots/532-move-balance-failure-retry-software.png"
+                  alt="Broadcast failed"
+                />
+              </div>
+              <div class="desc">
+                Retry nach Software-Wallet-Transfer. Titel <b>Guthaben verschieben</b>.
+                <b>Broadcast failed</b>. Nur der Button <b>Wiederholen</b>.
+                Kein Button <b>BitBox-Adresse registrieren</b>.
+              </div>
             </div>
           </div>
         </details>

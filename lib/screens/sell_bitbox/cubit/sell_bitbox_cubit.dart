@@ -259,12 +259,17 @@ class SellBitboxCubit extends Cubit<SellBitboxState> {
   }
 
   /// Confirms the earlier request of a 409 with the deposit hash the API
-  /// named. False when the 409 has no hash, the request was already
-  /// confirmed by this flow, or the confirm fails: the seller retries later.
+  /// named. False when the 409 has no hash, names this flow's own request,
+  /// names a request this flow already confirmed, or the confirm fails: the
+  /// seller retries later.
   Future<bool> _confirmEarlierRequest(SellDepositPendingException e) async {
     final requestId = e.transactionRequestId;
     final txHash = e.txHash;
     if (requestId == null || txHash == null) return false;
+    // The API never names this flow's own request as the earlier one; a body
+    // that does is malformed, and confirming it would confirm this request
+    // with a foreign hash, whatever the state of its own broadcast.
+    if (requestId == _paymentInfo.id) return false;
     if (_confirmedEarlierRequests.contains(requestId)) return false;
 
     try {

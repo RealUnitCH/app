@@ -3,8 +3,10 @@ import 'package:realunit_wallet/packages/service/wallet_service.dart';
 import 'package:realunit_wallet/packages/storage/secure_storage.dart';
 import 'package:realunit_wallet/setup/routing/referral_pending_code.dart';
 
-/// Deletes the current wallet together with the PIN that protects it, for
-/// "Forgot PIN" and "Delete wallet".
+/// Deletes the current wallet, and with the hidden entries also the wallet
+/// paired beside it, together with the PIN that protects them, for "Forgot PIN"
+/// and "Delete wallet" of the last wallet. Rows an older app version left on
+/// the device stay, as before.
 ///
 /// The wallet goes first and the PIN last, and a marker in secure storage
 /// spans both steps. A wipe that stops part-way (the app is closed, the
@@ -18,10 +20,17 @@ class WalletWipeService {
   final WalletService _walletService;
   final SettingsRepository _settingsRepository;
 
-  Future<void> wipe() async {
+  /// Without [hardwareWalletEntries] (every caller today) the current wallet
+  /// goes as before the feature. With it, a BitBox kept beside the software
+  /// wallet goes too (`WalletService.deleteCurrentWallet` then returns the
+  /// other wallet, which becomes current and is deleted next).
+  Future<void> wipe({bool hardwareWalletEntries = false}) async {
     await _secureStorage.setWalletWipePending();
-    if (_walletService.hasWallet()) {
-      await _walletService.deleteCurrentWallet();
+    // The PIN protects both wallets of a pair, so each of them goes before the
+    // PIN. Without the hidden entries the first delete clears the current id,
+    // so this runs once.
+    while (_walletService.hasWallet()) {
+      await _walletService.deleteCurrentWallet(hardwareWalletEntries: hardwareWalletEntries);
     }
     // All seed-key material, including the hardware keys, whenever no stored
     // wallet holds a seed (also when no wallet id or binding is left, as after
